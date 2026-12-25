@@ -12,7 +12,7 @@ export function voiceReceipt(session: TaiSessionV1, connectedAt: number, consent
     space: 'test-lab', provider: gpt ? 'gpt' : 'xai', model: session.model?.resolved ?? session.model?.requested ?? (gpt ? 'gpt-live-1.2' : 'grok-realtime'),
     operation: 'voice-session', usd: s.estimateUsd ?? 0, spendClassification: 'derived', wallMs: s.elapsedMs,
     // v6.8.8.10 s5 (0.6): the row says which tools the session had (his switches since s3), not "Tools disabled" always.
-    note: `Derived base charge; not settled provider usage or invoice. ${consent.tools?.length ? `Tools on: ${consent.tools.join(', ')}` : 'Tools disabled'}; no audio or transcript retained.`,
+    note: `${gpt ? 'Derived charge: session time, 15 seconds at least, and its tool model\'s tokens' : 'Derived base charge'}; not settled provider usage or invoice. ${consent.tools?.length ? `Tools on: ${consent.tools.join(', ')}` : 'Tools disabled'}; no audio or transcript retained.`,
     providerUsage: {
       sessionId: session.sessionId, startedAt: session.startedAt, connectedAt, stoppedAt: session.endedAt ?? connectedAt + s.elapsedMs,
       elapsedMs: s.elapsedMs, ratePerMinuteUsd: s.ratePerMinuteUsd ?? 0, rateSource: s.source,

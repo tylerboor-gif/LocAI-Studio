@@ -110,7 +110,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
     case 'voice.mic-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.5 }, cause: `${voiceLabel(e)}: microphone on`, effect: 'Brief pulse' };
     case 'voice.mic-stopped': return { reaction: { kind: 'focus', cluster: null }, cause: `${voiceLabel(e)}: microphone off (${e.reason})`, effect: 'Net returned to rest' };
     case 'voice.partial': return null;
-    case 'voice.final': return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${voiceLabel(e)}: ${e.recognizedOn === 'none' ? 'typed' : e.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'} “${e.text}”`, effect: 'Interact cluster in focus' };
+    case 'voice.final': return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${voiceLabel(e)}: ${e.recognizedOn === 'none' ? 'typed' : e.recognizedOn === 'on-device' ? 'heard on this Mac' : `transcribed by ${e.via === 'openai-live' ? 'OpenAI' : e.via.startsWith('gemini-live-') ? 'Google' : 'xAI'}`} “${e.text}”`, effect: 'Interact cluster in focus' };
     case 'voice.playback-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.9 }, cause: `${voiceLabel(e)}: TIA started speaking`, effect: 'Speaking pulse' };
     case 'voice.playback-stopped': return { reaction: { kind: 'settle', cluster: 'interact', ok: true }, cause: `${voiceLabel(e)}: speech ${e.completed ? 'finished' : 'stopped early'}`, effect: 'Settle' };
     case 'voice.interruption-detected': return { reaction: { kind: 'settle', cluster: null, ok: true }, cause: `${voiceLabel(e)}: interrupted (${e.cause})`, effect: 'Speech stopped' };
@@ -121,7 +121,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
 }
 
 function voiceLabel(e: { via: string; rehearsal: boolean }): string {
-  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? hybridModeName() : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'openai-live' ? 'GPT Live' : e.via === 'fixture' ? 'Fixture' : 'Typed';
+  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? hybridModeName() : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'openai-live' ? 'GPT Live' : e.via.startsWith('gemini-live-') ? 'Gemini Live' : e.via === 'fixture' ? 'Fixture' : 'Typed';
   return e.rehearsal ? `Rehearsal (${name.toLowerCase()})` : name;
 }
 

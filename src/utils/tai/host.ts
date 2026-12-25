@@ -350,7 +350,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     }),
     /* v6.8.8.13 s5 (Gate B2): GPT Live. His key is the page's, or LocAI Vault's mark for it; the launcher makes the session. */
     'openai-live': () => { const key = () => storedAuxiliaryCredentials().openai, live = cfg().openaiLive;
-      return createOpenaiLiveAdapter({ open: launcherLiveSession(key), status: launcherLiveStatus(() => !!key()), peer: () => createLivePeer(OPENAI_LIVE_CHANNEL), eagerness: live.speechEagerness, config: configReceipt('openaiLive', live),
+      return createOpenaiLiveAdapter({ open: launcherLiveSession(key), status: launcherLiveStatus(() => !!key()), peer: () => createLivePeer(OPENAI_LIVE_CHANNEL), eagerness: live.speechEagerness, config: configReceipt('openaiLive', live), cloudBlocked: () => !!cloudBlockedReason(),
         toolList: () => realtimeToolList(realtimeSourcesNow({ vision: true })), runTool: (call, o) => runRealtimeTool(call, o) as never, look: o => liveCameraLook(o),
         fit: async (uri, max) => (await pictureFromDataUri(uri, Math.min(max, INLINE_MAX_PICTURE_BYTES)))?.image ?? null }); },
   };

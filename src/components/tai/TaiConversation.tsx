@@ -469,7 +469,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       {!p.composerOwnsControls&&!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost taui-probe" data-tai-probe title="Checks the launcher and credential. Never starts recording or a provider session." onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
       {live && byMinute && (
         <p className="tai-spend" data-tai-spend role="status">
-          {fmtClock(s.spend.elapsedMs)}{s.spend.capMs ? ` of ${fmtClock(s.spend.capMs)}` : ''} · about {fmtUsd(s.spend.estimateUsd)} base (derived from elapsed time, not an invoice) · tools {s.spend.toolsEnabled.length ? s.spend.toolsEnabled.join(', ') : 'off'}
+          {fmtClock(s.spend.elapsedMs)}{s.spend.capMs ? ` of ${fmtClock(s.spend.capMs)}` : ''} · about {fmtUsd(s.spend.estimateUsd)} {s.spend.kind === 'openai-live-minute' ? 'so far (session time, 15 seconds at least, and its tool model’s tokens; an estimate, not an invoice)' : 'base (derived from elapsed time, not an invoice)'} · tools {s.spend.toolsEnabled.length ? s.spend.toolsEnabled.join(', ') : 'off'}
         </p>
       )}
       {showSessionFacts && s.spend.kind==='gemini-live-tokens' && <p className="tai-fine" data-google-usage>{s.billing?.tier==='free' ? 'Free session' : 'Token billing'} · {s.providerUsage?.length??0} usage reports from Google · session total Unknown until reconciled{s.recovery?.canResume ? ' · resumable with a new approval' : ''}.</p>}

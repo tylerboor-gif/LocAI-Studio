@@ -123,7 +123,7 @@ const sayPause = (p: Pause, site: string) => p.state === 'commit'
 /** One web errand. Never throws for a refusal or a stop; an abort is thrown. */
 export async function runWebErrand(req: WebErrandRequest, ctx: { signal?: AbortSignal; sessionId?: string; conversation?: string } = {}, deps: WebErrandDeps = {}): Promise<WebErrandRun> {
   if (!(deps.allowed ?? browserUseAllowed)()) return { ok: false, said: BROWSER_USE_OFF_LINE, state: 'refused', steps: 0 };
-  const ready = paidReadiness();
+  const ready = paidReadiness({ signal: ctx.signal });   // v6.8.8.13 s5 (Gate 0): the paid brain of the turn that asked: a phone's own, or the Mac's
   if (!ready.ready) return { ok: false, said: `Browser computer use runs on the paid brain, and ${ready.reason}`, state: 'refused', steps: 0 };
   const m = ready.model, goal = String(req.goal ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!goal) return { ok: false, said: 'What should I do on the site?', state: 'refused', steps: 0 };

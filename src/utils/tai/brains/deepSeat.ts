@@ -512,7 +512,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     // D2: she tells him and he chooses. Trying again is a real choice only when the private cloud is not at its limit
     // (LocAI sends it nothing until its wait has passed) and the cloud may be used at all.
     // L1.3: the paid brain he chose is one of the choices, by name, when it can answer and may see this turn.
-    const p = d.paid && d.paidState ? d.paidState(context) : null, paidName = p?.chosen && p.ready && !p.withheld && cloudAllowed ? p.name : null;
+    // v6.8.8.13 s5 (Gate 0): the button is the Mac's and asks as the Mac, so it names the Mac's own paid brain, never a phone's.
+    const p = d.paid && d.paidState ? d.paidState({ ...context, currentTurnId: undefined, signal: undefined }) : null, paidName = p?.chosen && p.ready && !p.withheld && cloudAllowed ? p.name : null;
     const retry = why !== 'limited' && why !== 'cloud-off', line = askLine(why, until, { cloudProTried: proTried, retry, paid: paidName });
     context.onRoute?.({ answeredBy: 'none', deepWhy: why, deepAsked: true, host: { kind: 'status', whole: true }, ...extra });
     context.onText?.(line);

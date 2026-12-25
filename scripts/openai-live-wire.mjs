@@ -23,8 +23,21 @@ export const OPENAI_LIVE_VOICE_DEFAULT = 'marin';
 /** The built-in voices (live.d.ts BuiltInVoice). OpenAI gives them no descriptions, so neither does LocAI. */
 export const OPENAI_LIVE_VOICES = Object.freeze(['alloy', 'ash', 'ballad', 'beacon', 'bossa', 'cedar', 'cinder', 'coral', 'delta', 'echo', 'gleam', 'marin', 'meridian', 'quartz', 'ripple', 'sage', 'shida', 'shimmer', 'stone', 'tempo', 'verse', 'vesper', 'willow']
   .map(id => Object.freeze({ id, label: id[0].toUpperCase() + id.slice(1) })));
-/** One appended piece of text is at most 500 tokens; this many characters stay well under it. */
-export const OPENAI_LIVE_APPEND_CHARS = 1500;
+/** One appended piece of text is at most 500 tokens. A token is at least one byte, so this many bytes and a few words before
+ *  them can never pass it, in any language. */
+export const OPENAI_LIVE_APPEND_BYTES = 450;
+/** A text in pieces of at most that many bytes, cut between characters. Pure. */
+export function openaiLivePieces(text) {
+  const enc = new TextEncoder(), out = [];
+  let piece = '', bytes = 0;
+  for (const ch of text) {   // whole characters: a pair of surrogates is never split
+    const n = enc.encode(ch).length;
+    if (piece && bytes + n > OPENAI_LIVE_APPEND_BYTES) { out.push(piece); piece = ''; bytes = 0; }
+    piece += ch; bytes += n;
+  }
+  if (piece) out.push(piece);
+  return out;
+}
 /** The instructions are at most 16,384 tokens. */
 export const OPENAI_LIVE_PERSONA_MAX = 40_000;
 /** Making a session bills this many seconds at once, counted against its length. */

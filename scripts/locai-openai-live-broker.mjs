@@ -39,15 +39,17 @@ export function createOpenaiLiveBroker({ fetchImpl = fetch, now = () => Date.now
     if (now() - lastMade < 3000) return refuse(429, { kind: 'broker', error: 'One GPT Live session per 3 seconds.' });
     lastMade = now();
     let r;
+    const late = AbortSignal.timeout(15_000);   // read below by itself: Vault's client gives an ended call another name
     try {
-      r = await fetchImpl(OPENAI_LIVE_URL, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(15_000),
+      r = await fetchImpl(OPENAI_LIVE_URL, { method: 'POST', redirect: 'error', signal: late,
         headers: { Authorization: `Bearer ${body.apiKey.trim()}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ session, transport: { type: 'webrtc', sdp: body.sdp } }) });
     } catch (e) {
       if (e?.code === ZERO_EGRESS_CODE) return refuse(403, { kind: 'broker', code: ZERO_EGRESS_CODE, error: `${e.message} No GPT Live session was started.` });
-      // Vault says itself that it never sent; anything else may have reached OpenAI, and a session made is billed.
-      return refuse(502, { kind: 'transport', error: e?.requestSent === false ? `${e.message} Nothing was sent to OpenAI.`
-        : e?.name === 'TimeoutError' ? 'OpenAI did not answer in 15 seconds. If a session was made there, it is billed for 15 seconds.' : `LocAI could not reach OpenAI (${e?.name ?? 'network error'}).` });
+      // Vault says itself that it never sent. A call that ran out of time may have reached OpenAI, and a session made is billed: `maybeMade`.
+      if (e?.requestSent === false) return refuse(502, { kind: 'transport', error: `${e.message} Nothing was sent to OpenAI.` });
+      if (late.aborted) return refuse(502, { kind: 'transport', maybeMade: true, error: 'OpenAI did not answer in 15 seconds. If a session was made there, it is billed for 15 seconds.' });
+      return refuse(502, { kind: 'transport', error: `LocAI could not reach OpenAI (${e?.name ?? 'network error'}).` });
     }
     const raw = await r.json().catch(() => null);
     if (!r.ok) {
@@ -57,7 +59,7 @@ export function createOpenaiLiveBroker({ fetchImpl = fetch, now = () => Date.now
     }
     const id = raw?.session?.id, answer = raw?.transport?.sdp;
     if (typeof id !== 'string' || !id || id.length > 512 || !(typeof answer === 'string' && answer.startsWith('v=0') && answer.length <= SDP_MAX))
-      return refuse(502, { kind: 'malformed', error: 'OpenAI answered in a shape LocAI does not know. If a session was made there, it is billed for 15 seconds.' });
+      return refuse(502, { kind: 'malformed', maybeMade: true, error: 'OpenAI answered in a shape LocAI does not know. If a session was made there, it is billed for 15 seconds.' });
     return refuse(200, { kind: 'ok', sessionId: id, sdp: answer, model: session.model });
   }
   return { handle };

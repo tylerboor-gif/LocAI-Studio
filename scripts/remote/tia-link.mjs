@@ -206,6 +206,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const first = kept.length ? kept[0].seq : seq + 1, delta = hello.epoch === epoch && hello.lastSeq !== null && hello.lastSeq <= seq && hello.lastSeq >= first - 1;
     tell(c, 'welcome', { protocol: LINK.version, home: { version, epoch }, features: [...FEATURES], resume: delta ? 'delta' : 'snapshot', device: c.name, pingEveryMs: T.pingEvery, pongWithinMs: T.pongWithin });
     if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send(e.type === 'brains' && pickOf(c) ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
+    // A phone's own brain is told with no number, so what it missed of it is not among the kept events: it is told again.
+    if (delta && isRemote(c) && state.get('brains')) tell(c, 'brains', brainsFor(state.get('brains'), pickOf(c)));
     const composer = state.get('composer'); if (composer && hello.composer !== composer.contract) tell(c, 'composer', composer);
     keepPinging(c);
   }
@@ -315,7 +317,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (!r.ok) return r;
     const { phone, ...result } = r.result ?? {}, pick = phoneBrain(phone);
     if (phone && !pick) return no('failed', 'Your Mac could not keep that choice.');
-    if (!liveDevice(d.id)) return no('refused', 'This phone was removed.');   // while her mind was asked
+    // While her mind was asked: the phone was removed, Remote access went off (which takes every pick along), or its line ended.
+    if (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id)) return no('refused', 'Your phone’s line to your Mac ended meanwhile. Choose again.');
     remote.pick(d.id, pick);
     if (state.get('brains')) tell(c, 'brains', brainsFor(state.get('brains'), pick));
     return { ok: true, result: { ...result, ...(pick ? { yours: true } : {}) } };

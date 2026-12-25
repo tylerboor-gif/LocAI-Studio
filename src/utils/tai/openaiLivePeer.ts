@@ -67,18 +67,23 @@ export function createLivePeer(channelName: string): LivePeer {
       // An unanswered prompt cannot hold the conversation (and its bill) open for ever.
       const attempt = new AbortController(), stop = () => attempt.abort(), late = setTimeout(stop, 60_000);
       signal.addEventListener('abort', stop, { once: true });
+      let stream: MediaStream | null = null;
       try {
         const asked = navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true, channelCount: 1 } })
           .then(s => { if (stale() || attempt.signal.aborted) { for (const t of s.getTracks()) t.stop(); throw new DOMException('Capture cancelled', 'AbortError'); } return s; });
-        const stream = await abortable(asked, attempt.signal);
+        stream = await abortable(asked, attempt.signal);
+        const got = stream;
         onPermission?.();
         if (context.state === 'suspended') await abortable(context.resume(), attempt.signal);
-        if (stale()) { for (const t of stream.getTracks()) t.stop(); return 'unavailable'; }
-        mic = stream; micNode = context.createMediaStreamSource(stream); micNode.connect(out);
-        for (const t of stream.getAudioTracks()) t.onended = () => { if (mic === stream) { self.microphoneOff(); lost('microphone'); } };
+        if (stale()) { for (const t of got.getTracks()) t.stop(); return 'unavailable'; }
+        mic = got; micNode = context.createMediaStreamSource(got); micNode.connect(out);
+        for (const t of got.getAudioTracks()) t.onended = () => { if (mic === got) { self.microphoneOff(); lost('microphone'); } };
         return 'granted';
-      } catch (e) { return (e as DOMException)?.name === 'NotAllowedError' ? 'denied' : 'unavailable'; }
-      finally { clearTimeout(late); signal.removeEventListener('abort', stop); }
+      } catch (e) {
+        // given, but not joined (Stop, or no sound device, while it was being joined): never left on
+        if (mic === stream) self.microphoneOff(); else for (const t of stream?.getTracks() ?? []) t.stop();
+        return (e as DOMException)?.name === 'NotAllowedError' ? 'denied' : 'unavailable';
+      } finally { clearTimeout(late); signal.removeEventListener('abort', stop); }
     },
     microphoneOff() {
       micTry++;

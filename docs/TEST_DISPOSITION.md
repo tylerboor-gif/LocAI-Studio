@@ -1961,3 +1961,31 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `scripts/tai-home/service.test.mjs` | Extended | A phone's message while a page reloads waits for the window that is coming back; with none, TIA Home starts once and answers. |
 | `tests/mounted-ui/v6887-s3-paid-card.tsx` | Extended | A paid reply's usage line says how many tokens were read from the cache. |
 | `tests/storage-integrity/v6863-launcher-boundary.ts` | Rewrite (one check), rule 19, security | The launcher's handler has a name of its own now, so that one that throws cannot end the launcher; the boundary still runs before every route in it, and it is the server's only handler. |
+
+## v6.8.8.13 session 5
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/live-session/v68813-s5-phone-brain.ts` | Keep (new), money | A phone's own paid brain answers that phone's turns only, on the body the paid model is handed; the Mac's turns and choice stay; Paid brain off, Zero-egress, a missing key and what the Mac has not turned on refuse it. |
+| `tests/live-session/v68813-s5-locai-code.ts` | Keep (new), privacy | `locai_code` is off by default; a cloud brain or voice needs both switches; search, outline and lines read through the launcher's own routes, capped; forbidden paths are refused; the bounded chain ends; it works with no window. |
+| `scripts/repo-reads.test.mjs` | Keep (new), security, privacy | The launcher's reads on a made-up repository: the allowlist on all three routes, no forbidden byte in a search hit, a link judged by where it goes, outlines and line ranges. |
+| `tests/provider-wire/v68813-gpt-6-3-astra.ts` | Keep (new), money | GPT-6.3 Astra's request on the real sender (no temperature, no Pro mode, Fast and never Ultrafast), its prices above and below 272,000 input tokens, no integration gap, the Hub's audio left unknown. |
+| `tests/provider-wire/v68813-s5-gpt-live.ts` | Keep (new), money, privacy | GPT Live on a stand-in connection: the session asked for, consent and rate before anything is made, turns, Stop, tool calls, one photo, cost by the second with the tool model's tokens, Zero-egress. |
+| `scripts/locai-openai-live-broker.test.mjs` | Keep (new), security, money | The launcher's GPT Live route: who may ask, a closed body, Zero-egress failing closed, one POST under the key, the key through LocAI Vault and never in a reply. |
+| `tests/mounted-ui/v68813-s5-ui-polish.tsx` | Keep (new) | System & Remote's two columns, Apple on its own under "More brains", no title on the stage and a title on every other page of hers, finished models folded on New models. |
+| `tests/mounted-ui/v68813-s5-dock-header.tsx` | Keep (new) | A page's header row is hard only where it shows something; Mini-TIA may sit in its empty part and never on its words, tabs or buttons. |
+| `scripts/remote/tia-link.test.mjs` | Extended, money | A phone's paid pick on a free Mac goes with its own messages only and is held each time; the limit fails closed; only that phone is told; it ends with the phone, with access and with the run. |
+| `tests/live-session/v68813-s4-desktop-link.ts` | Rewrite (one case), rule 19, money | Your ruling: it said a phone never starts paying. A phone's paid pick is now its own; it still never makes or changes the Mac's choice, nor adds a tool or a faster price. |
+| `tests/mounted-ui/v68813-s4-link-panel.tsx` | Extended | A paired phone's row says which brain its own messages go to. |
+| `tests/provider-wire/v68813-zero-egress.ts` | Extended, privacy | The page's door also shuts a WebRTC connection; turning Zero-egress on ends a GPT Live session. |
+| `tests/live-session/v68810-s3-gate-a-controls.ts`, `tests/live-session/v68810-s3-gate-b-realtime-tools.ts`, `tests/live-session/v68810-s4-gate-0.ts`, `tests/live-session/v68811-s4-gate-c-recall-past.ts` | Rewrite (lists and one rule), rule 19 | GPT Live is a third cloud voice under the same switch, named once in `host.ts`; `locai_code` joins the voices' tool list under its own two switches. |
+| `tests/live-session/v68811-s3-gate-a-look.ts`, `tests/live-session/v6887-s1-turn-tools.ts` | Rewrite (one list each), rule 19 | `locai_code` joins the longest tool lists, which still have to fit the private cloud's limits. |
+| `tests/live-session/v6887-s3-paid-sight.ts` | Rewrite (two lists), rule 19, privacy | "LocAI's own source code" is a new thing cloud brains may see, off by default. |
+| `tests/live-session/tai-apple-brain.ts`, `tests/live-session/v6887-s5-paid-names.ts`, `tests/live-session/v6889-s2-gate-e.ts`, `tests/mounted-ui/v6889-s9-gate-0-realtime-ui.tsx`, `tests/storage-integrity/tai-model-config.ts`, `scripts/tai-store/feels-fast.test.mjs` | Rewrite (lists and words), rule 19 | GPT Live is a new session mode, card, tint, setting and destination ("audio goes to OpenAI"). |
+| `tests/mounted-ui/tai-model-cards.tsx` | Rewrite (card order) and extended, rule 19 | Apple on its own follows the cloud cards under "More brains"; GPT Live's card, setting and start panel. |
+| `tests/mounted-ui/v688-gate-c.tsx`, `tests/mounted-ui/v68811-s5-gate-b-ui.tsx`, `tests/mounted-ui/v6883-corrective-g2b.tsx`, `tests/mounted-ui/v6887-s4-paid-card.tsx` | Rewrite (rail order), rule 19 | Apple Intelligence waits under "More brains", so each opens the fold before looking for it. |
+| `tests/mounted-ui/v68811-s5-layout.tsx` | Rewrite (one case), rule 19 | A page head's empty part is open canvas now; she still keeps off its words, tabs and buttons. |
+| `tests/exact-models/v68812-intake-preflight.ts`, `tests/hub-execution/v68812-z0-recovery.tsx` | Rewrite (a made-up name), rule 19 | They used "GPT-6.3 Astra" as a model LocAI did not have. It is real now, so the made-up one is "GPT-6.9 Astra". |
+| `tests/pricing/v68812-s2a-fast-mode-pricing.ts`, `tests/provider-wire/v68812-s2a-fast-mode-wire.ts` | Rewrite (lists), rule 19, money | The same made-up name for "no Fast mode"; the real GPT-6.3 Astra is sent Fast when asked. |
+| `tests/exact-models/v68812-s2b-model-sheet.ts` | Rewrite (two lists), rule 19 | GPT-6.3 Astra leads its line, so GPT-6.2 Astra is older. |
+| `tests/support/new-models-layout/entry.tsx` | Rewrite (one filter), rule 19 | A card in the closed "Wired in recently" fold has no box to measure. |

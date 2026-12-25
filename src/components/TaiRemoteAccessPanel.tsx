@@ -105,7 +105,7 @@ export function TaiRemoteAccessPanel() {
           </div>)}
           <ul className="ui-list">{active.length ? active.map(d => (
             <li key={d.id} className="ui-list-row" data-remote-device={d.id}>
-              <div><div className="ui-list-title">{d.name}{d.keyed ? <> <Badge>Own key</Badge></> : null}</div><div className="ui-list-meta">Paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)}</div>{d.brain ? <div className="ui-list-meta" data-remote-device-brain>Its own messages go to {d.brain}, within the daily limit. Yours here do not.</div> : null}</div>
+              <div><div className="ui-list-title">{d.name}{d.keyed ? <> <Badge>Own key</Badge></> : null}</div><div className="ui-list-meta">Paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)}</div>{d.brain ? <div className="ui-list-meta" data-remote-device-brain>Its own messages go to {d.brain}, with the conversation before them, within the daily limit. The brain you chose here stays as it is.</div> : null}</div>
               <Button size="sm" variant="danger" disabled={busy} onClick={() => void post('devices/revoke', { id: d.id })}>Remove</Button>
             </li>)) : <li className="ui-list-row"><span className="ui-list-meta">No paired phones.</span></li>}</ul>
         </Surface>

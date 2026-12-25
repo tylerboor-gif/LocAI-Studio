@@ -1,45 +1,39 @@
-# v6.8.8.13 session 4 is built: an 8-minute check
+# v6.8.8.13 session 5 is built: a 12-minute check
 
 > **No Swift changed.** macOS asks you for nothing, and no Mac app is rebuilt.
 
-**CI is green:** run [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) on `83b5e066`. You can begin.
+**CI:** CI_RUN_LINK
 
 ## Before you start
 
 1. Pull `claude/stoic-wright-a45yj5` in GitHub Desktop.
-2. Restart LocAI's launcher and reload the page. The launcher and Vite both changed, so a reload alone is not enough.
+2. Restart LocAI's launcher and reload the page. The launcher changed, so a reload alone is not enough.
 
-Cost: a few cents, for two short Claude replies.
+Cost: a few cents if you ask with Claude. The optional GPT Live minute is about 5 cents, plus a little if she uses a tool.
 
 ## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 1 | TIA › Settings › System & Remote, scroll to Remote access | "This window's link: Connected". The daily limit for your phone reads 5 |
-| 1 to 3 | Turn **Remote access** on (it needs your Tailscale login first). Then turn **Zero-egress** on (TIA › Abilities › Overview) and come back | "Your phone's link" goes from Ready to **Blocked**. "This window's link" stays **Connected** |
-| 3 to 4 | Turn Zero-egress off again | "Your phone's link" is Ready |
-| 4 to 6 | Close every LocAI tab, wait 30 seconds, and run the line below. Then open LocAI again and go to TIA › Companion | Her answer in Terminal. Then "While LocAI was closed", your question and her answer, in the conversation. **Got it** puts them away |
-| 6 to 8 | TIA with **Claude Sonnet 5.6** as her paid model (Apple + Paid Cloud). Ask a real question, then a second one that follows it. Look at **TIA session usage** in her side rail | After the second reply: "… tokens in (… **read from the cache**)". A quick question Apple answers on this Mac shows no such line: ask one that needs thought |
+| 0 to 4 | TIA › Abilities › Permissions & Sources › Mac & files: turn on **Read LocAI's source code** (for Claude, also **Cloud may see**). Ask TIA: "Look up where paidBudget is defined in your own code and tell me what it does" | A real file and line (`src/utils/tai/brains/paidBrain.ts`), and that her paid calls are tracked, not limited |
+| 4 to 6 | Open the model picker in Interact, then in Projects, Roundtable, the Hub and Squad | **GPT-6.3 Astra** is there. No Pro mode, no Ultrafast; Fast is offered |
+| 6 to 8 | TIA's side rail. Optional: with OpenAI connected, **Cloud voice sessions** on and Zero-egress off, pick **GPT Live**, 1 minute, say one sentence, press Stop after 15 seconds | A GPT Live card with "How soon she speaks" and a voice list (Marin). She answers aloud; the cost appears in the top bar |
+| 8 to 10 | TIA › Settings › System & Remote. Then TIA › Companion, and look in the rail for Apple Intelligence | No large empty gap under the short cards. No "Companion" heading. Apple Intelligence is under **More brains** |
+| 10 to 12 | Look at Mini-TIA on a page with a wide header row. Open New models | She can sit in the empty part of the header and never covers its words or buttons. Finished models are under **Wired in recently** |
 
-For minute 4, in Terminal:
-
-```bash
-curl -s http://127.0.0.1:8890/tai/home/turn -H 'X-LocAI-Client: locai-app' -H 'Content-Type: application/json' -d '{"text":"What time is it?"}'
-```
-
-If "This window's link" says "Not connected" for more than a few seconds, the launcher or Vite is still the old one: restart it.
+If GPT Live fails to start, send me the words on screen. It has never spoken to OpenAI, so this is the most likely thing to need a fix.
 
 ## Know before you go on
 
-- **Your phone now reaches TIA with LocAI closed.** The page at `/remote/` works as before, with one change: it can no longer approve something that sends, deletes or spends. That card comes up on this Mac.
-- **There is no new phone screen yet.** v6.8.8.14 is the first to use the link from an iPhone. Pairing with three words is ready for it.
-- **An older bug is fixed:** any web page could have crashed the launcher with one image address.
+- **Your phone may now choose a paid brain** for its own messages, under its daily limit. Your choice on the Mac is not changed by it. System & Remote shows which brain a phone uses.
+- **An older hole is closed:** the launcher could be led to read a file outside LocAI's folder, or a settings file with secrets in `scripts`.
+- **The next new tool for TIA needs room made.** The private cloud's limit is nearly full.
 
 ## Status and links
 
-- Report: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md). Earlier: [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md), [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.13/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- Next: session 5's kickoff (TIA Home continued, then the close).
+- Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). Earlier: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md), [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md), [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.13/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+- Next: this check, then Gate Z closes v6.8.8.13.
 
-## Questions for Ty
+## Questions for you
 
-1. **May your phone choose a paid brain when none is chosen?** I built no: it may swap one paid brain for another or go back to a free one. The choice is hers for your turns at the Mac too, and those have no limit. If you want it, I would let a phone's choice count for the phone's own messages only.
+1. **Two abilities read LocAI's code:** the new "Read LocAI's source code" (Mac & files) and the older "Read LocAI's own source" (Web & browser). Remove the older one, or merge them?

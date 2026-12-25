@@ -492,7 +492,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     cut: () => { if (egress()) server?.closeAllConnections?.(); },
     cancelQueued(id) { const t = turns.get(id); if (!t || t.status !== 'queued') return false; settleHeld(t, undefined); Object.assign(t, { status: 'cancelled', reason: 'Stopped from your phone.', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === id) inbox.splice(i, 1); return true; } });
 
-  const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map((d) => ({ ...publicDevice(d), ...(picks.has(d.id) ? { brain: picks.get(d.id).name } : {}) })), killedAt: state.killedAt,
+  const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map((d) => ({ ...publicDevice(d), ...(pickFor(d) ? { brain: pickFor(d).name } : {}) })), killedAt: state.killedAt,
     pairing: pairing && now() < pairing.expiresAt ? { active: true, expiresAt: pairing.expiresAt } : { active: false }, relayOnline: relayOnline(), loadError: state.loadError ?? null, routes: REMOTE_ROUTES, events: events.slice(-20), askPing: lastPing,
     blocked: egress(), spend: spend.view(), pairs: [...waitingPairs.values()].filter((p) => p.words && now() < p.expiresAt).map(({ id, name, words, expiresAt }) => ({ id, name, words, expiresAt })), link: link?.view() ?? null });
 

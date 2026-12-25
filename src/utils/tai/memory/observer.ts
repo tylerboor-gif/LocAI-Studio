@@ -11,6 +11,7 @@ import { learnFromTurn } from './learner';
 import { memoryUsed, memoryCorrect, memorySessionEnded, memorySessionActive, type EndedSession } from './client';
 import { takeRecall, usedMemories, correctionOf, correctedMemory, noteUsedForNext, peekWhich, takeWhich } from './usage';
 import { effectiveRestrictions } from '../sourcePolicy';
+import { LOCAI_CODE_TOOL_NAME } from '../turn/tools';   // v6.8.8.13 s5 (Gate A)
 import { deliveredText } from '../brains/appleBrain';
 import { scheduleHandoverNote } from './handoverNote';
 import { summaryToSave, takeRollingSummary, leftOutTurns, wordless, actionNotDone, cutOffReply, notDoneExchanges } from './rollingSummary';
@@ -30,7 +31,7 @@ type EndedTurn = EndedSession['turns'][number];
 /** Each turn's delivered words, and whether a private source touched it (every turn, echoes included). */
 function endedTurns(s: TaiSessionV1): EndedTurn[] {
   const eff = effectiveRestrictions(s.turns);
-  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length || (t.role === 'assistant' && t.route?.desktopRead?.ok) /* v6.8.8.10 s2 (Gate A): what he copied or has open is data, never his statement */ ? { restricted: true } : {}), ...(unsure ? { unsure } : {}), ...(t.role === 'user' && keptInTurn(t.id) ? { kept: true as const } : {}) }; }).filter(t => t.text);
+  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length || (t.role === 'assistant' && (t.route?.desktopRead?.ok /* v6.8.8.10 s2 (Gate A): what he copied or has open is data, never his statement */ || (t.route?.deepTool?.ran === LOCAI_CODE_TOOL_NAME && t.route.deepTool.outcome === 'read') /* v6.8.8.13 s5 (Gate A): nor is LocAI's source */)) ? { restricted: true } : {}), ...(unsure ? { unsure } : {}), ...(t.role === 'user' && keptInTurn(t.id) ? { kept: true as const } : {}) }; }).filter(t => t.text);
 }
 /** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's, from the turn's own record (appleSpeechAdapter sets it
  *  on voiceTiming); such a turn is not noticed on the Mac (noticer.mjs). Never from its words. */

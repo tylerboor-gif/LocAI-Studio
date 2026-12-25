@@ -224,6 +224,8 @@ export const RECALL_PAST_TOOL = fn(RECALL_PAST_TOOL_NAME, `Search ${him}'s saved
    paid brain or a cloud voice only with "LocAI's own source code" on in what it may see. Up to four reads a turn (turn/deepTools.ts), so a search
    can be followed by the lines it found. Kept short: the private cloud takes 16,384 characters of tools in all. */
 export const LOCAI_CODE_TOOL_NAME = 'locai_code';
+/** The id of what a locai_code call gave a turn, in its host data: there after every such call, read or not. */
+export const LOCAI_CODE_ITEM = 'locai-code';
 export const LOCAI_CODE_TOOL = fn(LOCAI_CODE_TOOL_NAME, `Read LocAI's own source code when ${him} asks how you or LocAI work inside, or where something is in the code. search or outline first, then read_range the exact lines. Never guess a path, a line number or what code says.`,
   { action: { type: 'string', enum: Object.freeze(['search', 'outline', 'read_range']), description: 'outline: the names in one file. read_range: up to 160 of its lines.' },
     query: { type: 'string', description: 'search: a symbol or a few keywords.' }, path: { type: 'string', description: 'The file, as src/utils/tai/host.ts.' },

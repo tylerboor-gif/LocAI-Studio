@@ -18,6 +18,9 @@ import type { Provider } from './modelCapabilities';
 import { authoritativeLifecycle } from './modelLifecycle';
 import { profileFor } from './modelProfile';
 import { generativeSentFields, type GenerativeField } from './wireFields';
+import { OPENAI_LIVE_MODEL } from '../../scripts/openai-live-wire.mjs';
+import { GEMINI_LIVE_MODELS } from '../../scripts/gemini-live-wire.mjs';
+import { XAI_VOICE_MODEL } from './tai/xaiRealtimeProtocol';
 import { modelClassFrom, seedFor, ALERTING_CLASSES, HUB_CANDIDATE_CLASSES, type LifecycleState, type ModelClass } from '../data/modelLifecycleRegistry';
 
 export type QualificationState = 'discovered' | 'unqualified' | 'researched' | 'candidate' | 'qualified' | 'supported';
@@ -239,8 +242,11 @@ export function reconcileRawId(provider: Provider, id: string, known = knownIds(
   if (seed) return { lifecycle: seed.state, modelClass, replacement: seed.replacement, lifecycleSource: seed.source };
   if (!ALERTING_CLASSES.includes(modelClass)) return { lifecycle: 'ignored', modelClass, lifecycleSource: 'non-alerting class (embedding / moderation / internal)' };
   if (base !== id) return { lifecycle: 'alias', modelClass, aliasOf: base, lifecycleSource: 'dated snapshot (base unresolved)' };
+  // v6.8.8.13 s5 (Gate B2): a voice TIA's own cards already speak with is not new. Its price is by the minute or by the session, kept with the card.
+  if (TIA_VOICES[provider]?.includes(id)) return { lifecycle: 'supported', modelClass, lifecycleSource: 'One of TIA\'s cloud voices' };
   return { lifecycle: 'new', modelClass };
 }
+const TIA_VOICES: Partial<Record<Provider, readonly string[]>> = { openai: [OPENAI_LIVE_MODEL], gemini: GEMINI_LIVE_MODELS, xai: [XAI_VOICE_MODEL] };
 
 const storedFacts = (provider: Provider, id: string): RawModelFacts | undefined => load().find(d => d.provider === provider && d.model === id)?.facts;
 /** v6.8.8.5 session 4 (Gate G): the kind of a model as LocAI knows it: its record, else what its provider's list said when it

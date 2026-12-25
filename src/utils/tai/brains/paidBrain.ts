@@ -280,7 +280,7 @@ export async function paidRead(m: PaidModel, system: string, prompt: string, o: 
 /** F6/L1: a short one-text ask of the paid brain (the query writer's one line), metered like any paid turn. Throws when it
  *  cannot answer; the caller hands on to the next writer. */
 export async function paidAsk(system: string, prompt: string, signal: AbortSignal, engines: PaidEngines = {}, conversation?: string): Promise<string> {
-  const ready = paidReadiness();
+  const ready = paidReadiness({ signal });   // v6.8.8.13 s5 (Gate 0): the paid brain of the turn this is asked for
   if (!ready.ready) throw new Error(ready.reason);
   const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
   const low = m.levels.includes('low') ? 'low' : m.defaultLevel;

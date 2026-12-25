@@ -1,3 +1,21 @@
+# v6.8.8.13 session 5: a phone's own paid brain, TIA reads LocAI's code, GPT-6.3 Astra, GPT Live, five page fixes (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
+
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). CI: CI_RUN_LINK **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
+
+| Gate | State |
+|---|---|
+| The kickoff | `f351b595` (skip marker) |
+| Gate 0: a paired phone's own paid brain, under its daily limit | `a115898d` (skip marker); tests in `4e81fb05` |
+| Gate B1: GPT-6.3 Astra | `a115898d` |
+| Gate C: five page fixes | `a115898d`; tests in `4e81fb05` |
+| Gate A: `locai_code`, off by default; two holes in the launcher's reads closed | `a115898d`, `4e81fb05` (skip marker) |
+| Gate B2: GPT Live 1.2 as a cloud voice | `4e81fb05` |
+| The CI push | `CI_PUSH_SHA` |
+
+Your ruling (24 December): a paired phone may choose a paid brain while the Mac is on a free one, for the phone's own messages only, under the phone's daily limit.
+
+Not done and not claimed: owner-Mac acceptance; **GPT Live has never spoken to OpenAI**; a real call to GPT-6.3 Astra; a phone's paid pick on a real iPhone; the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.13 session 4: TIA Link, one live line to TIA for the window, TIA Home and a paired phone (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
 Kickoff: [SESSION_4](docs/build-contract/v6.8.8.13/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md). CI run [51674316628](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51674316628) on `df92ac28` was red on 3 test files, all fixed. The fix's run [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) on `83b5e066`: green, 9 passed, 0 failed. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.

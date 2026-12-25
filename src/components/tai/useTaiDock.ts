@@ -454,11 +454,12 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     };
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
       if (performance.now() < fillUntil && records.some(r => r.type === 'childList' && !dock.contains(r.target))) whenQuiet();
-      // C4: something arrived in, or left, a head strip she may be standing in: measured again (she stays unless it claims her spot)
-      if (records.some(r => r.type === 'childList' && r.target instanceof Element && !!r.target.closest(HEAD_STRIP))) { queue('mutation'); return; }
+      // C4: something arrived in, or left, a head strip she may be standing in, or its words changed (another chat's title): measured again (she stays
+      // unless it claims her spot)
+      if (records.some(r => (r.type === 'childList' && r.target instanceof Element && !!r.target.closest(HEAD_STRIP)) || (r.type === 'characterData' && !!r.target.parentElement?.closest(HEAD_STRIP)))) { queue('mutation'); return; }
       if (records.some(r => !dock.contains(r.target) && (r.type === 'attributes' ? r.target instanceof Element && r.target.matches(`${TAI_HARD}, .srail-zone, .app-shell`) : [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches(`${TAI_HARD}, ${ENTRY}`) || n.querySelector(`${TAI_HARD}, ${ENTRY}`)))))) queue('mutation');
     });
-    mo?.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open', 'style', 'data-rail', 'data-space'] });
+    mo?.observe(document.body, { attributes: true, childList: true, characterData: true, subtree: true, attributeFilter: ['class', 'hidden', 'open', 'style', 'data-rail', 'data-space'] });
     // Overlay rails move by CSS transform without resizing. Re-measure their final footprint.
     const transition = (e: TransitionEvent) => { if (e.target instanceof Element && e.target.matches(TAI_HARD)) queue('transition'); };
     document.addEventListener('transitionend', transition);

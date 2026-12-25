@@ -4,7 +4,7 @@
 // so they are made here, by the policy of OpenAI's own SDK (lib/live/transcript-grouping.mjs, 7.82.1):
 //   · her reply is over when he speaks half a second after it, or after two quiet seconds;
 //   · his turn is over when she starts to answer, or when a task of his is handed on (what a tool is asked is his whole sentence);
-//   · "mhm" said while she keeps talking is not a turn.
+//   · "mhm" said while she keeps talking is not a turn; "yes" said when she has stopped for him is.
 // Words he says over her are held until one of two things is known: she stopped (he interrupted her) or she went on (they are
 // his next turn). Nothing else he says is dropped. A piece that arrives late joins the turn it belongs to. Timers and events
 // only; no audio, no network.
@@ -27,7 +27,9 @@ export interface LiveTimers { set: (fn: () => void, ms: number) => unknown; clea
 const realTimers: LiveTimers = { set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) };
 
 export function createLiveTurns(sink: LiveTurnSink, timers: LiveTimers = realTimers) {
-  let seq = 0, his: Said | null = null, hisLast: Said | null = null, hers: Said | null = null, over: Said | null = null, timer: unknown = null, hushed = false, repliedSince = true;
+  let seq = 0, his: Said | null = null, hisLast: Said | null = null, hers: Said | null = null, over: Said | null = null, timer: unknown = null, hushed = false;
+  /** She has replied since his last finished turn; and whether the reply she is speaking answers that turn. */
+  let repliedSince = true, answering = false;
   const join = (s: Said, text: string, end: number) => { s.text += text; s.end = Math.max(s.end, end); };
   const ms = (s: Said) => Math.max(0, s.end - s.start);
   const quiet = () => { if (timer != null) timers.clear(timer); timer = null; };
@@ -36,6 +38,8 @@ export function createLiveTurns(sink: LiveTurnSink, timers: LiveTimers = realTim
     const s = his; his = null;
     if (s.text.trim()) { hisLast = s; repliedSince = false; sink.userFinal(s.id, s.text.trim(), false); }
   };
+  /** Only "I am listening", said while she was still speaking: never a turn of its own. */
+  const nodOver = () => !!over && !!hers && isNod(over.text) && over.start < hers.end;
   /** His words become his turn (still open: he may go on). */
   const open = (s: Said) => { his = s; sink.userPartial(s.id, s.text.trim()); };
   const endHers = (how: 'finished' | 'spoken-over' | 'stopped') => {
@@ -58,7 +62,10 @@ export function createLiveTurns(sink: LiveTurnSink, timers: LiveTimers = realTim
     heard(text: string, start: number, end: number) {
       if (!text) return;
       if (hers) {
-        if (start < hers.start && hisLast && !over) { join(hisLast, text, end); sink.userFinal(hisLast.id, hisLast.text.trim(), true); return; }   // late: it belongs to what she is answering
+        if (start < hers.start && !over) {   // it was said before she began, and arrives late
+          if (answering && hisLast) { join(hisLast, text, end); sink.userFinal(hisLast.id, hisLast.text.trim(), true); return; }   // the rest of what she is answering
+          if (end <= hers.start) { his = { id: `openai-user-${++seq}`, text, start, end }; settleHis(); repliedSince = answering = true; return; }   // all of what she is answering: his turn, not the last one's
+        }
         if (over) join(over, text, end); else over = { id: `openai-user-${++seq}`, text, start, end };
         if (over.start - hers.end >= TURN_GAP_MS) giveHim(); else wait(isNod(over.text) ? REPLY_QUIET_MS : TURN_GAP_MS + ms(over));
         return;
@@ -70,10 +77,10 @@ export function createLiveTurns(sink: LiveTurnSink, timers: LiveTimers = realTim
     /** A piece of hers. */
     spoke(text: string, start: number, end: number) {
       if (!text || hushed) return;
-      if (hers && over && !(isNod(over.text) && over.start < hers.end + TURN_GAP_MS) && start - hers.end >= TURN_GAP_MS) giveHim();   // she stopped for him; this is her answer
+      if (hers && over && start - hers.end >= TURN_GAP_MS) giveHim();   // she stopped for him; this is her answer
       if (hers && over && isNod(over.text)) over = null;   // she went on
       if (!hers) {
-        settleHis();
+        settleHis(); answering = !repliedSince;
         hers = { id: `openai-${++seq}`, text: '', start, end };
         repliedSince = true; sink.replyStarted(hers.id);
       }
@@ -81,13 +88,13 @@ export function createLiveTurns(sink: LiveTurnSink, timers: LiveTimers = realTim
       wait(REPLY_QUIET_MS + Math.max(0, end - start));
     },
     /** A task of his was handed on, or he typed: what he said until now is his whole turn. */
-    settle() { if (over && !hers) { open(over); over = null; } settleHis(); },
+    settle() { if (over && !nodOver()) giveHim(); settleHis(); },
     /** Stop: her reply ends here, and nothing more of it is taken until `unhush`. */
-    hush() { const words = over; over = null; endHers('stopped'); hushed = true; if (words?.text.trim() && !isNod(words.text)) open(words); },
+    hush() { const words = nodOver() ? null : over; over = null; endHers('stopped'); hushed = true; if (words?.text.trim()) open(words); },
     /** He spoke or typed after Stop: she may speak again. */
     unhush() { hushed = false; },
     /** The conversation ends: what is open is kept as it stands. */
-    end() { const words = over; over = null; endHers('stopped'); settleHis(); if (words?.text.trim() && !isNod(words.text)) { his = words; settleHis(); } quiet(); },
+    end() { const words = nodOver() ? null : over; over = null; endHers('stopped'); settleHis(); if (words?.text.trim()) { his = words; settleHis(); } quiet(); },
     get reply(): string | null { return hers?.id ?? null; },
     get lastWords(): { id: string; text: string } | null { return hisLast ? { id: hisLast.id, text: hisLast.text.trim() } : null; },
   };

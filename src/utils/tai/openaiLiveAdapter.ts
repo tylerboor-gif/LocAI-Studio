@@ -25,7 +25,7 @@ import { BRAIN_MANIFESTS } from './brains/manifests';
 import { createLiveTurns, type LiveTimers } from './openaiLiveTurns';
 import type { LivePeer } from './openaiLivePeer';
 import type { RealtimeToolDeclaration } from '../../../scripts/tai-native/realtime-tools.d.mts';
-import { OPENAI_LIVE_APPEND_CHARS, OPENAI_LIVE_HELPER_MODEL, OPENAI_LIVE_MODEL, OPENAI_LIVE_VOICES, OPENAI_LIVE_VOICE_DEFAULT, openaiLiveSeconds, openaiLiveTimeUsd, type OpenaiLiveEagerness, type OpenaiLiveUsage } from '../../../scripts/openai-live-wire.mjs';
+import { openaiLivePieces, OPENAI_LIVE_HELPER_MODEL, OPENAI_LIVE_MODEL, OPENAI_LIVE_VOICES, OPENAI_LIVE_VOICE_DEFAULT, openaiLiveSeconds, openaiLiveTimeUsd, type OpenaiLiveEagerness, type OpenaiLiveUsage } from '../../../scripts/openai-live-wire.mjs';
 
 /** What the launcher is asked for (scripts/locai-openai-live-broker.mjs), without the key. */
 export interface LiveSessionAsk { sdp: string; persona: string; voice: string; eagerness: OpenaiLiveEagerness; tools: ReadonlyArray<RealtimeToolDeclaration>; capMs: number }
@@ -38,11 +38,11 @@ export const launcherLiveSession = (getKey: () => string | undefined, fetchImpl:
     r = await fetchImpl('/launcher/tai/openai/live-session', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, signal,
       body: JSON.stringify({ purpose: 'tai-live-session', audioEgressConsent: true, ...ask, ...(getKey() ? { apiKey: getKey() } : {}) }) });
   } catch (e) { if (signal.aborted) throw e; throw new TaiBrokerError('launcher', 'The LocAI launcher is not reachable. Restart LocAI (npm run dev); nothing was sent to OpenAI.'); }
-  const b = await r.json().catch(() => null) as { kind?: string; sessionId?: string; sdp?: string; error?: string } | null;
+  const b = await r.json().catch(() => null) as { kind?: string; sessionId?: string; sdp?: string; error?: string; maybeMade?: boolean } | null;
   if (r.ok && typeof b?.sessionId === 'string' && typeof b.sdp === 'string') return { sessionId: b.sessionId, sdp: b.sdp };
   const kind = KINDS.find(k => k === b?.kind);
   if (!kind) throw new TaiBrokerError('launcher', `The LocAI launcher did not answer (HTTP ${r.status}). Restart LocAI; nothing was sent to OpenAI.`, r.status);
-  throw new TaiBrokerError(kind, b?.error ?? `GPT Live is not available (HTTP ${r.status}).`, r.status);
+  throw Object.assign(new TaiBrokerError(kind, b?.error ?? `GPT Live is not available (HTTP ${r.status}).`, r.status), b?.maybeMade === true ? { maybeMade: true } : {});
 };
 export type LiveReadiness = { state: 'ready' | 'launcher-offline' | 'credential-missing'; reason?: string };
 /** Is the launcher there, and is there a key? Asks nothing of OpenAI. */
@@ -81,6 +81,8 @@ export interface OpenaiLiveOptions {
   toolList?: () => ReadonlyArray<RealtimeToolDeclaration>;
   runTool?: (call: { id: string; name: string; args: unknown }, o: { offered: readonly string[]; text: string; sessionId?: string; turnId?: string; signal?: AbortSignal; look?: (what: string) => Promise<{ ok: boolean; output: string; outcome: string }> }) => Promise<LiveToolRun>;
   look?: LiveLook;
+  /** Nothing may leave this Mac now (Zero-egress): the connection is cut with no goodbye. */
+  cloudBlocked?: () => boolean;
   /** The photo made small enough for one message, as base64; null when it cannot be. */
   fit?: (dataUri: string, maxBytes: number) => Promise<{ base64: string; mime: string } | null>;
   now?: () => number; timers?: LiveTimers; connectTimeoutMs?: number; closeWaitMs?: number;
@@ -96,6 +98,8 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
   const now = opts.now ?? (() => Date.now()), rates = openaiLiveRates();
   let ctx: TaiAdapterConnectContext | null = null, peer: LivePeer | null = null, closing = false, voice: string = OPENAI_LIVE_VOICE_DEFAULT, resolvedModel: string | null = null;
   let madeAt: number | null = null, reported: OpenaiLiveUsage | null = null, pausedMs = 0, pausedAt: number | null = null, helper = 0, helperUnknown = false;
+  /** The launcher has been asked for a session: from here one may exist, and be billed, whatever comes back. */
+  let asked = false, opening: Promise<void> | null = null;
   let started: (() => void) | null = null, refused: ((e: Error) => void) | null = null, closed: (() => void) | null = null;
   let offered: readonly string[] = [], typed: { id: string; text: string } | null = null, calls = 0;
   const unexpected: string[] = [], running = new Map<string, AbortController>(), work = new Map<string, { open: number; done: boolean; any: boolean }>();
@@ -134,6 +138,9 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
     },
   }, opts.timers);
 
+  /** A session exists, or may (Stop, or no answer, while the launcher was asking): it is billed from now, whatever happens next,
+   *  so the meter and the receipt start here. Once. */
+  const made = () => { if (madeAt != null) return; madeAt = now(); tell({ type: 'session.connected', at: madeAt, model: { requested: OPENAI_LIVE_MODEL, resolved: null } }); };
   const fail = (reason: string, retryable = true) => {
     if (closing) return;
     turns.end();
@@ -155,7 +162,7 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
   const task = (id: string) => { let t = work.get(id); if (!t) { t = { open: 0, done: false, any: false }; work.set(id, t); } return t; };
   /** Every call of a step is answered, and only then is it asked to go on: once. */
   const goOn = (id: string) => { const t = work.get(id); if (!t || !t.done || t.open) return; work.delete(id); if (t.any && !closing) send({ type: 'response.create' }); };
-  const answer = (callId: string, output: unknown) => send({ type: 'response.item.create', event_id: `answer-${callId}`.slice(0, 120), item: { type: 'function_call_output', call_id: callId, output } });
+  const answer = (callId: string, output: unknown, mark = 'answer-') => send({ type: 'response.item.create', event_id: `${mark}${callId}`, item: { type: 'function_call_output', call_id: callId, output } });
   function runCall(taskId: string, item: { call_id?: unknown; name?: unknown; arguments?: unknown }) {
     const c = ctx, callId = String(item.call_id ?? '').slice(0, 128), name = String(item.name ?? '').slice(0, 64);
     if (!c || !callId || running.has(callId)) return;
@@ -243,8 +250,11 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
       case 'error': {
         const x = e.error as { message?: string; code?: string; type?: string; client_event_id?: string } | undefined, words = `OpenAI: ${x?.message ?? x?.code ?? 'error'}`.slice(0, 300);
         if (refused) { refused(new Error(words)); break; }
-        // A refused command does not end a Live session: it is counted. A photo's refusal is answered in words, or her task would wait for ever.
+        // A refused command does not end a Live session: it is counted. What was lost by it is said, or she would wait for a
+        // result for ever, or answer words she never got.
         const command = x?.client_event_id ?? (typeof e.client_event_id === 'string' ? e.client_event_id : null);
+        if (command?.startsWith('answer-')) { answer(command.slice(7), 'LocAI has the result but could not hand it to you. Say so.', 'words-'); send({ type: 'response.create' }); }
+        else if (command?.startsWith('typed-')) send({ type: 'session.instructions.append', delegation_id: null, content: 'Part of what he typed did not reach you. Tell him so, and ask him to send it again in smaller pieces.' });
         if (command || x?.type === 'invalid_request_error') { unexpected.push(`refused:${String(x?.code ?? x?.type ?? 'command').slice(0, 60)}`); if (unexpected.length > 50) unexpected.shift(); break; }
         fail(words, !/auth|api_key|permission|quota|billing/i.test(`${x?.code} ${x?.type}`));
         break;
@@ -285,7 +295,7 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
       if (!OPENAI_LIVE_VOICES.some(v => v.id === chosen)) throw new Error('Not a GPT Live voice; choose one from its list before starting.');
       ctx = c; voice = chosen;
       // Stop aborts first: what was being said is kept, and nothing more is heard here or there.
-      c.signal.addEventListener('abort', () => { turns.end(); quiet(); }, { once: true });
+      c.signal.addEventListener('abort', () => { if (asked) made(); turns.end(); quiet(); }, { once: true });
       const tools = (opts.toolList?.() ?? []).filter(t => (c.consent?.tools ?? []).includes(t.name));
       offered = tools.map(t => t.name);
       const p = opts.peer(); peer = p; p.onEvent(onEvent);
@@ -294,14 +304,15 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
       try {
         const sdp = await p.offer();
         if (c.signal.aborted) return;
-        const made = await opts.open({ sdp, persona: personaFor(BRAIN_MANIFESTS['openai-live'], c.behavior?.text).text, voice, eagerness: opts.eagerness ?? 'medium', tools, capMs: c.consent?.capMs ?? 0 }, c.signal);
-        // The session exists now and is billed from now, whatever happens next: the meter and the receipt start here.
-        madeAt = now(); emit({ type: 'session.connected', at: madeAt, model: { requested: OPENAI_LIVE_MODEL, resolved: null } });
+        asked = true;
+        const session = await opts.open({ sdp, persona: personaFor(BRAIN_MANIFESTS['openai-live'], c.behavior?.text).text, voice, eagerness: opts.eagerness ?? 'medium', tools, capMs: c.consent?.capMs ?? 0 }, c.signal);
         if (c.signal.aborted) return;
+        made();
         const ready = new Promise<void>((resolve, reject) => { started = resolve; refused = reject; timer.id = setTimeout(() => reject(new Error('GPT Live did not start in time. The session was billed for at least 15 seconds.')), opts.connectTimeoutMs ?? 20_000); });
-        await Promise.all([p.accept(made.sdp, c.signal), ready]);
-      } catch (e) { shut(); throw e; }
-      finally { clearTimeout(timer.id); started = refused = null; }
+        opening = Promise.all([p.accept(session.sdp, c.signal), ready]).then(() => undefined);
+        await opening;
+      } catch (e) { if ((e as { maybeMade?: boolean })?.maybeMade) made(); asked = false; shut(); throw e; }   // refused outright: nothing was made, nothing is owed
+      finally { clearTimeout(timer.id); started = refused = null; opening = null; }
     },
     async startCapture() {
       const c = ctx, p = peer; if (!c || !p || closing) return;
@@ -313,12 +324,14 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
     async stopCapture() { peer?.microphoneOff(); emit({ type: 'mic.stopped', at: now(), reason: 'stop' }); },
     async sendText(turnId, text) {
       if (closing || !peer) throw new Error('Start this GPT Live session first.');
+      if (opening) await opening;   // typed while the connection opens: it waits for it
+      if (closing || !peer) throw new Error('GPT Live ended before your typed words reached it.');
       turns.settle(); listen(); typed = { id: turnId, text }; calls = 0;
       // Typed words reach Live as text context, in pieces of the size it takes; then she is asked to answer them.
-      const parts: string[] = []; for (let i = 0; i < text.length; i += OPENAI_LIVE_APPEND_CHARS) parts.push(text.slice(i, i + OPENAI_LIVE_APPEND_CHARS));
-      const sent = parts.every((part, i) => send({ type: 'session.thinking.append', delegation_id: null, content: `${parts.length > 1 ? `He typed (part ${i + 1} of ${parts.length}): ` : 'He typed: '}${part}` }))
+      const parts = openaiLivePieces(text);
+      const sent = parts.every((part, i) => send({ type: 'session.thinking.append', event_id: `typed-${turnId}-${i}`, delegation_id: null, content: `${parts.length > 1 ? `He typed (part ${i + 1} of ${parts.length}): ` : 'He typed: '}${part}` }))
         && send({ type: 'session.instructions.append', delegation_id: null, content: 'Answer what he just typed, aloud, now.' });
-      if (!sent) throw new Error('GPT Live could not be given your typed words.');
+      if (!sent) { fail('GPT Live could not be given your typed words.'); throw new Error('GPT Live could not be given your typed words.'); }
     },
     async interrupt(id) {
       if (closing || (id && turns.reply && id !== turns.reply)) return;
@@ -329,7 +342,7 @@ export function createOpenaiLiveAdapter(opts: OpenaiLiveOptions): TaiVoiceAdapte
       if (closing) { shut(); return; }
       turns.end(); quiet(); closing = true;
       const p = peer;
-      if (p && reason !== ZERO_EGRESS_STOP) {   // told to close, OpenAI ends the bill there; without it, it ends when the connection is seen to be gone
+      if (p && reason !== ZERO_EGRESS_STOP && !opts.cloudBlocked?.()) {   // told to close, OpenAI ends the bill there; without it, it ends when the connection is seen to be gone
         const done = new Promise<void>(resolve => { closed = resolve; });
         if (p.send({ type: 'session.close' })) await Promise.race([done, new Promise<void>(resolve => { setTimeout(resolve, opts.closeWaitMs ?? 800); })]);
       }

@@ -19,7 +19,7 @@ import { approvalSummary } from '../origin/approvalSummary';
 import { setRemotePresence } from './remotePresence';
 import { requestToolApproval } from '../../toolApproval';
 import { paidSpendRows } from '../brains/paidSpend';
-import { admitPaidChoice, type PaidChoice } from '../brains/paidChoice';
+import { admitPaidChoice, paidChoice, paidChoiceFor, type PaidChoice } from '../brains/paidChoice';
 import { canonicalJson } from '../../../../scripts/remote/tia-link-protocol.mjs';
 
 type Fetch = typeof fetch;
@@ -50,11 +50,11 @@ export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null
 }
 
 /** Everything a phone's message was billed for: her answer, and what she looked up for it (its rows in her spend, by its conversation). */
-function spentSince(from: number, conversation: string | null, reply: number | null | undefined): { spentUsd?: number | null; unpriced?: number } {
+function spentSince(from: number, conversation: string | null, reply: number | null | undefined, /** a paid reply is still being written: it will be billed, and nobody knows how much */ unfinished = false): { spentUsd?: number | null; unpriced?: number } {
   const rows = conversation ? paidSpendRows().filter(r => r.at >= from && r.conversation === conversation) : [];
-  if (!rows.length) return reply === undefined ? {} : { spentUsd: reply };
+  if (!rows.length) return unfinished ? { spentUsd: null } : reply === undefined ? {} : { spentUsd: reply };
   const known = rows.filter(r => typeof r.usd === 'number' && Number.isFinite(r.usd));
-  return { spentUsd: known.reduce((n, r) => n + r.usd!, 0), unpriced: rows.length - known.length };
+  return { spentUsd: known.reduce((n, r) => n + r.usd!, 0), unpriced: rows.length - known.length + (unfinished ? 1 : 0) };
 }
 /* The number of the last Stop that came over TIA Link. Cause: the long poll forgot what it had seen while it rested, so a Stop sent in the
    second after the line broke was taken for an old one and stopped nothing. */
@@ -62,7 +62,12 @@ let stopSeen = 0;
 export const noteStopSeen = (seq: unknown): void => { if (typeof seq === 'number' && seq > stopSeen) stopSeen = seq; };
 
 /** Gate 0: the brain the phone chose, as LocAI's records allow it now. One they no longer allow is no choice: the Mac's own brain answers. */
-const phonesBrain = (item: Item): { paid?: PaidChoice } => { if (!item.paid) return {}; try { return { paid: admitPaidChoice(item.paid) }; } catch { return {}; } };
+/** Its web search and its fast price are only what is on at the Mac now: turned off here, they are off for the phone's next message too. */
+const phonesBrain = (item: Item): { paid?: PaidChoice } => {
+  if (!item.paid) return {};
+  const mac = paidChoice(), { fast, tools, ...chosen } = item.paid;
+  try { return { paid: admitPaidChoice({ ...chosen, tools: (tools ?? []).filter(t => mac?.tools?.includes(t)), ...(fast && mac?.fast ? { fast: true } : {}) }) }; } catch { return {}; }
+};
 
 /** Runs one phone's message through TIA's normal typed path and posts what came of it. */
 export function createRemoteRunner(d: RunnerDeps) {
@@ -133,7 +138,11 @@ export function createRemoteRunner(d: RunnerDeps) {
       const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
-      const reply = await replyFor(out.turnId, out.done, item.id), now = d.session(), spent = spentSince(from, now.sessionId ?? null, spentOfReply(replyTo(out.turnId), now.mode));
+      const reply = await replyFor(out.turnId, out.done, item.id), now = d.session(), hers = replyTo(out.turnId);
+      /* v6.8.8.13 s5. Cause: after two minutes the phone is told she did not finish, and the $0.25 held for the message was given back, while the
+         paid call went on and was billed: a phone could pass its daily limit with slow answers. */
+      const unfinished = !!paidChoiceFor({ turnId: out.turnId }) && (!hers || (hers.textCompletedAt == null && hers.responseId === now.activeResponseId));
+      const spent = spentSince(from, now.sessionId ?? null, spentOfReply(hers, now.mode), unfinished);
       await post('outbox', reply != null ? { id: item.id, status: 'answered', reply, ...spent } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.', ...spent });
     } catch (e) {
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
