@@ -1,6 +1,6 @@
 # v6.8.8.13 "TIA Home": close
 
-**NOT RELEASED. Candidate.** Built in five sessions, then Gate Z.0 and Gate Z, on `claude/stoic-wright-a45yj5`, from `main` at `4a4e4ff5` (v6.8.8.12 merged). The close's CI: the run on this close's commit; its result is recorded in the commit after it. Pull request: opened from this branch into `main` (its number is on GitHub). Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
+**NOT RELEASED. Candidate.** Built in five sessions, then Gate Z.0 and Gate Z, on `claude/stoic-wright-a45yj5`, from `main` at `4a4e4ff5` (v6.8.8.12 merged). The close's CI: green on the first try, [51802383079](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51802383079) on `3a2e05a1`, 6 min 23 s, receipt valid (8 passed, 0 failed); 235 of 235 test files passed. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 9 more files wait for the milestone grid. Pull request: opened from this branch into `main` (its number is on GitHub). Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
 
 Built and checked on Linux and, by CI, on the sandbox Mac. No provider was called by the builder; $0. Swift changed in session 1, and by one slot in LocAI Vault in session 3. **None changed in this close: no app is rebuilt.** The native apps' own versions are unchanged.
 
@@ -62,7 +62,7 @@ Her brains on this Mac are looked at again by "Keep TIA ready"; nothing did that
 | [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) | `83b5e066` (S4) | Green |
 | [51703629585](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51703629585) | `ae899992` (S5) | Red; 5 test files |
 | [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) | `ccd0e12f` (S5) | Green |
-| This close | the close's one CI push (Gate Z) | recorded in the commit after it |
+| [51802383079](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51802383079) | `3a2e05a1` (this close) | Green; 235 of 235 test files; the lane's verdict E1, for the grid |
 
 ## Proven on Ty's Mac
 

@@ -36,7 +36,7 @@ curl -s http://127.0.0.1:8890/tai/home/turn -H 'X-LocAI-Client: locai-app' -H 'C
 
 ## Status and links
 
-- CI: the run on this close's commit; its result is recorded in the commit after it.
+- CI: green on the first try, [51802383079](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51802383079) on `3a2e05a1`, 6 min 23 s, receipt valid (8 passed, 0 failed); 235 of 235 test files passed. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 9 more files wait for the milestone grid.
 - Pull request: opened from this branch into `main` (its number is on GitHub).
 - Report: [CLOSEOUT](docs/build-contract/v6.8.8.13/CLOSEOUT.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
 - Next: v6.8.8.14, the free Home Screen app for your iPhone.
