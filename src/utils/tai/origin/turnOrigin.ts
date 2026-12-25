@@ -13,7 +13,7 @@ export type Approver = (capability: TaiCapability, args: Record<string, unknown>
 export type TurnOrigin =
   | { kind: 'local' }
   /** A paired remote device (Remote TAI page or the Ask TAI shortcut). `deviceName` is the owner's own label. */
-  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask' | /** v6.8.8.13 s4: TIA Link */ 'link'; lookSenses: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void>;
+  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask' | /** v6.8.8.13 s4: TIA Link */ 'link'; /** v6.8.8.14 s1: the launcher's name of this message (`asked` on TIA Link) */ item?: string; lookSenses: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void>;
     /** v6.8.8.13 s5 (Gate 0): the paid brain this phone chose for its own messages (brains/paidChoice.ts paidChoiceFor). */ paid?: import('../brains/paidChoice').PaidChoice }
   /** An owner-created trigger running unattended. `approve` never approves: it files a pending approval. */
   | { kind: 'trigger'; triggerId: string; name: string; allowCloud: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void> };
@@ -45,6 +45,8 @@ export function resolveOrigin(req: { turnId?: string; signal?: AbortSignal }): R
   if (req.turnId) return { origin: { kind: 'local' }, bound: true, turnId: req.turnId };
   return { origin: { kind: 'local' }, bound: false };
 }
+/** v6.8.8.14 s1: his message came over TIA Link, so she answers on that phone: the Mac shows the reply and says none of it aloud. */
+export const answeredOnPhone = (turnId: string | undefined): boolean => { const o = turnId ? byTurn.get(turnId)?.origin : undefined; return o?.kind === 'remote' && o.via === 'link'; };
 /** Remote or trigger turns still in flight (any of them makes unbound approval/look requests ambiguous). */
 export const nonLocalInFlight = (): number => [...byTurn.values()].filter(e => e.open && e.origin.kind !== 'local').length;
 export function originLabel(o: TurnOrigin): string {

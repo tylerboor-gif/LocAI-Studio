@@ -871,10 +871,13 @@ function startLauncher() {
     guard: (req) => { const g = ingressDecision(req, { port: LISTEN_PORT }); return g.ok ? guardRequest(req) : g; },
     setZeroEgress: async () => { const tai = await localServices.taiReady, r = readCloudRecord(tai.prefs()[CLOUD_PREFS_KEY]); tai.setPref(CLOUD_PREFS_KEY, JSON.stringify({ ...(r.state === 'ok' ? r.value : {}), zeroEgress: true })); },
     invokeVoice: async (op, args) => { const tai = await localServices.taiReady; await tai.native.ready('voice'); return (await tai.native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: op === 'remoteAudioStart' ? 15_000 : 5000 })).result; },
+    // v6.8.8.14 s1: is the Mac's own microphone open now (never starts LocAI Voice to ask), and her own voice, for the phone he spoke to.
+    macListening: async () => { const v = await (await localServices.taiReady).voiceLevels(); return (v.capturing === true || v.ambient === true) && v.remoteEars?.held !== true ? { ambient: v.ambient === true } : null; },
+    synthesize: async (what, onChunk, signal, info) => (await localServices.taiReady).pocket.synthesize(what, onChunk, signal, info),
     shelf: { folders: () => shelf.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => shelf.scan(id), read: (id, rel) => shelf.read(id, rel) },
     activity: async ({ kind, name, device }) => { const tai = await localServices.taiReady; tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: `link.${kind}.open`, title: kind === 'run' ? 'Showed a finished result on your phone' : 'Opened a file on your phone', method: 'tia-link', effect: 'send', status: 'ran', reason: '', why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); } });
   localServices.home.onLink(({ type, body, ended }) => (ended ? tiaLink.homeEnded() : tiaLink.fromHome(type, body)));
-  void localServices.taiReady.then((tai) => tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value))).catch(() => undefined);
+  void localServices.taiReady.then((tai) => { tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value)); tai.onVoiceEvent((e) => tiaLink.voiceEvent(e)); }).catch(() => undefined);
   remoteTai = createRemoteTai({ triggers, link: tiaLink, egress, dir: remoteDir, port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
     activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
   // v6.8.8.2 Gate A: Apple's private cloud through macOS 27's own `fm serve`, supervised while LocAI runs (LOCAI_PCC_SERVE=off

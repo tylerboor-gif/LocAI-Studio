@@ -1,0 +1,100 @@
+// ── pocket/settings.tsx (v6.8.8.14 session 1, Gates B1 and C) — who answers, what she may, this phone, and its five checks ──
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { usePocket, lineWords } from './app';
+import { Choice, Hers, HoldToConfirm, Icon, money, Row, Sure, Switch, Top } from './parts';
+import { whereAmI } from './prefs';
+import { CHECK_NAMES, checkLine, checkMicrophone, checkNotices, checkPasskey, judgeSealed, reportText, type CheckResult, type SealedReport } from './checks';
+
+/* ── who answers ── */
+export function Brains() {
+  const p = usePocket(), { view: v } = p, b = v.brains, l = lineWords(v), ready = v.line.state === 'ready', [busy, setBusy] = useState<string | null>(null), [why, setWhy] = useState<string | null>(null), s = v.spend;
+  const pick = async (id: string) => { setBusy(id); setWhy(null); const a = await p.link.send('brain.pick', { brain: id }); setBusy(null); if (!a.ok) setWhy(a.reason ?? 'Your Mac did not change it.'); else void p.link.lookSpend(); };
+  const lower = s ? [20, 10, 5, 3, 2, 1].filter(n => !s.capUsd || n < s.capUsd).slice(0, 3) : [];
+  const free = b?.list.filter(x => !x.paid) ?? [], paid = b?.list.filter(x => x.paid) ?? [];
+  const row = (x: { id: string; name: string; paid?: boolean }) => { const on = b!.chosen.id === x.id; return <button key={x.id} type="button" role="radio" aria-checked={on} className="row pickrow" disabled={!ready || busy !== null} onClick={() => { if (!on) void pick(x.id); }}><i className={`tint ${x.paid ? 'paid' : ''}`} aria-hidden="true" /><span className="row-main"><b>{x.name}</b><small>{busy === x.id ? 'Asking your Mac…' : on ? (b!.chosen.yours ? 'Answers this iPhone' : 'Answers now, here and on your Mac') : x.paid ? 'For this iPhone’s messages only' : 'For your Mac and this iPhone'}</small></span><span className="end"><i className="pick" aria-hidden="true" /></span></button>; };
+  return <section className="view list" data-view="brains"><Top title="Who answers" back={p.back} /><div className="scroll">
+    <div className={`path ${ready ? '' : 'cut'}`}><div><Icon name="phone" />This iPhone</div><div className="wire" aria-hidden="true" /><div><Icon name="mac" />Home</div></div>
+    <p className={ready ? 'none' : 'why'} role="status">{ready ? `Her mind, memory and keys are on your Mac${v.home ? `, LocAI ${v.home}` : ''}.${v.chrome.awake ? '' : ' LocAI’s window is closed there; she answers without it.'}` : l.why ?? 'Finding your Mac…'}</p>
+    {b ? <><div role="radiogroup" aria-label="Who answers">
+      {b.chosen.yours && b.mac ? <Row icon="mac" title={`At your Mac: ${b.mac.name}`} sub="This iPhone has a brain of its own for now" end={<button type="button" className="undo" disabled={!ready || busy !== null} onClick={() => void pick(b.mac!.id)}>Use that</button>} /> : null}
+      {b.fixed ? <p className="none">{b.chosen.name} answers on your Mac now, and that one has no other brain behind it. Choose another card there first.</p> : null}
+      {free.length ? <><h2>Free</h2>{free.map(row)}</> : null}
+      {paid.length ? <><h2>Paid</h2>{paid.map(row)}</> : <><h2>Paid</h2><p className="none">Paid brains are off. Turn them on at your Mac.</p></>}
+    </div>
+      {why ? <p className="error" role="alert"><span>{why}</span></p> : null}
+      {s ? <><h2>What this iPhone spends</h2><div className="spend"><b>{money(s.spentUsd)}</b><span>{s.capUsd ? `of ${money(s.capUsd)} today` : 'today, with no limit'}{s.heldUsd ? `, and ${money(s.heldUsd)} held for what is being answered` : ''}</span>{s.capUsd ? <i style={{ '--p': Math.min(1, (s.spentUsd + s.heldUsd) / s.capUsd) } as React.CSSProperties} aria-hidden="true" /> : null}</div>
+        {lower.length ? <div className="pills" role="group" aria-label="Lower the daily limit"><span>Lower it to</span>{lower.map(n => <button key={n} type="button" className="pill" disabled={!ready} onClick={async () => { const a = await p.link.send('control.set', { control: 'phone-spend-cap', value: n }); if (a.ok) { void p.link.lookSpend(); p.say(`At most ${money(n)} a day from this phone. Raise it on your Mac.`); } else p.say(a.reason ?? 'That was not changed.'); }}>{money(n)}</button>)}</div> : null}</> : null}
+    </> : <p className="none">{ready ? 'Your Mac has not said yet.' : 'The list comes from your Mac.'}</p>}
+    <h2>More</h2><Row icon="shield" title="Abilities" sub="What she may do. Tighten it from here" end={<Icon name="go" />} onClick={() => p.go('abilities')} /><Row icon="phone" title="This iPhone" sub="How she looks here, five checks, unpair" end={<Icon name="go" />} onClick={() => p.go('phone')} />
+  </div></section>;
+}
+
+/* ── what she may ── */
+export function Abilities() {
+  const p = usePocket(), { view: v } = p, c = v.controls, ready = v.line.state === 'ready', [asking, setAsking] = useState<string | null>(null), [busy, setBusy] = useState(false);
+  const set = async (control: string, value: boolean, done: string) => { setAsking(null); setBusy(true); const a = await p.link.send('control.set', { control, value }); setBusy(false); p.say(a.ok ? done : a.reason ?? 'That was not changed.'); };
+  const groups = useMemo(() => { const m = new Map<string, NonNullable<typeof c>['switches']>(); for (const s of c?.switches ?? []) { const g = s.group ?? 'Other'; m.set(g, [...(m.get(g) ?? []), s]); } return [...m]; }, [c]);
+  const mac = () => p.say('Change on your Mac. From this phone she can only be allowed less.');
+  return <section className="view list" data-view="abilities"><Top title="Abilities" back={p.back} backTo="Brains" /><div className="scroll">
+    <p className="none">These are your Mac’s own switches. Turn one off here at any time; turning one on is done at your Mac.</p>
+    <h2>At once</h2>
+    {asking === 'zero' ? <Sure ask="Turn Zero-egress on? Nothing leaves your Mac then, this phone’s line included. Only your Mac can turn it off again." yes="Turn it on" no="Leave it" onYes={() => void set('zero-egress', true, 'Zero-egress is on.')} onNo={() => setAsking(null)} /> : <Switch label="Zero-egress" sub="Nothing leaves your Mac" on={c?.zeroEgress === true} disabled={!ready || busy} onPress={() => (c?.zeroEgress ? mac() : setAsking('zero'))} />}
+    {asking === 'remote' ? <Sure ask="Turn Remote access off for every phone? You turn it on again at your Mac." yes="Turn it off" no="Leave it" onYes={() => void set('remote-access', false, 'Remote access is off.')} onNo={() => setAsking(null)} /> : <Switch label="Remote access" sub="Phones may reach her" on disabled={!ready || busy} onPress={() => setAsking('remote')} />}
+    {groups.map(([g, list]) => <div key={g}><h2>{g}</h2>{list.map(s => asking === s.id ? <Sure key={s.id} ask={`Turn “${s.label}” off? You can only turn it on again at your Mac.`} yes="Turn it off" no="Leave it" onYes={() => void set(s.id, false, `${s.label} is off.`)} onNo={() => setAsking(null)} /> : <Switch key={s.id} label={s.label} on={s.on} disabled={!ready || busy} onPress={() => (s.on ? setAsking(s.id) : mac())} />)}</div>)}
+    {!c ? <p className="none">{ready ? 'Your Mac has not said yet.' : 'They come from your Mac.'}</p> : null}
+  </div></section>;
+}
+
+/* ── this phone ── */
+export function ThisPhone() {
+  const p = usePocket(), { view: v } = p, l = lineWords(v), at = whereAmI(window), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false);
+  return <section className="view list" data-view="phone"><Top title="This iPhone" back={p.back} backTo="Brains" /><div className="scroll">
+    <Row icon="phone" title={p.device.name} sub={`${l.pill}${v.line.state === 'ready' && v.line.resumed ? ` · ${v.line.resumed === 'delta' ? 'caught up where it left off' : 'has the whole picture'}` : ''}`} />
+    <Row icon="key" title="Its own key" sub="Made here, and it cannot leave. Your Mac keeps the public half." />
+    {!at.standalone ? <Row icon="warn" tone="warn" title="This is a browser page" sub="The Home Screen app has a key and storage of its own." /> : null}
+    <h2>How she looks here</h2>
+    <Choice label="Light" value={p.prefs.sky} options={[['auto', 'As iOS'], ['night', 'Night'], ['day', 'Day']]} onPick={sky => p.setPrefs({ sky })} />
+    <Switch label="Calm" sub="No bounce, no shimmer. Reduce Motion in iOS goes further" on={p.prefs.calm} onPress={() => p.setPrefs({ calm: !p.prefs.calm })} />
+    <h2>Checks</h2><Row icon="gauge" title="Phone checks (5 hardware tests)" sub="What this iPhone really lets a Home Screen app do" end={<Icon name="go" />} onClick={() => p.go('checks')} />
+    <h2>Your Ask TAI Shortcut</h2><Row icon="note" title="The older page" sub="The Shortcut is paired and read there, in Safari: add /remote/legacy to your Mac’s address." />
+    <h2>Leave</h2>
+    {asking ? <><p className="none">This deletes this phone’s key and removes it from your Mac. To come back you pair again.</p><HoldToConfirm confirm="Unpair and wipe" busy={busy} onConfirm={() => { setBusy(true); void p.unpair(); }}>{busy ? 'Wiping…' : 'Hold to unpair and wipe'}</HoldToConfirm><button type="button" className="quiet" onClick={() => setAsking(false)}>Keep it</button></> : <button type="button" className="act alt" onClick={() => setAsking(true)}>Unpair and wipe</button>}
+  </div></section>;
+}
+
+/* ── the five checks ── */
+const ABOUT = ['Three seconds of sound to your Mac and back. Say something. Nothing you say becomes a message.', 'Makes a passkey for this address with Face ID, and uses it once. It opens nothing.', 'Watches the line while you turn Wi-Fi off and on. Up to two minutes.', 'Opens a harmless page the way a finished result will be, and tries every way out of it.', 'Asks to show notices, and shows one from this phone.'];
+export function Checks() {
+  const p = usePocket(), { view: v } = p, [results, setResults] = useState<Array<CheckResult | null>>([null, null, null, null, null]), [running, setRunning] = useState<number | null>(null), [step, setStep] = useState(''), [level, setLevel] = useState(0), [frame, setFrame] = useState<string | null>(null), [text, setText] = useState<string | null>(null), stop = useRef<AbortController | null>(null), page = useRef<HTMLIFrameElement>(null), latest = useRef(v), sealed = useRef<((r: SealedReport, over: boolean) => void) | null>(null);
+  latest.current = v;
+  useEffect(() => { const on = (e: MessageEvent) => { const m = e.data as { tia?: string; results?: SealedReport; done?: boolean } | null; if (m?.tia === 'sealed-preview' && e.source === page.current?.contentWindow && m.results) sealed.current?.(m.results, m.done === true); }; window.addEventListener('message', on); return () => { window.removeEventListener('message', on); stop.current?.abort(); }; }, []);
+  async function sealedCheck(): Promise<CheckResult> {
+    const a = await p.link.send('file.open', { check: 'sealed-preview' }), url = a.result?.url;
+    if (!a.ok || typeof url !== 'string') return { verdict: 'fail', line: a.reason ?? 'Your Mac gave no page.', facts: [] };
+    let got: SealedReport = {};
+    return new Promise(done => { const over = (r: SealedReport, whole: boolean) => { clearTimeout(t); sealed.current = null; setFrame(null); done(judgeSealed(r, whole)); }, t = setTimeout(() => over(got, false), 15_000); sealed.current = (r, whole) => { got = r; if (whole) over(r, true); }; setFrame(url); });
+  }
+  async function run(i: number, take = false) {
+    setRunning(i); setStep(''); setLevel(0); const ac = stop.current = new AbortController(); let r: CheckResult;
+    try {
+      r = i === 0 ? await checkMicrophone({ link: p.link as never, floor: () => latest.current.floor.holder, sound: p.makeSound, take, onLevel: setLevel, bind: p.borrowVoice }) : i === 1 ? await checkPasskey() : i === 2 ? await checkLine({ link: p.link, view: () => p.link.view(), signal: ac.signal, onStep: setStep }) : i === 3 ? await sealedCheck() : await checkNotices();
+    } catch (e) { r = { verdict: 'fail', line: `The check itself failed: ${String((e as Error)?.message ?? e).slice(0, 200)}`, facts: [] }; }
+    setRunning(null); setResults(x => x.map((y, k) => (k === i ? r : y)));
+  }
+  const at = whereAmI(window), done = results.filter(Boolean).length;
+  const report = () => reportText(results, [['Opened from', at.standalone ? 'the Home Screen' : 'a browser'], ['Browser', navigator.userAgent], ['Screen', `${window.innerWidth} by ${window.innerHeight}`], ['LocAI on the Mac', v.home ?? 'not connected']]);
+  return <section className="view list" data-view="checks"><Top title="Phone checks" back={p.back} backTo="This iPhone" /><div className="scroll">
+    <p className="none">Five things only this iPhone can answer. Run each once, then copy the results.</p>
+    {CHECK_NAMES.map((n, i) => { const r = results[i]; return <div key={n} className={`check ${r?.verdict ?? ''}`} role="group" aria-label={`Check ${i + 1}: ${n}`}>
+      <div className="check-head"><span className="num" aria-hidden="true">{i + 1}</span><b>{n}</b>{r ? <span className={`verdict ${r.verdict}`}>{{ pass: 'Pass', fail: 'Fail', unknown: 'Not sure' }[r.verdict]}</span> : null}</div>
+      <p>{running === i && step ? step : r ? r.line : ABOUT[i]}</p>
+      {running === 0 && i === 0 ? <i className="meter" style={{ '--p': Math.min(1, level * 6) } as React.CSSProperties} aria-hidden="true" /> : null}
+      {i === 3 && frame ? <iframe ref={page} title="Sealed preview check" sandbox="allow-scripts allow-forms" src={frame} /> : null}
+      {r?.facts.length ? <dl className="facts">{r.facts.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl> : null}
+      <button type="button" className="pill" disabled={running !== null && !(running === 2 && i === 2)} onClick={() => (running === 2 && i === 2 ? stop.current?.abort() : void run(i, r?.next === 'take'))}>{running === i ? (i === 2 ? 'Stop watching' : 'Running…') : r?.next === 'take' ? 'Run it here instead' : r ? 'Run once more' : 'Run'}</button>
+    </div>; })}
+    <button type="button" className="act" disabled={!done} onClick={async () => { const t = report(); setText(t); try { await navigator.clipboard.writeText(t); p.say('Copied. Paste it to Claude before session 2.'); } catch { p.say('Not copied by itself: select the text below.'); } }}>Copy the results ({done} of 5)</button>
+    {text ? <textarea className="report" readOnly value={text} rows={10} aria-label="The results as text" onFocus={e => e.currentTarget.select()} /> : null}
+  </div></section>;
+}
+export { Hers };

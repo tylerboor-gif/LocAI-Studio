@@ -22,7 +22,10 @@
  *
  * v6.8.8.13 session 4: this listener also carries TIA Link (`GET /link/v1`, tia-link.mjs), the one live line. Zero-egress is the Mac's own
  * switch, so it shuts this whole listener's door too: asked at every request, every opening and every message. A phone's paid calls have a
- * daily limit of their own (link-rules.mjs), kept here. A phone's message goes to her wherever she is: over the link to the window
+ * daily limit of their own (link-rules.mjs), kept here.
+ *
+ * v6.8.8.14 session 1: `/remote/` is TIA's Home Screen app (src/pocket/, packed by pocket-assets.mjs). The page that was there stays at
+ * `/remote/legacy`: the Ask TAI shortcut is paired there and its answers link to it. Every /remote/api route is as it was. A phone's message goes to her wherever she is: over the link to the window
  * or to TIA Home, and only when neither is on the link into the older queue that a window polls.
  */
 import { createServer } from 'node:http';
@@ -36,10 +39,12 @@ import { PHONE_HOLD_USD, approvalTier, createPhoneSpend } from './link-rules.mjs
 import { refuseUpgrade } from './ws-frame.mjs';
 import { LINK } from './tia-link-protocol.mjs';
 import { TICKET_PATH } from './link-tickets.mjs';
+import { POCKET_FILES, createPocket } from './pocket-assets.mjs';
 
 export const REMOTE_PORT = 8891;
 export const REMOTE_ROUTES = Object.freeze([
-  'GET /remote', 'GET /remote/',
+  // v6.8.8.14 s1: the Home Screen app's own files, each by name, and the older page.
+  ...Object.keys(POCKET_FILES).map((path) => `GET ${path}`), 'GET /remote/legacy',
   'POST /remote/api/pair', 'GET /remote/api/state', 'POST /remote/api/say', 'GET /remote/api/turn',
   'GET /remote/api/approvals', 'POST /remote/api/approve', 'GET /remote/api/activity', 'GET /remote/api/capabilities',
   'POST /remote/api/stop', 'GET /remote/api/devices', 'POST /remote/api/devices/revoke', 'POST /remote/api/kill',
@@ -51,7 +56,7 @@ export const REMOTE_ROUTES = Object.freeze([
   // unguessable id; a ticket is one file or one finished page for one device, for two minutes.
   'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>',
 ]);
-const NO_DEVICE_ROUTES = new Set(['GET /remote', 'GET /remote/', 'POST /remote/api/pair', 'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>']);
+const NO_DEVICE_ROUTES = new Set([...Object.keys(POCKET_FILES).map((path) => `GET ${path}`), 'GET /remote/legacy', 'POST /remote/api/pair', 'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>']);
 const PAIR_TTL_MS = 5 * 60_000, TURN_TTL_MS = 10 * 60_000, APPROVAL_TTL_MS = 5 * 60_000, RELAY_FRESH_MS = 45_000;
 const MAX_BODY = 16 * 1024, MAX_TEXT = 4000, MAX_DEVICES = 8, ASK_WAIT_MS = 25_000, ASK_REPLY_CHARS = 420, NONCE_TTL_MS = 10 * 60_000;
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
@@ -63,10 +68,13 @@ const sameText = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(
 const MAC_ONLY = new Set(['send', 'delete', 'spend']);
 const LOGIN = /^[^\s@]{1,64}@[^\s@]{1,190}$/;
 
+/** The app could not be packed (the log says why): said plainly, with the page that needs no packing. */
+const NO_APP_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TIA</title><body style="font:18px/1.5 -apple-system,system-ui,sans-serif;margin:3rem 1.5rem"><h1>TIA’s app did not start</h1><p>Your Mac could not pack it. Restart LocAI there, and look at the lines marked [remote] in its window.</p><p><a href="/remote/legacy">Open the older page</a></p></body></html>';
+
 export const remoteDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'remote');
 const DEFAULT_STATE = Object.freeze({ schema: 'locai-remote/1', enabled: false, ownerLogin: null, lookSenses: false, devices: [], killedAt: null, changedAt: null });
 
-export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {}, triggers = null, link = null, egress = () => null }) {
+export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {}, triggers = null, link = null, egress = () => null, pocket = createPocket({ selfRoot: join(import.meta.dirname, '..', '..'), log }) }) {
   const file = join(dir, 'state.json');
   let state = load();
   let pairing = null;                           // { codeHash, expiresAt, tries }
@@ -176,6 +184,12 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const gate = authorize(req, route);
     if (!gate.ok) { audit('refused', { route: REMOTE_ROUTES.includes(route) ? route : 'other', reason: gate.reason }); return send(gate.code, { error: gate.error, reason: gate.reason }); }
     const d = gate.device;
+    if (Object.hasOwn(POCKET_FILES, path)) {
+      let f; try { f = await pocket.file(path, { host: String(req.headers.host ?? ''), accepts: String(req.headers['accept-encoding'] ?? ''), has: String(req.headers['if-none-match'] ?? '') }); }
+      catch { return send(503, POCKET_FILES[path] === 'page' ? NO_APP_PAGE : { error: 'TIA’s app could not be packed on your Mac.' }, POCKET_FILES[path] === 'page' ? 'text/html; charset=utf-8' : 'application/json'); }
+      if (egress()) return send(503, { error: zeroEgressLine(egress()), reason: 'zero-egress' });   // looked at once more as it leaves, like every answer here
+      res.writeHead(f.unchanged ? 304 : 200, { ...SECURITY_HEADERS, ...f.headers }); res.end(f.body); return;
+    }
     if (ticket) { if (!link || limited(`ticket:${addressOf(req)}`, 240)) return send(link ? 429 : 404, { error: 'That link has ended. Open it again from TIA.' }); return link.serveTicket(req, res, path, addressOf(req)); }
     let body = {};
     if (req.method === 'POST') { const b = await readBody(req); if (b.error) return send(400, { error: 'Bad or oversized request.' }); body = b.body ?? {}; }
@@ -183,7 +197,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     if (egress()) return send(503, { error: zeroEgressLine(egress()), reason: 'zero-egress' });
     if (d && (!state.enabled || d.revokedAt)) return send(401, { error: 'Remote authority was removed.', reason: 'revoked' });
     switch (route) {
-      case 'GET /remote': case 'GET /remote/': return send(200, REMOTE_PAGE, 'text/html; charset=utf-8');
+      case 'GET /remote/legacy': return send(200, REMOTE_PAGE, 'text/html; charset=utf-8');
       case 'GET /link/v1': return send(426, { error: 'This is a WebSocket.' });
       case 'POST /link/v1/pair': case 'POST /remote/api/pair': {
         if (route === 'POST /link/v1/pair' && body.cancel === true) {   // he saw other words on the phone
@@ -324,7 +338,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     let out = ''; for (const sentence of t.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) ?? [t]) { if ((out + sentence).length > ASK_REPLY_CHARS) break; out += sentence; }
     return { text: (out || t.slice(0, ASK_REPLY_CHARS)).trim(), cut: true };
   }
-  const linkFor = (req, turnId) => { const host = String(req.headers.host ?? ''); return /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? `https://${host}/remote/${turnId ? `#turn=${turnId}` : ''}` : '/remote/'; };
+  const linkFor = (req, turnId) => { const host = String(req.headers.host ?? ''); return /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? `https://${host}/remote/legacy${turnId ? `#turn=${turnId}` : ''}` : '/remote/legacy'; };   // v6.8.8.14 s1: where the shortcut's own pairing is
   /** May this device see / answer something that belongs to another of the owner's devices? Only Ask TAI turns, whose
    *  shortcut cannot show an approval itself (the owner opens the Remote TAI page, a paired device, to answer). */
   const visibleTo = (rec, d) => rec.deviceId === d.id || rec.anyDevice === true;
@@ -353,6 +367,9 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     return !!(state.enabled && t?.status === 'running' && dev && !dev.revokedAt && now() - t.at < TURN_TTL_MS);
   };
   function settleApproval(a, approved, by, deviceId = null) { a.decidedByDeviceId = deviceId; a.decision = approved ? 'approved' : 'declined'; a.by = by; a.decidedAt = now(); for (const w of a.waiters) w(); a.waiters.length = 0; }
+  /** v6.8.8.14 s1. Cause: what became of a phone's message was kept for the older page, which asks for it; over TIA Link nobody asked, so a
+   *  message she never took stood there without a word. */
+  function tellFailed(t) { if (t.via === 'link') link?.turnFailed?.(t.deviceId, t.id, t.reason, t.status === 'cancelled'); }
   /** To her mind over the link, else into the queue an older window polls. */
   function push(item) {
     if (item.kind !== 'turn' || !link?.mindReady()) return enqueue(item);
@@ -360,7 +377,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     void link.askMind('turn', item, TURN_TTL_MS).then((r) => {
       if (r.ok || t.status !== 'running') return;   // its answer came through `outbox`
       settleHeld(t, !t.held || ['tab-not-awake', 'tia-not-available', 'refused'].includes(r.code) ? undefined : null);
-      Object.assign(t, { status: 'failed', reason: r.reason ?? 'TIA did not take the message.', doneAt: now() });
+      Object.assign(t, { status: 'failed', reason: r.reason ?? 'TIA did not take the message.', doneAt: now() }); tellFailed(t);
     });
   }
   function enqueue(item) { inbox.push(item); if (inbox.length > 20) inbox.shift(); for (const w of [...inboxWaiters]) w(true); }
@@ -426,6 +443,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       const status = ['answered', 'refused', 'failed', 'cancelled'].includes(body.status) ? body.status : 'failed';
       if (body.open === true) t.costOpen = true; else settleHeld(t, cost);   // open: what was held stays held; `prune` counts it if nothing more is heard
       Object.assign(t, { status, reply: body.reply == null ? null : String(body.reply).slice(0, 8000), reason: body.reason == null ? null : clean(body.reason, 300), doneAt: now() });
+      if (status !== 'answered') tellFailed(t);
       json(200, { ok: true }); return true;
     }
     if (!get && p === 'approval') {

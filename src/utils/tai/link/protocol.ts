@@ -21,7 +21,7 @@ export interface LinkApproval { requestId: string; capabilityId: string; argumen
 export interface ChromeStatus { awake: boolean; capabilities: TabCapability[]; at?: number; why?: string }
 export interface Floor { holder: 'mac' | 'phone'; device?: string }
 export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
-export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
+export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.14 s1: beside a phone's own choice, who answers at the Mac */ mac?: { id: string; name: string; paid: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
 export interface LinkControls { zeroEgress: boolean; switches: Array<{ id: string; label: string; on: boolean; group?: string }> }
 export interface LinkToday { items: Array<{ id: string; kind: string; line: string; at?: number }> }
 
@@ -31,12 +31,15 @@ export interface EventBodies {
   upgrade: { who: 'client' | 'home'; losing: string[]; min?: number; max?: number };
   snapshot: { turns: LinkTurn[]; needs: Need[]; approvals: LinkApproval[]; notices?: LinkNotice[]; chrome: ChromeStatus; floor: Floor; composer?: string | null; state: Fields };
   visual: { state: string; activity?: string | null };
-  'turn.user': { turnId: string; sessionId?: string | null; text: string; source?: string; from?: string; where: Where; startedAt?: number };
+  'turn.user': { turnId: string; sessionId?: string | null; text: string; source?: string; from?: string; /** v6.8.8.14 s1: the phone's message this turn is (its `say` answer's `turn`, or `voice.heard`'s) */ asked?: string; where: Where; startedAt?: number };
+  /** v6.8.8.14 s1, to the phone that asked: its message got no answer, and why. */
+  'turn.failed': { asked: string; reason: string; cancelled?: boolean };
   'response.started': { responseId: string; turnId?: string; sessionId?: string | null; where: Where; startedAt?: number };
   'response.delta': { responseId: string; text: string; replace?: boolean };
   'response.thought': { responseId: string; text: string; replace?: boolean };
   'response.route': { responseId: string; label: string; onThisMac?: boolean; brain?: string; model?: string };
-  'response.sentence': { responseId: string; index: number; text: string };
+  /** v6.8.8.14 s1: only for a phone's own message. `text` is cleaned for speech; `voice`: hers now. */
+  'response.sentence': { responseId: string; index: number; text: string; voice?: string; last?: boolean };
   'response.completed': { responseId: string; text: string; spentUsd?: number | null };
   'response.cancelled': { responseId: string; reason?: string; text?: string };
   floor: Floor;
@@ -57,6 +60,10 @@ export interface EventBodies {
   'make.done': { makeId: string; ok: boolean; line?: string; spentUsd?: number | null };
   'voice.go': { sampleRate: number; channels: number; maxChunkBytes: number; timeoutMs: number; input?: string };
   'voice.busy': { owner: string; input: string; why?: string; code?: string };
+  /** v6.8.8.14 s1: his words as her ears on the Mac have them. `final`: they became the message `turn`, or `why` they did not. */
+  'voice.heard': { text: string; final: boolean; turn?: string; code?: string; why?: string };
+  /** v6.8.8.14 s1: her own voice for the phone he spoke to, a piece at a time (16-bit, one channel). `over`: nothing more of this reply; `why`: it is not said aloud. */
+  'voice.said': { responseId: string; index: number; part?: number; sampleRate?: number; pcm?: string; last?: boolean; over?: boolean; why?: string };
   'voice.ack': { seq: number };
   'chrome.status': ChromeStatus;
   ack: { id: string; ok: boolean; code?: AckCode | string; reason?: string; result?: Fields; again?: boolean };
@@ -85,7 +92,8 @@ export interface IntentBodies {
   'errand.close': { errandId: string };
   'voice.token': { provider: string };
   'voice.tool': { name: string; arguments: Fields };
-  'voice.start': { sampleRate: number; channels: number };
+  /** `take`: he was told that the Mac is listening, and wants to talk here. `aloud`: say her replies on this phone. `check`: a test, nothing heard becomes a message. */
+  'voice.start': { sampleRate: number; channels: number; take?: boolean; aloud?: boolean; check?: boolean };
   'voice.sound': { seq: number; pcm: string };
   'voice.end': Record<never, never>;
   'voice.keepalive': Record<never, never>;
@@ -93,7 +101,9 @@ export interface IntentBodies {
   make: { contract: string; request: Fields };
   ask: { surface: 'interact' | 'roundtable'; contract: string; request: Fields };
   'file.find': { query: string; limit?: number };
-  'file.open': { fileId?: string; run?: { jobId: string; artifactId: string; revision: number; contentHash: string } };
+  'file.open': { fileId?: string; run?: { jobId: string; artifactId: string; revision: number; contentHash: string }; /** v6.8.8.14 s1: a page made for the phone's own check, no file of his */ check?: 'sealed-preview' };
+  /** v6.8.8.14 s1: what this phone's paid messages cost today, and its limit. */
+  spend: Record<never, never>;
   verdict: { jobId: string; artifactId: string; revision: number; contentHash: string; action: 'accept' | 'revise' | 'reject'; note?: string };
   ping: Record<never, never>;
   pong: Record<never, never>;

@@ -2,7 +2,7 @@
  "about": "A phone’s line drops; it comes back with lastSeq and gets what it missed.",
  "device": {
   "id": "dev-fixture-resume-delta",
-  "publicKey": "BKuOeWJ3Z-Aoc76lEeEQ7ujTa5qwFQo-piNlhR5WVf18O0svNR6XDnVZWFQb5KpB8xwD-lwD0i-c59hrF3eadnc"
+  "publicKey": "BMvEwO6KDGaFWucH3mLim7GkcmIhN1lQiFbYcxWFgbFLKU6gx6O2jOlfLxP7dh0dalt6bLLC_9sPvy-bfAOiSOQ"
  },
  "messages": [
   {
@@ -63,7 +63,10 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -166,7 +169,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "TqtLZkIA0COz3eP0d2MBDzaeiZce0y4l5IiJADHbxAToD1Y1q2LdGfYFoYIxam5z3AXVcSl9XSJz7fMtYXd6Tg"
+     "signature": "4OMMFOeW5G3Y-ztIH_wWmKk5c-1n2eAuhM2MqOolY4Aru6UPSXE6FL9_lGd8C3amurdoR7A5v5Bw1pMOOcLVMw"
     }
    }
   },
@@ -197,7 +200,10 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -385,7 +391,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "VJ9zQ8S5p_F06NsDY533RPMaxKlRfvle0Q0Wlxdt7SHzpvAvvjUMnSzzaCLAVGWoqQfqjiHSCP_CGXd23UHAbg"
+     "signature": "vtffnBFb2KPPRpn-Bul-JvyFXjuE5o9ZKv35f7u8lF5IEZiBr_1k-K2DW55h6Yg9bTYRUo0U6L06d31jJjDY4A"
     }
    }
   },
@@ -416,7 +422,10 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud"
      ],
      "resume": "delta",
      "device": "iPhone",

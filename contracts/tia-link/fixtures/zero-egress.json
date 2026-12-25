@@ -2,7 +2,7 @@
  "about": "A phone turns Zero-egress on: it is answered, then shut with 4003.",
  "device": {
   "id": "dev-fixture-zero-egress",
-  "publicKey": "BNrxqEVEZ8yCWrJV8gDjLEqpwBalZn4XPY1Cgx7oWvtNVmBil89RJp9IvIw5Y3UCfL9En82_LWB-l0purey0ZTg"
+  "publicKey": "BLCxgzK3dNzzfrV57MagdpOn7fPFvkU20bsKWx8OdDuofhBeuBTk0JVHH7-sr_nryJY-jslhIN5Ey-hoTR0hu-M"
  },
  "messages": [
   {
@@ -63,7 +63,10 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -166,7 +169,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "yUeFLepfhhwA3mjeR0EIODTXtgjLtHEUB5mVnxYrA8l9LBEWJ69hREh55QLxGbMDQ9ayX3dMKqbtrk0wR2Kymw"
+     "signature": "kL1cfvyPaETW12lWYBKViE1q9ybz67YUfl-Cr7wIikWsAEEbIqQzTMLXtn-7qdqES4cIiZ3PCxin93I_f0SPPw"
     }
    }
   },
@@ -197,7 +200,10 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud"
      ],
      "resume": "snapshot",
      "device": "iPhone",

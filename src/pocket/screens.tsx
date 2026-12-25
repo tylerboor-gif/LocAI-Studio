@@ -1,0 +1,134 @@
+// ── pocket/screens.tsx (v6.8.8.14 session 1, Gate B1) — Now, Thread, Talk, Today and one yes ──
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { usePocket, lineWords, part, type Pocket } from './app';
+import { fromWords, liveReply, type PocketTurn } from './state';
+import { clock, Hers, HoldToConfirm, Icon, Row, Sure, Top, when, type IconName } from './parts';
+import type { LinkApproval } from '../utils/tai/link/protocol';
+
+/** What waits for him: the cards he may answer here, and what only points at a place on the Mac. A card is said twice by the Mac (as a
+ *  card and as a need); it counts once. */
+export const waitingFor = (v: Pocket['view']) => { const elsewhere = v.needs.filter(n => n.kind !== 'approval' || !v.approvals.length); return { cards: v.approvals, elsewhere, count: v.approvals.length + elsewhere.length }; };
+const titleOf = (a: LinkApproval) => a.shown.split('\n')[0] || 'Something of hers';
+const TIER: Record<string, IconName> = { spend: 'cash', send: 'share', delete: 'warn' };
+
+const COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
+
+/* ── Now ── */
+export function Now() {
+  const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], drag = useRef<{ x: number; y: number } | null>(null);
+  const next = v.today[0], busyMac = ready && v.floor.holder === 'mac' && ['listening', 'transcribing'].includes(v.visual);
+  const line = !ready ? (l.tone === 'shut' ? 'I can’t reach home from here, boss.' : v.home ? 'One moment. I’m finding home again.' : 'One moment. I’m finding home.') : w.count === 1 ? `${hello}, boss. One thing needs you.` : w.count > 1 ? `${hello}, boss. ${COUNT[w.count] ?? w.count} things need you.` : liveReply(v) ? 'I’m in the middle of an answer.' : `${hello}, boss.`;
+  return <section className="view now" data-view="now" onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={e => { const d = drag.current; drag.current = null; if (!d) return; const dy = e.clientY - d.y; if (Math.abs(dy) > 70 && Math.abs(e.clientX - d.x) < 60) go(dy > 0 ? 'today' : 'thread'); }}>
+    <div className="bar"><button type="button" className="pill" onClick={() => go('today')}>Today{w.count ? <span className="n" aria-label={`${w.count} waiting`}>{w.count}</span> : null}</button>
+      <button type="button" className={`pill line ${l.tone}`} onClick={() => go('brains')} aria-label={`${l.pill}. Brains and settings`}><i className="dot" aria-hidden="true" />{l.pill}</button></div>
+    <h1 className="sr">TIA</h1><Hers className="hello">{line}</Hers>
+    {l.why ? <p className="why" role="status">{l.why}{l.removed ? <button type="button" className="pill" onClick={() => go('phone')}>This iPhone</button> : null}</p> : null}
+    {ready && first ? <button type="button" className="need" onClick={() => go('yes', first.requestId)}><b>{titleOf(first)}</b><span>{first.macOnly ? 'Look at it here, answer it on your Mac' : 'Look, then say yes or no'}</span><Icon name="go" /></button>
+      : ready && other ? <button type="button" className="need" onClick={() => go('today')}><b>{other.line}</b><span>Open it on your Mac</span><Icon name="go" /></button> : null}
+    {ready ? <p className="after">{next ? `${next.kind === 'yours' ? 'On your list' : next.kind === 'hers' ? 'On mine' : 'Noted'}: ${next.line}` : busyMac ? 'Your Mac is listening to you now.' : v.errands.length ? `I’m on: ${v.errands[0]!.line}` : ''}</p> : null}
+    <div className="limb">
+      <button type="button" className="round" onClick={() => go('thread')} aria-label="Type to TIA"><Icon name="keys" /></button>
+      <button type="button" className="talkto" disabled={!ready} onClick={() => { go('talk'); void p.talk.start(); }}><b>{ready ? 'Tap to talk' : 'Not connected'}</b><small>{ready ? 'your Mac hears you through this phone' : l.tone === 'shut' ? 'the line is shut' : 'the line comes back by itself'}</small></button>
+      <button type="button" className="round" onClick={() => go('brains')} aria-label="Brains, abilities and this iPhone"><Icon name="brain" /></button>
+    </div>
+  </section>;
+}
+
+/* ── Thread ── */
+const GAP = 30 * 60_000;
+function Mine({ t, me }: { t: PocketTurn; me: string | null }) { const f = fromWords(t, me); return <div className="turn mine"><p className="me">{t.text}</p><span className="src"><Icon name={f.place} />{f.words}</span></div>; }
+function Reply({ t }: { t: PocketTurn }) {
+  const [open, setOpen] = useState(false);
+  return <div className="turn"><div className="her">{t.text ? t.text.split(/\n{2,}/).map((x, i) => <p key={i}>{x}</p>) : t.done ? null : <p className="soft">…</p>}</div>
+    {t.thought ? <button type="button" className="thought" aria-expanded={open} onClick={() => setOpen(!open)}>{open ? 'Hide what she thought' : 'What she thought'}</button> : null}{open && t.thought ? <p className="thinking">{t.thought}</p> : null}
+    <span className="src">{t.cancelled ? 'Stopped' : !t.done ? (t.text ? 'Still writing' : 'Thinking') : null}{(t.cancelled || !t.done) && t.label ? ' · ' : null}{t.label ?? null}{typeof t.spentUsd === 'number' && t.spentUsd > 0 ? ` · $${t.spentUsd.toFixed(t.spentUsd < 0.01 ? 4 : 2)}` : null}</span></div>;
+}
+export function Thread() {
+  const p = usePocket(), { view: v } = p, [text, setText] = useState(''), box = useRef<HTMLTextAreaElement>(null), list = useRef<HTMLDivElement>(null), stuck = useRef(true), live = liveReply(v), l = lineWords(v), ready = v.line.state === 'ready';
+  const rows = useMemo(() => v.turns.map((t, i) => ({ t, gap: !i || t.at - v.turns[i - 1]!.at > GAP })), [v.turns]), last = v.turns.at(-1);
+  useLayoutEffect(() => { const e = list.current; if (e && stuck.current) e.scrollTop = e.scrollHeight; }, [rows.length, last?.text, last?.thought, v.sending]);
+  useLayoutEffect(() => { const e = box.current; if (!e) return; e.style.height = 'auto'; e.style.height = `${Math.min(e.scrollHeight, 160)}px`; }, [text]);
+  useEffect(() => { box.current?.focus({ preventScroll: true }); }, [p.dictate]);
+  const send = () => { const t = text.trim(); if (!t || !ready) return; setText(''); p.setDictate(null); stuck.current = true; p.body?.ripple(); void p.link.say(t); };
+  const stopIt = async () => { const waiting = v.sending.find(m => m.state === 'sent'), a = live?.responseId ? await p.link.stopReply(live.responseId) : waiting ? await p.link.send('stop', { say: waiting.id }) : null; if (a && !a.ok) p.say(a.reason ?? 'That could not be stopped.'); };
+  const stopping = !!live || v.sending.some(m => m.state === 'sent');
+  return <section className="view thread" data-view="thread"><Top title="Your conversation with TIA" big={false} back={p.back} end={<span className={`pill quiet-pill line ${l.tone}`}><i className="dot" aria-hidden="true" />{l.pill}</span>} />
+    <div className="msgs" ref={list} role="log" aria-label="Conversation" aria-live="off" onScroll={e => { const x = e.currentTarget; stuck.current = x.scrollHeight - x.scrollTop - x.clientHeight < 60; }}>
+      {!rows.length && !v.sending.length ? <Hers className="empty">{ready ? 'Nothing said yet today. What’s on your mind?' : 'Your conversation is on your Mac. It’s here again when the line is.'}</Hers> : null}
+      {rows.map(({ t, gap }) => <div key={t.id}>{gap ? <span className="when">{when(t.at)}</span> : null}{t.role === 'user' ? <Mine t={t} me={v.device} /> : <Reply t={t} />}</div>)}
+      {v.sending.map(m => <div key={m.id} className="turn mine"><p className={`me ${m.state}`}>{m.text}</p><span className="src">{m.state === 'failed' ? <><Icon name="warn" />{m.why ?? 'It did not arrive.'}</> : m.state === 'sent' ? <><Icon name="phone" />With your Mac</> : <><Icon name="wait" />{ready ? 'Sending' : 'Waits for the line'}</>}</span>
+        {m.state === 'failed' ? <span className="again"><button type="button" className="pill" onClick={() => { p.link.drop(m.id); void p.link.say(m.text); }} disabled={!ready}>Send again</button><button type="button" className="pill" onClick={() => p.link.drop(m.id)}>Leave it</button></span> : null}</div>)}
+    </div>
+    <p className="sr" role="status">{live ? '' : last?.role === 'assistant' && last.done ? `TIA: ${last.text}` : ''}</p>
+    {p.dictate ? <p className="dictate" role="alert"><Icon name="mic" /><span>{p.dictate} You can dictate instead: tap the microphone on the keyboard.</span></p> : null}
+    {!ready && l.why ? <p className="dictate"><Icon name="warn" /><span>{l.why}</span></p> : null}
+    <form className="compose" onSubmit={e => { e.preventDefault(); send(); }}>
+      <textarea ref={box} rows={1} value={text} maxLength={4000} placeholder={ready ? 'Message TIA' : 'Not connected'} aria-label="Message TIA" enterKeyHint="send" onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
+      {stopping && !text.trim() ? <button type="button" className="send stop" onClick={() => void stopIt()} aria-label="Stop this reply"><Icon name="stop" /></button> : <button type="submit" className="send" disabled={!text.trim() || !ready} aria-label="Send"><Icon name="up" /></button>}
+    </form>
+  </section>;
+}
+
+/* ── Talk ── */
+export function TalkScreen() {
+  const p = usePocket(), { talking: t, view: v } = p, i = v.turns.findIndex(x => x.asked && x.asked === t.asked), reply = i >= 0 ? v.turns.slice(i + 1).find(x => x.role === 'assistant') : undefined, cap = useRef<HTMLDivElement>(null);
+  const asked = t.asked ? (v.turns[i]?.text ?? v.sending.find(m => m.asked === t.asked)?.text ?? '') : '', lastReply = !t.asked ? [...v.turns].reverse().find(x => x.role === 'assistant' && x.done && v.turns[v.turns.indexOf(x) - 1]?.asked) : undefined;
+  useLayoutEffect(() => { const e = cap.current; if (e) e.scrollTop = e.scrollHeight; }, [reply?.text, t.hearing]);
+  const [state, sub] = t.muted ? ['Muted', 'the microphone is shut'] : { off: ['Not listening', 'tap to talk'], asking: ['Asking your Mac', 'the microphone is still shut'], busy: ['Your Mac is listening', 'the microphone here is shut'], listening: ['Listening', `${v.device ?? 'this iPhone'} is her ears`], thinking: ['Thinking', reply?.label ?? 'on your Mac'], speaking: ['Speaking', 'her own voice, from your Mac'], ending: ['Ending', ''], blocked: ['Not listening', 'the microphone is shut'], lost: ['Not listening', 'the microphone is shut'] }[t.phase];
+  const idle = ['off', 'blocked', 'lost', 'busy'].includes(t.phase);
+  const end = () => { void p.talk.end(); p.go('now'); };
+  return <section className="view talk" data-view="talk" data-phase={t.phase}>
+    <div className="bar"><button type="button" className="pill" onClick={end} aria-label="Back, and stop listening"><Icon name="down" />TIA</button><div className="mid" role="status"><b>{state}</b><span>{sub}</span></div><button type="button" className="pill" onClick={() => { void p.talk.end(); p.go('thread'); }} aria-label="Type instead"><Icon name="keys" /></button></div>
+    <h1 className="sr">Talk to TIA</h1>
+    {t.phase === 'speaking' || t.phase === 'thinking' ? <button type="button" className="herself" onClick={() => p.talk.cut()} aria-label="Stop her and speak"><span>{t.phase === 'speaking' ? 'Tap her to cut in' : ''}</span></button> : null}
+    <div className="cap" ref={cap}>
+      {t.phase === 'busy' && t.busy ? <div className="ask"><Hers>{t.busy.owner === 'mac' ? `Your Mac is listening through ${t.busy.input}.` : `${t.busy.owner} is talking to me.`}</Hers><p>{t.busy.owner === 'mac' ? `${t.busy.why} Talk here instead? Its microphone rests while you do, and it has it back when you are done.` : 'Only one phone at a time can be my ears.'}</p>{t.busy.owner === 'mac' ? <button type="button" className="act" onClick={() => void p.talk.start({ take: true })}><Icon name="mic" />Talk here instead</button> : null}</div> : null}
+      {t.why ? <div className="ask"><p role="alert">{t.why}</p><button type="button" className="act" onClick={() => void p.talk.start()}><Icon name="mic" />Try again</button>{t.mic ? <button type="button" className="quiet" onClick={() => { p.setDictate(t.why); p.go('thread'); }}>Dictate with the keyboard</button> : null}</div> : null}
+      {asked ? <p className="you">{asked}</p> : null}{t.hearing ? <p className="you now-hearing">{t.hearing}</p> : null}
+      {reply?.text ? <Hers>{reply.text}</Hers> : !asked && !t.hearing && t.phase === 'listening' ? <p className="you">{lastReply ? 'Go on.' : 'I’m listening.'}</p> : null}
+      {t.silent ? <p className="fine left">{t.silent}</p> : null}
+    </div>
+    <div className="ctl">
+      {idle ? null : <div className="lab"><button type="button" className={`round ${t.muted ? 'sel' : ''}`} aria-pressed={t.muted} aria-label={t.muted ? 'Unmute: open the microphone' : 'Mute: shut the microphone'} onClick={() => void p.talk.mute(!t.muted)}><Icon name={t.muted ? 'micOff' : 'mic'} /></button><span aria-hidden="true">{t.muted ? 'Unmute' : 'Mute'}</span></div>}
+      <div className="lab"><button type="button" className="round hang" onClick={end} aria-label="End the conversation"><Icon name="x" /></button><span aria-hidden="true">End</span></div>
+    </div>
+  </section>;
+}
+
+/* ── Today and what she keeps ── */
+const NEED_ICON: Record<string, IconName> = { 'hub-decision': 'brain', 'hub-finished': 'check', trigger: 'wait', booking: 'cash', approval: 'shield' };
+export function Today() {
+  const p = usePocket(), { view: v } = p, w = waitingFor(v), ready = v.line.state === 'ready', [closing, setClosing] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [undone, setUndone] = useState<Record<string, string>>({});
+  const act = async (id: string, f: () => Promise<{ ok: boolean; reason?: string }>, done?: string) => { setBusy(id); const a = await f(); setBusy(null); if (!a.ok) p.say(a.reason ?? 'Your Mac did not do that.'); else if (done) setUndone(x => ({ ...x, [id]: done })); };
+  const s = v.sleep, notices = [...v.notices].reverse().slice(0, 6);
+  return <section className="view list" data-view="today"><Top title="Today" back={p.back} /><div className="scroll">
+    {!ready ? <p className="why">{v.home ? 'This is how it stood when the line broke.' : 'Your day is on your Mac. It’s here when the line is.'}</p> : null}
+    {w.count ? <><h2>Needs you</h2>{w.cards.map(a => <Row key={a.requestId} icon={TIER[a.tier] ?? 'shield'} tone="warn" title={titleOf(a)} sub={a.macOnly ? 'Answered on your Mac' : 'You can say yes here'} end={<Icon name="go" />} onClick={() => p.go('yes', a.requestId)} />)}{w.elsewhere.map(n => <Row key={n.id} icon={NEED_ICON[n.kind] ?? 'note'} tone="warn" title={n.line} sub={`Open it on your Mac · since ${when(n.at)}`} />)}</> : null}
+    <h2>What I’m doing</h2>{v.errands.length ? v.errands.map(e => closing === e.id ? <Sure key={e.id} ask={`Stop this: “${e.line}”?`} yes="Stop it" onYes={() => { setClosing(null); void act(e.id, () => p.link.send('errand.close', { errandId: e.id })); }} onNo={() => setClosing(null)} /> : <Row key={e.id} icon="mac" title={e.line} sub={e.state ? e.state.charAt(0).toUpperCase() + e.state.slice(1).replace(/-/g, ' ') : undefined} end={<button type="button" className="undo" disabled={busy === e.id || !ready} onClick={() => setClosing(e.id)}>Stop</button>} />) : <p className="none">Nothing on the go.</p>}
+    <h2>On the list</h2>{v.today.length ? v.today.map(x => <Row key={x.id} icon={x.kind === 'yours' ? 'person' : x.kind === 'hers' ? 'check' : 'note'} title={x.line} sub={`${x.kind === 'yours' ? 'Yours' : x.kind === 'hers' ? 'Hers' : 'She noted it'}${x.at ? ` · ${when(x.at)}` : ''}`} />) : <p className="none">Nothing open.</p>}
+    {notices.length ? <><h2>From TIA</h2>{notices.map(n => <Row key={n.id} icon="note" title={n.text} sub={when(n.at)} />)}</> : null}
+    <h2>While you slept</h2>{s?.at ? <><Hers>{`I last slept ${when(s.at)}${s.looked ? ` and went over ${s.looked.turns} ${s.looked.turns === 1 ? 'thing you said' : 'things you said'}` : ''}.`}</Hers>
+      {s.changes.length ? s.changes.map(c => { const gone = c.undoneAt || undone[c.id]; return <Row key={c.id} icon="moon" tone={gone ? 'off' : undefined} title={c.text || c.reason} sub={gone ? 'Undone. She leaves it as it was.' : c.text ? c.reason : when(c.at)} end={gone ? null : <button type="button" className="undo" disabled={busy === c.id || !ready} onClick={() => void act(c.id, () => p.link.send('sleep.undo', { changeId: c.id }), 'undone')}>Undo</button>} />; }) : <p className="none">I changed nothing.</p>}</> : <p className="none">{s ? 'I have not slept yet.' : 'Your Mac has not said.'}</p>}
+    {v.memory ? <p className="none">I keep {v.memory.count} memories, all on your Mac.</p> : null}
+  </div></section>;
+}
+
+/* ── one yes ── */
+export function Yes() {
+  const p = usePocket(), { view: v } = p, a = v.approvals.find(x => x.requestId === p.about) ?? null, seen = useRef<LinkApproval | null>(a), [busy, setBusy] = useState(false), [why, setWhy] = useState<string | null>(null), [said, setSaid] = useState<'yes' | 'no' | null>(null);
+  if (a) seen.current = a;
+  const it = seen.current, end = it ? v.settled[it.requestId] : null, ready = v.line.state === 'ready';
+  if (!it || (!a && !busy)) return <section className="view yes" data-view="yes"><Top title="Already handled" big={false} back={p.back} /><div className="sheet"><Hers>{said === 'yes' && end?.outcome === 'approved' ? 'Done. Thank you, boss.' : said === 'no' ? 'All right, I won’t.' : 'That’s already handled.'}</Hers><p>{end ? { approved: `It was approved${end.by ? ` by ${end.by}` : ''}.`, declined: `It was declined${end.by ? ` by ${end.by}` : ''}.`, expired: 'It waited too long, so it was not done.', gone: 'It is no longer waiting.' }[end.outcome] ?? '' : 'It is no longer waiting for you.'}</p><button type="button" className="act" onClick={p.back}>Good</button></div></section>;
+  const [head, ...rest] = it.shown.split('\n'), kind = { send: 'sends something', delete: 'deletes something', spend: 'spends money' }[it.tier as string] ?? 'is not on this phone’s list';
+  const answer = async (yes: boolean) => { setBusy(true); setWhy(null); const r = yes ? await p.link.approve(it) : await p.link.decline(it.requestId); setBusy(false); if (r.ok) { setSaid(yes ? 'yes' : 'no'); p.body?.ripple(); } else if (r.code !== 'already-settled' && r.code !== 'gone') setWhy(r.reason ?? 'Your Mac did not take that.'); };
+  return <section className="view yes" data-view="yes"><Top title="TIA needs your yes" big={false} back={p.back} /><div className="sheet">
+    <Hers>{it.macOnly ? 'This one is for your Mac.' : 'Here’s exactly what I’d do.'}</Hers>
+    <h2>{head}</h2>
+    {rest.length ? <dl className="terms">{rest.map((l, i) => { const at = l.indexOf(': '), deep = /^\s/.test(l); return at > 0 ? <div key={i} className={deep ? 'deep' : ''}><dt>{l.slice(0, at).trim()}</dt><dd>{l.slice(at + 2)}</dd></div> : <div key={i}><dt>{l.trim()}</dt><dd /></div>; })}</dl> : null}
+    {why ? <p className="error" role="alert"><span>{why}</span></p> : null}
+    {it.macOnly ? <p className="onmac"><Icon name="mac" /><span><b>Approve on your Mac.</b> It {kind}, and that is answered there.</span></p>
+      : <HoldToConfirm confirm={`Yes: ${head}`} busy={busy || !ready} onHold={n => p.body?.level(n * 0.8)} onConfirm={() => void answer(true)}>{busy ? 'Asking your Mac…' : 'Hold to say yes'}</HoldToConfirm>}
+    <button type="button" className="quiet" disabled={busy || !ready} onClick={() => void answer(false)}>{it.macOnly ? 'Say no from here' : 'No'}</button>
+    <small className="fine">Asked {clock(it.at)}{it.from ? ` from ${it.from}` : ''}. It waits until {clock(it.expiresAt)}.</small>
+  </div></section>;
+}

@@ -1,0 +1,104 @@
+// ── pocket/state.ts (v6.8.8.14 session 1, Gate B) — what this phone knows of her, made from TIA Link's events ──
+//
+// One pure step per event. The whole picture comes with `snapshot`; everything after it changes one part. The phone keeps none of it: it is
+// gone when the app closes, and Home gives it again.
+import type { EventBodies, LinkApproval, LinkBrains, LinkControls, LinkEvent, LinkNotice, LinkToday, LinkTurn, ChromeStatus, Floor } from '../utils/tai/link/protocol';
+import type { Need } from '../utils/needsTy';
+
+export interface PocketTurn extends LinkTurn { thought?: string; /** this phone's message (`asked`) */ asked?: string }
+/** A message of his that is on its way, or did not arrive. */
+export interface Sending { id: string; text: string; at: number; state: 'sending' | 'sent' | 'failed'; asked?: string; why?: string }
+export interface SleepChangeLine { id: string; at: number; kind: string; text: string; reason: string; undoneAt?: number }
+export interface PocketState {
+  epoch: string | null; seq: number; /** events Home numbered that never came (0 unless something is wrong) */ missed: number;
+  device: string | null; home: string | null; features: string[]; /** Home speaks another version of the link */ upgrade: 'client' | 'home' | null;
+  turns: PocketTurn[]; sending: Sending[];
+  visual: string; needs: Need[]; approvals: LinkApproval[]; /** how each was answered, for one that was open when it ended */ settled: Record<string, { outcome: string; by?: string }>;
+  notices: LinkNotice[]; chrome: ChromeStatus; floor: Floor;
+  today: LinkToday['items']; errands: EventBodies['errand']['errands']; sleep: { at: number | null; changes: SleepChangeLine[]; looked?: { turns: number; memories: number } } | null; memory: { count: number } | null;
+  brains: LinkBrains | null; controls: LinkControls | null;
+}
+export const EMPTY: PocketState = Object.freeze({
+  epoch: null, seq: 0, missed: 0, device: null, home: null, features: [], upgrade: null, turns: [], sending: [], visual: 'rest', needs: [], approvals: [], settled: {}, notices: [],
+  chrome: { awake: false, capabilities: [] }, floor: { holder: 'mac' }, today: [], errands: [], sleep: null, memory: null, brains: null, controls: null,
+}) as PocketState;
+const TURNS = 200, replyId = (id: string) => `reply:${id}`;
+const sleepOf = (b: EventBodies['sleep']): PocketState['sleep'] => ({ at: b.at, changes: ((b.changes ?? []) as unknown as SleepChangeLine[]).filter(c => c && typeof c.id === 'string'), ...((b as { looked?: { turns: number; memories: number } }).looked ? { looked: (b as { looked?: { turns: number; memories: number } }).looked! } : {}) });
+
+function put(s: PocketState, id: string, patch: Partial<PocketTurn>, fresh?: PocketTurn): PocketTurn[] {
+  const i = s.turns.findIndex(t => t.id === id);
+  if (i < 0) return fresh ? [...s.turns, { ...fresh, ...patch }].slice(-TURNS) : s.turns;
+  const turns = [...s.turns]; turns[i] = { ...turns[i]!, ...patch }; return turns;
+}
+const grow = (was: string | undefined, text: string, replace?: boolean) => (replace ? text : (was ?? '') + text);
+
+/** The parts of the picture her mind says as states, from a snapshot or one at a time. */
+function stateOf(s: PocketState, type: string, b: unknown): PocketState {
+  switch (type) {
+    case 'visual': return { ...s, visual: (b as EventBodies['visual']).state };
+    case 'today': return { ...s, today: (b as EventBodies['today']).items };
+    case 'errand': return { ...s, errands: (b as EventBodies['errand']).errands };
+    case 'sleep': return { ...s, sleep: sleepOf(b as EventBodies['sleep']) };
+    case 'memory': return { ...s, memory: { count: (b as EventBodies['memory']).count } };
+    case 'brains': return { ...s, brains: b as LinkBrains };
+    case 'controls': return { ...s, controls: b as LinkControls };
+    default: return s;
+  }
+}
+export function reduce(s: PocketState, e: LinkEvent): PocketState {
+  const next = step(s, e);
+  if (e.type === 'welcome' || e.type === 'snapshot' || e.type === 'upgrade') return next;
+  // Home numbers what it tells everyone. A number passed over is something this phone was never told.
+  return e.epoch === s.epoch && e.seq > s.seq ? { ...next, seq: e.seq, missed: s.missed + (s.seq > 0 ? e.seq - s.seq - 1 : 0) } : next;
+}
+function step(s: PocketState, e: LinkEvent): PocketState {
+  switch (e.type) {
+    case 'upgrade': return { ...s, upgrade: e.body.who };
+    case 'welcome': return { ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}) };
+    case 'snapshot': {
+      const b = e.body, had = new Map(s.turns.map(t => [t.id, t]));
+      const base: PocketState = { ...s, epoch: e.epoch, seq: e.seq, turns: b.turns.map(t => ({ ...(had.get(t.id)?.asked ? { asked: had.get(t.id)!.asked } : {}), ...t })), needs: b.needs, approvals: b.approvals, notices: b.notices ?? [], chrome: b.chrome, floor: b.floor, brains: null, controls: null, today: [], errands: [], sleep: null, memory: null };
+      // A message Home has in the picture has arrived.
+      const here = new Set(b.turns.filter(t => t.role === 'user').map(t => t.text.trim()));
+      return Object.entries(b.state).reduce((x, [k, v]) => stateOf(x, k, v), { ...base, sending: s.sending.filter(m => m.state !== 'sent' || !here.has(m.text.trim())) });
+    }
+    case 'turn.user': {
+      const b = e.body, asked = b.asked;
+      return { ...s, sending: asked ? s.sending.filter(m => m.asked !== asked && !(m.asked === undefined && m.state !== 'failed' && m.text.trim() === b.text.trim())) : s.sending,
+        turns: put(s, b.turnId, { text: b.text }, { id: b.turnId, role: 'user', text: b.text, at: b.startedAt ?? e.at, where: b.where, sessionId: b.sessionId ?? null, done: true, ...(b.from ? { from: b.from } : {}), ...(asked ? { asked } : {}) }) };
+    }
+    case 'turn.failed': return { ...s, sending: s.sending.map(m => (m.asked === e.body.asked ? { ...m, state: 'failed', why: e.body.reason } : m)) };
+    case 'response.started': return { ...s, turns: put(s, replyId(e.body.responseId), {}, { id: replyId(e.body.responseId), role: 'assistant', text: '', at: e.body.startedAt ?? e.at, where: e.body.where, responseId: e.body.responseId, sessionId: e.body.sessionId ?? null, done: false }) };
+    case 'response.delta': { const t = s.turns.find(x => x.id === replyId(e.body.responseId)); return { ...s, turns: put(s, replyId(e.body.responseId), { text: grow(t?.text, e.body.text, e.body.replace) }) }; }
+    case 'response.thought': { const t = s.turns.find(x => x.id === replyId(e.body.responseId)); return { ...s, turns: put(s, replyId(e.body.responseId), { thought: grow(t?.thought, e.body.text, e.body.replace) }) }; }
+    case 'response.route': return { ...s, turns: put(s, replyId(e.body.responseId), { label: e.body.label }) };
+    case 'response.completed': return { ...s, turns: put(s, replyId(e.body.responseId), { text: e.body.text, done: true, ...(e.body.spentUsd !== undefined ? { spentUsd: e.body.spentUsd } : {}) }, { id: replyId(e.body.responseId), role: 'assistant', text: e.body.text, at: e.at, where: 'window', responseId: e.body.responseId, done: true }) };
+    case 'response.cancelled': return { ...s, turns: put(s, replyId(e.body.responseId), { done: true, cancelled: true, ...(e.body.text !== undefined ? { text: e.body.text } : {}) }) };
+    case 'needs': return { ...s, needs: e.body.needs };
+    case 'needs.cleared': return { ...s, needs: s.needs.filter(n => !e.body.ids.includes(n.id)) };
+    case 'approval.asked': return { ...s, approvals: [...s.approvals.filter(a => a.requestId !== e.body.requestId), e.body] };
+    case 'approval.settled': return { ...s, approvals: s.approvals.filter(a => a.requestId !== e.body.requestId), settled: Object.fromEntries([...Object.entries(s.settled).slice(-20), [e.body.requestId, { outcome: e.body.outcome, ...(e.body.by ? { by: e.body.by } : {}) }]]) };
+    case 'notice': return s.notices.some(n => n.id === e.body.id) ? s : { ...s, notices: [...s.notices, e.body].slice(-20) };
+    case 'chrome.status': return { ...s, chrome: e.body };
+    case 'floor': return { ...s, floor: e.body };
+    default: return stateOf(s, e.type, e.body);
+  }
+}
+
+/* ── what the screens ask of it ── */
+/** The reply she is writing now, if any. */
+export const liveReply = (s: PocketState): PocketTurn | null => { for (let i = s.turns.length - 1; i >= 0; i--) { const t = s.turns[i]!; if (t.role === 'assistant') return t.done ? null : t; } return null; };
+/** Her look: one of her states (tiaBody.ts), from what her mind says and what this phone knows. */
+export function lookOf(s: PocketState, line: 'ready' | 'none', waiting: boolean): string {
+  if (line !== 'ready') return 'alone';
+  const v = s.visual;
+  if (v === 'listening' || v === 'transcribing') return s.floor.holder === 'phone' ? 'listening' : 'rest';   // the Mac's own microphone is not this phone's news
+  if (['deciding', 'connecting', 'recovering', 'responding', 'processing'].includes(v) || liveReply(s)) return liveReply(s)?.text ? 'speaking' : 'processing';
+  if (v === 'interrupted') return 'interrupted';
+  return waiting ? 'needs' : 'rest';
+}
+/** Who a message of his came from, in words. `mine`: this phone's own name. */
+export function fromWords(t: PocketTurn, mine: string | null): { place: 'phone' | 'mac'; words: string } {
+  if (!t.from) return { place: 'mac', words: 'From your Mac' };
+  return t.asked || (mine && t.from === `from ${mine}`.slice(0, 50)) ? { place: 'phone', words: 'From this iPhone' } : { place: 'phone', words: `F${t.from.slice(1)}` };
+}

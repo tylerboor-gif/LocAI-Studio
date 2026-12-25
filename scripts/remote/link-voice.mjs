@@ -5,8 +5,13 @@
 // operations: one phone at a time, its pieces in order, and the ears given back whenever its connection goes, whatever the reason.
 import { REMOTE_AUDIO_CHANNELS, REMOTE_AUDIO_MAX_CHUNK_BYTES, REMOTE_AUDIO_RATE, REMOTE_EARS_TIMEOUT_MS } from '../tai-native/remote-ears.mjs';
 
-/** `invoke(op, args)`: LocAI Voice's own operation, through the launcher's supervisor. `floor(holder, device)`: told who has her ears. */
-export function createLinkVoice({ invoke, floor = () => {}, timeoutMs = REMOTE_EARS_TIMEOUT_MS, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
+//
+// v6.8.8.14 session 1: asked first, taken only when he says so. While the Mac's own microphone is listening (a conversation, or for "Hey TIA"), a
+// phone is told which one, and nothing changes until it asks again with `take` (D56). What he then says is link-ears.mjs's.
+
+/** `invoke(op, args)`: LocAI Voice's own operation, through the launcher's supervisor. `floor(holder, device)`: told who has her ears.
+ *  `ears`: his words (link-ears.mjs). `macListening()`: { input, ambient } while the Mac's own microphone is open, else null. */
+export function createLinkVoice({ invoke, floor = () => {}, ears = null, macListening = async () => null, timeoutMs = REMOTE_EARS_TIMEOUT_MS, log = () => {}, setTimer = setTimeout, clearTimer = clearTimeout }) {
   let owner = null, timer = null, tail = Promise.resolve();
   const inOrder = (f) => { const p = tail.then(f); tail = p.catch(() => undefined); return p; };
   const alive = () => { clearTimer(timer); timer = owner ? setTimer(() => { const c = owner; if (!c) return; void release(c, 'timeout').then(() => c.send('voice.busy', { owner: 'mac', input: 'microphone', code: 'timeout', why: 'Nothing was heard from your phone for 12 seconds, so your Mac is listening again.' })); }, timeoutMs) : null; timer?.unref?.(); };
@@ -14,17 +19,23 @@ export function createLinkVoice({ invoke, floor = () => {}, timeoutMs = REMOTE_E
   async function release(c, why) {
     if (!c || owner !== c) return false;
     owner = null; clearTimer(timer); timer = null;
-    floor('mac', null);
-    await invoke('releaseFromRemote', {}).catch((e) => log(`[link] her ears could not be given back (${why}): ${e?.message ?? e}`));   // LocAI Voice gives them back by itself after 12 s
-    return true;
+    ears?.end(c); floor('mac', null);
+    const facts = await invoke('releaseFromRemote', {}).catch((e) => { log(`[link] her ears could not be given back (${why}): ${e?.message ?? e}`); return null; });   // LocAI Voice gives them back by itself after 12 s
+    return facts && typeof facts === 'object' ? facts : true;
   }
   return {
     get owner() { return owner; }, release,
     /** Her ears for this phone: `voice.go`, or `voice.busy` with who has them. */
-    async start(c, { sampleRate, channels }) {
+    async start(c, { sampleRate, channels, take = false, aloud = false, check = false }) {
       if (sampleRate !== REMOTE_AUDIO_RATE || channels !== REMOTE_AUDIO_CHANNELS) return { ok: false, code: 'invalid', reason: 'Her ears take 16 kHz sound, one channel.' };
-      if (owner && owner !== c) { c.send('voice.busy', { owner: owner.name, input: 'phone', why: `${owner.name} is talking to her.` }); return { ok: false, code: 'busy' }; }
-      owner = c; alive();
+      const other = () => { if (!owner || owner === c) return null; c.send('voice.busy', { owner: owner.name, input: 'phone', why: `${owner.name} is talking to her.` }); return { ok: false, code: 'busy' }; };
+      { const taken = other(); if (taken) return taken; }
+      if (!take && !owner) {
+        const m = await macListening().catch(() => null);
+        if (m) { c.send('voice.busy', { owner: 'mac', input: String(m.input || 'its microphone').slice(0, 80), code: m.ambient ? 'mac-ambient' : 'mac-listening', why: m.ambient ? 'Your Mac is listening for “Hey TIA”.' : 'Your Mac is in a conversation with her.' }); return { ok: false, code: 'busy' }; }
+        const taken = other(); if (taken) return taken;   // another phone, while the Mac was asked
+      }
+      owner = c; ears?.begin(c, { aloud, check }); alive();
       return inOrder(async () => {
         try {
           await invoke('holdForRemote', { reason: `phone ${c.name}`.slice(0, 60) });
@@ -57,7 +68,8 @@ export function createLinkVoice({ invoke, floor = () => {}, timeoutMs = REMOTE_E
     async end(c) {
       if (owner !== c) return { ok: true };
       await inOrder(async () => { await invoke('remoteAudioEnd', {}).catch(() => undefined); });
-      await release(c, 'ended'); return { ok: true };
+      await ears?.lastWords(c);   // the recognizer still has his last sentence; without one this waits for nothing
+      const facts = await release(c, 'ended'); return { ok: true, ...(typeof facts?.next === 'string' ? { result: { next: facts.next, macWas: String(facts.macWas ?? '') } } : {}) };
     },
   };
 }

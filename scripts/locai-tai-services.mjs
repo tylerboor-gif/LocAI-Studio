@@ -588,9 +588,13 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     const v = r?.result ?? r; return v && v.format === 'wav' && typeof v.data === 'string' ? { format: 'wav', data: v.data, ms: Number(v.ms) || 0 } : null;
   });
   const pushSmartTurn = async () => { if (voiceReady()) await native.supervisor.invoke('voice', 'voice', 'smartTurn', smartTurn.forVoice(), { deadlineMs: 2000, launch: false, record: false }).catch(() => null); };
+  /* v6.8.8.14 s1: TIA Link sees each event first. While a phone has her ears, what he says into it is that phone's message
+     (remote/link-ears.mjs), so those events are not the window's: it would answer them out loud on the Mac. */
+  let voiceFirst = null;
   native.supervisor.onEvent((e) => {
     if (e.app !== 'voice' || e.module !== 'voice') return;
     if (e.event?.type === 'turnScoreAsk') { answerScore(e.event); return; }
+    if (voiceFirst?.(e.event)) return;
     deliver(e.event);
   });
   let voiceWasReady = false, lastVoiceExit = null;
@@ -1468,5 +1472,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { egressWhy, prefs: () => taiStore().prefs(), setPref: (key, value) => taiStore().setPref(key, value), onPrefChange: (f) => { prefWatchers.add(f); }, handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { egressWhy, prefs: () => taiStore().prefs(), setPref: (key, value) => taiStore().setPref(key, value), onPrefChange: (f) => { prefWatchers.add(f); }, handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, /** v6.8.8.14 s1 */ onVoiceEvent: (f) => { voiceFirst = f; }, voiceLevels: readLevels, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

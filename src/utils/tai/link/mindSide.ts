@@ -18,8 +18,12 @@ import { paidReadinessOf } from '../brains/paidBrain';
 import { paidBrainAllowed } from '../brains/paidBrainPrefs';
 import { loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain } from '../brains/deepSeat';
 import { localModelOf } from '../localModels';
-import { memoryRemove, memoryUpdate } from '../memory/client';
-import { sleepUndo } from '../sleep/client';
+import { memoryRemove, memoryStatus, memoryUpdate } from '../memory/client';
+import { sleepChanges, sleepStatus, sleepUndo } from '../sleep/client';
+import { resolveOrigin } from '../origin/turnOrigin';
+import { personaVoice } from '../personaRecord';
+import { loadVoicePrefs } from '../voicePrefs';
+import { fetchPocketRoster, resolveEffectiveVoice, type PocketRoster } from '../effectiveVoice';
 import { errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
 import { subscribeBeat } from '../standing/live';
 
@@ -68,20 +72,29 @@ async function errandsNow(): Promise<EventBodies['errand']> {
   const { errands } = await errandsList();
   return { errands: errands.filter(e => e.state !== 'closed').slice(0, 60).map(e => ({ id: e.id, line: e.goal.slice(0, 400), state: e.state })) };
 }
+/** v6.8.8.14 s1: when she last slept, and what she changed then, so a phone can show it and undo it. A change is said in the words his Mac shows. */
+export async function sleepNow(): Promise<EventBodies['sleep']> {
+  const [s, changes] = await Promise.all([sleepStatus(), sleepChanges({ limit: 12 })]);
+  return { at: s.lastFinishedAt ?? null, changes: changes.slice(0, 12).map(c => ({ id: c.id, at: c.at, kind: c.kind, text: (c.text ?? c.habit?.text ?? c.lesson?.text ?? '').slice(0, 400), reason: c.reason.slice(0, 400), ...(c.undoneAt ? { undoneAt: c.undoneAt } : {}) })), ...(s.lastPass?.looked ? { looked: { turns: s.lastPass.looked.turns, memories: s.lastPass.looked.memories } } : {}) };
+}
+async function memoryNow(): Promise<EventBodies['memory']> { const m = await memoryStatus(); return { count: Math.max(0, Math.round(m.memories) || 0) }; }
 
 export function createLinkMind(d: LinkMindDeps) {
   const runner = createRemoteRunner({ submit: d.submit, session: d.session, stop: d.stop, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
-  const speaker = createTurnSpeaker(d.publish, d.where), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
+  let roster: PocketRoster | null = null;
+  const speaker = createTurnSpeaker(d.publish, d.where, { askedOf: id => { const o = resolveOrigin({ turnId: id }).origin; return o.kind === 'remote' && o.via === 'link' ? o.item : undefined; },
+    // The voice his local conversations use; one of the paid Live voices is not hers to lend (it is that provider's).
+    voice: () => personaVoice() ?? resolveEffectiveVoice({ saved: loadVoicePrefs()['qwen-apple'], roster }) }), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
   let on = false;
   const soon = (key: string, ms: number, f: () => void) => { if (!on || timers.has(key)) return; const t = setTimeout(() => { timers.delete(key); if (on) f(); }, ms); (t as { unref?: () => void }).unref?.(); timers.set(key, t); };
-  const state = <T extends 'needs' | 'brains' | 'controls' | 'today' | 'errand' | 'composer'>(type: T, body: EventBodies[T] | null, again = false) => { if (!body) return; const now = canonicalJson(body); if (!again && told.get(type) === now) return; told.set(type, now); d.publish(type, body as never); };
+  const state = <T extends 'needs' | 'brains' | 'controls' | 'today' | 'errand' | 'composer' | 'sleep' | 'memory'>(type: T, body: EventBodies[T] | null, again = false) => { if (!body) return; const now = canonicalJson(body); if (!again && told.get(type) === now) return; told.set(type, now); d.publish(type, body as never); };
   const quietly = (f: () => Promise<void>) => void f().catch(() => undefined);
 
   const needs = (again = false) => state('needs', { needs: activeNeeds().map(n => ({ ...n, target: { ...n.target } })) }, again);
   const brains = (again = false) => state('brains', brainsNow(d.mode?.()), again);
   const controls = (again = false) => state('controls', controlsNow(), again);
   const composer = (again = false) => state('composer', d.composer?.() ?? null, again);
-  const today = (again = false) => { quietly(async () => state('today', await todayNow(), again)); quietly(async () => state('errand', await errandsNow(), again)); };
+  const today = (again = false) => { quietly(async () => state('today', await todayNow(), again)); quietly(async () => state('errand', await errandsNow(), again)); quietly(async () => state('sleep', await sleepNow(), again)); quietly(async () => state('memory', await memoryNow(), again)); };
 
   /* Cards: each one that is up, and each one's end. */
   const up = new Set<string>();
@@ -168,9 +181,9 @@ export function createLinkMind(d: LinkMindDeps) {
         case 'approval.settle': return answerCard(b);
         case 'control': return await turnOff(b);
         case 'brain.pick': return pickBrain(b);
-        case 'memory.edit': await memoryUpdate(String(b.memoryId), { text: String(b.text) }); return { ok: true };
+        case 'memory.edit': await memoryUpdate(String(b.memoryId), { text: String(b.text) }); today(); return { ok: true };
         case 'memory.remove': return await memoryRemove(String(b.memoryId)) ? { ok: true } : no('not-found', 'That memory is not there any more.');
-        case 'sleep.undo': { const r = await sleepUndo(String(b.changeId)); return r.ok ? { ok: true, ...(r.already ? { result: { already: true } } : {}) } : no('failed', 'That change could not be undone.'); }
+        case 'sleep.undo': { const r = await sleepUndo(String(b.changeId)); if (r.ok) today(); return r.ok ? { ok: true, ...(r.already ? { result: { already: true } } : {}) } : no('failed', 'That change could not be undone.'); }
         case 'errand.close': await errandClose(String(b.errandId), 'cancelled', 'ty'); today(); return { ok: true };
         case 'capabilities': return { ok: true, result: { items: (await d.capabilities?.()) ?? [] } };
         default: return await (d.page?.(kind, b) ?? no('not-in-this-build', 'Your Mac’s LocAI cannot do that yet.'));
@@ -182,6 +195,7 @@ export function createLinkMind(d: LinkMindDeps) {
     /** Tells what happens from now on. `everything` says how things stand when Home first listens. */
     start(): void {
       if (on) return; on = true;
+      void fetchPocketRoster(d.fetchImpl).then(r => { roster = r; }, () => undefined);
       offs.push(d.subscribe(() => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); })), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
         onApprovalSettled((id, o) => { if (up.delete(id)) d.publish('approval.settled', { requestId: id, outcome: o.approved ? 'approved' : 'declined', by: o.by ?? 'owner on this Mac' }); }),
         subscribeControls(() => soon('controls', STATE_SOON_MS, controls)), subscribePaidChoice(() => soon('brains', STATE_SOON_MS, brains)), subscribeDeepBrain(() => soon('brains', STATE_SOON_MS, brains)),

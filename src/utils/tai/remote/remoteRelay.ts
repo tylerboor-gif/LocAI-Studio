@@ -134,7 +134,7 @@ export function createRemoteRunner(d: RunnerDeps) {
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
     running.add(item.id); names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
-    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, ...phonesBrain(item), approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) { const why = await r.json().catch(() => null) as { code?: string; error?: string } | null; throw new Error(why?.code === 'spend-cap' && why.error ? why.error : 'That remote request was stopped, expired or revoked.'); } } };
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', item: item.id, lookSenses: item.lookSenses === true, ...phonesBrain(item), approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) { const why = await r.json().catch(() => null) as { code?: string; error?: string } | null; throw new Error(why?.code === 'spend-cap' && why.error ? why.error : 'That remote request was stopped, expired or revoked.'); } } };
     const from = Date.now();
     try {
       await origin.validate!();

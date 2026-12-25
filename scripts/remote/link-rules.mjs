@@ -48,7 +48,7 @@ export function brainsFor(brains, pick) {
   if (!brains || !pickApplies(brains, pick)) return brains;
   const { model: _model, fast, tools, ...rest } = pick.choice, mac = brains.chosen?.paid ? brains.chosen.settings ?? {} : {};
   const settings = { ...rest, tools: (tools ?? []).filter((t) => mac.tools?.includes(t)), ...(fast && mac.fast ? { fast: true } : {}) };
-  return { ...brains, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true } };
+  return { ...brains, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true }, ...(brains.chosen ? { mac: { id: brains.chosen.id, name: brains.chosen.name, paid: brains.chosen.paid === true } } : {}) };
 }
 
 /* ── A3.5: what an approval is for, in Home's own words ── */
