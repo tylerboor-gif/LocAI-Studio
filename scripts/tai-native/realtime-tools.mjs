@@ -4,9 +4,10 @@
 // xAI session update is built from the same list. A stand-in reads this file too (house rule 22). v6.8.8.10 s4 (B4):
 // `web_errand` joins the list: declared only while his Browser computer use switch is on as well (browser/computerUse.ts).
 // v6.8.8.11 s4 (Gate C): `recall_past`, only while her memory of him may be seen by a cloud brain (paidSight.ts `memory`).
-export const REALTIME_TOOL_NAMES = Object.freeze(['look_up', 'read_calendar', 'remember', 'recall_past', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);
+// v6.8.8.13 s5 (Gate A): `locai_code`, only while he lets her read LocAI's source and a cloud brain may see it (paidSight.ts `locaiCode`).
+export const REALTIME_TOOL_NAMES = Object.freeze(['look_up', 'read_calendar', 'remember', 'recall_past', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand', 'locai_code']);
 export const REALTIME_TOOLS_LATER = Object.freeze([]);
-export const REALTIME_TOOL_MAX = 8;
+export const REALTIME_TOOL_MAX = 9;
 /** A declaration's description at most (on_this_mac's, her longest, is about 1,700 characters: each kind on its line). */
 export const REALTIME_TOOL_DESCRIPTION_MAX = 2400;
 /** A list of function declarations a realtime voice may be offered, or the reason it may not. Pure. */

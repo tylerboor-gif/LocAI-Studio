@@ -96,13 +96,13 @@ async function openai(model: string, o: { speed?: 'fast'; tier?: string; inputTo
 }
 
 await provesAsync({ ...C, id: 'v68812.s2a.openai_fast_goes_to_responses_even_with_no_tools', sourceRef: 'api.ts sendChatMessage resolver → sendChatViaResponses service_tier' }, async () => {
-  for (const model of ['gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna']) {
+  for (const model of ['gpt-6.3-astra', 'gpt-6.2-sol', 'gpt-6.2-astra', 'gpt-6.1-sol', 'gpt-6-sol', 'gpt-6-luna']) {
     const f = await openai(model, { speed: 'fast' });
     assert.match(f.url, /responses/, model); assert.equal(f.body.service_tier, 'fast', model); assert.equal(f.body.tools?.length ?? 0, 0, 'no tool was needed to get it there');
     const s = await openai(model);
     assert.equal('service_tier' in s.body, false, `${model}: never unasked`);
   }
-  for (const model of ['gpt-6.1-terra', 'gpt-6.3-astra']) assert.equal('service_tier' in (await openai(model, { speed: 'fast' })).body, false, model);
+  for (const model of ['gpt-6.1-terra', 'gpt-6.9-astra']) assert.equal('service_tier' in (await openai(model, { speed: 'fast' })).body, false, model);
   // Nobody else is sent a tier (Grok 4.7's own Priority is in v68812-s2b-speed-tiers).
   for (const [model, apiBase] of [['grok-4.20', '/xai'], ['kimi-k3', '/kimi'], ['deepseek-v4-pro', '/deepseek']] as const) {
     const b = (await openai(model, { speed: 'fast', apiBase })).body;

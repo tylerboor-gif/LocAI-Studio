@@ -116,6 +116,8 @@ const HAND_OPENAI_CHAT: OpenAIModelInfo[] = [
   { id: 'gpt-6-astra',   label: 'GPT-6 Astra',   sublabel: 'most capable · 1.05M context · ~$10/$50 per 1M' },
   { id: 'gpt-6.1-terra', label: 'GPT-6.1 Terra', sublabel: 'efficient frontier · 1.05M context · $1/$5 per MTok · cache read $0.05' },
   { id: 'gpt-6.1-sol', label: 'GPT-6.1 Sol', sublabel: 'frontier value · 1.05M context · $2/$10 per MTok · cache read $0.10' },
+  /* v6.8.8.13 s5 (B1) — GPT-6.3 Astra: its own record (exactModelContracts.ts). */
+  { id: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', sublabel: '1.05M context · $8/$40 per MTok · cache read $0.40' },
   /* v6.8.8.6 — GPT-6.2 Sol: its own record (wire-in-2-models.md, Sol section): 1,050,000 context; $2/$10 Ty 2026-12-04; cached $0.10 model page 2026-12-04. */
   { id: 'gpt-6.2-sol',   label: 'GPT-6.2 Sol',   sublabel: '1.05M context · $2/$10 per MTok · cache read $0.10' },
   { id: 'gpt-6.2-astra', label: 'GPT-6.2 Astra', sublabel: '1.05M context · $8/$40 per MTok · cache read $0.40' },

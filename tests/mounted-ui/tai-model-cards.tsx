@@ -64,7 +64,8 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
       await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
       return text;
     };
-    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'macgpt']);   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
+    /* v6.8.8.13 s5 (C2, rule 19): Apple on its own waits under More brains too, so it follows the cloud cards. (GPT Live's card joins the cloud cards; it is not this proof's.) */
+    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')).filter(id => id !== 'openai-live'), ['qwen-apple', 'paid-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-intelligence', 'macgpt']);   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
     /* v6.8.8.2 U5 (Ty, 11-25): with Deep brain on the private cloud (the default) the hybrid card says so; "Qwen + Apple" is for Qwen in the seat (modelCardFor, v6882-ui-notes.tsx). */
     assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/); assert.doesNotMatch(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Qwen \+ Apple/);
     // v6.8.5.3 Gate E: Notes stays; the rehearsal transports left the rail and return only through the diagnostics switch.

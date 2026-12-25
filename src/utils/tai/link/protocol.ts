@@ -21,7 +21,7 @@ export interface LinkApproval { requestId: string; capabilityId: string; argumen
 export interface ChromeStatus { awake: boolean; capabilities: TabCapability[]; at?: number; why?: string }
 export interface Floor { holder: 'mac' | 'phone'; device?: string }
 export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
-export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields }; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
+export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
 export interface LinkControls { zeroEgress: boolean; switches: Array<{ id: string; label: string; on: boolean; group?: string }> }
 export interface LinkToday { items: Array<{ id: string; kind: string; line: string; at?: number }> }
 

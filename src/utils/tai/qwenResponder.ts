@@ -43,6 +43,7 @@ import { claimLocalWorker, keepLocalWorker } from './brains/localSeat';   // v6.
 import { documentBlock, DOCUMENT_WITHHELD_LINE } from './documents/inPlay';   // v6.8.8.9 s3 (D3)
 import { cloudSafeHistory, type PaidSeeable } from './sourcePolicy';
 
+import { bindSignalToTurn } from './origin/turnOrigin';   // v6.8.8.13 s5 (Gate 0)
 import { seatHeldOf, seatHeldLine, seatHoldHeaders } from './brains/seatHold';   // v6.8.8.9 s10 (Z3)
 import { DEFAULT_LOCAL_MODEL, profileOfIdentity, seatedLocalModel, localFailureLine, failedStartOf, noteLocalStart, type LocalFailedStart } from './localModels';   // v6.8.8.9 s1 Gate A; s4 (G2); s5 (0.2)
 
@@ -206,7 +207,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   cloudPro?: { generate: (body: { requestId: string; messages: Message[] }, signal?: AbortSignal) => Promise<Response>; readiness: () => Promise<import('./brains/cloudPro').CloudProReady> };
   /** v6.8.8.7 s3 (L1): `paid` sends this same prompt (the private cloud's) to the model he chose (brains/paidBrain.ts), through
    *  the inference broker on his own key; its stream is the deep seat's. Tests inject `paid`. */
-  paid?: { generate: (body: { requestId: string; messages: Message[]; conversation?: string }, signal?: AbortSignal, onReceipt?: (r: PaidReceipt) => void) => Promise<Response>; readiness: () => import('./brains/paidBrain').PaidReady };
+  paid?: { generate: (body: { requestId: string; messages: Message[]; conversation?: string }, signal?: AbortSignal, onReceipt?: (r: PaidReceipt) => void) => Promise<Response>; readiness: (turn?: import('./brains/paidChoice').TurnRef) => import('./brains/paidBrain').PaidReady };
   /** v6.8.8.2 B6 (pcc transport): may this turn's picture go to Apple's private cloud (house rule 1: zero egress keeps it
    *  here)? It goes there only when also fm serve reported that the private cloud takes pictures (pcc-1, pcc1-image);
    *  otherwise Apple's on-device model looks (respondImage through LocAI Senses). */
@@ -389,7 +390,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   };
   const pccPrepare = async (signal: AbortSignal) => {
     if (paid) {
-      const r = paidDeps.readiness();
+      const r = paidDeps.readiness({ signal });
       if (!r.ready) throw new Error(r.reason);
       identity = paidIdentity(r.model) as unknown as Identity; prepared = true; pccTakesPictures = false;   // pictures stay with the private cloud (L2: looks are a source)
       return;
@@ -604,6 +605,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.5.1 — an armed look (diagnostics pane → Look) is taken by this turn only: one image, by reference, then gone.
       if (!dry) look ??= takeLook(userText);
       if (look) signal = AbortSignal.any([signal, lookOperationSignal()]);
+      bindSignalToTurn(signal, turnId);   // v6.8.8.13 s5 (Gate 0): what is sent under it belongs to this turn
       // The local worker accepts exactly one system message, and only first (locai-qwen-worker.py).
       // v6.8.7.4 D2: it holds the fixed and slow layers only; this turn's LocAI note, recalled memory and host data open
       // the final user message (memory and host data stay labelled data, never instructions).

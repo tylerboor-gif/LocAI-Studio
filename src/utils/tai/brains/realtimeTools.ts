@@ -1,7 +1,7 @@
 // ── brains/realtimeTools.ts (v6.8.8.10 session 3, Gate B1; Gate C1's camera look) — her tools for a realtime voice ──
 // [Ty, 12-20: realtime tools, off by default, metered on the chip.] One bridge for Gemini Live 1 and Grok Realtime:
-//  · what is DECLARED: her safe tools (look_up, read_calendar, remember, recall_past, desktop_context, on_this_mac; look_camera on Live 1),
-//    by the names in scripts/tai-native/realtime-tools.mjs (the wire refuses any other), only while his Tools in cloud voice
+//  · what is DECLARED: her safe tools (look_up, read_calendar, remember, recall_past, desktop_context, on_this_mac; look_camera on Live 1;
+//    v6.8.8.13 s5: locai_code), by the names in scripts/tai-native/realtime-tools.mjs (the wire refuses any other), only while his Tools in cloud voice
 //    sessions switch is on (realtimePrefs.ts; Zero-egress off), and each private source only as the paid brain may see it
 //    (paidSight.ts: a realtime voice is a cloud brain: calendar, memory, what he has open and his screen each need their
 //    "may see" switch). s4 (0.5): look_camera follows the one picture policy every cloud brain reads (cloudLookAllowed:
@@ -17,9 +17,10 @@
 //    route facts the noticer and the record already read (what he has open, a keep, the web's sources). Never the data.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TURN_TOOLS, RECALL_PAST_TOOL, LOOK_CAMERA_TOOL_NAME, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool, type TurnTool } from '../turn/tools';
+import { TURN_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, LOOK_CAMERA_TOOL_NAME, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool, type TurnTool } from '../turn/tools';
 import { runDeepTool, type DeepToolDeps } from '../turn/deepTools';
 import { desktopKindsOn } from '../senses/desktopBridge';
+import { locaiCodeOffered } from '../senses/locaiCode';   // v6.8.8.13 s5 (Gate A)
 import { paidMaySee } from './paidSight';
 import { realtimeToolsAllowed, realtimeLookAllowed } from '../realtimePrefs';
 import { browserUseAllowed } from '../browser/browserUsePrefs';
@@ -32,9 +33,9 @@ export { LOOK_CAMERA_TOOL_NAME };   // v6.8.8.11 s3 (A1): one name for every bra
 /** What the declarations are built from (read now by default; tests pass their own). `look`: the picture policy for a
  *  realtime voice now (realtimePrefs.ts realtimeLookAllowed); `vision`: whether this voice's model takes pictures (an
  *  adapter's fact, never a switch). */
-export interface RealtimeToolSources { tools: boolean; look: boolean; vision: boolean; maySee: (source: 'calendar' | 'memory' | 'desktop' | 'desk') => boolean; desktopKinds: readonly string[]; /** s4 (B4) */ browser?: boolean }
+export interface RealtimeToolSources { tools: boolean; look: boolean; vision: boolean; maySee: (source: 'calendar' | 'memory' | 'desktop' | 'desk') => boolean; desktopKinds: readonly string[]; /** s4 (B4) */ browser?: boolean; /** v6.8.8.13 s5 (Gate A): he lets her read LocAI's source, and a cloud brain may see it */ code?: boolean }
 export const realtimeSourcesNow = (o: { vision: boolean }): RealtimeToolSources => ({ tools: realtimeToolsAllowed(), look: realtimeLookAllowed(), vision: o.vision, browser: browserUseAllowed(),
-  maySee: s => paidMaySee(s), desktopKinds: desktopKindsOn() });
+  maySee: s => paidMaySee(s), desktopKinds: desktopKindsOn(), code: locaiCodeOffered('paid') });
 
 /** A JSON schema as a realtime provider takes it: type, description, properties, items, required and enum only. Pure. */
 export function realtimeSchema(x: unknown): Record<string, unknown> {
@@ -74,6 +75,7 @@ export function realtimeToolList(src: RealtimeToolSources): RealtimeToolDeclarat
   }
   if (src.tools && src.look && src.vision) out.push(LOOK_CAMERA_DECLARATION);
   if (src.tools && src.browser) out.push(WEB_ERRAND_DECLARATION);
+  if (src.tools && src.code) out.push(declare(LOCAI_CODE_TOOL));
   const problem = realtimeToolsProblem(out);
   if (problem) throw new Error(`Realtime tools: ${problem}`);   // a declaration LocAI built that its own gate refuses is a defect, never sent
   return out;

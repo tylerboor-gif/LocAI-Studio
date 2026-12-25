@@ -14,6 +14,7 @@ import {createGitHubService,createCommitReader} from './github/service.mjs';
 import {createKeychainStore} from './github/credentials.mjs';
 import {createGitHubRoutes} from './github/routes.mjs';
 import { repoSourceRequest } from './repo-source-route.mjs';
+import { SELF_READ_DIRS, SELF_ROOT_FILES, SKIP_DIR, READ_EXT, readable, repoRel, repoReadRoute } from './repo-reads.mjs';
 // ── npm run dev ──────────────────────────────────────────────────────────────
 // Starts ONE local backend and then Vite. This is now the default launch.
 //
@@ -35,7 +36,7 @@ import { repoSourceRequest } from './repo-source-route.mjs';
 // No new dependencies: node's own child_process and http do all of this.
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, unlinkSync } from 'node:fs';
 import { listBenchRunManifests } from './bench-history.mjs';
 import { listRepo, buildRepoIndex, searchRepo, readRepo, REPO_INTEL_OPERATIONS } from './repo-intel.mjs';
 /* The repository index is rebuilt at most every 30 s (or on explicit refresh), so
@@ -59,7 +60,7 @@ import {
 } from './job-workspace.mjs';
 import * as heal from './heal/session.mjs';
 import { listBranches } from './github/gitCopy.mjs';
-import { refreshIndex, loadIndex, saveIndex, searchIndex, indexSummary } from './heal/repoIndex.mjs';
+import { refreshIndex, loadIndex, saveIndex } from './heal/repoIndex.mjs';
 import { acquireApprovedDependency, acquireNpmPackage } from './dependency-acquire.mjs';
 
 const PORT = 7860;              // Forge / A1111
@@ -388,15 +389,10 @@ async function startForge() {
    so plainly where it does not. */
 const SELF_ROOT = resolve(process.cwd());
 const ROOTS_FILE = join(SELF_ROOT, '.hub-roots.json');
-const READ_DIRS = ['src', 'server', 'docs', 'scripts'];
-const ROOT_FILES = ['package.json', 'tsconfig.json', 'tsconfig.app.json', 'tsconfig.node.json', 'vite.config.ts', 'index.html', 'README.md', 'eslint.config.js'];
 const NEVER_WRITE = [/^src\/utils\/writeGuard\.ts$/, /^src\/utils\/toolApproval\.ts$/, /^src\/utils\/toolBridge\.ts$/, /^src\/utils\/hub\.ts$/, /^vite\.config\.ts$/, /^scripts\/dev-local\.mjs$/, /^server\//, /^package(-lock)?\.json$/, /\.env/];
-const SKIP_DIR = new Set(['node_modules', 'dist', '.git', '.hub-backups']);
 
-/* One list of readable/writable extensions, here and mirrored in the UI copy.
-   A binary this cannot turn into text is refused by name rather than handed to
-   a model as mojibake. */
-const READ_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|scss|html|json|md|txt|yml|yaml|toml|sh|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sql|vue|svelte|env|lock)$/i;
+/* What may be read, and how a path is judged, is scripts/repo-reads.mjs. A binary cannot be turned into text here, so it is
+   refused by name rather than handed to a model as mojibake. */
 const WRITE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|scss|html|json|md|txt|yml|yaml|toml|sh|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sql|vue|svelte)$/i;
 
 /* v6.6.6.1 — LocAI's own registered repository root is the canonical entrance
@@ -423,22 +419,6 @@ function saveRoots() {
 }
 const rootById = (id) => roots.find(r => r.id === (id || 'self')) ?? null;
 
-function repoRel(root, p) {
-  const abs = resolve(root.path, String(p || '').replace(/^\/+/, ''));
-  const rel = relative(root.path, abs).split(sep).join('/');
-  // `..` anywhere means the path climbed out of the root — including via a
-  // symlink target, which resolve() has already followed.
-  if (!rel || rel.startsWith('..')) return null;
-  return rel;
-}
-function readable(root, rel) {
-  if (root.self) return READ_DIRS.some(d => rel === d || rel.startsWith(d + '/')) || ROOT_FILES.includes(rel);
-  // A root the user chose deliberately is readable in full, minus the noise
-  // directories and dotfiles.
-  const parts = rel.split('/');
-  if (parts.some(x => SKIP_DIR.has(x) || x.startsWith('.'))) return false;
-  return true;
-}
 function writable(root, rel) {
   if (!root.writable) return `in a read-only root ("${root.label}"). Turn writing on for this root in the Repository panel if you mean it`;
   if (!readable(root, rel)) return root.self
@@ -455,7 +435,9 @@ function walk(root, dir, out, depth = 0) {
   for (const name of names) {
     if (SKIP_DIR.has(name) || name.startsWith('.')) continue;
     const abs = join(dir, name);
-    let st; try { st = statSync(abs); } catch { continue; }
+    // LocAI's own folder is walked without following links, as its index is (heal/common.mjs walkFiles).
+    let st; try { st = root.self ? lstatSync(abs) : statSync(abs); } catch { continue; }
+    if (st.isSymbolicLink()) continue;
     if (st.isDirectory()) walk(root, abs, out, depth + 1);
     else out.push({ rel: relative(root.path, abs).split(sep).join('/'), size: st.size });
   }
@@ -466,8 +448,8 @@ function repoFiles(root, dirRel) {
     const abs = resolve(root.path, dirRel);
     if (existsSync(abs)) walk(root, abs, out);
   } else if (root.self) {
-    for (const d of READ_DIRS) { const abs = join(root.path, d); if (existsSync(abs)) walk(root, abs, out); }
-    for (const f of ROOT_FILES) { const abs = join(root.path, f); if (existsSync(abs)) out.push({ rel: f, size: statSync(abs).size }); }
+    for (const d of SELF_READ_DIRS) { const abs = join(root.path, d); if (existsSync(abs)) walk(root, abs, out); }
+    for (const f of SELF_ROOT_FILES) { const abs = join(root.path, f); if (existsSync(abs)) out.push({ rel: f, size: statSync(abs).size }); }
   } else {
     walk(root, root.path, out);
   }
@@ -761,39 +743,7 @@ async function repoRoute(url, req, json) {
     }
     return json(200, { text: hits.length ? hits.join('\n') + (hits.length >= 200 ? '\n(capped at 200 hits — narrow the query)' : '') : 'no hits', count: hits.length });
   }
-  if (sub === 'index-search') {
-    const q = url.searchParams.get('q') || '';
-    if (!q) return json(400, { error: 'q required' });
-    const { index, stats } = preparedIndex(root);
-    const { hits } = searchIndex(index, q, { limit: Math.min(20, Number(url.searchParams.get('limit')) || 8) });
-    return json(200, { hits, stats, root: root.id });
-  }
-  if (sub === 'index-summary') {
-    const { index, stats } = preparedIndex(root);
-    let pkg = null;
-    try { pkg = JSON.parse(readFileSync(join(root.path, 'package.json'), 'utf8')); } catch { /* none */ }
-    return json(200, { ...indexSummary(index, pkg), stats, root: root.id, label: root.label });
-  }
-  if (sub === 'read') {
-    const rel = repoRel(root, url.searchParams.get('path') || '');
-    if (rel === null || !readable(root, rel)) return json(403, { error: 'outside the allowlist' });
-    if (!READ_EXT.test(rel)) return json(415, { error: `${rel} is not a text file this app reads` });
-    const abs = join(root.path, rel);
-    if (!existsSync(abs) || statSync(abs).isDirectory()) return json(404, { error: `${rel} not found` });
-    if (url.searchParams.get('raw') === '1') return json(200, { text: readFileSync(abs, 'utf8') });
-    const from = Math.max(1, Number(url.searchParams.get('from')) || 1);
-    const to = Number(url.searchParams.get('to')) || 0;
-    const lines = readFileSync(abs, 'utf8').split('\n');
-    const slice = lines.slice(from - 1, to > 0 ? to : Math.min(lines.length, from - 1 + 400));
-    const text = slice.map((l, i) => `${String(from + i).padStart(5)}\t${l}`).join('\n');
-    const shownTo = from - 1 + slice.length;
-    return json(200, {
-      text: text + (shownTo < lines.length
-        ? `\n… lines ${from}–${shownTo} of ${lines.length}. Continue with repo_read({ path: "${rel}", from: ${shownTo + 1} }).`
-        : ''),
-      lines: lines.length,
-    });
-  }
+  { const r = repoReadRoute(sub, (name) => url.searchParams.get(name), root, () => preparedIndex(root)); if (r) return json(r.code, r.body); }
   if (sub === 'can-write') {
     const rel = repoRel(root, url.searchParams.get('path') || '');
     if (rel === null) return json(403, { error: 'outside the repository' });

@@ -328,7 +328,7 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
   const countLabel = `${shown.length} of ${all.length} · ${scope}${kind === 'all' && other.length ? ` (${chat.length} chat, ${other.length} other kinds in the folded group below)` : ''}`;
   /* v6.8.8.5 session 2 (Gate B, B1): a model under "Recently added" that is not wired in yet can be picked too (Carbon and
      Hydrogen on 12-03). */
-  const recentOpen = RECENTLY_ADDED.filter(m => stageOf(m) < 4);
+  const recentOpen = RECENTLY_ADDED.filter(m => stageOf(m) < 4), recentDone = RECENTLY_ADDED.filter(m => stageOf(m) >= 4);
   const chosen: Array<IntakeModel & { label?: string }> = [...all.filter(d => selected.has(intakeKey(d))), ...recentOpen.filter(m => selected.has(intakeKey(m)))];
   /* "Integrate N with the Hub" takes the picked models that are ready to wire in (step 3), the same as one card's button.
      v6.8.8.5 session 4 (Gate G): image and video models too, since they go through the same intake; audio and other kinds
@@ -390,10 +390,17 @@ export function NewModelsSpace(props: NewModelsSpaceProps) {
         </Disclosure>
       )}
 
-      <section className="nm-section" aria-labelledby="nm-recent" data-nm-recent>
-        <h3 id="nm-recent" className="nm-group-title">Recently added</h3>
-        <div className="nm-grid">{RECENTLY_ADDED.map(m => { const open = stageOf(m) < 4; return <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable={open} selected={open && selected.has(intakeKey(m))} onSelect={pick} />; })}</div>
-      </section>
+      {/* v6.8.8.13 s5 (C5). Cause: this list is written by hand, so a model stayed here in full for ever, long after it was wired in. What still
+          needs work stands open; what is wired in (stage 4, read now, never written down) is one closed line. */}
+      <div data-nm-recent>
+        {recentOpen.length > 0 && <section className="nm-section" aria-labelledby="nm-recent" data-nm-recent-open>
+          <h3 id="nm-recent" className="nm-group-title">Recently added</h3>
+          <div className="nm-grid">{recentOpen.map(m => <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable selected={selected.has(intakeKey(m))} onSelect={pick} />)}</div>
+        </section>}
+        {recentDone.length > 0 && <Disclosure title={`Wired in recently (${recentDone.length})`} data-nm-recent-done>
+          <div className="nm-grid">{recentDone.map(m => <ModelEntry key={intakeKey(m)} model={m} label={m.label} props={props} selectable={false} selected={false} onSelect={pick} />)}</div>
+        </Disclosure>}
+      </div>
 
       <Disclosure title="What counts as wired in" data-nm-rules>
         <p>A model showing up in a menu doesn&rsquo;t mean LocAI supports it. It counts as wired in only when LocAI holds its exact facts and its exact price, and every place that offers it agrees: Interact, Projects, Roundtable, the Hub and Squad.</p>

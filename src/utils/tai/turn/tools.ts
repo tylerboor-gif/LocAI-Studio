@@ -220,6 +220,14 @@ export const isLookTool = (name: string): boolean => name === LOOK_CAMERA_TOOL_N
 export const RECALL_PAST_TOOL_NAME = 'recall_past';
 export const RECALL_PAST_TOOL = fn(RECALL_PAST_TOOL_NAME, `Search ${him}'s saved memories and past conversation summaries when he asks about something from earlier, or when a topic/label in your Briefing Card needs full details. Pass a short search query and/or a topic label (without #). Never guess past conversations from memory when you can look them up.`,
   { query: { type: 'string', description: 'Keywords or the topic to search for, a few words.' }, label: { type: 'string', description: 'One topic label from your Briefing Card, without the #.' }, scope: { type: 'string', enum: Object.freeze(['all', 'conversations', 'facts']), description: 'conversations: what you two talked about. facts: what you know about him. all: both, when unsure.' } }, ['query', 'label', 'scope']);
+/* v6.8.8.13 s5 (Gate A): LocAI's own source, read by her (senses/locaiCode.ts). Offered only while his "Read LocAI's source code" is on, and to a
+   paid brain or a cloud voice only with "LocAI's own source code" on in what it may see. Up to four reads a turn (turn/deepTools.ts), so a search
+   can be followed by the lines it found. Kept short: the private cloud takes 16,384 characters of tools in all. */
+export const LOCAI_CODE_TOOL_NAME = 'locai_code';
+export const LOCAI_CODE_TOOL = fn(LOCAI_CODE_TOOL_NAME, `Read LocAI's own source code when ${him} asks how you or LocAI work inside, or where something is in the code. search or outline first, then read_range the exact lines. Never guess a path, a line number or what code says.`,
+  { action: { type: 'string', enum: Object.freeze(['search', 'outline', 'read_range']), description: 'outline: the names in one file. read_range: up to 160 of its lines.' },
+    query: { type: 'string', description: 'search: a symbol or a few keywords.' }, path: { type: 'string', description: 'The file, as src/utils/tai/host.ts.' },
+    from: { type: 'number', description: 'First line.' }, to: { type: 'number', description: 'Last line.' } }, ['query', 'path', 'from', 'to']);
 /** v6.8.8.10 s1 (0.4): other names a model gives a change's fields, read as the schema's own (the worker's clean_changes
  *  reads the same, scripts/locai-doc-worker.py CHANGE_ALIASES). */
 export const DOCUMENT_CHANGE_ALIASES: Readonly<Record<string, readonly string[]>> = Object.freeze({ part: Object.freeze(['part_id', 'partId', 'id', 'number', 'index']), text: Object.freeze(['new_text', 'newText', 'content', 'replacement']) });
@@ -290,7 +298,7 @@ export const TOOL_ACT: Readonly<Record<string, TurnAct>> = Object.freeze({ look_
   /** v6.8.8.8 s3 (C3, C5) */ open_in_browser: 'command', add_event: 'command', add_reminder: 'command',
   /** v6.8.8.8 s9 (H1, H2): reading a window is answered from his screen; typing is a command */ read_window: 'answer', private_cloud_reads_window: 'answer', type_in_app: 'command', /** s10 (H1) */ press_in_app: 'command',
   /** v6.8.8.8 s1 (D3): working out a sum is answering him */ calculate: 'answer', /** v6.8.8.9 s9 (S9): the Governor's model advice, behind his switch */ model_advice: 'answer', /** v6.8.8.9 s3 (D3.1): a file changed or made */ document: 'command', /** v6.8.8.10 s2 (Gate A): what "this" is, read for her answer */ desktop_context: 'answer',
-  /** v6.8.8.11 s3 (A1): one still, for her answer */ look_camera: 'answer', look_screen: 'answer', /** v6.8.8.11 s4 (Gate C) */ recall_past: 'answer' });
+  /** v6.8.8.11 s3 (A1): one still, for her answer */ look_camera: 'answer', look_screen: 'answer', /** v6.8.8.11 s4 (Gate C) */ recall_past: 'answer', /** v6.8.8.13 s5 (Gate A) */ locai_code: 'answer' });
 
 /** v6.8.8.7 s2 (Gate T2): the rule beside the tools when the deep brain answers a turn with them (its persona and the
  *  turn's note already say who she is). */
@@ -325,7 +333,11 @@ export function wordedTools<T extends TurnTool>(tools: readonly T[], wording: To
 }
 /** The tools' rule in a wording (W0: TURN_TOOLS_RULE exactly). Pure. */
 export const toolRuleFor = (wording: ToolWording, tools?: readonly unknown[]): string => { const base = wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`;
-  return [base, offersDesktop(tools) ? DESKTOP_RULE_LINE : '', offersLook(tools) ? LOOK_RULE_LINE : '', offersRecall(tools) ? RECALL_RULE_LINE : ''].filter(Boolean).join(' '); };
+  return [base, offersDesktop(tools) ? DESKTOP_RULE_LINE : '', offersLook(tools) ? LOOK_RULE_LINE : '', offersRecall(tools) ? RECALL_RULE_LINE : '', offersLocaiCode(tools) ? LOCAI_CODE_RULE_LINE : ''].filter(Boolean).join(' '); };
+/** v6.8.8.13 s5 (Gate A): the rule's one line while locai_code is offered (never otherwise). */
+export const LOCAI_CODE_RULE_LINE = `When ${him} asks how you or LocAI work inside, or where something is in the code, call locai_code: search or outline first, then read_range the lines that answer it. Say what they do in your own words with the file and the line, and never describe code you have not read on this turn.`;
+/** Whether a list of tools holds locai_code. Pure. */
+export const offersLocaiCode = (tools?: readonly unknown[]): boolean => !!tools?.some(t => (t as { function?: { name?: string } } | null)?.function?.name === LOCAI_CODE_TOOL_NAME);
 /** v6.8.8.11 s3 (A1): the rule's one line while her look tools are offered (never otherwise). */
 export const LOOK_RULE_LINE = `You can see ${him} or his screen only by calling look_camera or look_screen: when his question needs eyes, call one and answer from the picture; never say you cannot see, and never guess what it would show.`;
 /** Whether a list of tools holds a look. Pure. */

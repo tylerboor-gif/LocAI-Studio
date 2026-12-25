@@ -30,7 +30,7 @@ import { plainDeeds, type DeepMessage } from '../turn/deepHistory';
 import { THOUGHT_MAX_CHARS } from '../sessionProtocol';   // v6.8.8.10 s1 (A3)
 
 export * from './paidChoice';
-import { paidModelOf, paidToolOffers, paidChoice, providerName, notePaidChoiceChanged, resetPaidChoiceForTests, type PaidProvider, type PaidModel } from './paidChoice';
+import { paidModelOf, paidToolOffers, paidChoiceFor, providerName, notePaidChoiceChanged, resetPaidChoiceForTests, type PaidProvider, type PaidModel, type PaidChoice, type TurnRef } from './paidChoice';
 /* ── keys and Gemini's tier (L1.4): the page holds them; the launcher never does ── */
 export const GEMINI_KEY_TIER_KEY = 'locai:gemini:key-tier:v1';
 /** His word that his Gemini key is on the paid tier ('paid'), else 'unknown' (never guessed). */
@@ -42,9 +42,11 @@ export const paidKeyFor = (p: PaidProvider): string => keyOf(p);
 export function setPaidKeysForTests(f: ((p: PaidProvider) => string) | null): void { keyOf = f ?? ((p) => { try { return (storedAuxiliaryCredentials()[p === 'gemini' ? 'gemini' : 'anthropic'] ?? '').trim(); } catch { return ''; } }); }
 
 export type PaidReady = { ready: true; model: PaidModel } | { ready: false; why: 'not-chosen' | 'no-key' | /** s5 Z0.2: his Paid brain switch is off, or Zero-egress is on */ 'switch-off'; reason: string };
-/** May the paid brain answer now? Chosen, and its key is in Accounts. Reading sends nothing. */
-export function paidReadiness(): PaidReady {
-  const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined;
+/** May the paid brain answer now? Chosen, and its key is in Accounts. Reading sends nothing. `turn`: for that turn (a phone's own choice). */
+export const paidReadiness = (turn?: TurnRef): PaidReady => paidReadinessOf(paidChoiceFor(turn));
+/** The same, of a choice nobody holds yet. */
+export function paidReadinessOf(c: PaidChoice | null): PaidReady {
+  const m = c ? paidModelOf(c.model) : undefined;
   if (!c || !m) return { ready: false, why: 'not-chosen', reason: 'No paid brain is chosen.' };
   { const off = paidCardStandingNote(); if (off) return { ready: false, why: 'switch-off', reason: off }; }   // s5 Z0.2: the card may be chosen; answering waits on his switch
   if (!keyOf(m.provider)) return { ready: false, why: 'no-key', reason: `${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}.` };
@@ -136,9 +138,9 @@ class StoppedForTool extends Error { constructor() { super('stopped for her tool
  *  batch the model calls ends its turn, as the private cloud's does: each call is sent as a `tool` event, in the model's
  *  order (s7, O2), and LocAI runs them after the stream (turn/deepTools.ts through the deep seat), never inside the engine. */
 export async function paidGenerate(body: { requestId: string; messages: Message[]; conversation?: string; tools?: readonly PaidTurnTool[]; /** v6.8.8.8 s8 (N3): a lesson he started, not a conversation */ spendAs?: 'lesson' }, signal?: AbortSignal, engines: PaidEngines = {}, onReceipt?: (r: PaidReceipt) => void): Promise<Response> {
-  const ready = paidReadiness();
+  const c = paidChoiceFor({ signal })!, ready = paidReadinessOf(c);   // v6.8.8.13 s5 (Gate 0): the brain of the turn this request belongs to
   if (!ready.ready) return refusal(503, ready.why, ready.reason);
-  const m = ready.model, c = paidChoice()!, key = keyOf(m.provider);
+  const m = ready.model, key = keyOf(m.provider);
   const system = body.messages[0]?.role === 'system' ? body.messages[0].content : '';
   /* v6.8.8.8 s4 (X1): her earlier calls go to Claude as its own tool_use and tool_result blocks. Gemini replays only the steps
      it signed itself (geminiInteractionsEngine.ts: steps are never rebuilt from text), so it reads each as the plain line. */

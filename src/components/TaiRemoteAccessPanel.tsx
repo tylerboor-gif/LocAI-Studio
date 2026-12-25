@@ -13,7 +13,7 @@ import { Badge, Surface, SurfaceHead, SettingRow, Stat, StatStrip, Toggle, Field
 import { desktopLink, subscribeDesktopLink } from '../utils/tai/link/desktopLink';
 import type { LinkStatus } from '../utils/tai/link/client';
 
-type Device = { id: string; name: string; pairedAt: number; lastSeenAt: number | null; revokedAt: number | null; keyed?: boolean };
+type Device = { id: string; name: string; pairedAt: number; lastSeenAt: number | null; revokedAt: number | null; keyed?: boolean; /** the paid brain it chose for its own messages */ brain?: string };
 type Waiting = { id: string; name: string; words: string[]; expiresAt: number };
 export type RemoteState = { enabled: boolean; listening: boolean; port: number; ownerLogin: string | null; lookSenses: boolean; devices: Device[]; killedAt: number | null; pairing: { active: boolean; expiresAt?: number }; relayOnline: boolean; loadError: string | null; askPing?: { at: number; device: string } | null;
   /* v6.8.8.13 s4; a launcher from before it sends none of these */
@@ -105,7 +105,7 @@ export function TaiRemoteAccessPanel() {
           </div>)}
           <ul className="ui-list">{active.length ? active.map(d => (
             <li key={d.id} className="ui-list-row" data-remote-device={d.id}>
-              <div><div className="ui-list-title">{d.name}{d.keyed ? <> <Badge>Own key</Badge></> : null}</div><div className="ui-list-meta">Paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)}</div></div>
+              <div><div className="ui-list-title">{d.name}{d.keyed ? <> <Badge>Own key</Badge></> : null}</div><div className="ui-list-meta">Paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)}</div>{d.brain ? <div className="ui-list-meta" data-remote-device-brain>Its own messages go to {d.brain}, within the daily limit. Yours here do not.</div> : null}</div>
               <Button size="sm" variant="danger" disabled={busy} onClick={() => void post('devices/revoke', { id: d.id })}>Remove</Button>
             </li>)) : <li className="ui-list-row"><span className="ui-list-meta">No paired phones.</span></li>}</ul>
         </Surface>

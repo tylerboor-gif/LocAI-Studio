@@ -241,7 +241,7 @@ export type TaiRestrictedSource = 'mail' | 'reminders' | 'contacts' | 'shelf' | 
 /** v6.8.8.7 s3 (Gate L2.1): the other sources a turn may carry, marked so that the paid deep brain (and nothing else) can
  *  leave them out unless Ty lets it see them. They change nothing for the private cloud, Cloud Pro or MacGPT (those read
  *  `restrictedSources` only). */
-export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory' | /** v6.8.8.9 s3 (D3.4) */ 'documents' | /** v6.8.8.10 s2 (Gate A): the Desktop Bridge */ 'desktop';
+export type TaiPaidSource = 'calendar' | 'notes' | 'spotlight' | 'desk' | 'look' | 'errand' | 'memory' | /** v6.8.8.9 s3 (D3.4) */ 'documents' | /** v6.8.8.10 s2 (Gate A): the Desktop Bridge */ 'desktop' | /** v6.8.8.13 s5 (Gate A): LocAI's own source */ 'locaiCode';
 /** What a turn's route says LocAI read or used for it, as paid-brain sources: the host's calendar read or the deep brain's
  *  calendar tool, a look or a picture, the desk, an errand, a recalled or kept memory, a file search. Pure. */
 export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPaidSource[] {
@@ -252,6 +252,7 @@ export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPai
   if (typeof r.intent === 'string' && r.intent.startsWith('desk')) out.add('desk');
   if (r.errand) out.add('errand');
   if (r.desktopRead?.ok) out.add('desktop');   // v6.8.8.10 s2 (Gate A)
+  if (r.deepTool?.ran === 'locai_code' && r.deepTool.outcome === 'read') out.add('locaiCode');   // v6.8.8.13 s5 (Gate A): her answers from it are not sent to a cloud he closed to it since
   if ((r.memory?.recalled ?? 0) > 0 || (r.kept && r.kept.outcome !== 'not-kept' && r.kept.outcome !== 'failed' && r.kept.outcome !== 'late')) out.add('memory');
   return [...out];
 }
@@ -473,7 +474,7 @@ export interface TaiTurnRoute {
   realtimeTools?: Array<{ name: string; ok: boolean; outcome: string; ms: number; /** Gemini: the result came after her interaction was IDLE */ afterIdle?: boolean }>;
   /** v6.8.8.10 s3 (Gate C): a camera snapshot sent to a realtime voice on this reply: counts only, never the image. */
   liveLook?: { ok: boolean; bytes?: number; code?: string };
-  deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.11 s4 (Gate C): how many memories and conversations recall_past gave her */ count?: number; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
+  deepTool?: { called: string[]; ran: string | null; outcome?: string; /** v6.8.8.11 s4 (Gate C): how many memories and conversations recall_past gave her; v6.8.8.13 s5: how many of LocAI's files locai_code met */ count?: number; /** v6.8.8.13 s5 (Gate A): what locai_code did, in order (search+read_range), never a path or a query */ action?: string; /** v6.8.8.7 s5 (F6): a second Mac command run */ also?: string; /** F6: calls recorded, not run */ notRun?: string[]; /** v6.8.8.8 s6 (T3): a call to open one of his browsers, taken into the browser command */ joined?: string;
     /** v6.8.8.8 s4 (X2): how many of its Mac calls were the same command again (run once) */ repeated?: number;
     /** X2: Mac calls that undo each other on one turn (a set and a cancel of the same timer): none was run */ conflict?: 'set-and-cancel-timer' };
   /** v6.8.8.7 s2 (Gate J1): LocAI opened or started something of its own on this turn (the replay judges it on answers). */

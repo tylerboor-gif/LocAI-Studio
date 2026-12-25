@@ -121,9 +121,11 @@ export function searchIndex(index, query, { limit = 10, root = index?.root } = {
       const lo = c.from, hi = Math.min(c.to, lines.length);
       // Narrow to the line that matches most of the question (the whole phrase above any words), the first such line. v6.8.8.12
       // Gate Z.0: it was the first line with any one word, which a compact result cannot afford.
+      // v6.8.8.13 s5: of two lines that match as well, the one that declares the name: a comment above a function named it first.
       let best = lo, most = 0;
+      const declares = new Set(f.symbols.filter(s => s.line >= lo && s.line <= hi && q.includes(s.name.toLowerCase())).map(s => s.line));
       for (let i = lo; i <= hi; i++) {
-        const l = (lines[i - 1] ?? '').toLowerCase(), n = (raw && l.includes(raw) ? q.length + 1 : 0) + q.filter(t => l.includes(t)).length;
+        const l = (lines[i - 1] ?? '').toLowerCase(), n = (raw && l.includes(raw) ? q.length + 1 : 0) + q.filter(t => l.includes(t)).length + (declares.has(i) ? 0.5 : 0);
         if (n > most) { most = n; best = i; }
       }
       const from = Math.max(lo, best - 4), to = Math.min(hi, best + 12);

@@ -73,4 +73,5 @@ export const PAID_SIGHT_OF_CAPABILITY: Readonly<Record<string, PaidSeeable>> = O
   'sense.calendar.read': 'calendar', 'sense.mail.read': 'mail', 'sense.reminders.read': 'reminders', 'sense.contacts.read': 'contacts',
   'notes.read': 'notes', 'sense.spotlight.search': 'spotlight', 'sense.desk.look': 'desk', 'sense.look': 'look', 'memory.recall': 'memory',
   /* v6.8.8.10 s2 (Gate A) */ 'sense.desktop.finder': 'desktop', 'sense.desktop.browser': 'desktop', 'sense.desktop.clipboard': 'desktop',
+  /* v6.8.8.13 s5 (Gate A) */ 'locai.code.read': 'locaiCode',
 });

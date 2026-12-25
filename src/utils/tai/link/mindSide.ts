@@ -13,7 +13,8 @@ import { createRemoteRunner, noteStopSeen, type RemoteItem, type RemoteRelayDeps
 import { CONTROL_MASTERS, masterOf, masterOn, setMaster, subscribeControls, type ControlSwitch, type MasterId } from '../capabilities/controls';
 import { loadCloudPrefs, zeroEgressBlocks } from '../cloudPrefs';
 import { brainList, brainName, paidBrainId, localBrainId, GROK_ID, GEMINI_LIVE_ID, APPLE_ID, PCC_ID, CLOUD_PRO_ID } from '../brains/brainList';
-import { paidChoice, paidModelOf, paidModels, setPaidChoice, spokenLevel, subscribePaidChoice, PAID_DEFAULT_OUTPUT } from '../brains/paidChoice';
+import { admitPaidChoice, paidChoice, paidModelOf, paidModels, setPaidChoice, spokenLevel, subscribePaidChoice, PAID_DEFAULT_OUTPUT, type PaidChoice } from '../brains/paidChoice';
+import { paidReadinessOf } from '../brains/paidBrain';
 import { paidBrainAllowed } from '../brains/paidBrainPrefs';
 import { loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain } from '../brains/deepSeat';
 import { localModelOf } from '../localModels';
@@ -55,7 +56,7 @@ export function brainsNow(mode?: string): LinkBrains {
   const id = live ? live.id : paid ? paidBrainId(paid.model) : mode === 'apple-intelligence' || mode === 'apple-local' ? APPLE_ID : deep === 'pcc' ? PCC_ID : deep === 'cloud-pro' ? CLOUD_PRO_ID : localModelOf(deep) ? localBrainId(deep) : PCC_ID;
   const list: LinkBrains['list'] = brainList({ cloudPro: true }).map(({ id, name, kind, tint }) => ({ id, name, kind, tint, paid: kind === 'paid' }));
   if (paidBrainAllowed()) for (const m of paidModels()) if (!list.some(b => b.id === paidBrainId(m.id))) list.push({ id: paidBrainId(m.id), name: m.label, kind: 'paid', tint: m.provider === 'anthropic' ? 'claude' : 'gemini', paid: true });
-  return { chosen: { id, name: brainName(id) ?? id, paid: live ? live.paid : !!paid, ...(paid && !live ? { settings: { level: paid.level, maxOutput: paid.maxOutput, ...(paid.fast ? { fast: true } : {}), ...(paid.tools?.length ? { tools: paid.tools } : {}) } } : {}) }, list };
+  return { chosen: { id, name: brainName(id) ?? id, paid: live ? live.paid : !!paid, ...(paid && !live ? { settings: { level: paid.level, maxOutput: paid.maxOutput, ...(paid.fast ? { fast: true } : {}), ...(paid.tools?.length ? { tools: paid.tools } : {}) } } : {}) }, ...(mode !== undefined && mode !== 'qwen-apple' ? { fixed: true } : {}), list };
 }
 /** Today, in one line a thing: what is owed and what she noted. */
 export async function todayNow(): Promise<LinkToday> {
@@ -129,15 +130,26 @@ export function createLinkMind(d: LinkMindDeps) {
     try {
       if (id.startsWith('paid:')) {
         const m = paidModelOf(id.slice('paid:'.length)); if (!m) return no('not-found', 'LocAI holds no record for that model.');
-        if (d.where === 'home') return no('refused', 'A paid model is chosen while LocAI is open on your Mac.');
         // His own switch says whether a paid brain may be used at all; choosing one from a phone never turns it on.
         if (!paidBrainAllowed() || zeroEgressBlocks()) return no('mac-only-loosen', 'Paid brains are off. Turn them on at your Mac.');
-        /* The choice is hers for every turn, his at the Mac too, and those have no limit. So a phone may change one paid brain for another, or
-           go back to a free one, but not start paying; and it adds no tool and no faster price that is not on already (A3.3). */
-        const now = paidChoice(), more = (Array.isArray(settings.tools) ? settings.tools.map(String) : []).filter(t => !now?.tools?.includes(t));
-        if (b.remote === true && (!now || more.length || (settings.fast === true && !now.fast))) return no('mac-only-loosen', now ? 'A tool or a faster price is turned on at your Mac.' : 'A paid brain is first chosen at your Mac.');
-        setPaidChoice({ model: m.id, level: typeof settings.level === 'string' ? settings.level : spokenLevel(m), maxOutput: typeof settings.maxOutput === 'number' ? settings.maxOutput : Math.min(PAID_DEFAULT_OUTPUT, m.maxOutput), ...(settings.fast === true ? { fast: true } : {}), tools: Array.isArray(settings.tools) ? settings.tools.map(String) : [] });
+        const c: PaidChoice = { model: m.id, level: typeof settings.level === 'string' ? settings.level : spokenLevel(m), maxOutput: typeof settings.maxOutput === 'number' ? settings.maxOutput : Math.min(PAID_DEFAULT_OUTPUT, m.maxOutput), ...(settings.fast === true ? { fast: true } : {}), tools: Array.isArray(settings.tools) ? settings.tools.map(String) : [] };
+        /* v6.8.8.13 s5 (Gate 0) [Ty, 24 December]. A phone may choose a paid brain, also while the Mac is on a free one, for its own messages only:
+           nothing here changes. The launcher keeps the choice by phone and sends it with that phone's messages (remoteRelay.ts `phonesBrain`),
+           under that day's limit. The Mac's own choice has no limit, so a phone never makes it, nor another in its place. As before a phone adds
+           no tool and no faster price that is not on at the Mac already (A3.3). */
+        if (b.remote === true) {
+          const mode = d.mode?.(), now = paidChoice();
+          if (mode !== undefined && mode !== 'qwen-apple') return no('refused', `She answers with ${brainsNow(mode).chosen.name} on your Mac now, and that card has no deep brain to change. Choose another card there first.`);
+          if (c.tools!.some(t => !now?.tools?.includes(t)) || (c.fast && !now?.fast)) return no('mac-only-loosen', 'A tool or a faster price is turned on at your Mac.');
+          const admitted = admitPaidChoice(c), ready = paidReadinessOf(admitted);
+          if (!ready.ready) return no('refused', ready.reason);
+          return { ok: true, result: { brain: id, phone: { id, name: m.label, choice: admitted } } };
+        }
+        if (d.where === 'home') return no('refused', 'A paid model is chosen while LocAI is open on your Mac.');
+        setPaidChoice(c);
       } else {
+        // Back to the brain the Mac is on: the phone's own choice ends (the launcher's), and here nothing changes.
+        if (b.remote === true && id === brainsNow(d.mode?.()).chosen.id) return { ok: true, result: { brain: id } };
         const v = id === PCC_ID ? 'pcc' as const : id === CLOUD_PRO_ID ? 'cloud-pro' as const : id.startsWith('local:') ? localModelOf(id.slice('local:'.length))?.key : undefined;
         if (!v) return no('refused', 'Choose that one on your Mac.');
         setPaidChoice(null); saveDeepBrain(v);

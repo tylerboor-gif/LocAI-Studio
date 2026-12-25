@@ -153,6 +153,14 @@ await provesAsync({ ...C, id: 'v68813.s4.panel_own_key_badge_and_remove', source
   });
 });
 
+await provesAsync({ ...C, id: 'v68813.s5.panel_a_phones_own_brain', sourceRef: 'TaiRemoteAccessPanel paired phones, data-remote-device-brain' }, async () => {
+  await panel(view({ devices: BASE.devices.map(d => (d.id === 'dev-keyed' ? { ...d, brain: 'Made-up Paid' } : d)) }), async h => {
+    const line = (id: string) => h.querySelector(`[data-remote-device="${id}"] [data-remote-device-brain]`);
+    assert.match(line('dev-keyed')!.textContent!, /Made-up Paid/); assert.equal(line('dev-old'), null);
+    named(h);
+  });
+});
+
 await provesAsync({ ...C, id: 'v68813.s4.panel_older_launcher', sourceRef: 'TaiRemoteAccessPanel with none of blocked, spend, pairs, link' }, async () => {
   const old = view(); delete old.blocked; delete old.spend; delete old.pairs; delete old.link; old.devices = old.devices.map(({ keyed: _k, ...d }) => d);
   await panel(old, async h => {

@@ -1,7 +1,7 @@
 import { loadCloudPrefs } from './cloudPrefs';
 import { onTaiTranscriptsDeleted } from './transcriptStore';   // v6.8.8.9 s8 (T7)
 import { forgetConversationExamples } from './sleep/client';   // v6.8.8.9 s8 (T7)
-import { paidAsk, paidChoice, paidName, paidReadiness, paidModelOf } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
+import { paidAsk, paidChoice, paidChoiceFor, paidName, paidNameFor, paidReadiness, paidModelOf } from './brains/paidBrain';   // v6.8.8.7 s3 (L1)
 import { withheldOf, paidLaneRow, paidMaySee } from './brains/paidSight';   // v6.8.8.7 s3 (L2)
 import { cloudSafeHistory } from './sourcePolicy';
 import { setPaidQueryAsk, pccLineValues, QUERY_LINE_SYSTEM } from './browser/queryWriter';
@@ -34,7 +34,8 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, LOOK_TOOLS, RECALL_PAST_TOOL, desktopContextTool } from './turn/tools';
+import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, LOOK_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, desktopContextTool } from './turn/tools';
+import { locaiCodeOffered } from './senses/locaiCode';   // v6.8.8.13 s5 (Gate A)
 import { desktopKindsOn } from './senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
 import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel, localWorkerKept } from './brains/localSeat';
@@ -234,7 +235,9 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   const lookTools = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => ((brain === 'paid' ? cloudLookAllowed() : capabilitySwitchOn('sense.look')) ? LOOK_TOOLS : []);
   /* v6.8.8.11 s4 (Gate C): recall_past, for every deep brain with tools; the paid brain only with "her memory of you" on. */
   const recallTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => (brain === 'paid' && !paidMaySee('memory') ? [] : [RECALL_PAST_TOOL]);
-  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...lookTools(brain), ...recallTool(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
+  /* v6.8.8.13 s5 (Gate A): locai_code, only while "Read LocAI's source code" is on; the paid brain also needs "LocAI's own source code" on. */
+  const codeTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => (locaiCodeOffered(brain ?? 'local') ? [LOCAI_CODE_TOOL] : []);
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...lookTools(brain), ...recallTool(brain), ...codeTool(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
     return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
   /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
      is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
@@ -285,7 +288,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     const localSeat = responderOf('qwen-local');
     setTeacherSeat({ pcc: pccSeat, paid: paidSeat, local: localSeat, localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor });
     const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: localSeat, cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
-      paid: paidSeat, paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidChoice(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
+      paid: paidSeat, paidState: (c) => { const turn = { turnId: c.currentTurnId, signal: c.signal }, r = paidReadiness(turn); return { chosen: !!paidChoiceFor(turn), name: paidNameFor(turn), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
@@ -297,10 +300,10 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       /* v6.8.8.7 s4 (M2): "deep brain first" applies whenever the deep brain can answer: a paid model selected (and its key
          there), or the private cloud up and not limited. Conversation's reserve holds back checks only, never how she
          answers (on 12-08 it sent every replay turn to split at 97 of about 140). */
-      deepFirstReady: async () => {
+      deepFirstReady: async (turn) => {
         /* v6.8.8.10 Gate Z0.2: the paid card chosen while Paid brain is off (or under Zero-egress) does not answer: the next
            brain in line does, deep-first as with the card not chosen (the deep seat says the paid brain's line once). */
-        const pr = paidReadiness(), paidAnswers = paidAnswersOf(!!paidChoice(), pr);
+        const pr = paidReadiness(turn), paidAnswers = paidAnswersOf(!!paidChoiceFor(turn), pr);
         const setting = loadDeepBrain(), localFirst = loadLocalBrainPreference() === 'qwen-first', blocked = !!cloudBlockedReason(loadCloudPrefs()), localUnderstudy = loadDeepFallback() === 'cloud-pro-qwen';
         const account = localFirst || (paidAnswers && !blocked) || setting !== 'pcc' ? null : await readPccAccount();
         const rule = { blocked, paidChosen: paidAnswers, paidReady: pr.ready, deepSetting: setting, account, localFirst, localUnderstudy };

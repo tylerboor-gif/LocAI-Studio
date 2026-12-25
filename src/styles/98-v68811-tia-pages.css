@@ -135,13 +135,14 @@
   .tai-today .ui-page-main { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--ui-gap); align-items: start; }
 }
 
-/* System & Remote: readiness and what she sees beside remote access; her senses under both, across the page. */
+/* System & Remote: the short ones (readiness, going on when LocAI is closed, the keys, what she sees) in one column of their own beside
+   remote access; her senses under both, across the page. v6.8.8.13 s5 (C1): one column that flows by itself. Each card placed on the
+   page's grid by itself left the two it did not name under the tall one, a screen further down. */
 .ttune-native [data-tai-readiness-check] { justify-self: start; }
+.ttune-native-side { display: flex; flex-direction: column; gap: var(--workspace-gap); min-width: 0; }
+.ttune-native-side > div { grid-template-columns: minmax(0, 1fr); }
 @container tai-page (min-width: 1040px) {
-  .tai-workspace .ttune-native { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); grid-template-rows: auto 1fr auto; align-items: start; }
-  .ttune-native > [data-tai-readiness-home] { grid-area: 1 / 1; }
-  .ttune-native > [data-tai-vision-preferences] { grid-area: 2 / 1; }
-  .ttune-native > [data-tai-remote-access] { grid-area: 1 / 2 / span 2 / auto; }
+  .tai-workspace .ttune-native { grid-template-columns: minmax(0, 1fr) minmax(0, 1.6fr); align-items: start; }
   .ttune-native > [data-native-capabilities] { grid-column: 1 / -1; }
 }
 @container tai-page (min-width: 1900px) { .tai-workspace .ncl-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }

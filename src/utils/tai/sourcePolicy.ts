@@ -31,7 +31,8 @@ export const PAID_SEEABLE: ReadonlyArray<{ source: PaidSeeable; label: string }>
   { source: 'shelf', label: 'your Shelf documents' }, { source: 'hands', label: 'what Hands is doing' }, { source: 'desk', label: 'your desk and screen descriptions' },
   { source: 'look', label: 'pictures and looks' }, { source: 'errand', label: 'your errands' }, { source: 'memory', label: 'her memory of you' },
   /* v6.8.8.9 s3 (D3.4): a document's text (the parts of a file he has open with her); off by default, as every switch here */ { source: 'documents', label: 'your documents' },
-  /* v6.8.8.10 s2 (Gate A): what the Desktop Bridge read (Finder selection, the tab in front, the clipboard); off by default */ { source: 'desktop', label: 'what you have open (Finder, the tab in front, the clipboard)' }]);
+  /* v6.8.8.10 s2 (Gate A): what the Desktop Bridge read (Finder selection, the tab in front, the clipboard); off by default */ { source: 'desktop', label: 'what you have open (Finder, the tab in front, the clipboard)' },
+  /* v6.8.8.13 s5 (Gate A): what her locai_code tool read of LocAI's own files; off by default */ { source: 'locaiCode', label: "LocAI's own source code" }]);
 export const paidSourceLabel = (s: PaidSeeable) => PAID_SEEABLE.find(x => x.source === s)?.label ?? s;
 
 /** The restrictions a turn carries by itself (what the host read for it). With `paid`, also its paid-brain sources, and a

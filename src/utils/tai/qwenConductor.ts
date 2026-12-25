@@ -12,6 +12,7 @@ import { lookChoiceOwnsTurn } from './senses/lookDirect';
 import { aboutOpenDocument, fileSearchRequest, spotlightSearch, SPOTLIGHT_TOOL_ID } from './senses/spotlight';
 import { nativeConsent } from './nativeClient';
 import { dispatchCapability, type ApprovalAnswer } from './capabilities/dispatch';
+import { offersLocaiCode } from './turn/tools';   // v6.8.8.13 s5 (Gate A)
 
 /* v6.8.8.8 s10Z (F3): the weather branch is gone from conversation turns, for every brain in the seat. Cause (Ty's 12-13
    run): "What's the weather today?" matched a v6.8.6 word test here (weather, temperature, forecast), which wraps every brain
@@ -87,7 +88,9 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       }
     } else {
       const source = createLocaiSourceAuthority(text, 'auto', (receipt) => { receipts.push(`${scope} · ${receipt}`); });
-      if (source.enabled) {
+      /* v6.8.8.13 s5 (Gate A): a brain that has her locai_code tool on this turn reads LocAI's source itself, by what he means: LocAI does not also
+         read it by his words, on a card. */
+      if (source.enabled && !offersLocaiCode(context.turnTools?.tools)) {
         if (context.hold) await decidedFirst();   // without a hold, no extra tick before the approval card
         const path = text.match(/\b(?:src|scripts|docs)\/[\w./-]+/)?.[0];
         /* v6.8.8.9 s7 (Q2): the tool by what he named, not by his words ("read|inspect|show", "list"): a path he named is read,

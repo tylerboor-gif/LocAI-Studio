@@ -44,6 +44,7 @@
 //        deep-first turn: when it calls a tool, its turn stands (the look-up, remember, an errand's answer, a Mac command); when
 //        it calls none, its words are held back and Cloud Pro answers instead. If Cloud Pro then cannot (its limit, not set up,
 //        a failure), the private cloud's held words are the answer, so the fallback costs no second call; the limit is said once.
+import { bindSignalToTurn } from '../origin/turnOrigin';   // v6.8.8.13 s5 (Gate 0)
 import { seatPhraser, type DonePhraser } from '../mac/herWords';   // v6.8.8.9 s7 (Gate N)
 import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import { noteDeepChange } from './deepChange';   // v6.8.8.9 s6 (0b.5)
@@ -447,6 +448,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
    *  thrown (the chart goes on); once words are out it is thrown marked `spoke` (nothing more is tried). */
   async function askPaid(text: string, context: TaiResponderContext, why: DeepWhy, name: string): Promise<string> {
     const signal = context.signal ?? new AbortController().signal;
+    bindSignalToTurn(signal, context.currentTurnId);   // v6.8.8.13 s5 (Gate 0): a head start has a signal of its own; the paid brain is this turn's
     await waitHold(context, signal);
     await d.paid!.prepare?.(signal);
     const change = lastDeep !== 'paid' ? paidAnsweringLine(name) : '';

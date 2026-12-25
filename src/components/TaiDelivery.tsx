@@ -36,7 +36,7 @@
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { TaiCountdowns } from './tai/TaiCountdowns';   // v6.8.8.7 s4 (C2)
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { TAI_HARD, TAI_MINE } from './tai/useTaiDock';
+import { HEAD_STRIP, TAI_HARD, TAI_MINE, shownIn } from './tai/useTaiDock';
 import { createPortal } from 'react-dom';
 import { Button, ButtonRow, Surface } from './ui';
 import { horizonRingGeometry, subscribeHorizon, horizonStill } from './tai/horizon/horizonBus';
@@ -351,7 +351,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   }, [open]);
   // Gate H (12-05): the hard obstacles where the drawer opens, read once when it opens (she holds still while it is open).
   const hardAtOpen = useMemo(() => (open && typeof document !== 'undefined'
-    ? [...document.querySelectorAll(TAI_HARD)].filter(el => !el.closest(TAI_MINE) && !el.closest('.tai-dock')).map(el => el.getBoundingClientRect()).filter(r => r.width > 0 && r.height > 0)
+    ? [...document.querySelectorAll(TAI_HARD)].filter(el => !el.closest(TAI_MINE) && !el.closest('.tai-dock')).flatMap(el => (el.matches(HEAD_STRIP) ? shownIn(el) : [el.getBoundingClientRect()])).filter(r => r.right > r.left && r.bottom > r.top)   // v6.8.8.13 s5 (C4): a page's head by what it shows
     : []), [open]);
   const toggle = (kind: NodeKind) => { opener.current = kind; setSaid(''); setOpen(o => o === kind ? null : kind); };
 

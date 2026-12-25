@@ -1107,6 +1107,17 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68813-s4-desktop-link.ts',
   // v6.8.8.13 s4 C2: System & Remote's link status, three words and daily limit; what was said while LocAI was closed
   'tests/mounted-ui/v68813-s4-link-panel.tsx',
+  // v6.8.8.13 s5 Gate 0 (money): a phone's own paid brain answers the phone's messages only; this Mac's choice is never changed by it (the launcher's half: scripts/remote/tia-link.test.mjs)
+  'tests/live-session/v68813-s5-phone-brain.ts',
+  // v6.8.8.13 s5 Gate A (privacy): locai_code reads LocAI's own source, read only, off by default; a cloud brain has it only with "LocAI's own source code" on
+  'tests/live-session/v68813-s5-locai-code.ts',
+  // v6.8.8.13 s5 B1 (wire, money): GPT-6.3 Astra's request shape: no temperature, no Pro mode, Fast and never Ultrafast, long-context price
+  'tests/provider-wire/v68813-gpt-6-3-astra.ts',
+  // v6.8.8.13 s5 B2 (wire, money, egress): GPT Live 1.2: its session made by the launcher, eagerness, tools, per-minute cost, Zero-egress (the broker's own: scripts/locai-openai-live-broker.test.mjs)
+  'tests/provider-wire/v68813-s5-gpt-live.ts',
+  // v6.8.8.13 s5 Gate C: System & Remote's two columns, the More brains fold, the stage header without its title, Mini-TIA in a page header's open space, New models without what is wired in
+  'tests/mounted-ui/v68813-s5-ui-polish.tsx',
+  'tests/mounted-ui/v68813-s5-dock-header.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -121,7 +121,11 @@ await provesAsync({ claim: 'v688.gatec.rail_order', id: 'v6883.c.every_brain_car
     assert.equal(style.getAttribute('data-provider'), (rail.querySelector('[data-tai-model-card].on') as HTMLElement).getAttribute('data-provider'), 'the style panel is tinted with the chosen brain\'s provider');
     assert.equal(rail.querySelector('[data-tai-other-voices]'), null, 'no Other voices fold');
     const ids = [...brain.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')!);
-    assert.ok(['apple-intelligence', 'qwen-apple', 'xai-realtime'].every(id => ids.includes(id)) && ids.some(id => id.startsWith('gemini')) && !ids.includes('qwen'), `every card is shown, and the retired Qwen card is not (v6.8.8.9 s2, E2): ${ids}`);
+    // v6.8.8.13 s5 (C2, rule 19): Apple on its own waits under More brains
+    assert.ok(!ids.includes('apple-intelligence'), 'put away until asked');
+    await click(brain.querySelector('[data-tai-more-brains]'));
+    assert.equal(!!brain.querySelector('[data-tai-model-card="apple-intelligence"]'), true, 'apple-intelligence under More brains');
+    assert.ok(['qwen-apple', 'xai-realtime'].every(id => ids.includes(id)) && ids.some(id => id.startsWith('gemini')) && !ids.includes('qwen'), `every card is shown, and the retired Qwen card is not (v6.8.8.9 s2, E2): ${ids}`);
     assert.ok(ids.indexOf('xai-realtime') > ids.indexOf('qwen-apple'), 'the cloud cards follow the local ones, as ordinary cards');
     const grok = brain.querySelector('[data-tai-model-card][data-provider="xai"] .taui-model-pick') as HTMLButtonElement;
     await click(grok); assert.equal(brain.getAttribute('data-tai-picked'), 'xai-realtime', 'selecting a cloud card picks it');

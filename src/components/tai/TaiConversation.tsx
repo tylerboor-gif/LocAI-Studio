@@ -400,7 +400,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
             (Grok Realtime, Gemini Live) as ordinary cards; no fold. */}
         {cards.filter(c=>c.family!=='cloud'&&!MORE_BRAINS.has(c.id)).map(brainCard)}
         {cards.filter(c=>c.family==='cloud'&&!MORE_BRAINS.has(c.id)).map(brainCard)}
-        {/* v6.8.8.11 s5 (Gate B; Ty 12-22, locked): MacGPT and Notes only are used now and then, so they wait behind one pill. The
+        {/* v6.8.8.11 s5 (Gate B; Ty 12-22, locked), v6.8.8.13 s5 (C2): Apple on its own, MacGPT and Notes only are used now and then, so they wait behind one pill. The
             one he picked is never hidden: with it picked they stay out. */}
         <button type="button" className="locai-pill taui-more-brains" data-tai-more-brains aria-expanded={moreBrains} disabled={pickedInMore} title={pickedInMore?'The one you picked is here':undefined} onClick={()=>setMoreOpen(o=>!o)}>More brains</button>
         {moreBrains&&<>{cards.filter(c=>MORE_BRAINS.has(c.id)).map(brainCard)}
@@ -565,8 +565,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   return { status, interrupt, sessionPanel, cardsPanel, sessionStartPanel, historyPanel, diagnosticsPanel, stylePanel, parametersPanel, brainSettingsPanel, wakePanel, usage, transcript, streamer, tools, live, posture, inspector };
 }
 
-/** v6.8.8.11 s5 (Gate B): the model cards kept under "More brains". */
-const MORE_BRAINS: ReadonlySet<string> = new Set(['macgpt']);
+/** v6.8.8.11 s5 (Gate B): the model cards kept under "More brains". v6.8.8.13 s5 (C2): Apple on its own too: every day's cards are the pairs and the cloud voices. */
+const MORE_BRAINS: ReadonlySet<string> = new Set(['apple-intelligence', 'macgpt']);
 
 /** Stacked composition (used when TAI is not hosted on its stage layout). */
 export function TaiConversation(p: TaiConversationProps) {

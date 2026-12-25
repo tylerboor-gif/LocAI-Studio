@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { LINK, canonicalJson, commonVersion, parseMessage, proofText, readBody, readIntent } from './tia-link-protocol.mjs';
 import { acceptUpgrade, refuseUpgrade, upgradeProblem } from './ws-frame.mjs';
 import { signedBy } from './link-identity.mjs';
-import { classifyControl } from './link-rules.mjs';
+import { brainsFor, classifyControl, phoneBrain, pickApplies } from './link-rules.mjs';
 import { createIntentTable } from './link-intents.mjs';
 import { createLinkApprovals } from './link-approvals.mjs';
 import { createTickets, TICKET_PATH } from './link-tickets.mjs';
@@ -51,11 +51,14 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   /** One thing that happened, to everyone who is looking. `from`: the window it came from already knows. */
   function emit(type, body, from = null) {
     const at = now(), text = JSON.stringify(wrap(type, body, ++seq, at));
-    kept.push({ seq, text }); keptBytes += text.length;
+    kept.push({ seq, text, type, at }); keptBytes += text.length;
     while (kept.length > ring.events || (keptBytes > ring.bytes && kept.length > 1)) keptBytes -= kept.shift().text.length;
     if ([...conns].some((c) => c.ready && isRemote(c)) && !remoteAllowed()) enforceRemote();   // asked before anything goes out, not after
-    for (const c of conns) if (c.ready && c !== from) c.ws.send(text);
+    for (const c of conns) if (c.ready && c !== from) c.ws.send(asToldTo(c, type, body, seq, at) ?? text);
   }
+  /** v6.8.8.13 s5 (Gate 0): a phone that chose its own brain is told that one answers it. Null: the same words as everyone. */
+  const pickOf = (c) => (isRemote(c) ? remote?.pickOf(c.deviceId) ?? null : null);
+  const asToldTo = (c, type, body, n, at) => { if (type !== 'brains') return null; const mine = brainsFor(body, pickOf(c)); return mine === body ? null : JSON.stringify(wrap(type, mine, n, at)); };
   /** Said to one client only: it carries the number of the last event and takes none of its own. A phone is told nothing it may not hear
    *  now, however long the answer took; `last`: the one answer that says Zero-egress is on. */
   const tell = (c, type, body, { last = false } = {}) => { if (isRemote(c) && !last && !remoteAllowed()) { enforceRemote(); return false; } return c.ws.send(JSON.stringify(wrap(type, body))); };
@@ -202,7 +205,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     clearTimeout(c.helloTimer); c.ready = true; c.ws.trust();
     const first = kept.length ? kept[0].seq : seq + 1, delta = hello.epoch === epoch && hello.lastSeq !== null && hello.lastSeq <= seq && hello.lastSeq >= first - 1;
     tell(c, 'welcome', { protocol: LINK.version, home: { version, epoch }, features: [...FEATURES], resume: delta ? 'delta' : 'snapshot', device: c.name, pingEveryMs: T.pingEvery, pongWithinMs: T.pongWithin });
-    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send(e.text); } else tell(c, 'snapshot', snapshot());
+    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send(e.type === 'brains' && pickOf(c) ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
     const composer = state.get('composer'); if (composer && hello.composer !== composer.contract) tell(c, 'composer', composer);
     keepPinging(c);
   }
@@ -292,7 +295,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'approve': return d ? approvals.approve(d, body) : no('refused', 'Answer her card in LocAI.');
       case 'decline': return approvals.decline(d ?? { name: 'your Mac' }, body.requestId);
       case 'control.set': return control(c, body);
-      case 'brain.pick': return askMind('brain.pick', { ...body, remote: !c.local });
+      case 'brain.pick': return d ? pickForPhone(c, d, body) : askMind('brain.pick', { ...body, remote: false });
       case 'memory.edit': case 'memory.remove': case 'sleep.undo': case 'errand.close': return askMind(type, body);
       case 'verdict': return askWindow(windows().find((w) => w.window.capabilities.includes('hub-review')) ?? null, 'verdict', { ...body, remote: !c.local });
       case 'make': case 'ask': return spending(c, d, type, id, body);
@@ -302,6 +305,20 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'file.open': return d ? openFile(c, d, body) : no('refused', 'Open it on this Mac.');
       default: return no('not-in-this-build', 'Your Mac’s LocAI cannot do that yet.');
     }
+  }
+  /* v6.8.8.13 s5 (Gate 0) [Ty, 24 December]. A phone may choose a paid brain for its own messages, also while the Mac is on a free one. Her mind
+     says whether it may be (his switch, Zero-egress, her card, the key) and changes nothing; the choice is kept here by phone, goes with each of
+     its messages, and every one of them is held against the phone's daily limit. The Mac's own choice is never made or changed by it. */
+  async function pickForPhone(c, d, body) {
+    if (body.brain.startsWith('paid:')) { const over = remote.room(); if (over) { remote.refused('spend-cap'); return no('spend-cap', over); } }
+    const r = await askMind('brain.pick', { ...body, remote: true });
+    if (!r.ok) return r;
+    const { phone, ...result } = r.result ?? {}, pick = phoneBrain(phone);
+    if (phone && !pick) return no('failed', 'Your Mac could not keep that choice.');
+    if (!liveDevice(d.id)) return no('refused', 'This phone was removed.');   // while her mind was asked
+    remote.pick(d.id, pick);
+    if (state.get('brains')) tell(c, 'brains', brainsFor(state.get('brains'), pick));
+    return { ok: true, result: { ...result, ...(pick ? { yours: true } : {}) } };
   }
   /** A3.3: checked here, whatever the phone's own screen allowed. */
   async function control(c, { control: name, value }) {
@@ -391,7 +408,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     phones: [...conns].filter((c) => isRemote(c) && c.ready).map((c) => c.deviceId), composer: state.get('composer')?.contract ?? null, error: intentsError });
 
   return {
-    attachRemote(r) { remote = r; }, handleLocalUpgrade, handleRemoteUpgrade, handleLocal, view, enforceRemote, mindReady, paidNow, askMind, epoch,
+    attachRemote(r) { remote = r; }, handleLocalUpgrade, handleRemoteUpgrade, handleLocal, view, enforceRemote, mindReady, paidNow, askMind, epoch, pickCounts: (pick) => pickApplies(state.get('brains'), pick),
     /** What TIA Home says happened; and that it ended. */
     fromHome(type, body) { const wrong = published(homeMind, type, body); if (wrong) log(`[link] not passed on from TIA Home: ${wrong}`); },
     homeEnded() { approvals.dropMind('home'); needsOf.home = []; tellNeeds(); },

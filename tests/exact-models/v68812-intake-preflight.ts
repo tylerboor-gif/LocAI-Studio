@@ -1,11 +1,11 @@
-// v6.8.8.12 session 1 (Gate A4): the New Model Intake pre-flight for a new Claude Opus and GPT-6.3 Astra, before Ty
+// v6.8.8.12 session 1 (Gate A4): the New Model Intake pre-flight for a new Claude Opus and GPT-6.9 Astra, before Ty
 // integrates them with the Hub. Gate Z.0.1 wired Claude Opus 5.6, so the Claude one is a made-up "Claude Opus 9.9" no job will integrate. $0: no provider, no network, fixed dates.
 //   W  the walk, on the real tree: both ids are detected from a provider's list, listed on New models, their facts entered
 //      or confirmed through the card's own calls, marked ready, and become the Hub job (one each, and both together).
 //   R  the records as the Hub would write them, in a COPY of src/ (nothing is added to src/data): gaps, the request body
 //      each sender puts on the wire, the paid picker, and the Claude cost tables.
 // Opus 9.9's facts are Opus 5.6's as Anthropic states them (1M context, 128K output, $4/$20 per 1M, cache read $0.20, thinking always on, effort
-// low to max, default medium, no temperature). Every GPT-6.3 Astra number here is MADE UP fixture data, not OpenAI's.
+// low to max, default medium, no temperature). Every GPT-6.9 Astra number here is MADE UP fixture data, not OpenAI's.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
@@ -19,7 +19,7 @@ import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const claim = 'v68812.intake_preflight' as never;
 const ID = (s: string) => `v68812.intake_preflight.${s}`;
-const OPUS = 'claude-opus-9-9', ASTRA = 'gpt-6.3-astra';
+const OPUS = 'claude-opus-9-9', ASTRA = 'gpt-6.9-astra';
 const SEEN = Date.parse('2026-12-20T12:00:00Z'), NEW = Date.parse('2026-12-23T12:00:00Z');
 console.warn = () => {};
 
@@ -86,7 +86,7 @@ proves({ claim, id: ID('w3.one_job_each_and_one_for_both_name_each_models_facts_
 });
 
 await provesAsync({ claim, id: ID('w4.tia_finds_each_by_the_name_ty_says'), evidence: 'production-behavior', sourceRef: 'controls/taiIntake intakeFromWords' }, async () => {
-  for (const [words, id] of [['Ask the Hub to wire in Claude Opus 9.9', OPUS], ['Ask the Hub to wire in GPT-6.3 Astra', ASTRA], ['Ask the Hub to wire in Opus 9.9', OPUS]] as const) {
+  for (const [words, id] of [['Ask the Hub to wire in Claude Opus 9.9', OPUS], ['Ask the Hub to wire in GPT-6.9 Astra', ASTRA], ['Ask the Hub to wire in Opus 9.9', OPUS]] as const) {
     const ask = await intakeFromWords(words);
     assert.equal(ask?.kind, 'brief', `"${words}" is the intake of ${id}; got ${JSON.stringify(ask)?.slice(0, 200)}`);
     assert.equal(([(ask as { brief: { integrates?: unknown } }).brief.integrates].flat()[0] as { model: string }).model, id);
@@ -104,7 +104,7 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [...BASE_CON
     pricing: { input: 4, output: 20, cachedInput: 0.20, cacheWrite: 5, cacheWrite1h: 8, batch: { status: 'unknown', reason: 'fixture' }, fastMode: { status: 'unknown', reason: 'fixture' }, combinations: { fastBatch: 'not-documented', fastLongContext: 'not-documented' } },
     restrictions: ['Thinking is always on.'], sources: ['https://platform.claude.com/docs/en/about-claude/pricing'], verifiedOn: '2026-12-23', unknowns: [], requestShapeTest: '${TEST_PATH}' },
   /* MADE-UP numbers: this is a fixture, not OpenAI's page. */
-  { provider: 'openai', model: '${ASTRA}', label: 'GPT-6.3 Astra', released: '2026-12-22', lifecycle: 'active',
+  { provider: 'openai', model: '${ASTRA}', label: 'GPT-6.9 Astra', released: '2026-12-22', lifecycle: 'active',
     contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image'], output: ['text'],
     thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium',
     params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'unknown', hostedTools: ['webSearch'],
@@ -224,4 +224,4 @@ proves({ ...C, id: ID('r5.opus_9_9_cache_reads_are_priced_at_its_records_rate'),
   assert.equal(P.cache.gptCached, 0.35);
 });
 
-finishEvidenceSuite('v6.8.8.12 s1 — New Model Intake pre-flight (Opus 9.9, GPT-6.3 Astra)');
+finishEvidenceSuite('v6.8.8.12 s1 — New Model Intake pre-flight (Opus 9.9, GPT-6.9 Astra)');

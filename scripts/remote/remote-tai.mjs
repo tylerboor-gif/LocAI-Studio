@@ -95,6 +95,11 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   const relayOnline = () => !!link?.mindReady() || now() - relaySeenAt < RELAY_FRESH_MS;
   /* A3.4: what phones' own paid calls cost today, beside the devices they came from. */
   const spend = createPhoneSpend({ now, load: () => ({ ...(state.remoteSpend ?? {}), capUsd: state.remoteDailySpendCapUsd }), save: ({ capUsd, ...rest }) => { state = { ...state, remoteDailySpendCapUsd: capUsd, remoteSpend: rest }; save(); } });
+  /* v6.8.8.13 s5 (Gate 0): the paid brain a phone chose for its own messages (link-rules.mjs `phoneBrain`), by phone. For this run of LocAI only, as
+     the Mac's own paid choice is; a phone that is removed, or access turned off, takes it along. */
+  const picks = new Map();
+  /** The one that answers this phone's messages now, or null (link-rules.mjs `pickApplies`). */
+  const pickFor = (d) => { const p = picks.get(d.id); return p && link?.pickCounts(p) ? p : null; };
   const waitingPairs = new Map();               // A3.2: id → { id, name, commit, code, homeNonce, expiresAt, publicKey?, words? }: once it has words they wait for his yes at the Mac
   const pairOutcomes = new Map();               // id → 'paired' | 'refused' (what the phone is told when it asks)
 
@@ -115,7 +120,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   }
   async function setEnabled(on, why) {
     state = { ...state, enabled: !!on, ...(on ? { killedAt: null } : why === 'kill' ? { killedAt: now() } : {}), changedAt: now() };
-    if (!on) { cancelDeviceWork(null, 'Remote access was turned off.'); pairing = null; waitingPairs.clear(); for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
+    if (!on) { cancelDeviceWork(null, 'Remote access was turned off.'); pairing = null; picks.clear(); waitingPairs.clear(); for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
     if (on) save(); else { try { save(); } catch (e) { log(`[remote] turned off, but that could not be written down: ${e.message}`); } }   // off is off, a full disk or not
     audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener();
   }
@@ -221,7 +226,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
         if (!text) return send(422, { error: 'Nothing to send.' });
         if (!relayOnline()) return send(503, { error: 'LocAI is not open on the Mac, so TIA cannot answer. Open LocAI there (the Mac mini keeps it running).', reason: 'mac-offline' });
         if (tooMany()) return send(429, { error: 'TIA is still working on your earlier messages.' });
-        const over = paidGate(); if (over) return send(402, { error: over, reason: 'spend-cap' });
+        const over = paidGate(d); if (over) return send(402, { error: over, reason: 'spend-cap' });
         const t = queueTurn(d, text, 'page', link?.paidNow());
         return send(202, { id: t.id, status: t.status });
       }
@@ -271,7 +276,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
         if (!t) {
           if (!relayOnline()) return send(503, { status: 'mac-offline', reply: 'LocAI is not open on your Mac, so TIA cannot answer. Open LocAI there and ask again.', link: link0 });
           if (tooMany()) return send(429, { status: 'busy', reply: 'TIA is still working on earlier messages. Ask again in a moment.', link: link0 });
-          const over = paidGate(); if (over) return send(402, { status: 'spend-cap', reply: over, link: link0 });
+          const over = paidGate(d); if (over) return send(402, { status: 'spend-cap', reply: over, link: link0 });
           t = queueTurn(d, text, 'ask', link?.paidNow()); if (key) nonces.set(key, { turnId: t.id, at: now() });
         }
         const end = now() + Math.min(ASK_WAIT_MS, Math.max(1000, Number(body.waitMs) || ASK_WAIT_MS));
@@ -297,12 +302,13 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   /* A3.4. `paid`: what is known of her brain now: true, false (nothing is billed), or null (it cannot be told, so it is held like a paid one). */
   const GATE = 'gate';
   /** Is there room under today's limit for one more paid turn? Null: yes, or it is not a paid one. */
-  function paidGate() { if (!link || link.paidNow() === false) return null; const over = spend.admit(GATE); if (!over) spend.settle(GATE); else audit('refused', { reason: 'spend-cap' }); return over; }
+  function paidGate(d) { return !link || (!pickFor(d) && link.paidNow() === false) ? null : room(); }
+  function room() { const over = spend.admit(GATE); if (!over) spend.settle(GATE); else audit('refused', { reason: 'spend-cap' }); return over; }
   /** Queue one remote turn for her mind (the page's Send, the Ask TAI shortcut and TIA Link's `say` share this). */
   function queueTurn(d, text, via, paid = false) {
-    const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued', via };
-    if (link && paid !== false) { spend.admit(t.id); t.held = true; }
-    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via });
+    const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued', via }, pick = pickFor(d);
+    if (link && (pick || paid !== false)) { spend.admit(t.id); t.held = true; }
+    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}) });
     audit(via === 'ask' ? 'ask' : 'turn', { device: d.id }); return t;
   }
   /** The turn is over: what it cost is counted, once, held or not (her brain can change between his ask and her answer). Never begun:
@@ -327,7 +333,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const dev = state.devices.find((x) => x.id === id);
     if (!dev) return [404, { error: 'No such device.' }];
     if (!dev.revokedAt) { dev.revokedAt = now(); audit('revoked', { device: id, by }); }
-    link?.closeDevice(id);
+    picks.delete(id); link?.closeDevice(id);
     try { save(); } catch (e) { log(`[remote] a phone was removed, but that could not be written down: ${e.message}`); }
     cancelDeviceWork(id, 'This device was removed from Remote TIA.');
     for (const a of approvals.values()) if (a.deviceId === id && !a.decision) settleApproval(a, false, 'device removed');
@@ -475,18 +481,18 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   /** What TIA Link needs of the devices and settings kept here. */
   link?.attachRemote({ enabled: () => state.enabled && !state.loadError, device: (id) => state.devices.find((x) => x.id === id) ?? null, spend,
     seen: (id) => { const d = state.devices.find((x) => x.id === id); if (d) { d.lastSeenAt = now(); save(); audit('link', { device: id }); } }, refused: (reason) => audit('refused', { route: 'GET /link/v1', reason }),
-    revoke: (id, by) => revoke(id, by), kill: () => setEnabled(false, 'kill'), stopLooking: () => { state = { ...state, lookSenses: false }; save(); audit('look-senses', { reason: 'false' }); },
+    revoke: (id, by) => revoke(id, by), room, pickOf: (id) => picks.get(id) ?? null, pick: (id, p) => { if (p) picks.set(id, p); else picks.delete(id); }, kill: () => setEnabled(false, 'kill'), stopLooking: () => { state = { ...state, lookSenses: false }; save(); audit('look-senses', { reason: 'false' }); },
     say(d, text, { paid }) {
       const said = clean(text, MAX_TEXT); if (!said) return { ok: false, code: 'invalid', reason: 'Nothing to send.' };
       if (tooMany()) return { ok: false, code: 'busy', reason: 'TIA is still working on your earlier messages.' };
-      const over = paid === false ? null : paidGate(); if (over) return { ok: false, code: 'spend-cap', reason: over };
+      const over = paid === false && !pickFor(d) ? null : room(); if (over) return { ok: false, code: 'spend-cap', reason: over };
       return { ok: true, turn: queueTurn(d, said, 'link', paid).id };
     },
     /** Zero-egress went on: an answer on its way to a phone does not finish. */
     cut: () => { if (egress()) server?.closeAllConnections?.(); },
     cancelQueued(id) { const t = turns.get(id); if (!t || t.status !== 'queued') return false; settleHeld(t, undefined); Object.assign(t, { status: 'cancelled', reason: 'Stopped from your phone.', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === id) inbox.splice(i, 1); return true; } });
 
-  const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map(publicDevice), killedAt: state.killedAt,
+  const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map((d) => ({ ...publicDevice(d), ...(picks.has(d.id) ? { brain: picks.get(d.id).name } : {}) })), killedAt: state.killedAt,
     pairing: pairing && now() < pairing.expiresAt ? { active: true, expiresAt: pairing.expiresAt } : { active: false }, relayOnline: relayOnline(), loadError: state.loadError ?? null, routes: REMOTE_ROUTES, events: events.slice(-20), askPing: lastPing,
     blocked: egress(), spend: spend.view(), pairs: [...waitingPairs.values()].filter((p) => p.words && now() < p.expiresAt).map(({ id, name, words, expiresAt }) => ({ id, name, words, expiresAt })), link: link?.view() ?? null });
 

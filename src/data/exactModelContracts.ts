@@ -338,6 +338,44 @@ export const EXACT_MODEL_CONTRACTS: readonly ExactModelContract[] = [
     ],
     requestShapeTest: 'tests/provider-wire/v6886-gpt-6-2-sol.ts',
   },
+  /* v6.8.8.13 s5 (B1): GPT-6.3 Astra. Facts: Ty's session 5 kickoff, read from OpenAI's pages 2026-12-24. No value is taken from
+     GPT-6.2 Astra: unlike it, 6.3 has no Pro reasoning mode and no Ultrafast tier, so neither is ever sent. Its beta
+     `persistent` mode has no published price and is left out of every request. */
+  {
+    provider: 'openai', model: 'gpt-6.3-astra', label: 'GPT-6.3 Astra', released: '2026-12-11', lifecycle: 'active', knowledgeCutoff: '2026-05-18',
+    contextWindow: 1_050_000, maxOutput: 128_000, outputLimit: { kind: 'tokens', value: 128_000 }, input: ['text', 'image', 'audio'], output: ['text'],
+    thinking: 'reasoning-effort', efforts: ['low', 'medium', 'high', 'xhigh', 'max'], defaultEffort: 'medium', reasoningModes: ['standard'],
+    params: { temperature: 'unsupported' }, functionCalling: 'supported', structuredOutput: 'supported',
+    hostedTools: ['webSearch', 'fileSearch', 'imageGeneration', 'codeInterpreter', 'hostedShell', 'applyPatch', 'skills', 'computerUse', 'mcp', 'toolSearch'],
+    pricing: { input: 8, output: 40, cachedInput: 0.40, cacheWrite: 10,
+      longContext: { aboveInputTokens: 272_000, input: 16, output: 60, cachedInput: 0.80, cacheWrite: 20 },
+      batch: { status: 'unknown', reason: 'Not in the confirmed facts (session 5 kickoff, 2026-12-24).' },
+      fastMode: { status: 'priced', multiplier: 2, access: 'general', request: OPENAI_FAST },
+      combinations: { fastBatch: 'not-documented', fastLongContext: 'supported' } },
+    restrictions: [
+      'Temperature is not supported: LocAI never sends temperature for this model.',
+      'No none/minimal effort: levels are low, medium, high, xhigh, max (medium default).',
+      'Standard reasoning only: there is no Pro reasoning mode, and LocAI never sends reasoning.mode for this model.',
+      'Fast (service_tier "fast") is the only faster tier; there is no Ultrafast tier for this model.',
+      'Long-context rate applies to the whole request above 272K input tokens. Fast = 2× the applicable (standard or long-context) rate.',
+      'Video is inspected through a tool, never sent as an input.',
+      'Max output 128,000 tokens is sent as max_output_tokens (Responses) / max_tokens (Chat Completions).',
+    ],
+    sources: [
+      'https://developers.openai.com/api/docs/models/gpt-6.3-astra',
+      'https://developers.openai.com/api/docs/guides/latest-model',
+      'https://developers.openai.com/api/docs/models',
+      'https://openai.com/index/introducing-gpt-6-3-astra/',
+    ],
+    verifiedOn: '2026-12-24',
+    unknowns: [
+      'Batch and Flex prices are not in the confirmed facts.',
+      'Fast above 272K input ($32 / $120) is 2× the long-context rate; read in write-ups that quote the model page, not on the page itself.',
+      'The beta persistent mode has no published price; LocAI does not offer it.',
+      'Retirement date: none announced in the facts read.',
+    ],
+    requestShapeTest: 'tests/provider-wire/v68813-gpt-6-3-astra.ts',
+  },
   /* GPT-6.2 Astra: facts from wire-in-2-models.md, Astra section only (model page read 2026-11-24 and 2026-12-04;
      function-calling guide read 2026-11-24). No value is taken from GPT-6.2 Sol or any other record. */
   {

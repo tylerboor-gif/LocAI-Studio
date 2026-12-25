@@ -156,6 +156,8 @@ export const letTaiDecide = () => loadShortcutPrefs().letTaiDecide !== false;
 export function setLetTaiDecide(on: boolean): void { save({ ...loadShortcutPrefs(), letTaiDecide: on }); }
 /** A code-declared capability's switch (absent from the off list = on). */
 export const capabilitySwitchOn = (id: string) => !(loadShortcutPrefs().capabilitiesOff ?? []).includes(id);
+/** v6.8.8.13 s5: one that starts off (declared.ts `defaultOff`): on only where he turned it on, the rule the resolver reads it by (resolve.ts switchOf). */
+export const capabilityOptedIn = (id: string) => (loadShortcutPrefs().capabilitiesOn ?? []).includes(id);
 export function setCapabilitySwitch(id: string, on: boolean): void {
   // Both lists are kept: "off" for capabilities that start on, "on" for the ones that start off (the Hub). The resolver
   // reads the one that applies to the capability (capabilities/resolve.ts switchOf).

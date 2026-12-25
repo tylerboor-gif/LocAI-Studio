@@ -67,13 +67,16 @@ await provesAsync({ ...C, id: 'v6887.s4.p1.the_paid_card_follows_apple_private_c
   const picked = (id: string) => rail.querySelector(`[data-tai-model-card="${id}"] [role="radio"]`)?.getAttribute('aria-checked');
   try {
     await act(async () => root.render(<><BannerSlot /><TestLab active settingsRailEl={rail} usageRailEl={usage} onNavigate={async () => { throw Error('No automatic navigation'); }} /></>)); await settle();
-    assert.deepEqual(cards().slice(1, 4), ['qwen-apple', 'paid-apple', 'xai-realtime'], 'directly after Apple + Private Cloud (v6.8.8.9 s2, E2: the Qwen card before it is retired)');
+    assert.deepEqual(cards().slice(0, 3), ['qwen-apple', 'paid-apple', 'xai-realtime'], 'directly after Apple + Private Cloud (v6.8.8.9 s2, E2: the Qwen card before it is retired)');
     assert.match(rail.querySelector('[data-tai-model-card="paid-apple"]')!.textContent!, /Apple \+ Paid Cloud/); assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/);
     assert.equal(picked('apple-intelligence'), 'true'); assert.equal(picked('paid-apple'), 'false'); assert.equal(paidChoice(), null); assert.equal(rail.querySelector('[data-tai-paid-settings]'), null, 'its settings are not shown until it is selected');
     // choose the paid card: the choice is set, the card is the one chosen, the saved next-session card stays
     await click(rail.querySelector('[data-tai-card-pick="paid-apple"]'), 'the paid card');
     assert.ok(paidChoice(), 'choosing the card is the choice'); assert.equal(paidChoice()!.model, PAID_DEFAULT_MODEL);
-    assert.equal(picked('paid-apple'), 'true'); assert.equal(picked('qwen-apple'), 'false', 'the two cards share a mode but only one is chosen'); assert.equal(picked('apple-intelligence'), 'false');
+    assert.equal(picked('paid-apple'), 'true'); assert.equal(picked('qwen-apple'), 'false', 'the two cards share a mode but only one is chosen');
+    // v6.8.8.13 s5 (C2, rule 19): with Apple on its own no longer the picked one, its card waits under More brains
+    assert.equal(picked('apple-intelligence'), undefined, 'put away');
+    await click(rail.querySelector('[data-tai-more-brains]'), 'More brains'); assert.equal(picked('apple-intelligence'), 'false'); await click(rail.querySelector('[data-tai-more-brains]'), 'More brains again');
     assert.equal(loadTaiTransportPreference(), 'apple-intelligence', 'the host did not save it: after a restart the card before is selected');
     const settings = rail.querySelector('[data-tai-model-settings="paid-apple"]')!; assert.ok(settings, 'its settings show under the list'); assert.ok(settings.querySelector('[data-tai-paid-settings]'));
     assert.equal(settings.getAttribute('data-provider'), 'gemini', 'wearing Gemini\'s accent');

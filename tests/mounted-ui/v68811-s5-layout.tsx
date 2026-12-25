@@ -249,7 +249,7 @@ const withRange = async (body: () => Promise<void>) => {
   try { await body(); } finally { doc.createRange = was; }
 };
 
-await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.with_nothing_clear_she_takes_the_blank_side_of_a_page_head_off_what_it_shows', evidence: 'production-mount', sourceRef: "useTaiDock choose ('head'), gatherDockObstacles headOpen, wordsOf" }, async () => {
+await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.with_nothing_clear_she_takes_the_blank_side_of_a_page_head_off_what_it_shows', evidence: 'production-mount', sourceRef: 'useTaiDock gatherDockObstacles (HEAD_STRIP), shownIn, wordsOf' }, async () => {
   await withRange(async () => {
     await mounted(async p => {
       const s = p.spot();
@@ -257,10 +257,14 @@ await provesAsync({ claim: undefined as never, id: 'v68811.z0.layout.with_nothin
       for (const [name, r] of Object.entries({ words: WORDS, button: BUTTON, tabs: TABS })) assert.ok(!overlaps(s, r), `off the head's ${name}: ${JSON.stringify(s)}`);
       assert.ok(BELOW.every(r => !overlaps(s, r)), 'and on no text');
     }, c => { head(c); textAt(c, ...BELOW); });
-    // the same head with a clear stretch under it: the ordinary rule wins and the whole head is left alone
+    // the same head with a clear stretch under it (v6.8.8.13 s5, C4, rule 19: a head's blank is open canvas like any other, so either will do)
+    const under = [BELOW[0]!, { left: 720, top: 320, right: 1100, bottom: H }, { left: 1100, top: 320, right: W, bottom: 480 }];
     await mounted(async p => {
-      assert.equal(p.dock.dataset.taiDockPlacement, 'clear'); assert.ok(!overlaps(p.spot(), HEAD), `outside the head: ${JSON.stringify(p.spot())}`);
-    }, c => { head(c); textAt(c, BELOW[0]!, { left: 720, top: 320, right: 1100, bottom: H }, { left: 1100, top: 320, right: W, bottom: 480 }); });
+      const s = p.spot();
+      assert.equal(p.dock.dataset.taiDockPlacement, 'clear');
+      for (const [name, r] of Object.entries({ words: WORDS, button: BUTTON, tabs: TABS })) assert.ok(!overlaps(s, r), `off the head's ${name}: ${JSON.stringify(s)}`);
+      assert.ok(under.every(r => !overlaps(s, r)), 'and on no text');
+    }, c => { head(c); textAt(c, ...under); });
   });
 });
 

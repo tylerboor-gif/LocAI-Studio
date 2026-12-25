@@ -17,7 +17,7 @@ import { createRemoteTai } from './remote-tai.mjs';
 import { createLinkVoice } from './link-voice.mjs';
 import { createIntentTable, MAX_EACH } from './link-intents.mjs';
 import { pairingSeal, pairingWords, publicKeyOf, signedBy } from './link-identity.mjs';
-import { SWITCH_KINDS, shownText, createPhoneSpend, PHONE_CAP_DEFAULT_USD } from './link-rules.mjs';
+import { SWITCH_KINDS, shownText, createPhoneSpend, PHONE_CAP_DEFAULT_USD, PHONE_HOLD_USD, brainsFor, phoneBrain } from './link-rules.mjs';
 import { LINK, LINK_SCHEMA, EVENTS, INTENTS, approveText, canonicalJson, proofText, readEvent, readIntent } from './tia-link-protocol.mjs';
 import { OP, acceptKey, createFrameReader, encodeFrame } from './ws-frame.mjs';
 import { ingressDecision } from '../launcher-boundary.mjs';
@@ -674,6 +674,214 @@ test('eight pairings that ran out do not block a ninth', async () => {
   for (let i = 0; i < 8; i++) { R.t += 600_001; const r = await poster(R)('/link/v1/pair', { code: await pairStart(R), name: `p${i}`, commit: pairingSeal('k', `${i}`) }); assert.equal(r.status, 200, `pairing ${i}`); }
   R.t += 600_001;
   await pair(R, 'Ninth');
+});
+
+/* ── v6.8.8.13 s5 (Gate 0; Ty, 24 December): a paid brain a phone chose, for that phone's messages only ── */
+const PICKED = { id: 'paid:made-up-1', name: 'Made-up Paid', choice: { model: 'made-up-1', level: 'low', maxOutput: 1024, tools: [] } };
+const PICKABLE = { id: PICKED.id, name: PICKED.name, paid: true };
+const freeMac = (more = {}) => ({ chosen: { id: 'local', name: 'Local', paid: false }, list: [{ id: 'local', name: 'Local' }, PICKABLE], ...more });
+/** Her mind, as a window or TIA Home answers brain.pick: a paid one comes with what goes with each message; a free one with nothing. */
+const mindPicks = (body) => ({ ok: true, result: { brain: body.brain, ...(body.brain.startsWith('paid:') ? { phone: structuredClone(PICKED) } : {}) } });
+const pickPaid = (line) => line.ask('brain.pick', { brain: PICKED.id, settings: {} });
+/** A message from this phone, and the turn item her mind is handed for it. */
+async function sayTurn(w, line, text = 'made-up words') {
+  const n = w.asked('turn').length, r = await line.ask('say', { text }); assert.equal(r.ok, true, JSON.stringify(r));
+  await until(() => w.asked('turn').length > n, 'the turn'); return w.asked('turn').at(-1).body;
+}
+const brainOf = async (R, d) => (await R.mac('state')).body.devices.find((x) => x.id === d.id).brain;
+const answeredBy = (R, id, more) => R.mac('outbox', { id, status: 'answered', reply: 'ok', ...more });
+/** The same phone also holds a credential for the older page and the shortcut, written into the record (the Mac pairs one or the other). */
+async function withCredential(R, d, token) {
+  const state = JSON.parse(readFileSync(join(R.dir, 'state.json'), 'utf8'));
+  state.devices.find((x) => x.id === d.id).tokenHash = createHash('sha256').update(token).digest('hex');
+  const dir = newDir(); writeFileSync(join(dir, 'state.json'), JSON.stringify(state)); return rig({ dir, setup: false });
+}
+
+test('a phone’s paid pick on a free Mac goes with its own messages, held each time; nobody else’s', async () => {
+  const token = 'T'.repeat(43), first = await rig(), d = await pair(first), other = await pair(first, 'Other');
+  const R = await withCredential(first, d, token);
+  const w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d), second = await phone(R, other);
+  await w.publish('brains', freeMac());
+  const picked = await pickPaid(line);
+  assert.deepEqual([picked.ok, picked.result], [true, { brain: PICKED.id, yours: true }]);
+  assert.equal(w.asked('brain.pick')[0].body.remote, true);
+  assert.equal(await brainOf(R, d), PICKED.name); assert.equal(await brainOf(R, other), undefined);
+  assert.equal((await spent(R)).heldUsd, 0, 'asking whether there is room holds nothing');
+  const mine = await sayTurn(w, line);
+  assert.deepEqual(mine.paid, PICKED.choice); assert.equal((await spent(R)).heldUsd, PHONE_HOLD_USD);
+  const theirs = await sayTurn(w, second);
+  assert.equal('paid' in theirs, false); assert.equal((await spent(R)).heldUsd, PHONE_HOLD_USD, 'the other phone is on the Mac’s free brain: nothing is held');
+  for (const t of [mine, theirs]) assert.equal((await answeredBy(R, t.id, {})).code, 200);
+  assert.equal((await spent(R)).heldUsd, 0);
+  // The older page and the Ask shortcut, with this phone's own credential.
+  const auth = phoneHeaders({ Authorization: `Bearer ${token}` });
+  let n = w.asked('turn').length;
+  assert.equal((await http(R.port, '/remote/api/say', { method: 'POST', headers: auth, body: { text: 'from the page' } })).status, 202);
+  await until(() => w.asked('turn').length > n, 'the page’s turn');
+  assert.deepEqual([w.asked('turn').at(-1).body.via, w.asked('turn').at(-1).body.paid], ['page', PICKED.choice]);
+  n = w.asked('turn').length;
+  const asking = http(R.port, '/remote/api/ask', { method: 'POST', headers: auth, body: { text: 'from the shortcut', waitMs: 1000 } });
+  await until(() => w.asked('turn').length > n, 'the shortcut’s turn');
+  assert.deepEqual([w.asked('turn').at(-1).body.via, w.asked('turn').at(-1).body.paid], ['ask', PICKED.choice]);
+  R.t += 60_000; assert.equal((await asking).status, 200);
+});
+
+test('only the phone that chose is told its brain: in the event, a new picture and a replay, with everyone’s seq and epoch', async () => {
+  const R = await rig(), d = await pair(R), other = await pair(R, 'Other');
+  const w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), watching = await windowLine(R, { id: 'window-0002' });
+  let line = await phone(R, d); const second = await phone(R, other);
+  await w.publish('brains', freeMac());
+  assert.equal((await pickPaid(line)).ok, true);
+  const told = line.of('brains').at(-1).body;
+  assert.deepEqual(told.chosen, { id: PICKED.id, name: PICKED.name, paid: true, settings: { level: 'low', maxOutput: 1024, tools: [] }, yours: true });
+  assert.equal(R.link.paidNow(), false, 'the Mac’s own brain is as it was');
+  await sync(line); const lastSeq = Math.max(...line.got.map((m) => m.seq ?? 0)), epoch = line.welcome.epoch;
+  const next = freeMac({ list: [{ id: 'local', name: 'Local' }, PICKABLE, { id: 'cloud', name: 'Cloud' }] });
+  await w.publish('brains', next); await sync(line); await sync(second); await sync(watching);
+  const mine = line.of('brains').at(-1), theirs = second.of('brains').at(-1), mac = watching.of('brains').at(-1);
+  assert.deepEqual([mine.seq, mine.epoch, mine.at], [theirs.seq, theirs.epoch, theirs.at]); assert.deepEqual([mac.seq, mac.epoch], [mine.seq, mine.epoch]);
+  assert.equal(mine.body.chosen.id, PICKED.id); assert.equal(mine.body.chosen.yours, true); assert.deepEqual(mine.body.list, next.list);
+  assert.deepEqual(theirs.body, next); assert.deepEqual(mac.body, next);
+  assert.ok([...second.of('brains'), ...watching.of('brains')].every((m) => !m.body.chosen.paid && !m.body.chosen.yours));
+  assert.equal(R.link.paidNow(), false);
+  // A replay of what was missed.
+  await line.cut();
+  line = await phone(R, d, { hello: { lastSeq, epoch } }); await sync(line);
+  assert.equal(line.welcome.body.resume, 'delta');
+  const replayed = line.of('brains').at(-1);
+  assert.deepEqual([replayed.seq, replayed.epoch, replayed.at], [mine.seq, mine.epoch, mine.at]); assert.deepEqual(replayed.body, mine.body);
+  // A new picture.
+  await line.cut(); line = await phone(R, d);
+  const picture = (await line.until((m) => m.type === 'snapshot', 'snapshot')).body.state.brains;
+  assert.equal(picture.chosen.id, PICKED.id); assert.equal(picture.chosen.paid, true); assert.equal(picture.chosen.yours, true);
+  const plain = await phone(R, other);
+  assert.deepEqual((await plain.until((m) => m.type === 'snapshot', 'snapshot')).body.state.brains, next);
+  // Paid brains go off at the Mac: the list loses it, and the phone is told the Mac's.
+  const off = freeMac({ list: [{ id: 'local', name: 'Local' }] });
+  await w.publish('brains', off); await sync(line);
+  assert.deepEqual(line.of('brains').at(-1).body, off);
+});
+
+test('the daily limit fails closed for a phone’s own brain: the pick, the next message and three at once', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d);
+  await w.publish('brains', freeMac());
+  // Used up before he picks: her mind is never asked.
+  await w.publish('brains', freeMac({ chosen: { id: 'paid', name: 'Paid', paid: true } }));
+  const billed = await sayTurn(w, line); assert.equal((await answeredBy(R, billed.id, { spentUsd: 1 })).code, 200);
+  await w.publish('brains', freeMac());
+  assert.equal((await R.mac('settings', { remoteDailySpendCapUsd: 1 })).code, 200);
+  const no = await pickPaid(line);
+  assert.deepEqual([no.ok, no.code], [false, 'spend-cap'], JSON.stringify(await spent(R)));
+  assert.equal(w.asked('brain.pick').length, 0); assert.equal(await brainOf(R, d), undefined);
+  assert.equal((await spent(R)).heldUsd, 0);
+});
+
+test('a pick made while there was room does not carry a message past the limit, and three at once cannot pass on the last dollar', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d);
+  await w.publish('brains', freeMac());
+  await R.mac('settings', { remoteDailySpendCapUsd: 1 });
+  assert.equal((await pickPaid(line)).ok, true);
+  // $0.75 gone: one more hold fits, not three.
+  const t = await sayTurn(w, line); assert.equal((await answeredBy(R, t.id, { spentUsd: 0.75 })).code, 200);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0.75, 0]);
+  const got = await Promise.all([1, 2, 3].map((n) => line.ask('say', { text: `at once ${n}` })));
+  assert.deepEqual(got.map((r) => r.ok).sort(), [false, false, true]);
+  assert.ok(got.filter((r) => !r.ok).every((r) => r.code === 'spend-cap'));
+  await sync(w);
+  assert.equal(w.asked('turn').length, 2); assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0.75, 0.25]);
+  const next = await line.ask('say', { text: 'one more' });
+  assert.deepEqual([next.ok, next.code], [false, 'spend-cap']); assert.equal(w.asked('turn').length, 2);
+  assert.equal(R.link.paidNow(), false);
+});
+
+test('a turn a phone’s brain answered free releases its hold', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d);
+  await w.publish('brains', freeMac()); await pickPaid(line);
+  const t = await sayTurn(w, line);
+  assert.equal((await spent(R)).heldUsd, PHONE_HOLD_USD);
+  assert.equal((await answeredBy(R, t.id, {})).code, 200);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0, 0]);
+});
+
+test('with Zero-egress on the line is cut and neither a pick nor a message after it does anything', async () => {
+  const R = await rig({ times: { egressLook: 600_000 } }), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } });
+  const line = await phone(R, d);
+  await w.publish('brains', freeMac());
+  R.zero(true); R.link.prefChanged(CLOUD_PREFS_KEY, R.prefs[CLOUD_PREFS_KEY]);
+  assert.equal((await gone(line)).code, 4003);
+  line.send('brain.pick', { brain: PICKED.id, settings: {} }); line.send('say', { text: 'after' });
+  await sync(w);
+  assert.equal(w.asked('brain.pick').length, 0); assert.equal(w.asked('turn').length, 0);
+  assert.equal(await brainOf(R, d), undefined); assert.equal((await spent(R)).heldUsd, 0);
+});
+
+test('her mind’s refusal is passed on and a malformed answer is refused; neither keeps anything; a free pick clears the phone’s', async () => {
+  let answer = () => ({ ok: false, code: 'mac-only-loosen', reason: 'Made-up refusal.' });
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': (b) => answer(b) } }), line = await phone(R, d);
+  await w.publish('brains', freeMac());
+  const no = await pickPaid(line);
+  assert.deepEqual([no.ok, no.code, no.reason], [false, 'mac-only-loosen', 'Made-up refusal.']); assert.equal(await brainOf(R, d), undefined);
+  for (const phoneAnswer of [{ ...PICKED, id: 'local:made-up' }, { ...PICKED, id: 'paid:a b' }, { ...PICKED, choice: { ...PICKED.choice, maxOutput: 0 } }, 'paid:made-up-1']) {
+    answer = (b) => ({ ok: true, result: { brain: b.brain, phone: phoneAnswer } });
+    const bad = await pickPaid(line);
+    assert.deepEqual([bad.ok, bad.code], [false, 'failed'], JSON.stringify(phoneAnswer)); assert.equal(await brainOf(R, d), undefined);
+  }
+  assert.equal('paid' in await sayTurn(w, line), false); assert.equal((await spent(R)).heldUsd, 0);
+  answer = mindPicks;
+  assert.equal((await pickPaid(line)).ok, true); assert.equal(await brainOf(R, d), PICKED.name);
+  const back = await line.ask('brain.pick', { brain: 'local', settings: {} });
+  assert.deepEqual([back.ok, back.result], [true, { brain: 'local' }]); assert.equal(await brainOf(R, d), undefined);
+  assert.equal(line.of('brains').at(-1).body.chosen.id, 'local');
+  assert.equal('paid' in await sayTurn(w, line), false); assert.equal((await spent(R)).heldUsd, 0);
+});
+
+test('a phone’s brain ends with the phone, with Remote access and with this run of LocAI', async () => {
+  const R = await rig(), d = await pair(R), other = await pair(R, 'Other'), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } });
+  const pickAll = async () => { for (const x of [d, other]) { const l = await phone(R, x); assert.equal((await pickPaid(l)).ok, true); await l.cut(); } };
+  await w.publish('brains', freeMac()); await pickAll();
+  assert.ok(!readFileSync(join(R.dir, 'state.json'), 'utf8').includes('made-up-1'), 'never written down');
+  await R.mac('devices/revoke', { id: other.id });
+  assert.equal(await brainOf(R, other), undefined); assert.equal(await brainOf(R, d), PICKED.name);
+  await R.mac('settings', { enabled: false }); await R.mac('settings', { enabled: true });
+  assert.equal(await brainOf(R, d), undefined);
+  const l = await phone(R, d);
+  assert.equal('paid' in await sayTurn(w, l), false); assert.equal((await spent(R)).heldUsd, 0);
+  assert.equal((await pickPaid(l)).ok, true);
+  // The launcher starts again over the same folder.
+  const dir = newDir(); for (const f of ['state.json', 'link-intents.jsonl']) copyFileSync(join(R.dir, f), join(dir, f));
+  const R2 = await rig({ dir, setup: false }), w2 = await windowLine(R2), l2 = await phone(R2, d);
+  await w2.publish('brains', freeMac());
+  assert.equal(await brainOf(R2, d), undefined);
+  assert.equal('paid' in await sayTurn(w2, l2), false); assert.equal((await spent(R2)).heldUsd, 0);
+});
+
+test('TIA Home with no window keeps a phone’s brain the same, and holds for it though nothing of hers is billed', async () => {
+  const turns = [], picks = [];
+  const R = await rig({ home: { available: () => true, ask: async (kind, body) => { if (kind === 'turn') turns.push(body); if (kind === 'brain.pick') { picks.push(body); return mindPicks(body); } return { ok: true }; } } });
+  const d = await pair(R), line = await phone(R, d);
+  await R.mac('settings', { remoteDailySpendCapUsd: 0.25 });
+  assert.equal(R.link.paidNow(), false);
+  assert.equal((await pickPaid(line)).ok, true); assert.equal(picks[0].remote, true); assert.equal((await spent(R)).heldUsd, 0);
+  assert.equal((await line.ask('say', { text: 'at home' })).ok, true);
+  await until(() => turns.length === 1, 'the turn');
+  assert.deepEqual(turns[0].paid, PICKED.choice); assert.equal((await spent(R)).heldUsd, 0.25);
+  const no = await line.ask('say', { text: 'again' });
+  assert.deepEqual([no.ok, no.code], [false, 'spend-cap']); assert.equal(turns.length, 1); assert.equal(R.link.paidNow(), false);
+});
+
+test('phoneBrain takes a phone’s brain field by field and nothing else; brainsFor shows it only while the Mac lists it', () => {
+  assert.deepEqual(phoneBrain({ ...PICKED, extra: 'x', choice: { ...PICKED.choice, apiKey: 'x', fast: 'yes', tools: ['googleSearch', 'a b', 7, '<x>'] } }),
+    { ...PICKED, choice: { ...PICKED.choice, tools: ['googleSearch'] } });
+  assert.equal(phoneBrain({ ...PICKED, choice: { ...PICKED.choice, fast: true } }).choice.fast, true);
+  for (const id of ['local:made-up', 'paid', 'PAID:x', 'paid:a b', 'paid:a/../b', 'paid:<script>', 'paid:x\n', 'paid:x";rm', `paid:${'x'.repeat(200)}`, 7, null]) assert.equal(phoneBrain({ ...PICKED, id }), null, String(id));
+  for (const choice of [null, 'x', {}, { ...PICKED.choice, model: 'a b' }, { ...PICKED.choice, model: 'x'.repeat(101) }, { ...PICKED.choice, level: 'low\n' }, { ...PICKED.choice, maxOutput: 0 }, { ...PICKED.choice, maxOutput: 1.5 }, { ...PICKED.choice, maxOutput: '9' }]) assert.equal(phoneBrain({ ...PICKED, choice }), null, JSON.stringify(choice));
+  for (const raw of [null, undefined, 'paid:x', 3, {}, { ...PICKED, name: '   ' }, { ...PICKED, name: 4 }]) assert.equal(phoneBrain(raw), null, JSON.stringify(raw));
+  const name = phoneBrain({ ...PICKED, name: 'A\nB\u202e\u0000C' }).name;
+  assert.ok(!/[\u0000-\u001f\u202e]/.test(name), JSON.stringify(name)); assert.equal(phoneBrain({ ...PICKED, name: 'n'.repeat(300) }).name.length, 80);
+  const mac = freeMac();
+  assert.equal(brainsFor(mac, null), mac); assert.equal(brainsFor(mac, { ...PICKED, id: 'paid:not-listed' }), mac); assert.equal(brainsFor(undefined, PICKED), undefined);
+  assert.deepEqual(brainsFor(mac, PICKED).chosen, { id: PICKED.id, name: PICKED.name, paid: true, settings: { level: 'low', maxOutput: 1024, tools: [] }, yours: true });
+  assert.equal(mac.chosen.id, 'local', 'what the Mac says is not changed');
 });
 
 /* ── after the security review ── */

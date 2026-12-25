@@ -38,7 +38,12 @@ const PANES = '.sidebar, .srail-zone .srail, .preview-zone, .hub-worker-inspecto
  * (Gate C1 also held a page kept to a reading width as hard while a free column stood beside it; Gate Z.0 gave the pages the whole
  * canvas, so there is no such column and no such rule.) */
 const PAGE_CONTROLS = ':is(.tai-workspace-content, .ins-lens, [data-desk-lab], [data-hands-window-inspection]) :is(.ui-stat-strip, .ui-setting-control, .ui-surface-actions, .ui-button-row, [role="switch"], [role="radiogroup"], .ui-select, .ui-field, input, button)';
-export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, .studio-pagehead, .tai-workspace-tools, .floating-command-bar, ${PAGE_CONTROLS}`;
+/* v6.8.8.13 s5 (C4, Ty's smoke). Cause: a page's head and its tool lines run the whole width of the page with their words at one end and
+ * their buttons at the other, and each counted as one block, so the 1,200 px of nothing between them was a wall and she was pushed down onto
+ * the page. These strips are measured by what they show (`shownIn`): every word, tab, button and picture in one is hard, its blank is not.
+ * (Their direct children are full-width rows too, so naming the children instead would have built the same wall.) */
+export const HEAD_STRIP = '.studio-pagehead, .tai-workspace-tools, .bench-head';
+export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, ${HEAD_STRIP}, .floating-command-bar, ${PAGE_CONTROLS}`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
 /* v6.8.8.11 Gate Z.0: her pages fill the canvas. A row of a source is content to her too: she lay across the rows of Permissions & Sources
@@ -194,23 +199,36 @@ const rectOf = (r: DOMRect | Rect, pad = 0): Rect => ({ left: r.left - pad, top:
 export const TAI_MINE = '.tai-whisper, .tai-horizon-canvas, [data-tai-move], .tai-drawer, [data-tai-drawer], [data-tai-open-node]';
 /** Is Mini TIA's own drawer open? Then she holds where she is. */
 export const drawerHolds = (doc: Document): boolean => !!doc.querySelector('[data-tai-drawer][data-anchor="mini"]');
-/* v6.8.8.11 Gate Z.0: a page's head is hard as one block, its blank side too. On a page full of controls (Abilities at 1440) that left no
- * spot at all and she kept the last page's, on top of two switches, with clear canvas beside the page's name. So when no spot is clear, only
- * what the head shows is hard (`headOpen`); when there is still none, she may stand closer to things (4 px instead of 16); and when a small
- * window is all controls, she takes the spot that covers least of them, never a composer, a rail or a dialog (`walls`). */
-const PAGE_HEAD = '.studio-pagehead', HEAD_SHOWS = 'h1, h2, h3, p, button, a[href], input, select, [role="tablist"], [role="toolbar"]';
-/** What she stands clear of: everything; all but a head's blank side; the same, closer; or as few controls as she can. */
-type DockRule = 'all' | 'head' | 'close' | 'least';
-/** Where an element's words really are (a paragraph's box runs to the end of its line's room). */
+/* v6.8.8.11 Gate Z.0, v6.8.8.13 s5 (C4): on a page full of controls (Abilities at 1440) there can be no clear spot at all, and she kept the last
+ * page's, on top of two switches. Then she may stand closer to things (4 px instead of 16); and when a small window is all controls, she takes
+ * the spot that covers least of them, never a composer, a rail, a dialog or what a page's head shows (`walls`). */
+/** What she stands clear of: everything; the same, closer; or as few controls as she can. */
+type DockRule = 'all' | 'close' | 'least';
+/** What in a head strip is hard as a box; everything else in one counts by its words. */
+const STRIP_BOXES = 'button, a[href], input, select, textarea, [role="button"], [role="tablist"], [role="toolbar"], [role="switch"], img, svg, canvas, video, progress, meter';
+/** Where an element's words really are (a heading's box runs to the end of its line's room). */
 function wordsOf(el: Element): Rect | null {
-  const box = visible(el); if (!box) return null;
-  if (!/^(H\d|P)$/.test(el.tagName) || typeof document.createRange !== 'function') return rectOf(box);
-  const range = document.createRange(); range.selectNodeContents(el);
-  const r = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
-  return rectOf(r && r.width > 0 ? r : box);
+  const box = visible(el);
+  if (typeof document.createRange === 'function' && (box || getComputedStyle(el).display === 'contents')) {
+    const range = document.createRange(); range.selectNodeContents(el);
+    const r = typeof range.getBoundingClientRect === 'function' ? range.getBoundingClientRect() : null;
+    if (r && r.width > 0) return rectOf(r);
+  }
+  return box ? rectOf(box) : null;
+}
+/** What a head strip shows, piece by piece: its controls and pictures by their boxes, its words where they are. An empty spacer is nothing. */
+export function shownIn(strip: Element): Rect[] {
+  const out: Rect[] = [];
+  const visit = (el: Element) => {
+    if (el.matches(STRIP_BOXES)) { const r = visible(el); if (r) out.push(rectOf(r)); return; }
+    if ([...el.childNodes].some(n => n.nodeType === 3 && !!n.textContent?.trim())) { const w = wordsOf(el); if (w) out.push(w); }
+    for (const c of el.children) visit(c);
+  };
+  visit(strip);
+  return out;
 }
 /** Hard and soft obstacles in the current layout (the dock, its own whisper composer, her drawer and nodes excluded). */
-export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; ownerHard: Rect[]; headOpen: Rect[]; walls: Rect[]; controls: Rect[]; soft: Rect[]; panes: Rect[]; hardEls: HTMLElement[] } {
+export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[]; ownerHard: Rect[]; walls: Rect[]; controls: Rect[]; soft: Rect[]; panes: Rect[]; hardEls: HTMLElement[] } {
   const mine = (el: Element) => dock.contains(el) || el.contains(dock) || !!el.closest(TAI_MINE);
   const hardEls = new Set<HTMLElement>();
   for (const el of doc.querySelectorAll<HTMLElement>(TAI_HARD)) if (!mine(el)) hardEls.add(el);
@@ -222,25 +240,26 @@ export function gatherDockObstacles(doc: Document, dock: Element): { hard: Rect[
   // `ownerHard` is what an owner-chosen spot (Move) must clear. v6.8.5.3 D2 (owner): there the left navigation sidebar is
   // hard only down to its last tab, so the owner may rest the Mini in the empty space at its bottom (never over a tab; a
   // scrolled sidebar stays hard). Automatic placement keeps the whole sidebar hard and prefers the open field.
-  const hard: Rect[] = [], ownerHard: Rect[] = [], headOpen: Rect[] = [], walls: Rect[] = [], controls: Rect[] = [];
+  const hard: Rect[] = [], ownerHard: Rect[] = [], walls: Rect[] = [], controls: Rect[] = [];
   for (const el of hardEls) {
+    // C4: a strip by what it shows (Test Bench's own has no height of its own, only its tabs)
+    if (el.matches(HEAD_STRIP)) { const shown = shownIn(el); hard.push(...shown); walls.push(...shown); ownerHard.push(...shown); continue; }
     const r = visible(el); if (!r) continue;
     const rect = rectOf(r, el.matches(ENTRY_CONTAINER) || el.matches(ENTRY) ? 4 : 0);
     hard.push(rect);
-    if (el.matches(PAGE_HEAD)) for (const x of el.querySelectorAll(HEAD_SHOWS)) { const w = wordsOf(x); if (w) { headOpen.push(w); controls.push(w); } }
-    else { headOpen.push(rect); (el.matches(PAGE_CONTROLS) && !el.matches(`${PANES}, [data-tai-avoid]`) ? controls : walls).push(rect); }
+    (el.matches(PAGE_CONTROLS) && !el.matches(`${PANES}, [data-tai-avoid]`) ? controls : walls).push(rect);
     ownerHard.push(el.matches(SIDEBAR) ? { ...rect, bottom: sidebarContentBottom(el, r) } : rect);
   }
   const soft: Rect[] = [];
   const root = doc.querySelector('.main-content') ?? doc.body;
   for (const el of root.querySelectorAll(SOFT)) {
     if (soft.length >= SOFT_CAP) break;
-    if (mine(el) || hardEls.has(el as HTMLElement)) continue;
+    if (mine(el) || hardEls.has(el as HTMLElement) || el.closest(HEAD_STRIP)) continue;   // C4: a strip's words are hard already, where they are
     const r = visible(el); if (r && r.width * r.height < 0.5 * window.innerWidth * window.innerHeight) soft.push(rectOf(r));
   }
   const panes: Rect[] = [];
   for (const el of root.querySelectorAll(PANES_SOFT)) { if (panes.length >= SOFT_CAP) break; if (mine(el)) continue; const r = visible(el); if (r) panes.push(rectOf(r)); }
-  return { hard, ownerHard, headOpen, walls, controls, soft, panes, hardEls: [...hardEls] };
+  return { hard, ownerHard, walls, controls, soft, panes, hardEls: [...hardEls] };
 }
 /** v6.8.5.3 Gate A — fired by the persistent TAI host after the app shell commits a route. The Mini stays where it is
  *  through the change and re-measures once the destination's real layout has settled; it never assumes a layout. */
@@ -337,7 +356,7 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       // Gate H (12-05): her drawer is open: she holds her spot (Ty's own Move still moves her). Its closing re-measures.
       if (placed && last && !triggers.includes('owner') && drawerHolds(document)) { dock.dataset.taiDockHeld = 'drawer'; return; }
       delete dock.dataset.taiDockHeld;
-      const { hard, ownerHard, headOpen, walls, controls, soft, panes, hardEls } = gatherDockObstacles(document, dock);
+      const { hard, ownerHard, walls, controls, soft, panes, hardEls } = gatherDockObstacles(document, dock);
       // A composer that grows (multi-line draft) resizes: observed, so TIA moves only if it now overlaps her.
       for (const el of observed) if (!hardEls.includes(el)) { ro?.unobserve(el); observed.delete(el); }
       for (const el of hardEls) if (!observed.has(el)) { ro?.observe(el); observed.add(el); }
@@ -363,14 +382,12 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
          choice, unchanged. */
       const redecide = !last || moving || triggers.some(t => t === 'route' || t === 'first' || t === 'desk' || t === 'owner');
       const ask = (by: DockRule, again: boolean) => taiDockReplace({ width: window.innerWidth, height: window.innerHeight, footprint, last: by === 'least' && again ? null : last, redecide: again, margin: by === 'close' || by === 'least' ? 4 : 16,
-        ...(by === 'least' ? { hard: walls, soft: controls, panes: soft, everywhere: true } : { hard: by === 'all' || placementHard !== hard ? placementHard : headOpen, soft, panes }) });
+        ...(by === 'least' ? { hard: walls, soft: controls, panes: soft, everywhere: true } : { hard: placementHard, soft, panes }) });
       const choose = () => {
         const held = redecide ? null : ask(rule, false); if (held?.kept) return held;      // her spot stands by the rule it was chosen by
-        const tried = (['all', 'head'] as const).map(by => ({ by, got: ask(by, redecide || by !== 'all') }));
-        const pick = tried.find(t => t.got.plan?.clean) ?? tried.find(t => t.got.plan);
-        if (pick) { rule = pick.by; return pick.got; }
+        const first = ask('all', redecide); if (first.plan) { rule = 'all'; return first; }
         for (const by of ['close', 'least'] as const) { const got = ask(by, true); if (got.plan) { rule = by; return got; } }
-        return tried[0]!.got;                                                              // a dialog over everything: she stays
+        return first;                                                                      // a dialog over everything: she stays
       };
       const next = own && ownerSpot ? null : choose();
       const keep = !!next?.kept, plan = own && ownerSpot ? { ...ownerSpot, soft: 0, score: 0, clean: true } : next!.plan;
@@ -437,6 +454,8 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
     };
     const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(records => {
       if (performance.now() < fillUntil && records.some(r => r.type === 'childList' && !dock.contains(r.target))) whenQuiet();
+      // C4: something arrived in, or left, a head strip she may be standing in: measured again (she stays unless it claims her spot)
+      if (records.some(r => r.type === 'childList' && r.target instanceof Element && !!r.target.closest(HEAD_STRIP))) { queue('mutation'); return; }
       if (records.some(r => !dock.contains(r.target) && (r.type === 'attributes' ? r.target instanceof Element && r.target.matches(`${TAI_HARD}, .srail-zone, .app-shell`) : [...r.addedNodes, ...r.removedNodes].some(n => n instanceof Element && (n.matches(`${TAI_HARD}, ${ENTRY}`) || n.querySelector(`${TAI_HARD}, ${ENTRY}`)))))) queue('mutation');
     });
     mo?.observe(document.body, { attributes: true, childList: true, subtree: true, attributeFilter: ['class', 'hidden', 'open', 'style', 'data-rail', 'data-space'] });

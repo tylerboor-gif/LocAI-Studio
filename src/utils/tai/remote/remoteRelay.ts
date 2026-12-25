@@ -19,6 +19,7 @@ import { approvalSummary } from '../origin/approvalSummary';
 import { setRemotePresence } from './remotePresence';
 import { requestToolApproval } from '../../toolApproval';
 import { paidSpendRows } from '../brains/paidSpend';
+import { admitPaidChoice, type PaidChoice } from '../brains/paidChoice';
 import { canonicalJson } from '../../../../scripts/remote/tia-link-protocol.mjs';
 
 type Fetch = typeof fetch;
@@ -36,7 +37,7 @@ export interface RemoteRelayDeps {
   /** Test seams. */
   replyTimeoutMs?: number; idleRetryMs?: number; approvalMs?: number;
 }
-export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link' };
+export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link'; /** v6.8.8.13 s5 (Gate 0): the paid brain this phone chose, for its own messages */ paid?: PaidChoice };
 type Item = RemoteItem;
 type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs'> & Partial<Pick<RemoteRelayDeps, 'stop'>>;
 /** A live cloud voice is billed by the minute, with no figure for one reply. */
@@ -59,6 +60,9 @@ function spentSince(from: number, conversation: string | null, reply: number | n
    second after the line broke was taken for an old one and stopped nothing. */
 let stopSeen = 0;
 export const noteStopSeen = (seq: unknown): void => { if (typeof seq === 'number' && seq > stopSeen) stopSeen = seq; };
+
+/** Gate 0: the brain the phone chose, as LocAI's records allow it now. One they no longer allow is no choice: the Mac's own brain answers. */
+const phonesBrain = (item: Item): { paid?: PaidChoice } => { if (!item.paid) return {}; try { return { paid: admitPaidChoice(item.paid) }; } catch { return {}; } };
 
 /** Runs one phone's message through TIA's normal typed path and posts what came of it. */
 export function createRemoteRunner(d: RunnerDeps) {
@@ -122,7 +126,7 @@ export function createRemoteRunner(d: RunnerDeps) {
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
     running.add(item.id); names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
-    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) { const why = await r.json().catch(() => null) as { code?: string; error?: string } | null; throw new Error(why?.code === 'spend-cap' && why.error ? why.error : 'That remote request was stopped, expired or revoked.'); } } };
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, ...phonesBrain(item), approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) { const why = await r.json().catch(() => null) as { code?: string; error?: string } | null; throw new Error(why?.code === 'spend-cap' && why.error ? why.error : 'That remote request was stopped, expired or revoked.'); } } };
     const from = Date.now();
     try {
       await origin.validate!();

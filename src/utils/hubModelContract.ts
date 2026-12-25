@@ -156,6 +156,9 @@ export function hubModelContract(provider: Provider, model: string): HubModelCon
     if (input.audio.value === 'unsupported') contradictions.push('input.audio: profile says no, but audioWorker proves this exact Hub audio worker.');
     input.audio = { value: 'supported', source: 'audioWorker HUB_AUDIO_WORKERS (proven Hub audio route)' };
   }
+  /* v6.8.8.13 s5 (B1). Cause: GPT-6.3 Astra is the first chat record that takes audio, and a record's own input list was read as the
+     Hub's. A model may take audio while the Hub has no proven way to send it any, so an audio task is never seated on it. */
+  if (!audioIn && exact?.input.includes('audio')) input.audio = { value: 'unknown', source: 'The model takes audio; the Hub has no proven route that sends this model any (audioWorker HUB_AUDIO_WORKERS).' };
   if (audioEvery) {
     /* A text-only Hub turn is rejected before dispatch for this model. */
     input.text = { value: 'supported', source: 'audioWorker — text only alongside audio' };

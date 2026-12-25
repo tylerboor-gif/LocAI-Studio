@@ -29,6 +29,26 @@ export function classifyControl(control, value, { capUsd = 0 } = {}) {
   return no('unknown-control', 'LocAI does not know that setting.');
 }
 
+/* ── v6.8.8.13 s5 (Gate 0): a paid brain a phone chose, for that phone's messages only (Ty, 24 December) ── */
+/** What her mind says the phone's choice came to, taken field by field: the brain's id and name, and the choice that goes with each of its
+ *  messages. Null: not one. Pure. */
+export function phoneBrain(raw) {
+  const o = raw && typeof raw === 'object' ? raw : {}, c = o.choice && typeof o.choice === 'object' ? o.choice : {};
+  const word = (v, n) => typeof v === 'string' && /^[A-Za-z0-9_.:-]+$/.test(v) && v.length <= n;
+  if (!word(o.id, 120) || !o.id.startsWith('paid:') || typeof o.name !== 'string' || !o.name.trim() || !word(c.model, 100) || !word(c.level, 20) || !Number.isInteger(c.maxOutput) || c.maxOutput < 1) return null;
+  const tools = Array.isArray(c.tools) ? c.tools.filter((t) => word(t, 40)).slice(0, 10) : [];
+  return { id: o.id, name: plain(o.name).trim().slice(0, 80), choice: { model: c.model, level: c.level, maxOutput: c.maxOutput, tools, ...(c.fast === true ? { fast: true } : {}) } };
+}
+/** Does a phone's choice answer its messages now? Not while paid brains are off (they are on the Mac's list only while they are on), nor while
+ *  her card on the Mac has no deep brain to change. Nobody has said yet: it counts, and is held for. Pure. */
+export const pickApplies = (brains, pick) => !!pick && (!brains || (brains.fixed !== true && !!brains.list?.some((b) => b.id === pick.id)));
+/** Who answers, as this phone is told: its own choice while it applies; else hers. Pure. */
+export function brainsFor(brains, pick) {
+  if (!brains || !pickApplies(brains, pick)) return brains;
+  const { model: _model, ...settings } = pick.choice;
+  return { ...brains, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true } };
+}
+
 /* ── A3.5: what an approval is for, in Home's own words ── */
 /** Actions a paired phone may approve with its own key. Anything else, or anything the asker says sends, deletes or spends, is the
  *  Mac's: a new action is Mac-only until it is named here. */

@@ -25,6 +25,7 @@ import { clearNeed, emitNeed } from '../../src/utils/needsTy';
 import { createLinkMind } from '../../src/utils/tai/link/mindSide';
 import { createRemoteRunner } from '../../src/utils/tai/remote/remoteRelay';
 import { noteSpend } from '../../src/utils/tai/brains/paidSpend';
+import { setPaidKeysForTests } from '../../src/utils/tai/brains/paidBrain';
 import { paidChoice, paidModels, paidToolOffers, setPaidChoice } from '../../src/utils/tai/brains/paidChoice';
 import { paidBrainAllowed, setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { paidBrainId, PCC_ID } from '../../src/utils/tai/brains/brainList';
@@ -482,23 +483,26 @@ await proof('a_dismissed_away_turn_does_not_come_back_on_a_later_event', 'deskto
   dismissAway();
 }));
 
-await proof('a_phone_never_starts_paying_nor_adds_a_tool_or_fast', 'mindSide.ts pickBrain', async () => {
+/* v6.8.8.13 s5, Ty's ruling of 24 December (rule 19, was a_phone_never_starts_paying_nor_adds_a_tool_or_fast): a phone may choose a paid
+   brain for its own messages; it still never makes or changes the Mac's paid brain, nor adds a tool or a faster price. */
+await proof('a_phones_paid_pick_is_its_own_and_adds_no_tool_or_fast', 'mindSide.ts pickBrain', async () => {
   const mind = createLinkMind({ where: 'window', publish: () => {}, session, subscribe: () => () => {}, submit, stop });
   const pick = (brain: string, settings: object = {}) => mind.handle('brain.pick', { brain, settings, remote: true });
   const models = paidModels(), tooled = models.find(m => paidToolOffers(m).length > 0)!, other = models.find(m => m.id !== tooled.id)!, tool = paidToolOffers(tooled)[0]!.id;
-  const allowedWas = paidBrainAllowed();
-  setPaidBrainAllowed(true); setPaidChoice(null);
+  const allowedWas = paidBrainAllowed(), phones = (r: { result?: unknown }) => (r.result as { phone?: { id: string; choice: { model: string; tools: string[] } } } | undefined)?.phone;
+  setPaidBrainAllowed(true); setPaidChoice(null); setPaidKeysForTests(() => 'made-up-key');
   try {
     assert.equal((await pick(PCC_ID)).ok, true);
-    const first = await pick(paidBrainId(other.id)); assert.equal(first.code, 'mac-only-loosen', JSON.stringify(first)); assert.equal(paidChoice(), null);
+    const first = await pick(paidBrainId(other.id)); assert.equal(first.ok, true, JSON.stringify(first));
+    assert.equal(phones(first)?.id, paidBrainId(other.id)); assert.equal(phones(first)?.choice.model, other.id); assert.equal(paidChoice(), null, 'the Mac’s choice is not made');
     setPaidChoice({ model: other.id, level: other.defaultLevel, maxOutput: 1024, tools: [] });   // chosen at the Mac
-    const swap = await pick(paidBrainId(tooled.id)); assert.equal(swap.ok, true, JSON.stringify(swap)); assert.equal(paidChoice()?.model, tooled.id);
+    const swap = await pick(paidBrainId(tooled.id)); assert.equal(swap.ok, true, JSON.stringify(swap)); assert.equal(phones(swap)?.choice.model, tooled.id); assert.equal(paidChoice()?.model, other.id, 'nor changed');
     assert.equal((await pick(paidBrainId(tooled.id), { tools: [tool] })).code, 'mac-only-loosen'); assert.deepEqual(paidChoice()?.tools, []);
     assert.equal((await pick(paidBrainId(tooled.id), { fast: true })).code, 'mac-only-loosen'); assert.ok(!paidChoice()?.fast);
-    setPaidChoice({ ...paidChoice()!, tools: [tool] });
-    const kept = await pick(paidBrainId(tooled.id), { tools: [tool] }); assert.equal(kept.ok, true, `a tool already on may stay: ${JSON.stringify(kept)}`);
+    setPaidChoice({ ...paidChoice()!, model: tooled.id, level: tooled.defaultLevel, tools: [tool] });
+    const kept = await pick(paidBrainId(tooled.id), { tools: [tool] }); assert.equal(kept.ok, true, `a tool already on may go with it: ${JSON.stringify(kept)}`); assert.deepEqual(phones(kept)?.choice.tools, [tool]);
     assert.equal((await pick(PCC_ID)).ok, true); assert.equal(paidChoice(), null);
-  } finally { setPaidChoice(null); setPaidBrainAllowed(allowedWas); mind.stop(); }
+  } finally { setPaidChoice(null); setPaidBrainAllowed(allowedWas); setPaidKeysForTests(null); mind.stop(); }
 });
 
 await proof('a_phones_turn_posts_what_it_was_billed', 'remoteRelay.ts spentOfReply/spentSince/handle', async () => {
