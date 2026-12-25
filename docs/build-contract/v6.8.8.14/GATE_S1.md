@@ -2,7 +2,7 @@
 
 Kickoff: [SESSION_1](SESSION_1.md). Plan: [PLAN](PLAN.md). Branch `claude/zealous-tesla-023iat`, from merged `main` `1cbf1dfd` (v6.8.8.13, PR #132). `package.json` stays 6.8.8.13. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. Built and checked on Linux in Chromium: **nothing here ran on an iPhone, in Safari, over Tailscale, or with the real LocAI Voice.**
 
-**CI:** the run on this report's push is named here when it is done.
+**CI:** green on the first try, [51816025590](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51816025590) on `4a1aa8f4`, 5 min 51 s, receipt valid; 208 of 208 test files passed, no escalation, and 7 more files wait for the milestone grid. The browser test of the app ran there too.
 
 | Item | State | Where |
 |---|---|---|

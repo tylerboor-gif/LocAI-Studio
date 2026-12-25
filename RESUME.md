@@ -37,7 +37,7 @@ For check 3, turn Wi-Fi off in Control Centre, wait for the line to come back, a
 
 ## Status and links
 
-- CI: see the top of [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md).
+- CI: green on the first try, [51816025590](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51816025590) on `4a1aa8f4`; 208 of 208 test files. Report: [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md).
 - Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - `package.json` stays 6.8.8.13 until this build's close.
 

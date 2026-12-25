@@ -1,6 +1,6 @@
 # v6.8.8.14 session 1: TIA on his iPhone, a free Home Screen app (NOT RELEASED; `claude/zealous-tesla-023iat`, from `main` `1cbf1dfd`)
 
-Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Report: [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md), with the CI run. v6.8.8.13 is merged (PR #132, merge `1cbf1dfd`). **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
+Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Report: [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md). CI: green on the first try, [51816025590](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51816025590) on `4a1aa8f4`, 208 of 208 test files. v6.8.8.13 is merged (PR #132, merge `1cbf1dfd`). **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
 
 | Gate | State |
 |---|---|
@@ -8,7 +8,7 @@ Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Plan: [PLAN](d
 | Gate A: `src/pocket/` packed and served at `/remote/`, by name only; the install guide; the phone's own key; three words | `1223affc` (skip marker) and the CI push |
 | Gate B: her body, Now, Thread, Talk, Today, Brains, Abilities, This iPhone, one yes; his spoken words become his message, her voice goes back to the phone | the same |
 | Gate C: five checks for a real iPhone 16 Pro Max | the same |
-| Tests, the review's faults, the reports | the CI push |
+| Tests, the review's fourteen faults, the reports | `31ae54f5`, `916e4be5`, `f39feb5c` (skip marker) and the CI push `4a1aa8f4` |
 
 Not done and not claimed: anything on a real iPhone, in Safari, over Tailscale, or with the real LocAI Voice; the five checks (Ty's, before session 2); Generate, Interact, the Gallery and Hub Review on the phone (session 2); Web Push (session 3); the version bump, CLOSEOUT, pull request, milestone grid and merge.
 
