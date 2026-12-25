@@ -31,7 +31,7 @@
 
 ## Status and links
 
-- CI: running; see GATE_S2
+- CI: green, [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) on `b5d2c055`. The run before it was red with one test of 470; it is fixed, and the report says what it was.
 - Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - `package.json` stays 6.8.8.13 until this build's close. Not merged; the milestone grid was not started.
 

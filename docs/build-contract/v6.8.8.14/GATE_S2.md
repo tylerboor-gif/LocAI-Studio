@@ -2,7 +2,7 @@
 
 Kickoff: [SESSION_2](SESSION_2.md). Plan: [PLAN](PLAN.md). Branch `claude/zealous-tesla-023iat`. `package.json` stays 6.8.8.13. **Zero Swift changed; all five Mac apps are untouched.** No provider was called; $0. Built and checked on Linux in Chromium: **nothing here ran on an iPhone, in Safari, over Tailscale or on a Mac.**
 
-**CI:** first push red, [51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553) on `18ff9127`: one test, `tai-persona-registry`. The phone's Interact sends LocAI's Chat & Code prompt from a new file, and that file was not in LocAI's register of what reaches a model. It is now. The fix's run is the one that counts: pending.
+**CI:** green, [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) on `b5d2c055`, receipt valid (9 passed, 0 failed). It ran the 47 test files the fix reaches, on top of the run before it. That one, [51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553) on `18ff9127`, was red: 470 test files, 466 passed, 3 failed beside others and passed alone, and 1 failed (`tai-persona-registry`: the phone's Interact sends LocAI's Chat & Code prompt from a new file that was not in LocAI's register of what reaches a model; it is now). So the kickoff's one push became two. The phone's new browser test had starved the other three; it runs alone now. One more file waits for the milestone grid after the last run, eleven after the one before.
 
 ## Gate 0
 

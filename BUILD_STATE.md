@@ -1,13 +1,13 @@
 # v6.8.8.14 session 2: Generate, Interact, the Gallery and the camera on his iPhone (NOT RELEASED; `claude/zealous-tesla-023iat`)
 
-Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). CI: pending: this commit is the session's one push that runs CI. **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). CI: green, [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) on `b5d2c055`, after one red run ([51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553): 1 of 470 test files, fixed). **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
 
 | Gate | State |
 |---|---|
 | Gate 0: the sealed preview shut to WebRTC and every other way out found; the phone's pills, shoulders and camera button; a whole Activity row opens; four signal bars while an iPhone is answered; the milestone grid's Python step | `b2f5a633` (skip marker) |
-| Gate A: `src/pocket/` Generate, Interact, the rim and the Gallery, drawn only from the composer contract | `625ff978` (skip marker), and the CI push with what the review found |
+| Gate A: `src/pocket/` Generate, Interact, the rim and the Gallery, drawn only from the composer contract | `625ff978` (skip marker); what the review found: `021175b3` |
 | Gate B: `make`, `ask`, `gallery.*` and `look` over TIA Link, done by LocAI's open window; the hold is the real estimate | the same |
-| Tests, paperwork | the same, and the CI push |
+| Tests, paperwork | `021175b3`, `18ff9127`, `b5d2c055` |
 
 Not done and not claimed: anything on a real iPhone, in Safari, over Tailscale or on a Mac; a real provider call from the phone; asking a whole Roundtable from the phone (v6.9); Interact with attachments from the phone; Hub Review and the Mac's files on the phone; Web Push (session 3); the version bump, CLOSEOUT, pull request, milestone grid and merge.
 
