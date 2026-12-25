@@ -15,6 +15,7 @@ const ENDED: readonly string[] = ['idle', 'stopped', 'error'];
 export interface PhoneSettleDeps {
   session: () => TaiSessionV1; subscribe: (f: () => void) => () => void;
   /** Ends the conversation, as his Stop button does. */ end: (reason: string) => void | Promise<void>;
+  /** He asked for the microphone here: it can take seconds to open, and from the press on it is his. */ microphoneAsked?: () => boolean;
   /** Something of a phone's goes on beside the session: a card that waits, a message on its way. */ busy: () => boolean; subscribeBusy?: (f: () => void) => () => void;
   times?: { quiet?: number; gone?: number }; now?: () => number;
 }
@@ -25,7 +26,7 @@ export function createPhoneSettle(d: PhoneSettleDeps) {
   /** It is a phone's alone, and still open. Once it is not, it is his for good. */
   function phonesOnly(s: TaiSessionV1): boolean {
     if (!mine || s.sessionId !== mine) return false;
-    if (ENDED.includes(s.state) || s.captureActive || s.turns.some(t => t.role === 'user' && !fromPhone(t.id))) { mine = null; return false; }
+    if (ENDED.includes(s.state) || s.captureActive || d.microphoneAsked?.() || s.turns.some(t => t.role === 'user' && !fromPhone(t.id))) { mine = null; return false; }
     return true;
   }
   function look(): void {

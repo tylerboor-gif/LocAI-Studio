@@ -63,7 +63,7 @@ export function gatherAway(turns: Map<string, LinkTurn>, e: LinkEvent, seenAt: n
 }
 
 export interface DesktopLinkDeps extends RemoteRelayDeps { subscribe: (f: () => void) => () => void; mode?: () => string;
-  /** v6.8.8.14 s3 (0.2): ends the conversation, for one that only a phone began (remote/phoneSettle.ts). */ end?: (reason: string) => void | Promise<void>; settleTimes?: PhoneSettleDeps['times'] }
+  /** v6.8.8.14 s3 (0.2): ends the conversation, for one that only a phone began (remote/phoneSettle.ts). */ end?: (reason: string) => void | Promise<void>; microphoneAsked?: () => boolean; settleTimes?: PhoneSettleDeps['times'] }
 /** Starts this window's line, and the older relay behind it. Returns its end. */
 export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<typeof createTiaLinkClient>[0], 'WebSocketImpl' | 'times' | 'where'>> & { composer?: boolean } = {}): () => void {
   const f = d.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a)), windowId = `tab-${(globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2).padEnd(12, '0')).slice(0, 48)}`;
@@ -87,7 +87,7 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
   let composerChanged: (() => void) | null = null;
   const publish = <T extends EventType>(type: T, body: unknown) => { client.tell('tab.publish', { type, body: body as Record<string, unknown> }); };
   /* v6.8.8.14 s3 (0.2). A conversation that a phone's message starts here is known by it: none was open before, and its first words are the phone's. */
-  const settle = d.end ? createPhoneSettle({ session: d.session, subscribe: d.subscribe, end: d.end, busy: () => getPendingApprovals().length > 0 || remotePresence().phase !== 'idle', subscribeBusy: g => { const a = subscribeApprovals(g), p = subscribeRemotePresence(g); return () => { a(); p(); }; }, ...(d.settleTimes ? { times: d.settleTimes } : {}) }) : null;
+  const settle = d.end ? createPhoneSettle({ session: d.session, subscribe: d.subscribe, end: d.end, ...(d.microphoneAsked ? { microphoneAsked: d.microphoneAsked } : {}), busy: () => getPendingApprovals().length > 0 || remotePresence().phase !== 'idle', subscribeBusy: g => { const a = subscribeApprovals(g), p = subscribeRemotePresence(g); return () => { a(); p(); }; }, ...(d.settleTimes ? { times: d.settleTimes } : {}) }) : null;
   const openNow = () => { const s = d.session(); return s.mode !== 'text' && !['idle', 'stopped', 'error'].includes(s.state) ? s.sessionId : null; };
   const submit: RemoteRelayDeps['submit'] = async (text, origin) => { const was = openNow(), out = await d.submit(text, origin), is = openNow(); if (out.accepted && origin?.kind === 'remote' && is && is !== was) settle?.opened(is); return out; };
   if (settle) offs.push(() => settle.stop());

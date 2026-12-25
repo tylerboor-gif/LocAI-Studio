@@ -1,47 +1,48 @@
-# v6.8.8.14 session 2: make, ask, look and browse from your iPhone (10 minutes)
+# v6.8.8.14 "TIA in your pocket": your final check (8 minutes), then the grid and the merge
 
-> **Zero Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing. Only the Generate, Interact and Show steps below cost money: about 10 cents.
+> **Zero Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing. Nothing in this check costs money, unless you press Revise.
 
 ## Before you start
 
-1. Pull `claude/zealous-tesla-023iat` in GitHub Desktop, restart LocAI's launcher, and reload LocAI in Chrome. Leave that tab open: it does the making.
-2. Open **TIA** on the iPhone. If it still looks like last time, close it in the app switcher and open it again.
+1. Pull `claude/zealous-tesla-023iat` in GitHub Desktop, restart LocAI's launcher, and reload LocAI in Chrome. Leave that tab open.
+2. On the iPhone, close TIA in the app switcher and open it again, **twice**. This is the last time: from now on the app offers a new version itself.
 
-## The walk (iPhone 16 Pro Max and your Mac)
+## The check (iPhone 16 Pro Max and your Mac)
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 1 | Brain button › This iPhone › Phone checks › **Check 4** | **PASS**, with every way out closed, WebRTC too |
-| 1 to 3 | **Check 3**. Do what the line above the button says: Wi-Fi off in Control Centre, wait, Wi-Fi on | It says "caught up where it left off". Then **Copy the results** and paste them to Claude |
-| 3 to 5 | **Generate** (left shoulder) › Grok or Gemini › say something › send | The price stands by the send button. Frames, then your picture. It is in LocAI's Gallery too |
-| 5 to 6 | **Interact** (right shoulder) › Claude or GPT › ask something | It writes as it thinks. The chat is in Interact on the Mac |
-| | While it writes, or while you talk to her, look at the Mac | Her web becomes four rising signal bars, then herself again |
-| 6 to 8 | Generate › **Gallery**. Pull the bead on the right edge. Open one, swipe, press **Redo** | It lands back in Generate with its words, maker and shape. Nothing is sent |
-| 8 to 9 | The camera button › read where it goes › press the shutter | She says what she sees |
-| 9 to 10 | Close LocAI's tab on the Mac. Open Generate on the phone. Open the tab again | "LocAI tab isn't awake on your Mac", and it goes away by itself |
-| | On the Mac: TIA › Activity, click anywhere on a row | The preview opens at the right, and Mini stays clear of its title |
+| 0 to 1 | Look at **Now**. Open **Generate** and swipe left. Open **Interact** and swipe right | The pills sit clear of the Dynamic Island. Both swipes bring you back to TIA |
+| 1 to 3 | Today › **Files** › open a Markdown file and a PDF › **Share or save** | Each opens to look at first. The button says "Shared or saved" only once you did |
+| 3 to 5 | Today › **Results** › a finished interactive page › **Try it here** | It runs, full screen. Accept and Revise are under it. For code it says "Accept code on your Mac" |
+| 5 to 7 | Brain button › This iPhone › **Notices on this iPhone** › **Send test notice from Mac** › lock the phone at once | About 8 seconds later: "This is what a notice from TIA looks like". Tap it: TIA opens on This iPhone |
+| 7 to 8 | On the Mac, press Stop in TIA if a conversation is open. Type to her on the phone, wait for the answer, then close the app | On the Mac the reply says **Answered on iPhone**. Within about 10 seconds the conversation ends by itself |
+
+**If the test notice does not come,** open This iPhone again. It says there why Apple did not take it (a code such as `BadJwtToken`). Paste that line to Claude: the sender is proven against the standard here, but Apple's own service was never asked.
+
+## Then the grid, then the merge
+
+1. GitHub › Actions › **LocAI milestone full grid (manual only, NOT release)** › Run workflow.
+2. Branch `claude/zealous-tesla-023iat`. The SHA: the 40 characters of the branch's newest commit (on the pull request, the last commit). Type `AUTHORIZE_FULL_GRID`. Runner: **`locai-sandbox`** (the VM must be on).
+3. When it is green, merge the pull request into `main`. If it is not, give Claude the run's link: `node scripts/grid-diagnose.mjs --run <run id>` names the step.
+
+Run it once, after your check passes. Nothing is pushed to the branch after the pull request is opened, unless something has to be fixed.
 
 ## Know before you go on
 
-- **A whole Roundtable is not sent from the phone yet.** You can seat it, set every seat and read the receipt; the phone says that asking it arrives in v6.9.
-- **Hard Stop starts at $1.00 for one send.** Tap the price to change it. GPT's image models have no price before they are made, so the phone asks you first.
-- **Keep** opens iOS's share sheet: choose Save Image. It says Kept only once iOS has taken it.
-- If your Gallery is locked on the Mac, the phone asks for the same PIN. There is no Face ID yet.
-- "Ask her for one" is typed, or spoken with the keyboard's own microphone.
+- **Files are what your Shelf reads:** text, Markdown, PDF and Word. Pictures on the Shelf are not listed, because you allowed the Shelf to read only those kinds. A search of the whole Mac still asks on a card at the Mac each time, so the phone does not offer it.
+- **Revise sends the job on at once,** and its workers may cost money under the job's own budget, not under the phone's daily limit.
+- What sends, deletes or spends in a conversation is still approved at your Mac. Check 2 proved that Face ID can take that over when you want it.
 
 ## Status and links
 
-- CI: green, [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) on `b5d2c055`. The run before it was red with one test of 470; it is fixed, and the report says what it was.
-- Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- `package.json` stays 6.8.8.13 until this build's close. Not merged; the milestone grid was not started.
+- CI: the run on this close’s push (recorded here once it ends).
+- Pull request: opened once that run is green.
+- Close report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.14/SESSION_3.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 
-## Continue here (session 3)
+## Continue here (v6.9 "First Light")
 
-1. Ty's results: Check 4 first. If it does not pass on the iPhone, close that before anything else.
-2. Web Push with sealed alerts, answering a need from a notice, First Light; then Hub Review and the Mac's files on the phone, which did not fit here.
-3. Then Gate Z: the version, the close report, the pull request and the grid.
+After the merge: the archive branch `archive/build-contracts-to-v6.8.8.14` from merged `main`, before any trim; then First Light Rev 8 with the mobile intro. The whole list is in the close report, "Carried cleanly to v6.9".
 
 ## Questions for Ty
 
-1. **The results of checks 3 and 4**, as copied text.
-2. Does the composer feel right in the hand: the springs, the drops of water, the size of the beads at a full table?
+1. **Revise on code from the phone is allowed** (accepting code and rejecting anything are not). Your kickoff kept "accept" on the Mac and named Revise without an exception. Right?

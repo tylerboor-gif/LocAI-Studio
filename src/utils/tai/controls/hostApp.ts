@@ -78,6 +78,7 @@ export function linkDesk(commands: Pick<ReturnType<typeof hubCommands>, 'accept'
       const stale = cardIsStale(job, a.artifactId, a); if (stale) return { ok: false, code: 'stale', reason: stale };
       if (a.remote && a.action === 'reject') return { ok: false, code: 'mac-only', reason: 'A result is rejected at your Mac, where you say why.' };
       if (a.remote && a.action === 'accept' && card.kind === 'code') return { ok: false, code: 'mac-only', reason: 'A code change is accepted at your Mac.' };
+      if (a.remote && a.action === 'accept' && card.body.kind === 'answer' && card.body.cut) return { ok: false, code: 'mac-only', reason: 'This answer is longer than your phone shows, so it is accepted at your Mac.' };
       const expect = { revision: a.revision, contentHash: a.contentHash };
       if (a.action === 'accept') return commands.accept(a.jobId, { artifactId: a.artifactId, expect });
       return a.action === 'revise' ? commands.sendBack(a.jobId, a.note ?? '', { artifactId: a.artifactId, expect }) : { ok: false, code: 'mac-only', reason: 'A result is rejected in the Hub, where you say why.' };

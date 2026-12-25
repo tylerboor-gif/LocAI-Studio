@@ -20,7 +20,7 @@ const listen = server => new Promise(r => server.listen(0, '127.0.0.1', () => r(
 const freePort = async () => { const s = createServer(); const port = await listen(s); await new Promise(r => s.close(r)); return port; };
 
 /** `pocket`: the packed app, shared by the rigs of one run so it is packed once. */
-export async function startRig({ pocket } = {}) {
+export async function startRig({ pocket, /** v6.8.8.14 s3: a real Shelf, the push service's stand-in and how long a test notice waits (./mac.mjs) */ shelf, pushFetch, testNoticeMs, times = {} } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'locai-pocket-app-')), inner = await freePort();
   const S = { zero: null, mac: null, voiceDead: false, settled: [], controls: [], /** v6.8.8.14 s2: while ./window.mjs holds her, what she says goes by it */ say: null, pictures: [] }, cards = new Map(), ears = createRemoteEars();
   let link, remote, heard = 0;
@@ -60,7 +60,7 @@ export async function startRig({ pocket } = {}) {
     return { ok: true };
   } };
   link = createTiaLink({ dir, version: '6.8.8.13', egress: () => S.zero, home: mind, invokeVoice: invoke, macListening: async () => S.mac,
-    setZeroEgress: async () => { S.zero = 'switch'; setTimeout(() => link.enforceRemote(), 20); }, times: {},
+    setZeroEgress: async () => { S.zero = 'switch'; setTimeout(() => link.enforceRemote(), 20); }, times, ...(shelf ? { shelf } : {}),
     synthesize: async ({ text }, on, signal) => {   // about three seconds of a tone for her voice
       for (let k = 0; k < text.length / 14 && !signal.aborted; k++) {
         const n = 4800, pcm = Buffer.alloc(n * 2);
@@ -68,7 +68,7 @@ export async function startRig({ pocket } = {}) {
         on({ sampleRate: 24000, pcm16: pcm.toString('base64') }); await pause(30);
       }
     } });
-  remote = createRemoteTai({ dir, port: inner, link, egress: () => S.zero, ...(pocket ? { pocket } : {}) });
+  remote = createRemoteTai({ dir, port: inner, link, egress: () => S.zero, ...(pocket ? { pocket } : {}), ...(pushFetch ? { pushFetch, testNoticeMs } : {}) });
   const mac = (path, body) => new Promise(r => remote.handleLocal(new URL(`http://x/tai/remote/${path}`), { method: body === undefined ? 'GET' : 'POST' }, (code, b) => r(b), async () => ({ body })));
   await mac('settings', { ownerLogin: 'owner@example.com', enabled: true });
 

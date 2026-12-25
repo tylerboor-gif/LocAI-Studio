@@ -70,7 +70,10 @@
       "make",
       "ask",
       "gallery",
-      "look"
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -104,6 +107,20 @@
      },
      "composer": null,
      "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 0
     }
    }
   },
@@ -211,7 +228,10 @@
       "make",
       "ask",
       "gallery",
-      "look"
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -244,6 +264,20 @@
      },
      "composer": null,
      "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 1
     }
    }
   },
@@ -286,6 +320,20 @@
    "from": "client",
    "line": "phone",
    "drop": true
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 0
+    }
+   }
   },
   {
    "from": "client",
@@ -437,7 +485,10 @@
       "make",
       "ask",
       "gallery",
-      "look"
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "delta",
      "device": "iPhone",
@@ -475,6 +526,20 @@
      "id": "notice-3",
      "text": "note 3",
      "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 1
     }
    }
   }

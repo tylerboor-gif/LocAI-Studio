@@ -21,8 +21,8 @@ export function Files() {
       {!ready ? <p className="why" role="status">{l.why ?? 'Your files are on your Mac. They’re here when the line is.'}</p>
         : list.at === 'looking' ? <p className="none" role="status">Looking on your Mac…</p>
           : list.at === 'failed' ? <><p className="why" role="alert">{list.why}</p><button type="button" className="act alt" onClick={() => { setList({ at: 'looking' }); void look(query.trim()); }}>Look again</button></>
-            : !list.folders ? <p className="why">There is no folder on your Shelf yet. Choose one on your Mac, in TIA › Memory; what is in it can be read here.</p>
-              : <><h2>{list.asked ? `${list.files.length + list.more} found` : 'Newest'}</h2>{list.files.map(f => <Row key={f.fileId} icon={ICON[f.kind]} title={f.name} sub={`${KIND[f.kind]} · ${sizeWords(f.size)} · ${f.folder} · ${when(f.modifiedAt)}`} end={<Icon name="go" />} onClick={() => setOpen(f)} />)}
+            : !list.folders ? <p className="why">There is no folder on your Shelf yet. Choose one on your Mac, in TIA › Abilities › Permissions &amp; Sources, under “Files she can read”; what is in it can be read here.</p>
+              : <><h2>{list.asked ? `${list.files.length + list.more} found` : 'Newest'}</h2>{list.files.map((f, i) => <Row key={i /* its id is new at every look: a row must not be another one under his finger */} icon={ICON[f.kind]} title={f.name} sub={`${KIND[f.kind]} · ${sizeWords(f.size)} · ${f.folder} · ${when(f.modifiedAt)}`} end={<Icon name="go" />} onClick={() => setOpen(f)} />)}
                 {!list.files.length ? <p className="none">{list.asked ? `Nothing on your Shelf is called “${list.asked}”.` : 'Your Shelf’s folders hold nothing I can read.'}</p> : null}
                 {list.more ? <p className="none">{list.more} more. Say more of the name to find one.</p> : null}
                 <p className="fine left">Only the folders on your Mac’s Shelf: text, Markdown, PDF and Word.</p></>}

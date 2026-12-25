@@ -99,32 +99,42 @@ export function createPushSender({ dir, blocked, now = () => Date.now(), fetchIm
 }
 
 /* ── when a notice is sent ── */
-export const ALERT_TIMES = Object.freeze({ /** a yes given at the Mac at once needs no notice */ settleMs: 4000, /** a line that broke without a word: what it was told in this time may never have been seen */ unseenMs: 60_000, windowMs: 60_000, most: 3, /** a push service that did not answer is asked once more */ retryMs: 30_000 });
+export const ALERT_TIMES = Object.freeze({ /** a yes given at the Mac at once needs no notice */ settleMs: 4000, /** a line that broke without a word: what it was told in this time may never have been seen */ unseenMs: 60_000, windowMs: 60_000, most: 3, /** a push service that did not take it is asked again, each time after twice as long, while the thing still waits */ retryMs: 30_000, retryMost: 600_000, tries: 8 });
 /** What waits for him, to the phones that are not looking. Each thing once a phone; at most three a minute, the rest of a burst as one.
  *  `phones()`: [{ id }] with notices on · `looking(id)`: TIA is open in front of him there · `waits(id)`: it still waits. */
 export function createAlerts({ phones, looking, waits, send, now = () => Date.now(), times = {} }) {
   const T = { ...ALERT_TIMES, ...times }, state = new Map(), kinds = new Map(), timers = new Set();
-  const of = (phone) => { let s = state.get(phone); if (!s) state.set(phone, s = { told: new Set(), again: new Set(), shown: new Map(), sent: [], held: null, timer: null }); return s; };
+  const of = (phone) => { let s = state.get(phone); if (!s) state.set(phone, s = { told: new Set(), tries: new Map(), shown: new Map(), sent: [], held: new Set(), timer: null }); return s; };
   let over = false;
   const later = (ms, f) => { if (over) return null; const t = setTimeout(() => { timers.delete(t); f(); }, ms); t.unref?.(); timers.add(t); return t; };
+  /** The push service did not take it now, and may in a while: no answer, too many, or a fault of its own. */
+  const passing = (r) => r?.code === 'failed' || (r?.code === 'refused' && (r.status === 429 || r.status >= 500));
   function tell(phone, id) {
     const s = of(phone); if (s.told.has(id) || !waits(id)) return;
     if (looking(phone)) { s.shown.set(id, now()); while (s.shown.size > 50) s.shown.delete(s.shown.keys().next().value); return; }
     s.sent = s.sent.filter((t) => now() - t < T.windowMs);
-    if (s.sent.length >= T.most) { s.held = id; s.timer ??= later(Math.max(1, T.windowMs - (now() - s.sent[0])), () => { s.timer = null; const h = s.held; s.held = null; if (h) tell(phone, h); }); return; }   // the newest of a burst stands for all of it: the app shows the rest
+    // Too many at once: they wait together, and the newest that still waits then stands for all of them. The app shows the rest.
+    if (s.sent.length >= T.most) { s.held.add(id); s.timer ??= later(Math.max(1, T.windowMs - (now() - s.sent[0])), () => { s.timer = null; const still = [...s.held].filter((x) => waits(x) && !s.told.has(x)); s.held.clear(); if (still.length) tell(phone, still.at(-1)); }); return; }
     s.told.add(id); while (s.told.size > 300) s.told.delete(s.told.values().next().value);
     s.sent.push(now());
-    void Promise.resolve(send(phone, { id, kind: kinds.get(id) ?? 'need' })).then((r) => { if (r?.code !== 'failed' || s.again.has(id)) return; s.again.add(id); later(T.retryMs, () => { s.told.delete(id); tell(phone, id); }); }, () => {});
+    void Promise.resolve(send(phone, { id, kind: kinds.get(id) ?? 'need' })).then((r) => {
+      if (r?.ok) { s.tries.delete(id); return; }
+      if (!r || r.code === 'blocked') { s.told.delete(id); return; }   // `allowed` asks again
+      const n = (s.tries.get(id) ?? 0) + 1; if (!passing(r) || n > T.tries) return;
+      s.tries.set(id, n); later(Math.min(T.retryMost, T.retryMs * 2 ** (n - 1)), () => { s.told.delete(id); tell(phone, id); });
+    }, () => {});
   }
   return {
     /** Something new waits for him. */
     raise(id, kind) { if (kinds.has(id)) return; kinds.set(id, kind); while (kinds.size > 500) kinds.delete(kinds.keys().next().value); later(T.settleMs, () => { for (const p of phones()) tell(p.id, id); }); },
     /** It was answered, or is gone. The same thing waiting again later (a second revision of a result) is news again. */
-    cleared(ids) { for (const id of ids) { kinds.delete(id); for (const s of state.values()) { s.told.delete(id); s.again.delete(id); s.shown.delete(id); } } },
+    cleared(ids) { for (const id of ids) { kinds.delete(id); for (const s of state.values()) { s.told.delete(id); s.tries.delete(id); s.held.delete(id); s.shown.delete(id); } } },
+    /** Notices may go out again (Zero-egress went off, Remote access on): what came up meanwhile and still waits is told now. */
+    allowed() { later(T.settleMs, () => { for (const p of phones()) for (const id of kinds.keys()) tell(p.id, id); }); },
     /** Its line ended without the app having said that it was put away (iOS stopped it, the network went): what it was told last is told again, outside. */
     lost(phone) { const s = state.get(phone); if (!s) return; const at = now(), was = [...s.shown].filter(([, t]) => at - t < T.unseenMs).map(([id]) => id); s.shown.clear(); if (was.length) later(T.settleMs, () => { for (const id of was) tell(phone, id); }); },   // a line that is back by then is looked at again
     /** He put the app away, and had seen what was there. */
-    seen(phone) { state.get(phone)?.shown.clear(); },
+    seen(phone) { const s = state.get(phone); if (!s) return; for (const id of s.shown.keys()) s.told.add(id); s.shown.clear(); },
     forget(phone) { const s = state.get(phone); if (s?.timer) clearTimeout(s.timer); state.delete(phone); },
     stop() { over = true; for (const t of timers) clearTimeout(t); timers.clear(); },
   };

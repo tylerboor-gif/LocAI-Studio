@@ -460,7 +460,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     session: () => controller.getSnapshot(),
     stop: async () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
-    end: reason => controller.stop(reason),   // v6.8.8.14 s3 (0.2): a conversation only his iPhone began
+    microphoneAsked: () => controller.microphoneAsked, end: reason => controller.stop(reason),   // v6.8.8.14 s3 (0.2): a conversation only his iPhone began
     subscribe: f => controller.subscribe(f), mode: () => { const s = controller.getSnapshot(); return s.sessionId && !ENDED.includes(s.state) ? s.mode : preferredModeRef.current; },
   }), [controller]);
   useEffect(() => watchSpeechLost(controller), [controller]);   // v6.8.8.14 s3 (0.2)

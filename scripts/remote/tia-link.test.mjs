@@ -9,7 +9,7 @@ import { connect } from 'node:net';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, rmSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTiaLink } from './tia-link.mjs';
@@ -583,6 +583,48 @@ test('a file is found by name, never by path, and opened by a two-minute ticket'
   assert.equal((await line.ask('file.open', { fileId: 'file-made-up' })).code, 'not-found');
   R.t += LINK.ticketMs;
   assert.equal((await get(R, opened.url)).status, 404);
+});
+test('a found file says its size, date and kind, and an empty query gives the newest', async () => {
+  const s = await shelfRig(), papers = join(s.home, 'Papers');
+  writeFileSync(join(papers, 'old.md'), 'old'); writeFileSync(join(papers, 'sub', 'new.md'), '<p>x</p>'); writeFileSync(join(papers, 'page.html'), 'the Shelf does not read pages');
+  utimesSync(join(papers, 'old.md'), 1_000_000, 1_000_000); utimesSync(join(papers, 'sub', 'notes.txt'), 2_000_000, 2_000_000); utimesSync(join(papers, 'sub', 'new.md'), 3_000_000, 3_000_000);
+  const R = await rig({ shelf: s.shelf }), d = await pair(R), line = await phone(R, d);
+  const newest = (await line.ask('file.find', { query: '', limit: 2 })).result;
+  assert.deepEqual(newest.files.map((f) => [f.name, f.modifiedAt, f.size, f.kind]), [['new.md', 3e9, 8, 'markdown'], ['notes.txt', 2e9, 10, 'text']]);
+  assert.deepEqual([newest.folders, newest.more], [1, 1]);
+  for (const f of newest.files) assert.deepEqual(Object.keys(f).sort(), ['fileId', 'folder', 'kind', 'modifiedAt', 'name', 'size']);
+  assert.deepEqual((await line.ask('file.find', { query: 'old' })).result.files.map((f) => f.kind), ['markdown']);
+  assert.ok(!JSON.stringify(newest).includes(s.home) && !JSON.stringify(newest).includes('sub/'));
+  const page = (await line.ask('file.open', { fileId: newest.files[0].fileId })).result;
+  assert.equal(page.as, 'markdown');
+  const got = await get(R, page.url);
+  assert.deepEqual([got.status, got.headers['content-type'], got.text], [200, 'text/plain; charset=utf-8', '<p>x</p>']);
+});
+test('one of a result’s files is served by its name’s type, and another file in its place is refused', async () => {
+  let swap = false;
+  const R = await rig(), d = await pair(R);
+  await windowLine(R, { capabilities: ['hub-review'], answers: { run: (b) => ({ ok: true, result: { name: swap ? 'other.txt' : b.file, base64: Buffer.from('<script>1</script>').toString('base64') } }) } });
+  const line = await phone(R, d), ask = (file) => line.ask('file.open', { run: { jobId: 'j', artifactId: 'a', revision: 1, contentHash: 'h', file } });
+  for (const [file, name, type, as] of [['out/index.html', 'index.html', 'text/plain; charset=utf-8', 'text'], ['shot.png', 'shot.png', 'image/png', 'image']]) {
+    const opened = (await ask(file)).result;
+    assert.deepEqual([opened.kind, opened.name, opened.as], ['file', name, as]);
+    const got = await get(R, opened.url);
+    assert.deepEqual([got.status, got.headers['content-type'], got.text], [200, type, '<script>1</script>']);
+    assert.ok(opened.url.startsWith('/link/v1/file/'), opened.url);
+  }
+  swap = true;
+  assert.equal((await ask('out/index.html')).code, 'failed');
+});
+test('windows are told how many phones are there, and phones are not', async () => {
+  const R = await rig(), d = await pair(R), other = await pair(R, 'Other'), w = await windowLine(R);
+  const counts = () => w.of('tab.phones').map((m) => m.body.count), is = (n) => w.until(() => counts().at(-1) === n, `${n} phones`);
+  await is(0);
+  const one = await phone(R, d); await is(1);
+  const two = await phone(R, other); await is(2);
+  two.cut(); await is(1);
+  one.cut(); await is(0);
+  assert.deepEqual(counts(), [0, 1, 2, 1, 0]);
+  assert.equal(one.of('tab.phones').length + two.of('tab.phones').length, 0);
 });
 test('a ticket ends with the folder’s consent and with the device', async () => {
   const s = await shelfRig(), R = await rig({ shelf: s.shelf }), d = await pair(R), line = await phone(R, d);
@@ -1287,7 +1329,7 @@ const SESSIONS = {
   } },
   'zero-egress': { about: 'A phone turns Zero-egress on: it is answered, then shut with 4003.', run: async (s) => {
     await s.window(); await s.phone('phone');
-    s.client('phone', 'control.set', { control: 'zero-egress', value: true }); await s.home('phone', 1); await s.home('window', 1);
+    s.client('phone', 'control.set', { control: 'zero-egress', value: true }); await s.home('phone', 1); await s.home('window', 2);
   } },
 };
 /** Plays a session by its script and writes down what went each way. */
@@ -1300,12 +1342,12 @@ async function record(name, { about, run }) {
     client(line, type, body) { const message = { v: 1, id: `${name}-${String(++n).padStart(4, '0')}-client`, type, at: START, tz: 'UTC', body }; messages.push({ from: 'client', line, message }); pending = pending.then(async () => (await R.on(line)).raw(JSON.stringify(message))); },
     async home(line, count) { await pending; for (let i = 0; i < count; i++) { const message = await R.next(line); got[line] = message; messages.push({ from: 'home', line, message: plain(message) }); } },
     last: (line) => got[line],
-    async window() { s.client('window', 'hello', helloBody({ tz: 'UTC', window: { id: 'window-0001', mind: true, visible: true, capabilities: [] } })); await s.home('window', 3); },   // welcome, snapshot, chrome.status
+    async window() { s.client('window', 'hello', helloBody({ tz: 'UTC', window: { id: 'window-0001', mind: true, visible: true, capabilities: [] } })); await s.home('window', 4); },   // welcome, snapshot, chrome.status, tab.phones
     async phone(line, more = {}, missed = null) {
       s.client(line, 'hello', helloBody({ tz: 'UTC', device: device.id, ...more })); await s.home(line, 1);
-      s.client(line, 'proof', { signature: device.proof(got[line]) }); await s.home(line, 1 + (missed ?? 1));
+      s.client(line, 'proof', { signature: device.proof(got[line]) }); await s.home(line, 1 + (missed ?? 1)); await s.home('window', 1);   // tab.phones
     },
-    async drop(line) { await pending; const l = await R.on(line); await l.cut(); messages.push({ from: 'client', line, drop: true }); },
+    async drop(line) { await pending; const l = await R.on(line); await l.cut(); messages.push({ from: 'client', line, drop: true }); await s.home('window', 1); },   // tab.phones
   };
   let pending = Promise.resolve();
   await run(s); await pending;

@@ -29,7 +29,7 @@ export type ReviewBody =
   | { kind: 'interactive-web'; entry: string; files: string[] }
   | { kind: 'document'; files: Array<{ name: string; sha256?: string }> }
   | { kind: 'code'; files: string[]; added?: number; removed?: number; pullRequest?: number }
-  | { kind: 'answer'; text: string };
+  | { kind: 'answer'; text: string; /** v6.8.8.14 s3: `text` is not all of it */ cut?: true };
 export interface ReviewCard {
   jobId: string;
   /** The Hub's artifact id, or `task:<id>` for files or an answer that have no artifact record. */
@@ -122,7 +122,7 @@ function cardOfTask(job: HubJob, t: HubTask, rt: CardRuntime): ReviewCard | null
   return {
     jobId: job.id, artifactId: `${TASK_CARD}${t.id}`, revision: t.artifactStatus?.revision ?? Math.max(1, t.attempts ?? 1), contentHash, kind: names.length ? 'document' : 'answer', title: job.name,
     line: `${what}: ${stands} · ${checksWord(checks)}`, checks, workers: workersOf(job), ...spendOf(job), actions: waiting ? ['accept', 'revise'] : [],
-    body: names.length ? { kind: 'document', files } : { kind: 'answer', text: text.slice(0, ANSWER_MAX) },
+    body: names.length ? { kind: 'document', files } : { kind: 'answer', text: text.slice(0, ANSWER_MAX), ...(text.length > ANSWER_MAX ? { cut: true as const } : {}) },
   };
 }
 

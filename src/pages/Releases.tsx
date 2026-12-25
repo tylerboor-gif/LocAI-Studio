@@ -25,6 +25,22 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.8.14',date:'Dec 25, 2026',label:'TIA in your pocket · the close · Owner smoke: exceptions recorded (sessions 1 and 2 and all five phone checks passed on your iPhone; this session’s part is still yours to check) · Qualification in progress (the milestone grid has not run) · Candidate, not released',changes:[
+    {type:'✨',text:'TIA is on your iPhone, free: open your Mac’s address in Safari, add it to the Home Screen, and compare three words. Her mind, memory, keys and tools stay on your Mac.'},
+    {type:'✨',text:'Talk to her there. Your Mac hears you through the phone and she answers in her own voice. Mute really shuts the microphone.'},
+    {type:'✨',text:'Generate, Interact and the Gallery on the phone, with the price beside the send button, a Hard Stop for one send and a daily limit. LocAI’s open tab on your Mac does the making.'},
+    {type:'✨',text:'Show her something through the phone’s camera. Where the picture goes is said above the shutter, and it is not kept.'},
+    {type:'✨',text:'Read the files on your Mac’s Shelf from the phone: text, Markdown, PDF and Word. A file opens to look at first. It says so only when iOS has finished with it.'},
+    {type:'✨',text:'Look at what the Hub made and judge it from the phone: try a finished page, read its files or its answer, then Accept or Revise. Accepting code and rejecting stay on your Mac.'},
+    {type:'🔌',text:'A finished page opens sealed on the phone: no network, no storage, no direct connection (WebRTC). All of it was refused on a real iPhone.'},
+    {type:'✨',text:'Notices on the iPhone while TIA is closed, sent by your Mac itself. A notice carries an id and a kind and nothing else; its words are written on the phone. Turn them on in This iPhone.'},
+    {type:'🎨',text:'Swipe back to TIA from Generate and Interact. The Now screen sits clear of the Dynamic Island. A new version is offered in the app, so nothing has to be closed twice.'},
+    {type:'🎨',text:'While she answers your iPhone, her web on the Mac becomes four rising signal bars.'},
+    {type:'🐛',text:'A conversation that only your iPhone began on the Mac ends by itself when you are done, instead of standing at “Mic off · Waiting”. Its replies say “Answered on iPhone”, not “voice not ready”.'},
+    {type:'🐛',text:'“Speech events lost” goes away by itself once LocAI Voice can be reached again.'},
+    {type:'⚠️',text:'What sends, deletes or spends is still approved at your Mac. Asking a whole Roundtable from the phone is not there yet.'},
+    {type:'⚠️',text:'No Mac app changed. If you have a paired phone already, nothing has to be set up again.'},
+  ]},
   {version:'v6.8.8.13',date:'Dec 25, 2026',label:'TIA Home, LocAI Vault, TIA Link · the close · Owner smoke: exceptions recorded (sessions 1 to 5 passed on your Mac; this close’s three fixes are still yours to check) · Qualification in progress (the milestone grid has not run) · Candidate, not released',changes:[
     {type:'✨',text:'TIA Home: closing LocAI no longer stops TIA. Her heartbeat, timers, automations and typed turns go on in a process of their own on this Mac, and an open window takes her back at once. She opens no microphone there. The switch is in TIA › Settings › System & Remote.'},
     {type:'🎨',text:'What you and TIA said while LocAI was closed is a lime light on her network, “2 while LocAI was closed”. Click it to read. Close keeps the light, Got it puts it out. It no longer stands in the conversation.'},

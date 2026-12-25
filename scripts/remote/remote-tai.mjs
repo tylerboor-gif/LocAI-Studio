@@ -130,8 +130,9 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   function signer(req, route, raw) {
     const id = clean(req.headers['x-tia-device'], 60), at = Number(req.headers['x-tia-at']), signature = String(req.headers['x-tia-signature'] ?? ''), dev = state.devices.find((x) => x.id === id && !x.revokedAt && x.publicKey);
     for (const [k, t] of usedSignatures) if (now() - t > 2 * SIGNED_FOR_MS) usedSignatures.delete(k);
-    if (!dev || !Number.isInteger(at) || Math.abs(now() - at) > SIGNED_FOR_MS || usedSignatures.has(signature) || !signedBy(dev.publicKey, requestText(id, at, route, sha(raw)), signature)) return null;
-    usedSignatures.set(signature, now()); return dev;
+    const asked = requestText(id, at, route, sha(raw)), once = Buffer.from(signature, 'base64url').subarray(0, 32).toString('hex');   // by its first half: the same signature can be written with two second halves
+    if (!dev || !Number.isInteger(at) || Math.abs(now() - at) > SIGNED_FOR_MS || usedSignatures.has(once) || !signedBy(dev.publicKey, asked, signature)) return null;
+    usedSignatures.set(once, now()); return dev;
   }
   async function noticeRoute(req, route, raw, body, send) {
     if (limited(`push:${addressOf(req)}`, 40)) return send(429, { error: 'Too many requests; wait a minute.', reason: 'rate' });
@@ -172,7 +173,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     state = { ...state, enabled: !!on, ...(on ? { killedAt: null } : why === 'kill' ? { killedAt: now() } : {}), changedAt: now() };
     if (!on) { cancelDeviceWork(null, 'Remote access was turned off.'); pairing = null; picks.clear(); waitingPairs.clear(); for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
     if (on) save(); else { try { save(); } catch (e) { log(`[remote] turned off, but that could not be written down: ${e.message}`); } }   // off is off, a full disk or not
-    audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener();
+    audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener(); if (on) link?.remoteOpened?.();
   }
 
   /* ── remote request authorization ── */

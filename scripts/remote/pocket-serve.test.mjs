@@ -113,9 +113,10 @@ test('gzip when accepted, the same bytes unzipped; the same ETag gives 304', asy
 
 test('the bundle is the phone’s own: no Node, none of LocAI’s screens or stores, nothing loaded from elsewhere', async () => {
   const b = await bundled;
-  const allowed = [/^src\/pocket\//, /^contracts\//, /^scripts\/remote\/[^/]+\.mjs$/, /^src\/utils\/tai\/link\/(client|protocol|composerMath)\.ts$/, /^src\/utils\/tai\/pcmResampler\.ts$/, /^src\/components\/tai\/(taiModel|horizon\/horizonBus)\.ts$/, /^node_modules\/(react|react-dom|scheduler)\//, /^<define:/];
+  const allowed = [/^src\/pocket\//, /^contracts\//, /^scripts\/remote\/[^/]+\.mjs$/, /^src\/utils\/tai\/link\/(client|protocol|composerMath)\.ts$/, /^src\/utils\/tai\/pcmResampler\.ts$/, /^src\/components\/tai\/(taiModel|horizon\/horizonBus)\.ts$/, /^node_modules\/(react|react-dom|scheduler)\//, /^node_modules\/pdfjs-dist\/legacy\/build\/pdf\.mjs$/, /^<define:/];
   assert.deepEqual(b.inputs.filter((i) => !allowed.some((a) => a.test(i))), []);
   const code = [b.app, b.ears, b.sw].join('\n');
+  assert.ok(b.pdf.includes('GlobalWorkerOptions') && !code.includes('GlobalWorkerOptions'), 'the PDF reader is apart, and comes only when a PDF is opened');
   assert.ok(!/["'`]node:[a-z_/]+["'`]|\brequire\(["'`]/.test(code), 'no Node import');
   // What a library names without loading it: XML namespaces, React's error address and the schema's own dialect.
   const named = /^(?:http:\/\/www\.w3\.org\/|https:\/\/react\.dev\/errors\/|https:\/\/json-schema\.org\/)/;

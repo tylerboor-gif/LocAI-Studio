@@ -1,3 +1,17 @@
+# v6.8.8.14: session 3 and the close (his Mac's files, the Hub's results and notices on his iPhone; then Gate Z; NOT RELEASED; candidate on `claude/zealous-tesla-023iat`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.14/SESSION_3.md). CI: the run on this close’s push (recorded here once it ends). **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` 6.8.8.14.
+
+| Gate | State |
+|---|---|
+| The kickoff | `a76bcded` (skip marker) |
+| Gate 0: Now lower, the swipe back, updates in the app; a conversation only a phone began ends by itself; "Answered on iPhone"; a lost speech stream's error goes | `1d512088` (skip marker) |
+| Gate A: the Shelf's files and the Hub's results on the phone | `dc7690ce` (skip marker) |
+| Gate B: notices sent and sealed by this Mac | the same commit |
+| Tests, what the review found, the version in five places, the release entry, the close report, the records | the close's CI push |
+
+All five phone checks passed on Ty's iPhone 16 Pro Max (his report). Not done and not claimed: anything of this session on a real iPhone, in Safari, over Tailscale or with Apple's push service; the milestone grid; the merge.
+
 # v6.8.8.14 session 2: Generate, Interact, the Gallery and the camera on his iPhone (NOT RELEASED; `claude/zealous-tesla-023iat`)
 
 Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). CI: green, [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) on `b5d2c055`, after one red run ([51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553): 1 of 470 test files, fixed). **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
