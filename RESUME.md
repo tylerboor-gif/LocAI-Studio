@@ -35,8 +35,8 @@ Run it once, after your check passes. Nothing is pushed to the branch after the 
 
 ## Status and links
 
-- CI: the run on this close’s push (recorded here once it ends).
-- Pull request: opened once that run is green.
+- CI: green, [51843464791](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51843464791) on `8f247836`: 630 test files. One of them passed on its second try; it was the test's own fault and is mended. The grid runs it again.
+- Pull request: from this branch into `main`, on GitHub.
 - Close report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.14/SESSION_3.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 
 ## Continue here (v6.9 "First Light")

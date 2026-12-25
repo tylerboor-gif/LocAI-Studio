@@ -1,6 +1,6 @@
 # v6.8.8.14 "TIA in your pocket": close
 
-**NOT RELEASED. Candidate.** Built in three sessions on `claude/zealous-tesla-023iat`, from `main` at `1cbf1dfd` (v6.8.8.13 merged). The close's CI: the run on this close’s push (recorded here once it ends). Pull request: opened from this branch into `main` (its number is on GitHub). Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
+**NOT RELEASED. Candidate.** Built in three sessions on `claude/zealous-tesla-023iat`, from `main` at `1cbf1dfd` (v6.8.8.13 merged). The close's CI: green on the first try, [51843464791](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51843464791) on `8f247836`, 11 min 52 s, receipt valid (8 passed, 0 failed); 630 test files, 629 passed and 1 passed on its second try. That one was this session's own browser test, which looked for a notice before the app had tidied; the test is mended. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 14 more files wait for the milestone grid. Pull request: opened from this branch into `main` (its number is on GitHub). Ty dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does either.
 
 **Zero Swift changed in the whole build. All five Mac apps are untouched, and none is rebuilt.** No provider was called by the builder; $0. Built and checked on Linux in Chromium and, by CI, on the sandbox Mac. **What session 3 added has not run on an iPhone, in Safari, over Tailscale or with Apple's push service.** Kickoff: [SESSION_3](SESSION_3.md). Plan: [PLAN](PLAN.md).
 
@@ -69,7 +69,7 @@
 | [51816025590](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51816025590) | `4a1aa8f4` (S1) | Green; 208 of 208 test files |
 | [51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553) | `18ff9127` (S2) | Red; 1 of 470 test files, and three that failed only beside others |
 | [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) | `b5d2c055` (S2) | Green |
-| this close’s push | the candidate | recorded once it ends |
+| [51843464791](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51843464791) | `8f247836` (this close) | Green; 630 test files, one of them on its second try; the lane's verdict E1, for the grid |
 
 ## Proven on Ty's real iPhone 16 Pro Max (iOS 27.2, Safari, the Home Screen app)
 
@@ -105,7 +105,7 @@ Session 3, run here on Node 24:
 
 ## E1: what the milestone grid answers
 
-`src/utils/bench/suites.ts` (lists and the version), `package.json` and `package-lock.json` (the version). The grid has not run for this build.
+`src/utils/bench/suites.ts` (lists and the version), `package.json` and `package-lock.json` (the version). Fourteen test files wait for it. The grid has not run for this build.
 
 ## Not done and not claimed
 

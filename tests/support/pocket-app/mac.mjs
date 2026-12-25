@@ -331,6 +331,9 @@ async function noticesPass(b) {
   });
   await step('keepsNotices', async () => {
     await cold(0); await home(p);
+    // The app tidies once, a moment after the line is there: when the Mac's picture has come. The notices are put up after that, or the settled one could be gone before it is counted (run 51843464791).
+    await p.until('the app has tidied once', () => window.__sent.length > 0, [], 9000);
+    await p.eval(() => new Promise(r => { const w = navigator.serviceWorker, on = e => { if (e.data?.tia === 'build') { w.removeEventListener('message', on); setTimeout(r, 200); } }; w.addEventListener('message', on); w.controller.postMessage({ tia: 'build?' }); }));
     const waiting = ['card-tap', 'hub:j1:finished'], all = [...waiting, 'hub:gone:finished'];
     const shown = () => p.eval(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => n.data.id).sort());
     await p.eval(async ids => { const r = await navigator.serviceWorker.ready; for (const id of ids) await r.showNotification('TIA', { tag: id, data: { id } }); }, all);
