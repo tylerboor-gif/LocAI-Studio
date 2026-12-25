@@ -2,7 +2,7 @@
 
 > **No Swift changed.** macOS asks you for nothing, and no Mac app is rebuilt.
 
-**CI:** CI_RUN_LINK
+**CI is still running:** run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f`. Wait for it before you begin.
 
 ## Before you start
 

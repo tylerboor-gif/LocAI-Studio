@@ -1,6 +1,6 @@
 # v6.8.8.13 session 5: a phone's own paid brain, TIA reads LocAI's code, GPT-6.3 Astra, GPT Live, five page fixes (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). CI: CI_RUN_LINK **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). CI run [51703629585](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51703629585) on `ae899992` was red on 5 test files, all fixed. The fix's run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f` is still running. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
@@ -11,7 +11,7 @@ Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_
 | Gate A: `locai_code`, off by default; two holes in the launcher's reads closed | `a115898d`, `4e81fb05` (skip marker) |
 | Gate B2: GPT Live 1.2 as a cloud voice | `4e81fb05` |
 | The review: 31 faults, then 25 in the fixes, each with a test | `1b05ed99`, `da540813`, `8aa1d2b1` (skip marker) and the CI push |
-| The CI push | `CI_PUSH_SHA` |
+| The CI push | `ae899992`; its fix `ccd0e12f` |
 
 Your ruling (24 December): a paired phone may choose a paid brain while the Mac is on a free one, for the phone's own messages only, under the phone's daily limit.
 
