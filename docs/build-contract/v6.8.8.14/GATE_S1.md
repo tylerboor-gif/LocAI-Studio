@@ -2,7 +2,7 @@
 
 Kickoff: [SESSION_1](SESSION_1.md). Plan: [PLAN](PLAN.md). Branch `claude/zealous-tesla-023iat`, from merged `main` `1cbf1dfd` (v6.8.8.13, PR #132). `package.json` stays 6.8.8.13. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. Built and checked on Linux in Chromium: **nothing here ran on an iPhone, in Safari, over Tailscale, or with the real LocAI Voice.**
 
-**CI:** CI_LINE
+**CI:** the run on this report's push is named here when it is done.
 
 | Item | State | Where |
 |---|---|---|
@@ -91,7 +91,7 @@ New: 5 test files. Changed by rule 19: 3, and the four recorded sessions. None d
 - `scripts/remote/`: `pocket-serve` (13 cases), `phone-voice` (29) and `phone-chain` (one question through the real launcher, TIA Home and back, with the launcher's own stand-ins for LocAI Voice and her voice model).
 - `tests/live-session/v68814-s1-pocket-link.ts` (25 cases): the app's own logic against the real launcher.
 - `tests/mounted-ui/v68814-s1-pocket-ui.tsx` (32 cases, about 20 s): the app in a real browser at 440 by 956 and 375 by 812, night and day.
-- Also run here: the typecheck, the design check (no new allowlist entry), the artifact check, the boot check (56 views, 0 problems), and the push check: PUSHCHECK
+- Also run here: the typecheck, the design check (no new allowlist entry), the artifact check, the boot check (56 views, 0 problems), and the push check: 142 of the 159 files it lists ran and passed; the other 17 are 6 helpers and 11 that need a Swift compiler, which the CI Mac runs if it selects them.
 
 ## Not done, not proven
 
