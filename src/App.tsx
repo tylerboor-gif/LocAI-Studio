@@ -5,6 +5,7 @@ import {ResearchTargetPill} from './components/ResearchTargetPill';
 import { GeminiTierNotice } from './components/GeminiTierNotice';
 import {snapshotResearch,researchDraft,researchHubSeed} from './utils/researchTarget';
 import {createCreativeSpendSink,type CreativeSpendMeta} from './utils/creativeSpend';
+import { setWorldsDesk } from './utils/tai/link/worlds';   // v6.8.8.14 s2 (Gate B1)
 import { prepareTaiImageDraft } from './utils/tai/imageDraft';
 import { taiPassageAvailable } from './utils/tai/hostBridge';
 import {type QualificationInsertion} from "./components/QualificationDraftPanel";
@@ -2815,6 +2816,30 @@ export default function App() {
     setCollRefresh(k => k + 1);
     return r;
   }, [addEntry, fileEntry, page]);
+  /* v6.8.8.14 s2 (Gate B1): what his iPhone may have made, asked and looked at here (link/worldsDesk.ts). The desk reads what the app has at the moment it
+     is asked, books each charge where that model's own page books it, and files into the same Gallery. It is loaded once the app stands. */
+  const worlds = React.useRef<Omit<import('./utils/tai/link/worldsDesk').DeskDeps, 'contract' | 'make'>>(null as never);
+  worlds.current = {
+    keys: () => ({ xai: apiKey, openai: openaiKey, gemini: geminiKey, zai: zaiKey, alibaba: alibabaCtx }), openaiKey: () => openaiKey,
+    hasKeyFor: s => !!({ xai: apiKey, gpt: openaiKey, gemini: geminiKey, kimi: kimiKey, anthropic: claudeKey, deepseek: deepseekKey, zai: zaiKey, alibaba: alibabaCtx ? alibabaKey : '' } as Record<Speaker, string>)[s],
+    speak: runRoundtableSpeaker, file: e => { addEntryFiled(e); },
+    booked: (provider, model, c) => {
+      const add = ({ xai: onSpend, openai: addGptSpend, gemini: addGeminiSpend } as Record<string, (usd: number, o?: SpendOpts) => void>)[provider];
+      if (c.meta && add) { void creativeSink.report(provider === 'openai' ? 'gpt' : provider, c.usd ?? 0, c.meta, delta => add(delta, { ledger: false })).catch(e => console.error('Creative receipt projection failed', e)); return; }
+      const confidence = c.usd === null ? 'unknown' as const : 'derived' as const;
+      recordLedger({ space: provider, provider, model, usd: c.usd ?? 0, images: c.images, videoSeconds: c.seconds, spendClassification: confidence, billing: { pricingConfidence: confidence }, region: provider === 'alibaba' ? alibabaCtx?.deployment.region : undefined, accountScope: provider === 'alibaba' ? activeAlibabaProfile()?.profileId : undefined, note: 'Made from your iPhone; provider-reported USD unavailable' });
+    },
+    asked: (provider, model, usd, o) => { ({ xai: onSpend, openai: addGptSpend, gemini: addGeminiSpend, kimi: addKimiSpend, anthropic: addClaudeSpend, deepseek: addDeepseekSpend, zai: addZaiSpend, alibaba: addAlibabaSpend } as Record<string, (usd: number, o?: SpendOpts) => void>)[provider]?.(usd, { taskId: o.taskId, taskClass: 'interact-turn', model, receipt: o.receipt }); },
+  };
+  React.useEffect(() => {
+    let end = () => {}, on = true;
+    void import('./utils/tai/link/worldsDesk').then(({ createWorldsDesk }) => {
+      if (!on) return; const now = () => worlds.current;
+      const desk = createWorldsDesk({ keys: () => now().keys(), openaiKey: () => now().openaiKey(), hasKeyFor: s => now().hasKeyFor(s), speak: a => now().speak(a), file: e => now().file(e), booked: (...a) => now().booked(...a), asked: (...a) => now().asked(...a) }), off = setWorldsDesk(desk);
+      end = () => { off(); desk.close(); };
+    }).catch(e => console.warn('[locai] his iPhone’s Generate, Interact and Gallery could not start here', e));
+    return () => { on = false; end(); };
+  }, []);
   const addEntryAndTrackFiled = React.useCallback((e: HistoryEntry) => {
     const r = addEntryAndTrack(fileEntry({ ...e, originSurface: e.originSurface ?? page }));
     setCollRefresh(k => k + 1);

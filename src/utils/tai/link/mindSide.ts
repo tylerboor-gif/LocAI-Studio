@@ -11,11 +11,14 @@ import { canonicalJson, LINK, type EventBodies, type LinkBrains, type LinkContro
 import { createTurnSpeaker } from './mindEvents';
 import { createRemoteRunner, noteStopSeen, type RemoteItem, type RemoteRelayDeps } from '../remote/remoteRelay';
 import { CONTROL_MASTERS, masterOf, masterOn, setMaster, subscribeControls, type ControlSwitch, type MasterId } from '../capabilities/controls';
-import { loadCloudPrefs, zeroEgressBlocks } from '../cloudPrefs';
+import { cloudBlockedReason, loadCloudPrefs, subscribeCloudPrefs, zeroEgressBlocks } from '../cloudPrefs';
 import { brainList, brainName, paidBrainId, localBrainId, GROK_ID, GEMINI_LIVE_ID, OPENAI_LIVE_ID, APPLE_ID, PCC_ID, CLOUD_PRO_ID } from '../brains/brainList';
 import { admitPaidChoice, paidChoice, paidModelOf, paidModels, setPaidChoice, spokenLevel, subscribePaidChoice, PAID_DEFAULT_OUTPUT, type PaidChoice } from '../brains/paidChoice';
 import { paidReadinessOf } from '../brains/paidBrain';
 import { paidBrainAllowed } from '../brains/paidBrainPrefs';
+import { paidMaySee, subscribePaidSight } from '../brains/paidSight';
+import { lookUnsupportedReason } from '../senses/look';
+import type { TaiSessionMode } from '../sessionProtocol';
 import { loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain } from '../brains/deepSeat';
 import { localModelOf } from '../localModels';
 import { memoryRemove, memoryStatus, memoryUpdate } from '../memory/client';
@@ -54,13 +57,21 @@ export function controlsNow(): LinkControls {
   for (const m of CONTROL_MASTERS) for (const s of m.switches) { if (seen.has(s.id)) continue; seen.add(s.id); let on = false; try { on = s.on(); } catch { /* unreadable reads as off, as its card does */ } switches.push({ id: s.id, label: s.label, on, group: m.title }); }
   return { zeroEgress: zeroEgressBlocks() !== null || loadCloudPrefs().zeroEgress === true, switches };
 }
+/** v6.8.8.14 s2 (Gate B2, D11): where a picture he shows her goes, by the same rule her turn uses (qwenResponder.ts `lookBrain`, host.ts `pictureToCloud`), so the
+ *  words over the shutter are true. `paid`: the paid model that answers, his phone's own or the Mac's. */
+export function picturesGoTo(mode: string | undefined, paid: string | null): NonNullable<LinkBrains['sees']> {
+  const m = (mode ?? 'qwen-apple') as TaiSessionMode, cannot = lookUnsupportedReason(m); if (cannot) return { to: 'nobody now', ready: false, why: cannot };
+  if (paid && paidMaySee('look')) { const label = paidModelOf(paid)?.label ?? paid; return { to: label, ready: true, model: paid }; }
+  const local = m !== 'qwen-apple' || (!paid && !!localModelOf(loadDeepBrainChoice())); if (local) return { to: `${brainName(localBrainId(loadDeepBrainChoice())) ?? 'Qwen'} on your Mac`, ready: true };
+  return cloudBlockedReason(loadCloudPrefs()) ? { to: 'Apple’s model on your Mac', ready: true } : { to: 'Apple’s private cloud', ready: true };
+}
 /** Who answers her deep turns now, and who could. `mode`: the card or the live session. */
 export function brainsNow(mode?: string): LinkBrains {
   const live = mode ? REALTIME[mode] : undefined, paid = paidChoice(), deep = loadDeepBrainChoice();
   const id = live ? live.id : paid ? paidBrainId(paid.model) : mode === 'apple-intelligence' || mode === 'apple-local' ? APPLE_ID : deep === 'pcc' ? PCC_ID : deep === 'cloud-pro' ? CLOUD_PRO_ID : localModelOf(deep) ? localBrainId(deep) : PCC_ID;
   const list: LinkBrains['list'] = brainList({ cloudPro: true }).map(({ id, name, kind, tint }) => ({ id, name, kind, tint, paid: kind === 'paid' }));
   if (paidBrainAllowed()) for (const m of paidModels()) if (!list.some(b => b.id === paidBrainId(m.id))) list.push({ id: paidBrainId(m.id), name: m.label, kind: 'paid', tint: m.provider === 'anthropic' ? 'claude' : 'gemini', paid: true });
-  return { chosen: { id, name: brainName(id) ?? id, paid: live ? live.paid : !!paid, ...(paid && !live ? { settings: { level: paid.level, maxOutput: paid.maxOutput, ...(paid.fast ? { fast: true } : {}), ...(paid.tools?.length ? { tools: paid.tools } : {}) } } : {}) }, ...(mode !== undefined && mode !== 'qwen-apple' ? { fixed: true } : {}), list };
+  return { chosen: { id, name: brainName(id) ?? id, paid: live ? live.paid : !!paid, ...(paid && !live ? { settings: { level: paid.level, maxOutput: paid.maxOutput, ...(paid.fast ? { fast: true } : {}), ...(paid.tools?.length ? { tools: paid.tools } : {}) } } : {}) }, ...(mode !== undefined && mode !== 'qwen-apple' ? { fixed: true } : {}), sees: picturesGoTo(mode, live ? null : paid?.model ?? null), list };
 }
 /** Today, in one line a thing: what is owed and what she noted. */
 export async function todayNow(): Promise<LinkToday> {
@@ -157,7 +168,7 @@ let roster: PocketRoster | null = null, asking = false;
           if (c.tools!.some(t => !now?.tools?.includes(t)) || (c.fast && !now?.fast)) return no('mac-only-loosen', 'A tool or a faster price is turned on at your Mac.');
           const admitted = admitPaidChoice(c), ready = paidReadinessOf(admitted);
           if (!ready.ready) return no('refused', ready.reason);
-          return { ok: true, result: { brain: id, phone: { id, name: m.label, choice: admitted } } };
+          return { ok: true, result: { brain: id, phone: { id, name: m.label, choice: admitted, sees: picturesGoTo(mode, m.id) } } };
         }
         if (d.where === 'home') return no('refused', 'A paid model is chosen while LocAI is open on your Mac.');
         setPaidChoice(c);
@@ -199,7 +210,7 @@ let roster: PocketRoster | null = null, asking = false;
       readRoster();
       offs.push(d.subscribe(() => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); })), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
         onApprovalSettled((id, o) => { if (up.delete(id)) d.publish('approval.settled', { requestId: id, outcome: o.approved ? 'approved' : 'declined', by: o.by ?? 'owner on this Mac' }); }),
-        subscribeControls(() => soon('controls', STATE_SOON_MS, controls)), subscribePaidChoice(() => soon('brains', STATE_SOON_MS, brains)), subscribeDeepBrain(() => soon('brains', STATE_SOON_MS, brains)),
+        subscribeControls(() => soon('controls', STATE_SOON_MS, controls)), subscribePaidChoice(() => soon('brains', STATE_SOON_MS, brains)), subscribePaidSight(() => soon('brains', STATE_SOON_MS, brains)), subscribeCloudPrefs(() => soon('brains', STATE_SOON_MS, brains)), subscribeDeepBrain(() => soon('brains', STATE_SOON_MS, brains)),
         subscribeErrands(() => soon('today', STATE_SOON_MS, today)), subscribeBeat(() => soon('today', STATE_SOON_MS, today)));
       if (d.subscribeComposer) offs.push(d.subscribeComposer(() => soon('composer', STATE_SOON_MS, composer)));
     },

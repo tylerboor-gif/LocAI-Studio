@@ -36,8 +36,8 @@ export function createPocketLink(o: PocketLinkOptions) {
     return to === 'open' ? { url: `${secure ? 'wss' : 'ws'}://${host}${LINK.path.remote}`, protocols: [LINK.subprotocol] } : null;
   }
   const client = createTiaLinkClient({
-    where, app: { name: 'TIA for iPhone', version: o.version }, device: o.device.id, sign: text => signText(o.device.keys, text),
-    onEvent: e => { if (VOICE.has(e.type)) { o.onVoice?.(e as never); return; } state = reduce(state, e); if (e.type === 'response.completed' && e.body.spentUsd !== undefined) void lookSpend(); o.onEvent?.(e); tell(); },
+    where, composer: () => state.composer?.contract ?? null, app: { name: 'TIA for iPhone', version: o.version }, device: o.device.id, sign: text => signText(o.device.keys, text),
+    onEvent: e => { if (VOICE.has(e.type)) { o.onVoice?.(e as never); return; } state = reduce(state, e); if ((e.type === 'response.completed' || e.type === 'make.done' || e.type === 'ask.done') && e.body.spentUsd !== undefined) void lookSpend(); o.onEvent?.(e); tell(); },
     onStatus: s => { if (s.state === 'ready') void lookSpend(); if (s.why === 'zero-egress' || s.why === 'off') door = s.why; tell(); },
     ...o.client,
   });
@@ -49,7 +49,7 @@ export function createPocketLink(o: PocketLinkOptions) {
   return {
     start: () => client.start(), stop: () => client.stop(), wake: () => client.wake(), lastSeq: () => client.lastSeq(),
     view: () => view, subscribe: (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; },
-    send: <T extends IntentType>(type: T, body: IntentBodies[T]): Promise<Ack> => client.send(type, body), tell: <T extends IntentType>(type: T, body: IntentBodies[T]) => client.tell(type, body), lookSpend,
+    send: <T extends IntentType>(type: T, body: IntentBodies[T], id?: string): Promise<Ack> => client.send(type, body, id), tell: <T extends IntentType>(type: T, body: IntentBodies[T]) => client.tell(type, body), lookSpend,
     /** A typed message. It stands in the conversation at once, and says what became of it. */
     async say(text: string): Promise<Ack> {
       const said = text.trim().slice(0, LINK.maxText), id = newIntentId();
@@ -63,6 +63,17 @@ export function createPocketLink(o: PocketLinkOptions) {
     /** A spoken one, already hers (`voice.heard`): it stands there until her mind has it as a turn. */
     spoken(text: string, asked: string) { if (state.turns.some(t => t.asked === asked)) return; state = { ...state, sending: [...state.sending, { id: asked, text, at: Date.now(), state: 'sent', asked }] }; tell(); },
     drop(id: string) { state = { ...state, sending: state.sending.filter(m => m.id !== id) }; tell(); },
+    /** One picture of his to the address Home gives for exactly these bytes (v6.8.8.14 s2, B2). For her: her answer comes as this phone's message `turn`. */
+    async give(p: { blob: Blob; sha256: string; width: number; height: number }, to: 'her' | 'composer', text = ''): Promise<{ ok: true; picture?: string; turn?: string } | { ok: false; code?: string; reason: string }> {
+      const type = p.blob.type === 'image/png' ? 'image/png' as const : 'image/jpeg' as const, a = await client.send('look', { source: 'phone', for: to, sha256: p.sha256, bytes: p.blob.size, type, width: p.width, height: p.height, ...(text ? { text } : {}) });
+      if (!a.ok || typeof a.result?.url !== 'string') return { ok: false, code: a.code, reason: a.reason ?? 'Your Mac did not take the picture.' };
+      try {
+        const r = await f(a.result.url, { method: 'POST', headers: { 'Content-Type': type }, body: p.blob, cache: 'no-store' }), b = await r.json().catch(() => ({})) as { picture?: string; turn?: string; error?: string; reason?: string };
+        if (!r.ok) return { ok: false, code: b.reason, reason: b.error ?? 'Your Mac did not take the picture.' };
+        if (b.turn && !state.turns.some(t => t.asked === b.turn)) { state = { ...state, sending: [...state.sending, { id: b.turn, text: text || 'What is this?', at: Date.now(), state: 'sent', asked: b.turn }] }; tell(); }
+        return { ok: true, ...(b.picture ? { picture: b.picture } : {}), ...(b.turn ? { turn: b.turn } : {}) };
+      } catch { return { ok: false, code: 'gone', reason: 'The picture did not reach your Mac. Nothing was shown to her.' }; }
+    },
     /** Stops this one reply. */
     stopReply: (responseId: string) => client.send('stop', { responseId }),
     /** The answer to this message of his, begun or not. */ stopAsked: (asked: string) => client.send('stop', { asked }),

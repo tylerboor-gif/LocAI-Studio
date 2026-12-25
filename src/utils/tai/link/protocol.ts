@@ -13,7 +13,7 @@ export type { ClientEnvelope, HomeEnvelope, ApprovalFields } from '../../../../s
 /** Where her mind was when it happened. */
 export type Where = 'window' | 'home';
 export type TabCapability = 'generate' | 'interact' | 'roundtable' | 'gallery' | 'hub-review';
-export type AckCode = 'mac-only-loosen' | 'unknown-control' | 'mac-only' | 'spend-cap' | 'zero-egress' | 'tab-not-awake' | 'tia-not-available' | 'busy' | 'not-in-this-build' | 'not-that-reply' | 'already-settled' | 'gone' | 'stale' | 'bad-signature' | 'bad-challenge' | 'interrupted' | 'invalid' | 'not-found' | 'rate' | 'refused' | 'failed';
+export type AckCode = 'mac-only-loosen' | 'unknown-control' | 'mac-only' | 'spend-cap' | 'zero-egress' | 'tab-not-awake' | 'tia-not-available' | 'busy' | 'not-in-this-build' | 'not-that-reply' | 'already-settled' | 'gone' | 'stale' | 'bad-signature' | 'bad-challenge' | 'interrupted' | 'invalid' | 'not-found' | 'rate' | 'refused' | 'failed' | /** v6.8.8.14 s2 */ 'locked' | 'hard-stop' | 'no-price' | 'no-key' | 'retired';
 type Fields = Record<string, unknown>;
 
 export interface LinkTurn { id: string; role: 'user' | 'assistant'; text: string; at: number; where: Where; sessionId?: string | null; responseId?: string; from?: string; done?: boolean; cancelled?: boolean; label?: string; spentUsd?: number | null }
@@ -21,9 +21,12 @@ export interface LinkApproval { requestId: string; capabilityId: string; argumen
 export interface ChromeStatus { awake: boolean; capabilities: TabCapability[]; at?: number; why?: string }
 export interface Floor { holder: 'mac' | 'phone'; device?: string }
 export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
-export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.14 s1: beside a phone's own choice, who answers at the Mac */ mac?: { id: string; name: string; paid: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
+export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.14 s1: beside a phone's own choice, who answers at the Mac */ mac?: { id: string; name: string; paid: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; /** v6.8.8.14 s2 (B2): where a picture he shows her goes now, in words, and whether it can */ sees?: { to: string; ready: boolean; why?: string; model?: string }; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
 export interface LinkControls { zeroEgress: boolean; switches: Array<{ id: string; label: string; on: boolean; group?: string }> }
 export interface LinkToday { items: Array<{ id: string; kind: string; line: string; at?: number }> }
+
+/** One picture or clip of LocAI's Gallery, small. */
+export interface LinkPicture { id: string; thumb?: string; /** width over height */ ratio?: number; seconds?: number }
 
 export interface EventBodies {
   challenge: { nonce: string; expiresAt: number };
@@ -57,7 +60,11 @@ export interface EventBodies {
   composer: { contract: string; schema: string } & Fields;
   review: { cards: ReviewCard[] };
   'make.progress': { makeId: string; line?: string; percent?: number };
-  'make.done': { makeId: string; ok: boolean; line?: string; spentUsd?: number | null };
+  /** `pictures`: what was made, as small copies; the originals are in LocAI's Gallery by these ids. */
+  'make.done': { makeId: string; ok: boolean; line?: string; spentUsd?: number | null; stopped?: boolean; pictures?: LinkPicture[] };
+  /** v6.8.8.14 s2 (B1): an answer of Interact's for a phone's `ask`, as it grows, and its end. */
+  'ask.delta': { askId: string; text: string; replace?: boolean };
+  'ask.done': { askId: string; ok: boolean; text: string; line?: string; label?: string; stopped?: boolean; spentUsd?: number | null; conversation?: string };
   'voice.go': { sampleRate: number; channels: number; maxChunkBytes: number; timeoutMs: number; input?: string };
   'voice.busy': { owner: string; input: string; why?: string; code?: string };
   /** v6.8.8.14 s1: his words as her ears on the Mac have them. `final`: they became the message `turn`, or `why` they did not. */
@@ -78,9 +85,10 @@ export interface IntentBodies {
   proof: { signature: string };
   say: { text: string };
   heard: { responseId: string; ms: number; chars?: number };
-  stop: { responseId?: string; say?: string; /** v6.8.8.14 s1: his message, by the name Home gave it */ asked?: string };
+  stop: { responseId?: string; say?: string; /** v6.8.8.14 s1: his message, by the name Home gave it */ asked?: string; /** v6.8.8.14 s2: a make or an ask, by the id it was sent with */ make?: string };
   'floor.take': Record<never, never>;
-  look: { source: 'screen' | 'camera' | 'desk' };
+  /** `phone`: a picture he took there (v6.8.8.14 s2, B2). Home answers with an address for exactly these bytes, once; `text` is what he asks about it. */
+  look: { source: 'screen' | 'camera' | 'desk' } | { source: 'phone'; for?: 'her' | 'composer'; sha256: string; bytes: number; type: 'image/jpeg' | 'image/png'; width: number; height: number; text?: string };
   'approval.challenge': { requestId: string };
   approve: { requestId: string; digest: string; signature: string; challenge: string };
   decline: { requestId: string };
@@ -100,6 +108,13 @@ export interface IntentBodies {
   handover: { to: 'mac' | 'phone' };
   make: { contract: string; request: Fields };
   ask: { surface: 'interact' | 'roundtable'; contract: string; request: Fields };
+  /** v6.8.8.14 s2 (B1): LocAI's Gallery, read in its open window. A locked one answers `locked` to each. */
+  'gallery.days': Record<never, never>;
+  'gallery.thumbs': { ids: string[] };
+  'gallery.open': { id: string; full?: boolean };
+  'gallery.redo': { id: string };
+  'gallery.find': { query: string };
+  'gallery.unlock': { pin: string };
   'file.find': { query: string; limit?: number };
   'file.open': { fileId?: string; run?: { jobId: string; artifactId: string; revision: number; contentHash: string }; /** v6.8.8.14 s1: a page made for the phone's own check, no file of his */ check?: 'sealed-preview' };
   /** v6.8.8.14 s1: what this phone's paid messages cost today, and its limit. */

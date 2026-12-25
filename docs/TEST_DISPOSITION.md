@@ -2025,3 +2025,31 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6863-remote-tai.ts` | Rewrite (one line), rule 19 | Every route is under `/remote` or `/link/v1`, but for the app's own page at `/pocket`. |
 | `tests/live-session/v68813-s4-desktop-link.ts` | Rewrite (one list), rule 19 | A phone's reply is followed by its finished sentence, ready for her voice. |
 | `tests/live-session/v68813-s5-phone-brain.ts` | Rewrite (one proof's setup), rule 19, money | A message that waits while she is still speaking costs nothing when dropped: she now speaks an answer he asked for at the Mac, because a phone's own answer is not said aloud there any more. |
+
+## v6.8.8.14 session 2: Gate 0
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `tests/mounted-ui/v68814-s2-activity-and-mobile-state.tsx` | Keep (new) | A conversation's whole row opens it (press, Enter, Space) and its buttons never do; Mini TIA counts the open conversation's head, review line and actions as hard; the four signal bars' places and light, a phone's real turn drawing "Answering iPhone" (not over her voice or his microphone here), the previewer, and the scene flying into the bars and back (at once under reduced motion). |
+| `scripts/remote/sealed-preview-webrtc.test.mjs` | Keep (new), security, privacy | A sealed page is locked down before any markup of its own, under the shut headers, and in a real browser no context inside it can make a WebRTC connection, however it tries; an ordinary page and the check page still work. The browser proofs are NOT RUN without a browser. |
+| `scripts/remote/phone-voice.test.mjs` | Rewrite (one assertion), rule 19 | The check page is served sealed. |
+| `scripts/remote/tia-link.test.mjs` | Rewrite (one proof), rule 19, security | A finished page is served with the lockdown first, the longer policy and an empty connection allowlist. |
+| `tests/live-session/v68814-s1-pocket-link.ts` | Extended (one assertion), security | The sealed check fails when a frame inside the page holds a way out. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx` | Rewrite (one proof), rule 19 | Eight ways out, every one shut, WebRTC too, and the check passes. |
+| `tests/live-session/v68810-s5-gate-a.ts` | Rewrite (the state list), rule 19 | The previewer has sixteen states: "Answering iPhone" after Document work. |
+| `tests/mounted-ui/tai-companion.tsx` | Rewrite (one list), rule 19 | TaiCompanion may import `./mobileWork`. |
+| `tests/support/runtimeSandbox.ts` | Harness, rule 19 | The sealed page's lockdown script is left out of the DOM stand-in, which has none of the classes it takes away; it is proven in a real browser. |
+
+## v6.8.8.14 session 2: Gates A and B
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `scripts/remote/tia-link.test.mjs`, "once the day's limit is spent every paid call of a phone is refused" | Rewrite (one proof's setup), rule 19, money | Pinned: a make's cost came back in the window's answer. Now: the make only begins, and its `make.done` is what counts; a free one leaves nothing spent and nothing held. |
+| `scripts/remote/tia-link.test.mjs`, "TIA Home's brain is never refused; 0 is no limit" | Rewrite (one proof), rule 19, money | Pinned: three costly makes pass with no limit. Now: each is settled by `make.done`, all three are counted, none refused. |
+| `scripts/remote/tia-link.test.mjs`, "several at once cannot all pass on the last dollar" | Rewrite, rule 19, money | Pinned: a fixed hold per call, settled by the answer. Now: quote, then exactly that held, settled by `make.done`; a known cost over what is left is refused before it begins; unknown costs hold the fixed amount and count as it; an open call is counted after a restart. |
+| `scripts/remote/tia-link.test.mjs`, the four recorded sessions (`contracts/tia-link/fixtures/`) | Rewrite (recorded again), rule 19 | The feature list also says `make`, `ask`, `gallery`, `look`; with it only the recording's own keys and signatures changed. |
+| `scripts/remote/pocket-serve.test.mjs`, "the bundle is the phone's own" | Rewrite (one path), rule 19 | Pinned: of LocAI's link, `client.ts` and `protocol.ts`. Now: those and `composerMath.ts`, nothing else. |
+| `tests/live-session/v68813-s4-composer-contract.ts`, `composer_named_models` | Rewrite (one proof), rule 19 | Pinned: every tool `toolsFor` gives. Now: only the switches the provider runs itself; never computer or browser use. |
+| `tests/live-session/v68813-s4-composer-contract.ts`, `composer_makers_and_limits`, `composer_controls_accepted`, `composer_quotes_whole`, `composer_quotes_are_locai_prices`, `composer_makers_left_to_the_mac` | Keep, extended, money | The makers' `controls`, `sources`, `quote`, `promptMax`, `interact.starts` and his Hard Stop; every offered value is one LocAI's own validators take; every quote is whole and is LocAI's own price; a maker without controls has a stated reason. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx`, "the app that was driven is every source of it" | Rewrite (the list), rule 19 | `camera`, `composer`, `dom`, `gallery`, `goo`, `offer`, `rim` and `worlds` are driven sources too. |
+| `tests/live-session/v68814-s2-pocket-worlds.ts` | Keep (new), security, money, privacy | From the phone over the real TIA Link and Remote access to LocAI's real desk, the providers stood in for: a make and an ask are quoted, held, told and settled; Stop books what is known; an older contract, a sleeping window, Hard Stop, the day's limit and Zero-egress each send nothing; the Gallery's days, small copies, search, Redo and PIN; a picture goes once, by its hash, without EXIF, and is written nowhere. |

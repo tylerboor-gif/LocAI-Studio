@@ -37,7 +37,7 @@ export function phoneBrain(raw) {
   const word = (v, n) => typeof v === 'string' && /^[A-Za-z0-9_.:-]+$/.test(v) && v.length <= n;
   if (!word(o.id, 120) || !o.id.startsWith('paid:') || typeof o.name !== 'string' || !o.name.trim() || !word(c.model, 100) || !word(c.level, 20) || !Number.isInteger(c.maxOutput) || c.maxOutput < 1) return null;
   const tools = Array.isArray(c.tools) ? c.tools.filter((t) => word(t, 40)).slice(0, 10) : [];
-  return { id: o.id, name: plain(o.name).trim().slice(0, 80), choice: { model: c.model, level: c.level, maxOutput: c.maxOutput, tools, ...(c.fast === true ? { fast: true } : {}) } };
+  return { id: o.id, name: plain(o.name).trim().slice(0, 80), choice: { model: c.model, level: c.level, maxOutput: c.maxOutput, tools, ...(c.fast === true ? { fast: true } : {}) }, ...(o.sees && typeof o.sees === 'object' && typeof o.sees.to === 'string' ? { sees: { to: plain(o.sees.to).slice(0, 120), ready: o.sees.ready === true, ...(typeof o.sees.why === 'string' ? { why: plain(o.sees.why).slice(0, 300) } : {}) } } : {}) };
 }
 /** Does a phone's choice answer its messages now? Not while paid brains are off (they are on the Mac's list only while they are on), nor while
  *  her card on the Mac has no deep brain to change. Nobody has said yet: it counts, and is held for. Pure. */
@@ -48,7 +48,7 @@ export function brainsFor(brains, pick) {
   if (!brains || !pickApplies(brains, pick)) return brains;
   const { model: _model, fast, tools, ...rest } = pick.choice, mac = brains.chosen?.paid ? brains.chosen.settings ?? {} : {};
   const settings = { ...rest, tools: (tools ?? []).filter((t) => mac.tools?.includes(t)), ...(fast && mac.fast ? { fast: true } : {}) };
-  return { ...brains, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true }, ...(brains.chosen ? { mac: { id: brains.chosen.id, name: brains.chosen.name, paid: brains.chosen.paid === true } } : {}) };
+  return { ...brains, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true }, ...(pick.sees ? { sees: pick.sees } : {}), ...(brains.chosen ? { mac: { id: brains.chosen.id, name: brains.chosen.name, paid: brains.chosen.paid === true } } : {}) };
 }
 
 /* ── A3.5: what an approval is for, in Home's own words ── */
@@ -89,24 +89,28 @@ export const PHONE_CAP_DEFAULT_USD = 5;
 export const PHONE_CAP_MAX_USD = 1000;
 export const PHONE_HOLD_USD = 0.25;
 const cents = (n) => Math.round(n * 1e6) / 1e6;
+/** v6.8.8.14 s2 (Gate B1): what one open call holds: what LocAI says it costs, or, where it does not say, PHONE_HOLD_USD (an older record is only its time). */
+const holdOf = (o) => (o && typeof o === 'object' && Number.isFinite(o.usd) && o.usd >= 0 ? o.usd : PHONE_HOLD_USD);
+const heldIn = (open) => cents(Object.values(open).reduce((n, o) => n + holdOf(o), 0));
 export const dayOf = (ms) => { const d = new Date(ms); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
 /** `load()` gives the saved { capUsd, day, usd, open }; `save(next)` keeps it. */
 export function createPhoneSpend({ load, save, now = () => Date.now() }) {
   const read = () => { const s = load() ?? {}, cap = s.capUsd; const base = { capUsd: Number.isFinite(cap) && cap >= 0 ? cap : PHONE_CAP_DEFAULT_USD, day: dayOf(now()), usd: 0, open: s.open && typeof s.open === 'object' ? s.open : {} }; return s.day === base.day ? { ...base, usd: Number.isFinite(s.usd) && s.usd >= 0 ? s.usd : base.capUsd } : base; };
   { // Calls still open when the launcher last ended: sent or not, nobody can say now, so each counts as what it held.
-    const s = read(), left = Object.keys(s.open).length; if (left) save({ ...s, usd: cents(s.usd + left * PHONE_HOLD_USD), open: {} }); }
-  const view = () => { const s = read(); return { capUsd: s.capUsd, spentUsd: s.usd, heldUsd: cents(Object.keys(s.open).length * PHONE_HOLD_USD), day: s.day }; };
+    const s = read(); if (Object.keys(s.open).length) save({ ...s, usd: cents(s.usd + heldIn(s.open)), open: {} }); }
+  const view = () => { const s = read(); return { capUsd: s.capUsd, spentUsd: s.usd, heldUsd: heldIn(s.open), day: s.day }; };
   return { view,
     setCap(usd) { if (!Number.isFinite(usd) || usd < 0 || usd > PHONE_CAP_MAX_USD || (usd > 0 && wholeCents(usd) === 0)) return false; save({ ...read(), capUsd: wholeCents(usd) }); return true; },
-    /** Before a paid call for a phone: null and it is held, or why not. */
-    admit(id) {
-      const s = read(), held = Object.keys(s.open).length * PHONE_HOLD_USD;
+    /** Before a paid call for a phone: null and it is held, or why not. `usd`: what LocAI says it will cost, where it knows. */
+    admit(id, usd = null) {
+      const s = read(), held = heldIn(s.open), known = typeof usd === 'number' && Number.isFinite(usd) && usd >= 0;
       if (s.open[id]) return null;
-      if (s.capUsd > 0 && cents(s.usd + held + Math.min(PHONE_HOLD_USD, s.capUsd)) > s.capUsd) return `Your phone has used $${s.usd.toFixed(2)} of its $${s.capUsd.toFixed(2)} for today. Raise the limit on your Mac, in TIA › Settings › System & Remote.`;
-      save({ ...s, open: { ...s.open, [id]: now() } }); return null;
+      if (known && s.capUsd > 0 && cents(s.usd + held + usd) > s.capUsd) return `This costs about $${usd.toFixed(2)}, and your phone has $${Math.max(0, s.capUsd - s.usd - held).toFixed(2)} left of its $${s.capUsd.toFixed(2)} for today. Raise the limit on your Mac, in TIA › Settings › System & Remote.`;
+      if (!known && s.capUsd > 0 && cents(s.usd + held + Math.min(PHONE_HOLD_USD, s.capUsd)) > s.capUsd) return `Your phone has used $${s.usd.toFixed(2)} of its $${s.capUsd.toFixed(2)} for today. Raise the limit on your Mac, in TIA › Settings › System & Remote.`;
+      save({ ...s, open: { ...s.open, [id]: known ? { at: now(), usd } : now() } }); return null;
     },
     /** `usd`: what it cost; null: it was sent and nobody knows; undefined: nothing was billed. A cost is counted whether or not the call was
      *  held: a brain can change between the ask and the answer. */
-    settle(id, usd) { const s = read(), held = !!s.open[id]; if (!held && usd === undefined) return; const { [id]: _gone, ...open } = s.open; save({ ...s, open, usd: cents(s.usd + (usd === undefined ? 0 : usd === null || !Number.isFinite(usd) || usd < 0 ? PHONE_HOLD_USD : usd)) }); },
+    settle(id, usd) { const s = read(), held = !!s.open[id], was = held ? holdOf(s.open[id]) : PHONE_HOLD_USD; if (!held && usd === undefined) return; const { [id]: _gone, ...open } = s.open; save({ ...s, open, usd: cents(s.usd + (usd === undefined ? 0 : usd === null || !Number.isFinite(usd) || usd < 0 ? was : usd)) }); },
   };
 }

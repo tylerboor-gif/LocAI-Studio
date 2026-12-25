@@ -13,6 +13,7 @@ export interface PocketDevice { state: 'paired' | 'pending'; id: string; name: s
 const text = new TextEncoder();
 export const b64url = (b: ArrayBuffer | Uint8Array): string => { let s = ''; for (const x of b instanceof Uint8Array ? b : new Uint8Array(b)) s += String.fromCharCode(x); return btoa(s).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''); };
 export const sha256 = async (s: string): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest('SHA-256', text.encode(s)));
+export const sha256Bytes = async (b: Uint8Array<ArrayBuffer>): Promise<Uint8Array> => new Uint8Array(await crypto.subtle.digest('SHA-256', b));
 export const hex = (b: Uint8Array): string => Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
 export const random32 = (): string => b64url(crypto.getRandomValues(new Uint8Array(32)));
 

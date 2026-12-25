@@ -3,13 +3,18 @@
 // One pure step per event. The whole picture comes with `snapshot`; everything after it changes one part. The phone keeps none of it: it is
 // gone when the app closes, and Home gives it again.
 import type { EventBodies, LinkApproval, LinkBrains, LinkControls, LinkEvent, LinkNotice, LinkToday, LinkTurn, ChromeStatus, Floor } from '../utils/tai/link/protocol';
+import type { LinkPicture } from '../utils/tai/link/protocol';
+import type { ComposerContract } from '../utils/tai/link/composerContract';
 import type { Need } from '../utils/needsTy';
 
 export interface PocketTurn extends LinkTurn { thought?: string; /** this phone's message (`asked`) */ asked?: string }
 /** A message of his that is on its way, or did not arrive. */
 export interface Sending { id: string; text: string; at: number; state: 'sending' | 'sent' | 'failed'; asked?: string; why?: string }
 export interface SleepChangeLine { id: string; at: number; kind: string; text: string; reason: string; undoneAt?: number }
+/** v6.8.8.14 s2: something he had made or asked, by the id it was sent with. `lost`: Home started again meanwhile, so nobody will say how it ended. */
+export interface Work { id: string; line?: string; percent?: number; text: string; done: boolean; ok?: boolean; stopped?: boolean; lost?: boolean; label?: string; spentUsd?: number | null; pictures?: LinkPicture[]; conversation?: string }
 export interface PocketState {
+  /** v6.8.8.14 s2 (D37): what can be made and asked, as the Mac says it now; nothing of it is kept on the phone */ composer: ComposerContract | null; works: Record<string, Work>;
   epoch: string | null; seq: number; /** events Home numbered that never came (0 unless something is wrong) */ missed: number;
   device: string | null; home: string | null; features: string[]; /** Home speaks another version of the link */ upgrade: 'client' | 'home' | null;
   turns: PocketTurn[]; sending: Sending[];
@@ -19,6 +24,7 @@ export interface PocketState {
   brains: LinkBrains | null; controls: LinkControls | null;
 }
 export const EMPTY: PocketState = Object.freeze({
+  composer: null, works: {},
   epoch: null, seq: 0, missed: 0, device: null, home: null, features: [], upgrade: null, turns: [], sending: [], visual: 'rest', needs: [], approvals: [], settled: {}, notices: [],
   chrome: { awake: false, capabilities: [] }, floor: { holder: 'mac' }, today: [], errands: [], sleep: null, memory: null, brains: null, controls: null,
 }) as PocketState;
@@ -42,6 +48,7 @@ function stateOf(s: PocketState, type: string, b: unknown): PocketState {
     case 'memory': return { ...s, memory: { count: (b as EventBodies['memory']).count } };
     case 'brains': return { ...s, brains: b as LinkBrains };
     case 'controls': return { ...s, controls: b as LinkControls };
+    case 'composer': return { ...s, composer: b as ComposerContract };
     default: return s;
   }
 }
@@ -51,10 +58,18 @@ export function reduce(s: PocketState, e: LinkEvent): PocketState {
   // Home numbers what it tells everyone. A number passed over is something this phone was never told.
   return e.epoch === s.epoch && e.seq > s.seq ? { ...next, seq: e.seq, missed: s.missed + (s.seq > 0 ? e.seq - s.seq - 1 : 0) } : next;
 }
+/** One part of a work; the newest thirty are remembered. */
+function work(s: PocketState, id: string, patch: (w: Work) => Partial<Work>): PocketState { const was = s.works[id] ?? { id, text: '', done: false }, next = { ...s.works, [id]: { ...was, ...patch(was) } }, ids = Object.keys(next); if (ids.length > 30) delete next[ids[0]!]; return { ...s, works: next }; }
+/** Home is another one now: what was under way there will never be told here. */
+const abandoned = (w: PocketState['works']): PocketState['works'] => Object.fromEntries(Object.entries(w).map(([k, v]) => [k, v.done ? v : { ...v, done: true, ok: false, lost: true, line: 'LocAI on your Mac started again before this was finished. Look there: it may be done, and it may be billed.' }]));
 function step(s: PocketState, e: LinkEvent): PocketState {
   switch (e.type) {
+    case 'make.progress': return work(s, e.body.makeId, () => ({ ...(e.body.line ? { line: e.body.line } : {}), ...(e.body.percent !== undefined ? { percent: e.body.percent } : {}) }));
+    case 'make.done': return work(s, e.body.makeId, () => ({ done: true, ok: e.body.ok, line: e.body.line, stopped: e.body.stopped, spentUsd: e.body.spentUsd, pictures: e.body.pictures ?? [] }));
+    case 'ask.delta': return work(s, e.body.askId, w => ({ text: grow(w.text, e.body.text, e.body.replace) }));
+    case 'ask.done': return work(s, e.body.askId, () => ({ done: true, ok: e.body.ok, text: e.body.text, line: e.body.line, label: e.body.label, stopped: e.body.stopped, spentUsd: e.body.spentUsd, conversation: e.body.conversation }));
     case 'upgrade': return { ...s, upgrade: e.body.who };
-    case 'welcome': return { ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}) };
+    case 'welcome': return { ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}), ...(s.epoch && s.epoch !== e.epoch ? { works: abandoned(s.works) } : {}) };
     case 'snapshot': {
       const b = e.body, had = new Map(s.turns.map(t => [t.id, t]));
       const base: PocketState = { ...s, epoch: e.epoch, seq: e.seq, turns: b.turns.map(t => ({ ...(had.get(t.id)?.asked ? { asked: had.get(t.id)!.asked } : {}), ...t })), needs: b.needs, approvals: b.approvals, notices: b.notices ?? [], chrome: b.chrome, floor: b.floor, brains: null, controls: null, today: [], errands: [], sleep: null, memory: null };

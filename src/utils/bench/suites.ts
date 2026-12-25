@@ -1129,6 +1129,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68814-s1-pocket-link.ts',
   // v6.8.8.14 s1: the app in a real browser at iPhone sizes, night and day: the install guide, every screen, talking, one yes with and without a hold, the five checks
   'tests/mounted-ui/v68814-s1-pocket-ui.tsx',
+  // v6.8.8.14 s2 Gate 0: a conversation's whole row opens it, Mini TIA keeps off its head, and her web is four signal bars while she answers his iPhone
+  'tests/mounted-ui/v68814-s2-activity-and-mobile-state.tsx',
+  // v6.8.8.14 s2 Gate B: make, ask, the Gallery and the camera from his iPhone, over the real TIA Link and LocAI's real desk: contract, limits, Zero-egress, one picture once
+  'tests/live-session/v68814-s2-pocket-worlds.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

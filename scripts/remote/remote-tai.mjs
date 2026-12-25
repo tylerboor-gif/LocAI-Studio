@@ -39,6 +39,7 @@ import { PHONE_HOLD_USD, approvalTier, createPhoneSpend } from './link-rules.mjs
 import { refuseUpgrade } from './ws-frame.mjs';
 import { LINK } from './tia-link-protocol.mjs';
 import { TICKET_PATH } from './link-tickets.mjs';
+import { LOOK_MAX_BYTES, LOOK_PATH } from './link-look.mjs';
 import { POCKET_FILES, createPocket } from './pocket-assets.mjs';
 
 export const REMOTE_PORT = 8891;
@@ -54,9 +55,9 @@ export const REMOTE_ROUTES = Object.freeze([
   'POST /remote/api/trigger', 'GET /remote/api/notices',
   // v6.8.8.13 s4: TIA Link. The line itself proves its device by signature; pairing and its answer need his login and a code or an
   // unguessable id; a ticket is one file or one finished page for one device, for two minutes.
-  'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>',
+  'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>', 'POST /link/v1/look/<id>',
 ]);
-const NO_DEVICE_ROUTES = new Set([...Object.keys(POCKET_FILES).map((path) => `GET ${path}`), 'GET /remote/legacy', 'POST /remote/api/pair', 'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>']);
+const NO_DEVICE_ROUTES = new Set([...Object.keys(POCKET_FILES).map((path) => `GET ${path}`), 'GET /remote/legacy', 'POST /remote/api/pair', 'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>', 'POST /link/v1/look/<id>']);
 const PAIR_TTL_MS = 5 * 60_000, TURN_TTL_MS = 10 * 60_000, APPROVAL_TTL_MS = 5 * 60_000, RELAY_FRESH_MS = 45_000;
 const MAX_BODY = 16 * 1024, MAX_TEXT = 4000, MAX_DEVICES = 8, ASK_WAIT_MS = 25_000, ASK_REPLY_CHARS = 420, NONCE_TTL_MS = 10 * 60_000;
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
@@ -179,7 +180,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       res.end(type === 'application/json' ? JSON.stringify(body) : body);
     };
     let url; try { url = new URL(req.url || '/', 'http://remote.invalid'); } catch { return send(400, { error: 'Bad request.' }); }
-    const path = url.pathname.replace(/\/{2,}/g, '/'), ticket = TICKET_PATH.exec(path), route = `${req.method} ${ticket ? `/link/v1/${ticket[1]}/<ticket>` : path}`;
+    const path = url.pathname.replace(/\/{2,}/g, '/'), ticket = TICKET_PATH.exec(path), route = `${req.method} ${ticket ? `/link/v1/${ticket[1]}/<ticket>` : LOOK_PATH.test(path) ? '/link/v1/look/<id>' : path}`;
     if (url.pathname !== path || path.includes('..') || path.includes('%')) { audit('refused', { route: 'malformed', reason: 'path' }); return send(404, { error: 'Not part of Remote TIA.' }); }
     const gate = authorize(req, route);
     if (!gate.ok) { audit('refused', { route: REMOTE_ROUTES.includes(route) ? route : 'other', reason: gate.reason }); return send(gate.code, { error: gate.error, reason: gate.reason }); }
@@ -191,6 +192,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       res.writeHead(f.unchanged ? 304 : 200, { ...SECURITY_HEADERS, ...f.headers }); res.end(f.body); return;
     }
     if (ticket) { if (!link || limited(`ticket:${addressOf(req)}`, 240)) return send(link ? 429 : 404, { error: 'That link has ended. Open it again from TIA.' }); return link.serveTicket(req, res, path, addressOf(req)); }
+    if (route === 'POST /link/v1/look/<id>') return takePicture(req, send, path);
     let body = {};
     if (req.method === 'POST') { const b = await readBody(req); if (b.error) return send(400, { error: 'Bad or oversized request.' }); body = b.body ?? {}; }
     // The request body is awaited: revalidate revocation/kill after it arrives, too.
@@ -317,16 +319,30 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       default: return send(404, { error: 'Not part of Remote TIA.' });
     }
   }
+  /** v6.8.8.14 s2 (Gate B2): one picture of his, to the address the line gave this phone for it. Its size and kind are looked at before a byte is read, the rest
+   *  after the last. Zero-egress, his login and whether access is on were asked first and are asked again as it lands. */
+  async function takePicture(req, send, path) {
+    const address = addressOf(req), waits = link && !limited(`look:${address}`, 60) ? link.lookWaits(path, address) : null, type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), said = Number(req.headers['content-length']);
+    const refuse = (code, error, reason) => { req.resume(); return send(code, { error, reason }); };
+    if (!waits) return refuse(404, 'That picture’s address has ended. Take it again.', 'gone');
+    if (type !== waits.type) return refuse(415, 'Only a JPEG or PNG picture can be shown to her.', 'invalid');
+    if (Number.isFinite(said) && said > LOOK_MAX_BYTES) return refuse(413, 'That picture is too large to show her (6 MB at most).', 'too-large');
+    const data = await new Promise((resolve) => { let size = 0; const parts = []; req.on('data', (b) => { size += b.length; if (size > waits.bytes) { for (const p of parts) p.fill(0); parts.length = 0; return; } parts.push(b); }); req.on('end', () => { const whole = size === waits.bytes ? Buffer.concat(parts) : null; for (const p of parts) p.fill(0); resolve(whole); }); req.on('error', () => resolve(null)); });
+    if (!state.enabled || egress()) { data?.fill(0); return send(503, { error: egress() ? zeroEgressLine(egress()) : 'Remote access is off.', reason: egress() ? 'zero-egress' : 'off' }); }
+    if (!data) return send(422, { error: 'The picture did not arrive whole. Nothing was shown to her.', reason: 'invalid' });
+    const r = link.pictureCame(path, data, address); audit('look', { device: waits.deviceId, reason: r.ok ? 'taken' : r.code });
+    return send(r.ok ? 202 : r.status ?? 409, r.ok ? r.result : { error: r.reason, reason: r.code });
+  }
   /* A3.4. `paid`: what is known of her brain now: true, false (nothing is billed), or null (it cannot be told, so it is held like a paid one). */
   const GATE = 'gate';
   /** Is there room under today's limit for one more paid turn? Null: yes, or it is not a paid one. */
   function paidGate(d) { return !link || (!pickFor(d) && link.paidNow() === false) ? null : room(); }
   function room() { const over = spend.admit(GATE); if (!over) spend.settle(GATE); else audit('refused', { reason: 'spend-cap' }); return over; }
   /** Queue one remote turn for her mind (the page's Send, the Ask TAI shortcut and TIA Link's `say` share this). */
-  function queueTurn(d, text, via, paid = false) {
+  function queueTurn(d, text, via, paid = false, picture = null) {
     const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued', via }, pick = pickFor(d);
     if (link && (pick || paid !== false)) { spend.admit(t.id); t.held = true; }
-    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}) });
+    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}), ...(picture ? { picture } : {}) });
     audit(via === 'ask' ? 'ask' : 'turn', { device: d.id }); return t;
   }
   /** The turn is over: what it cost is counted, once, held or not (her brain can change between his ask and her answer). Never begun:
@@ -507,11 +523,11 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   link?.attachRemote({ enabled: () => state.enabled && !state.loadError, device: (id) => state.devices.find((x) => x.id === id) ?? null, spend,
     seen: (id) => { const d = state.devices.find((x) => x.id === id); if (d) { d.lastSeenAt = now(); save(); audit('link', { device: id }); } }, refused: (reason) => audit('refused', { route: 'GET /link/v1', reason }),
     revoke: (id, by) => revoke(id, by), room, pickOf: (id) => picks.get(id) ?? null, pick: (id, p) => { if (p) picks.set(id, p); else picks.delete(id); }, kill: () => setEnabled(false, 'kill'), stopLooking: () => { state = { ...state, lookSenses: false }; save(); audit('look-senses', { reason: 'false' }); },
-    say(d, text, { paid }) {
+    say(d, text, { paid, picture = null }) {
       const said = clean(text, MAX_TEXT); if (!said) return { ok: false, code: 'invalid', reason: 'Nothing to send.' };
       if (tooMany()) return { ok: false, code: 'busy', reason: 'TIA is still working on your earlier messages.' };
       const over = paid === false && !pickFor(d) ? null : room(); if (over) return { ok: false, code: 'spend-cap', reason: over };
-      return { ok: true, turn: queueTurn(d, said, 'link', paid).id };
+      return { ok: true, turn: queueTurn(d, said, 'link', paid, picture).id };
     },
     /** Zero-egress went on: an answer on its way to a phone does not finish. */
     owns: (id, deviceId) => turns.get(id)?.deviceId === deviceId,

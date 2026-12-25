@@ -29,7 +29,7 @@ export function pocketPolicy(host) {
   const own = /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? ` wss://${host} ws://${host}` : '';
   return `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'${own}; img-src 'self' data: blob:; media-src 'self' blob:; worker-src 'self'; manifest-src 'self'; frame-src 'self'; font-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'`;
 }
-export const POCKET_PERMISSIONS = 'camera=(), geolocation=(), microphone=(self), publickey-credentials-create=(self), publickey-credentials-get=(self)';
+export const POCKET_PERMISSIONS = 'camera=(self), geolocation=(), microphone=(self), publickey-credentials-create=(self), publickey-credentials-get=(self)';
 
 /** Packs the app. Gives { text by entry, css, inputs } (`inputs`: the sources in it, for the tests). */
 export async function bundlePocket({ selfRoot, entries = POCKET_ENTRIES, minify = true }) {

@@ -83,6 +83,12 @@ export async function unlockGallery(pin: string): Promise<boolean> {
   return true;
 }
 
+/** v6.8.8.14 s2 (Gate B1): is this his PIN? For his iPhone's own view of the Gallery: the wall on this Mac stays as it is. */
+export async function checkGalleryPin(pin: string): Promise<boolean> {
+  if (!record || !PIN_PATTERN.test(pin)) return false;
+  return sameHash(await derivePinHash(pin, unb64(record.salt), record.iterations), record.hash);
+}
+
 /** Lock now (the Lock button, idle, the capture shield). With no PIN, hides images until "Show again". */
 export function lockGallery(reason: 'button' | 'idle' | 'capture' | 'start' = 'button') {
   if (state.configured) set({ locked: true, shielded: false });

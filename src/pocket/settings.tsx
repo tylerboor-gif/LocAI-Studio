@@ -47,7 +47,7 @@ export function Abilities() {
 
 /* ── this phone ── */
 export function ThisPhone() {
-  const p = usePocket(), { view: v } = p, l = lineWords(v), at = whereAmI(window), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false);
+  const p = usePocket(), { view: v } = p, l = lineWords(v), at = whereAmI(window), stop = p.prefs.hardStop ?? (p.prefs.hardStop === null ? null : v.composer?.limits.hardStopUsd?.start), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false);
   return <section className="view list" data-view="phone"><Top title="This iPhone" back={p.back} backTo="Brains" /><div className="scroll">
     <Row icon="phone" title={p.device.name} sub={`${l.pill}${v.line.state === 'ready' && v.line.resumed ? ` · ${v.line.resumed === 'delta' ? 'caught up where it left off' : 'has the whole picture'}` : ''}`} />
     <Row icon="key" title="Its own key" sub="Made here, and it cannot leave. Your Mac keeps the public half." />
@@ -55,6 +55,9 @@ export function ThisPhone() {
     <h2>How she looks here</h2>
     <Choice label="Light" value={p.prefs.sky} options={[['auto', 'As iOS'], ['night', 'Night'], ['day', 'Day']]} onPick={sky => p.setPrefs({ sky })} />
     <Switch label="Calm" sub="No bounce, no shimmer. Reduce Motion in iOS goes further" on={p.prefs.calm} onPress={() => p.setPrefs({ calm: !p.prefs.calm })} />
+    <Switch label="Bloops" sub={p.prefs.calm ? 'Calm keeps them quiet' : 'The composer’s drops of water. Your music goes on'} on={p.prefs.bloops && !p.prefs.calm} disabled={p.prefs.calm} onPress={() => p.setPrefs({ bloops: !p.prefs.bloops })} />
+    <h2>What one send may cost</h2>
+    <Switch label="Hard Stop" sub={stop === null ? 'Off. Only this iPhone’s daily limit holds' : stop === undefined ? 'On, at the amount LocAI starts with' : `Nothing over ${money(stop)} leaves this phone. Set the amount in the composer, by the price`} on={stop !== null} onPress={() => p.setPrefs({ hardStop: stop === null ? v.composer?.limits.hardStopUsd?.start ?? 1 : null })} />
     <h2>Checks</h2><Row icon="gauge" title="Phone checks (5 hardware tests)" sub="What this iPhone really lets a Home Screen app do" end={<Icon name="go" />} onClick={() => p.go('checks')} />
     <h2>Your Ask TAI Shortcut</h2><Row icon="note" title="The older page" sub="The Shortcut is paired and read there, in Safari: add /remote/legacy to your Mac’s address." />
     <h2>Leave</h2>

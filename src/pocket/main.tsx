@@ -15,10 +15,14 @@ import { loadPrefs, savePrefs, whereAmI, wipePrefs, type PocketPrefs } from './p
 import { InstallGuide, PairScreen } from './Pair';
 import { Now, TalkScreen, Thread, Today, waitingFor, Yes } from './screens';
 import { Abilities, Brains, Checks, ThisPhone } from './settings';
+import { Gallery, Generate, Interact, Show } from './worlds';
+import { resetComposers } from './composer';
+import { forgetWall } from './gallery';
+import { bloops } from './goo';
 import { lookOf } from './state';
 
 const VERSION = 'pocket-1';
-const SCREENS: Record<Screen, () => React.JSX.Element> = { now: Now, talk: TalkScreen, thread: Thread, today: Today, brains: Brains, abilities: Abilities, phone: ThisPhone, checks: Checks, yes: Yes };
+const SCREENS: Record<Screen, () => React.JSX.Element> = { now: Now, talk: TalkScreen, thread: Thread, today: Today, brains: Brains, abilities: Abilities, phone: ThisPhone, checks: Checks, yes: Yes, generate: Generate, interact: Interact, gallery: Gallery, show: Show };
 /** Her canvas, one for as long as the app is open. */
 function useBody(prefs: PocketPrefs, day: boolean) {
   const host = useRef<HTMLDivElement>(null), [body, setBody] = useState<TiaBody | null>(null);
@@ -44,7 +48,7 @@ function createSession(device: PocketDevice, onChange: () => void) {
   return { link, talk, lend: (f: Talk['voice'] | null) => { borrowed = f; } };
 }
 /** A paired phone, on the line. */
-function Home({ device, body, prefs, setPrefs, onGone }: { device: PocketDevice; body: TiaBody | null; prefs: PocketPrefs; setPrefs: Pocket['setPrefs']; onGone: (note: string) => void }) {
+function Home({ device, body, prefs, day, setPrefs, onGone }: { device: PocketDevice; body: TiaBody | null; prefs: PocketPrefs; day: boolean; setPrefs: Pocket['setPrefs']; onGone: (note: string) => void }) {
   const [screen, setScreen] = useState<Screen>('now'), [about, setAbout] = useState<string | null>(null), [toast, setToast] = useState<string | null>(null), [dictate, setDictate] = useState<string | null>(null), [, again] = useState(0);
   const [{ link, talk, lend }] = useState(() => createSession(device, () => again(n => n + 1)));
   const view = useSyncExternalStore(link.subscribe, link.view), talking = talk.state(), ready = view.line.state === 'ready';
@@ -70,10 +74,10 @@ function Home({ device, body, prefs, setPrefs, onGone }: { device: PocketDevice;
     const told = link.view().line.state === 'ready' ? (await Promise.race([link.send('control.set', { control: `device:${device.id}`, value: false }), new Promise<{ ok: false }>(r => setTimeout(() => r({ ok: false }), 4000))])).ok : false;
     link.stop();
     let problem = ''; try { await wipeDevice(); } catch (e) { problem = String((e as Error)?.message ?? e); }
-    wipePrefs(); try { const r = await navigator.serviceWorker?.getRegistration('/remote/'); await (await r?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* there was none */ }
+    resetComposers(); forgetWall(); wipePrefs(); try { const r = await navigator.serviceWorker?.getRegistration('/remote/'); await (await r?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* there was none */ }
     onGone(problem ? `This phone’s key could not be deleted: ${problem}` : told ? 'This phone’s key is deleted, and your Mac has removed it.' : 'This phone’s key is deleted. Your Mac could not be told: remove this phone there too, in System & Remote.');
   }, [device.id, link, onGone, talk]);
-  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, about, prefs, setPrefs, body, say, dictate, setDictate, makeSound: createSound, borrowVoice: lend, unpair }, Here = SCREENS[screen];
+  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, about, prefs, day, setPrefs, body, say, dictate, setDictate, makeSound: createSound, borrowVoice: lend, unpair }, Here = SCREENS[screen];
   return <PocketContext.Provider value={pocket}><Here key={screen} />{toast ? <p className="toast" role="status">{toast}</p> : null}</PocketContext.Provider>;
 }
 
@@ -89,7 +93,7 @@ export function PocketApp() {
   // Safari keeps the Home Screen app's storage apart. In Safari itself nothing is even looked for: no key, no database.
   useEffect(() => { if (where.standalone) void whatIsHere().then(setPhase); }, [where.standalone]);
   useEffect(() => { document.documentElement.dataset.sky = day ? 'day' : 'night'; document.querySelector('meta[name="theme-color"]')?.setAttribute('content', day ? '#f8f9fb' : '#05070f'); }, [day]);
-  useEffect(() => { document.documentElement.dataset.calm = prefs.calm ? 'yes' : 'no'; }, [prefs.calm]);
+  useEffect(() => { document.documentElement.dataset.calm = prefs.calm ? 'yes' : 'no'; bloops.enable(prefs.bloops && !prefs.calm); }, [prefs.calm, prefs.bloops]);
   // The keyboard covers the page in a Home Screen app; what stands at the bottom is lifted by as much.
   useEffect(() => { const v = window.visualViewport; if (!v) return; const on = () => document.documentElement.style.setProperty('--kb', `${Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop))}px`); v.addEventListener('resize', on); v.addEventListener('scroll', on); on(); return () => { v.removeEventListener('resize', on); v.removeEventListener('scroll', on); }; }, []);
   const [pairing, setPairing] = useState<'code' | 'words'>('code');
@@ -97,7 +101,7 @@ export function PocketApp() {
   const paired = useCallback((device: PocketDevice) => { void navigator.storage?.persist?.().catch(() => undefined); body?.ripple(); setPhase({ at: 'home', device }); }, [body]), gone = useCallback((notice: string) => setPhase({ at: 'pair', pending: null, notice }), []);
   return <main id="tia"><div className="sky" ref={host} />
     {phase.at === 'install' ? <InstallGuide ios={where.ios} onAnyway={() => { if (!where.ios) void whatIsHere().then(setPhase); }} /> : phase.at === 'pair' ? <PairScreen key={phase.notice ?? 'pair'} pending={phase.pending} notice={phase.notice ?? null} onPaired={paired} onStage={setPairing} />
-      : phase.at === 'home' ? <Home key={phase.device.id} device={phase.device} body={body} prefs={prefs} setPrefs={setPrefs} onGone={gone} /> : phase.at === 'broken' ? <section className="view pair" data-view="broken"><div className="body"><p className="hers">I can’t open my storage here.</p><p>{phase.why}</p><button type="button" className="act" onClick={() => location.reload()}>Try again</button></div></section> : null}
+      : phase.at === 'home' ? <Home key={phase.device.id} device={phase.device} body={body} prefs={prefs} day={day} setPrefs={setPrefs} onGone={gone} /> : phase.at === 'broken' ? <section className="view pair" data-view="broken"><div className="body"><p className="hers">I can’t open my storage here.</p><p>{phase.why}</p><button type="button" className="act" onClick={() => location.reload()}>Try again</button></div></section> : null}
   </main>;
 }
 

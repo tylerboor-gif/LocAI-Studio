@@ -1,8 +1,8 @@
 // ── pocket/prefs.ts (v6.8.8.14 session 1) — what only this phone is set to: her look here. Nothing of the Mac's is kept. ──
-export interface PocketPrefs { sky: 'auto' | 'night' | 'day'; calm: boolean }
+export interface PocketPrefs { sky: 'auto' | 'night' | 'day'; calm: boolean; /** v6.8.8.14 s2: the composer's drops of water */ bloops: boolean; /** his ceiling for one make or ask: dollars; null: he turned it off; undefined: LocAI's own start */ hardStop?: number | null }
 const KEY = 'tia-pocket:look:v1';
-export const PREFS: PocketPrefs = { sky: 'auto', calm: false };
-export function loadPrefs(): PocketPrefs { try { const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PocketPrefs>; return { sky: v.sky === 'night' || v.sky === 'day' ? v.sky : 'auto', calm: v.calm === true }; } catch { return PREFS; } }
+export const PREFS: PocketPrefs = { sky: 'auto', calm: false, bloops: true };
+export function loadPrefs(): PocketPrefs { try { const v = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<PocketPrefs>; return { sky: v.sky === 'night' || v.sky === 'day' ? v.sky : 'auto', calm: v.calm === true, bloops: v.bloops !== false, ...(v.hardStop === null || (typeof v.hardStop === 'number' && v.hardStop > 0) ? { hardStop: v.hardStop } : {}) }; } catch { return PREFS; } }
 export function savePrefs(p: PocketPrefs): void { try { localStorage.setItem(KEY, JSON.stringify(p)); } catch { /* for this visit only */ } }
 /** Everything this app put in the browser's small store. */
 export function wipePrefs(): void { try { for (const k of Object.keys(localStorage)) if (k.startsWith('tia-pocket:')) localStorage.removeItem(k); } catch { /* there was none */ } }

@@ -133,8 +133,9 @@ sees('without_webgl2_she_is_still_drawn', ['bodyNoGl'], 'pocket/tiaBody.ts pickP
 });
 sees('no_page_error_anywhere', [], 'every pass of the drive', () => { assert.deepEqual(r.errors, []); });
 /* The app is packed from its sources as the Mac serves it, so nothing here imports them. These are the files that were driven; a new one is named here. */
-const DRIVEN = ['src/pocket/Pair.tsx', 'src/pocket/app.ts', 'src/pocket/checks.ts', 'src/pocket/deviceKey.ts', 'src/pocket/earsWorklet.ts', 'src/pocket/link.ts', 'src/pocket/main.tsx', 'src/pocket/pairing.ts', 'src/pocket/parts.tsx', 'src/pocket/pocket.css',
-  'src/pocket/prefs.ts', 'src/pocket/screens.tsx', 'src/pocket/settings.tsx', 'src/pocket/sound.ts', 'src/pocket/state.ts', 'src/pocket/sw.ts', 'src/pocket/talk.ts', 'src/pocket/tiaBody.ts'];
+const DRIVEN = ['src/pocket/Pair.tsx', 'src/pocket/app.ts', 'src/pocket/camera.ts', 'src/pocket/checks.ts', 'src/pocket/composer.ts', 'src/pocket/deviceKey.ts', 'src/pocket/dom.ts', 'src/pocket/earsWorklet.ts', 'src/pocket/gallery.ts', 'src/pocket/goo.ts',
+  'src/pocket/link.ts', 'src/pocket/main.tsx', 'src/pocket/offer.ts', 'src/pocket/pairing.ts', 'src/pocket/parts.tsx', 'src/pocket/pocket.css', 'src/pocket/prefs.ts', 'src/pocket/rim.ts', 'src/pocket/screens.tsx', 'src/pocket/settings.tsx', 'src/pocket/sound.ts',
+  'src/pocket/state.ts', 'src/pocket/sw.ts', 'src/pocket/talk.ts', 'src/pocket/tiaBody.ts', 'src/pocket/worlds.tsx'];
 sees('the_app_that_was_driven_is_every_source_of_it', [], 'scripts/remote/pocket-assets.mjs bundlePocket; src/pocket/index.html', () => { assert.deepEqual(r.sources, [...DRIVEN].sort()); });
 
 finishEvidenceSuite('v68814-s1-pocket-ui');

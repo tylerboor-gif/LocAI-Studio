@@ -2,7 +2,7 @@
  "about": "A window holds her; a phone says something and hears the answer.",
  "device": {
   "id": "dev-fixture-say-and-answer",
-  "publicKey": "BAQG61KLkX8a8eKjEjT7zPF9VLYfs9c4G0nJ5Wh8y3KHg4WYZjJRzKtC1Fir3wrpq4TFuO9TL6SSjbH6fng8zE0"
+  "publicKey": "BI9u4fVao8HBvbhsa_bFfb5UfG8Uyf3zcjtP09B1eNwC9Hn24wUOOgHsi5HjKG5rBHIlflshzppPFdY3uVpkGdM"
  },
  "messages": [
   {
@@ -66,7 +66,11 @@
       "resume",
       "spend",
       "voice-words",
-      "voice-aloud"
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -169,7 +173,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "dLdio47wpn0qs2_yjJjeBNUNpBJ3HresPxB00d8QceoRS6_iBpItQb3jWgdHdV7oSdL3mZ23UmS9x-MWghrqmw"
+     "signature": "9ibSOk_fUpFbRI2Jup9koXJCnt9wAo38dRxlsafPwiLlZ1RoJkUyVx81MVCMgqavfCy3Hqc2WMLc_sCaAiWCMw"
     }
    }
   },
@@ -203,7 +207,11 @@
       "resume",
       "spend",
       "voice-words",
-      "voice-aloud"
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look"
      ],
      "resume": "snapshot",
      "device": "iPhone",

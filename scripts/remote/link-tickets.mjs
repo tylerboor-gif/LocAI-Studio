@@ -39,12 +39,16 @@ async function pour(res, bytes, may) {
   }
   res.end();
 }
+/** Pictures held in memory for phones, all together. */
+const HELD_BYTES = 48 * 1024 * 1024;
 export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, readFile, opened = () => {}, deviceOk }) {
   const tickets = new Map();   // ticket → { kind, deviceId, address, expiresAt, … }
-  const tidy = () => { for (const [k, t] of tickets) if (now() >= t.expiresAt) tickets.delete(k); while (tickets.size > 200) tickets.delete(tickets.keys().next().value); };
-  const issue = (t) => { tidy(); const ticket = randomBytes(32).toString('base64url'), expiresAt = now() + ttlMs; tickets.set(ticket, { ...t, expiresAt, first: true }); return { ticket, url: `/link/v1/${t.kind}/${ticket}`, expiresAt }; };
+  const tidy = () => { for (const [k, t] of tickets) if (now() >= t.expiresAt) tickets.delete(k); while (tickets.size > 200) tickets.delete(tickets.keys().next().value);
+    // What is held here in memory is the newest few pictures, never a gallery's worth.
+    let held = 0; for (const [k, t] of [...tickets].reverse()) if (t.data && (held += t.data.length) > HELD_BYTES) tickets.delete(k); };
+  const issue = (t) => { tidy(); const ticket = randomBytes(32).toString('base64url'), expiresAt = now() + ttlMs; tickets.set(ticket, { ...t, expiresAt, first: true }); if (t.data) tidy(); return { ticket, url: `/link/v1/${t.kind}/${ticket}`, expiresAt }; };
   return {
-    file: (o) => issue({ kind: 'file', ...o }), run: (o) => issue({ kind: 'run', ...o }),
+    file: (o) => issue({ kind: 'file', ...o }), /** v6.8.8.14 s2 (B1): bytes LocAI's window gave for this phone (a Gallery picture), held here for those two minutes only */ bytes: (o) => issue({ kind: 'file', ...o }), run: (o) => issue({ kind: 'run', ...o }),
     dropDevice(deviceId) { for (const [k, t] of tickets) if (!deviceId || t.deviceId === deviceId) tickets.delete(k); },
     size: () => tickets.size,
     /** Answers GET /link/v1/file/<ticket> and /run/<ticket>. Whose request it is (login, remote access, Zero-egress) was asked before. */
@@ -54,12 +58,12 @@ export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, r
       // One answer for every way it can be wrong: it says nothing about what exists.
       if (!t || t.kind !== kind || now() >= t.expiresAt || !deviceOk(t.deviceId) || (t.address && address !== t.address)) return refuse(404, 'That link has ended. Open it again from TIA.');
       if (kind === 'run') { const body = Buffer.from(sealPage(t.html), 'utf8'); if (t.first) { t.first = false; opened(t); } res.writeHead(200, { ...RUN_HEADERS, 'Content-Length': body.length }); return pour(res, body, () => deviceOk(t.deviceId)); }
-      const got = await readFile(t.shelfId, t.rel);
+      const got = t.data ? { code: 200, body: { bytes: t.data } } : await readFile(t.shelfId, t.rel);
       if (got.code !== 200) return refuse(got.code === 404 ? 404 : 403, got.body?.error ?? 'That file cannot be read now.');
       if (now() >= t.expiresAt || !deviceOk(t.deviceId)) return refuse(404, 'That link has ended. Open it again from TIA.');   // asked again after the read
-      const bytes = Buffer.from(got.body.base64, 'base64'), type = typeOfFile(t.name), range = rangeOf(req.headers.range, bytes.length);
+      const bytes = got.body.bytes ?? Buffer.from(got.body.base64, 'base64'), type = t.type ?? typeOfFile(t.name), range = rangeOf(req.headers.range, bytes.length);
       if (t.first) { t.first = false; opened(t); }
-      const headers = { ...FILE_HEADERS, 'Content-Type': type, 'Content-Disposition': `${type.startsWith('text/') || type === 'application/pdf' ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(t.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` };
+      const headers = { ...FILE_HEADERS, 'Content-Type': type, 'Content-Disposition': `${type.startsWith('text/') || type === 'application/pdf' || /^(?:image|video)\//.test(type) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(t.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` };
       if (range === 'bad') { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${bytes.length}`, 'Content-Length': 0 }); res.end(); return; }
       const part = range ? bytes.subarray(range.from, range.to + 1) : bytes;
       res.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': part.length, ...(range ? { 'Content-Range': `bytes ${range.from}-${range.to}/${bytes.length}` } : {}) });

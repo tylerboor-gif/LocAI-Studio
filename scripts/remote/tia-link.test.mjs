@@ -307,17 +307,20 @@ test('the daily limit goes down only; looking, devices and Remote access only of
 
 /* ── 7. the daily limit ── */
 const spent = async (R) => (await R.mac('state')).body.spend;
+/** The window's word that the last thing it was asked to make is done, and what it cost. */
+const made = (w, spentUsd) => w.publish('make.done', { makeId: w.asked('make').at(-1).body.id, ok: true, spentUsd });
 /** Her mind's word on what a phone's message cost. */
 const finish = async (R, w, spentUsd) => { const id = w.asked('turn').at(-1).body.id; assert.equal((await R.mac('outbox', { id, status: 'answered', reply: 'ok', spentUsd })).code, 200); };
 test('once the day’s limit is spent every paid call of a phone is refused, and nothing else', async () => {
   const R = await rig(), d = await pair(R), c = composer();
   const bearer = await startPair(R, { name: 'Shortcut' }, '/remote/api/pair'), auth = phoneHeaders({ Authorization: `Bearer ${bearer.json.token}` });
-  const w = await windowLine(R, { capabilities: ['generate', 'interact'], answers: { make: () => ({ ok: true, result: { spentUsd: 0 } }) } });
+  const w = await windowLine(R, { capabilities: ['generate', 'interact'] });
   await w.publish('brains', brains(true)); await w.publish('composer', c);
   const line = await phone(R, d);
   assert.equal((await spent(R)).capUsd, PHONE_CAP_DEFAULT_USD);
   assert.equal((await line.ask('make', { contract: c.contract, request: {} })).ok, true);
-  assert.equal((await spent(R)).spentUsd, 0, 'free costs nothing');
+  await made(w, 0);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0, 0], 'free costs nothing');
   assert.equal((await line.ask('say', { text: 'hello' })).ok, true); await sync(w);
   await finish(R, w, 5);
   assert.equal((await spent(R)).spentUsd, 5);
@@ -342,29 +345,39 @@ test('TIA Home’s brain is never refused; 0 is no limit', async () => {
   for (let i = 0; i < 2; i++) assert.equal((await line.ask('say', { text: 'at home' })).ok, true);
   assert.equal((await spent(R)).heldUsd, 0);
   await R.mac('settings', { remoteDailySpendCapUsd: 0 });
-  const w = await windowLine(R, { capabilities: ['generate'], answers: { make: () => ({ ok: true, result: { spentUsd: 900 } }) } }), c = composer();
+  const w = await windowLine(R, { capabilities: ['generate'] }), c = composer();
   await w.publish('composer', c);
-  for (let i = 0; i < 3; i++) assert.equal((await line.ask('make', { contract: c.contract, request: {} })).ok, true);
+  for (let i = 0; i < 3; i++) { assert.equal((await line.ask('make', { contract: c.contract, request: {} })).ok, true); await made(w, 900); }
+  assert.equal((await spent(R)).spentUsd, 2700, 'counted, and never limited');
 });
 test('several at once cannot all pass on the last dollar; an unknown cost counts as its hold; open calls are counted after a restart', async () => {
-  const R = await rig(), d = await pair(R), c = composer(), waiting = [];
-  const w = await windowLine(R, { capabilities: ['generate'], answers: { make: () => new Promise((r) => waiting.push(r)) } });
+  const R = await rig(), d = await pair(R), c = composer();
+  let usd = 4.5;
+  const w = await windowLine(R, { capabilities: ['generate'], answers: { 'work.quote': () => ({ ok: true, result: { usd } }) } });
   await w.publish('composer', c);
   const line = await phone(R, d), make = () => line.ask('make', { contract: c.contract, request: {} });
-  const first = make(); await until(() => waiting.length === 1, 'the first'); waiting.shift()({ ok: true, result: { spentUsd: 4.5 } }); await first;
-  const four = [make(), make(), make(), make()];
-  await until(() => waiting.length === 2 && line.of('ack').length === 3, 'two held, two refused');
-  assert.equal((await spent(R)).heldUsd, 0.5);
-  waiting.shift()({ ok: true });   // nobody says what it cost
-  await until(() => line.of('ack').length === 4, 'one settled');
-  assert.equal((await spent(R)).spentUsd, 4.75);
-  assert.equal(line.of('ack').filter((m) => m.body.code === 'spend-cap').length, 2);
+  assert.equal((await make()).ok, true);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0, 4.5], 'exactly what LocAI says it costs is held, before anything is known');
+  await made(w, 4.5);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [4.5, 0]);
+  usd = 0.75;
+  const over = await make();
+  assert.deepEqual([over.code, /\$0\.75.*\$0\.50 left/.test(over.reason)], ['spend-cap', true], over.reason);
+  assert.equal(w.asked('make').length, 1, 'what does not fit is never begun');
+  usd = null;   // LocAI does not say what these cost
+  const before = line.of('ack').length;
+  for (let i = 0; i < 4; i++) line.send('make', { contract: c.contract, request: {} });
+  await line.until(() => line.of('ack').length === before + 4, 'four answers');
+  assert.deepEqual(line.of('ack').slice(before).map((m) => m.body.code ?? 'begun').sort(), ['begun', 'begun', 'spend-cap', 'spend-cap'], 'two held, two refused');
+  assert.equal(w.asked('make').length, 3);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [4.5, 0.5]);
+  await w.publish('make.done', { makeId: w.asked('make')[1].body.id, ok: true });   // nobody says what it cost
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [4.75, 0.25]);
   assert.equal(JSON.parse(readFileSync(join(R.dir, 'state.json'), 'utf8')).remoteSpend.usd, 4.75);
   // The launcher ends with one still open: the files as they are then are what the next one reads.
   const dir = mkdtempSync(join(tmpdir(), 'tia-link-')); copyFileSync(join(R.dir, 'state.json'), join(dir, 'state.json'));
-  waiting.shift()({ ok: true, result: { spentUsd: 0 } }); await Promise.all(four);
   const R2 = await rig({ dir, setup: false }); R2.t = R.t;
-  assert.equal((await spent(R2)).spentUsd, 5);
+  assert.deepEqual([(await spent(R2)).spentUsd, (await spent(R2)).heldUsd], [5, 0]);
 });
 
 /* ── 8. approvals ── */

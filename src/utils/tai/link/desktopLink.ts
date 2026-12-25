@@ -12,6 +12,7 @@
 import { APP_VERSION } from '../../../types';
 import { taiPrefChangedElsewhere } from '../prefsStore';
 import { hubLinkDesk, subscribeHubLinkDesk } from '../controls/seam';
+import { askWorlds } from './worlds';
 import { createTiaLinkClient, type LinkStatus } from './client';
 import { watchComposer } from './composerContract';
 import { createLinkMind, type LinkMindDeps } from './mindSide';
@@ -74,7 +75,7 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
     const desk = hubLinkDesk();
     if (kind === 'verdict') return desk ? desk.verdict(b as never) as Promise<MindAnswer> : null;
     if (kind === 'run') return desk ? desk.open(b as never).then((r): MindAnswer => ('html' in r ? { ok: true, result: { html: r.html, title: r.title } } : { ok: false, code: 'refused', reason: r.reason })) : null;
-    return null;   // `make` and `ask` come with v6.8.8.14's phone
+    return askWorlds(kind, b, (type, body) => publish(type, body));   // v6.8.8.14 s2 (Gate B1): a make, an ask, the Gallery
   };
   const composer = o.composer === false ? null : watchComposer(() => composerChanged?.());
   let composerChanged: (() => void) | null = null;

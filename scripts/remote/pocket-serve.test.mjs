@@ -113,7 +113,7 @@ test('gzip when accepted, the same bytes unzipped; the same ETag gives 304', asy
 
 test('the bundle is the phone’s own: no Node, none of LocAI’s screens or stores, nothing loaded from elsewhere', async () => {
   const b = await bundled;
-  const allowed = [/^src\/pocket\//, /^contracts\//, /^scripts\/remote\/[^/]+\.mjs$/, /^src\/utils\/tai\/link\/(client|protocol)\.ts$/, /^src\/utils\/tai\/pcmResampler\.ts$/, /^src\/components\/tai\/(taiModel|horizon\/horizonBus)\.ts$/, /^node_modules\/(react|react-dom|scheduler)\//, /^<define:/];
+  const allowed = [/^src\/pocket\//, /^contracts\//, /^scripts\/remote\/[^/]+\.mjs$/, /^src\/utils\/tai\/link\/(client|protocol|composerMath)\.ts$/, /^src\/utils\/tai\/pcmResampler\.ts$/, /^src\/components\/tai\/(taiModel|horizon\/horizonBus)\.ts$/, /^node_modules\/(react|react-dom|scheduler)\//, /^<define:/];
   assert.deepEqual(b.inputs.filter((i) => !allowed.some((a) => a.test(i))), []);
   const code = [b.app, b.ears, b.sw].join('\n');
   assert.ok(!/["'`]node:[a-z_/]+["'`]|\brequire\(["'`]/.test(code), 'no Node import');

@@ -22,7 +22,7 @@ const freePort = async () => { const s = createServer(); const port = await list
 /** `pocket`: the packed app, shared by the rigs of one run so it is packed once. */
 export async function startRig({ pocket } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'locai-pocket-app-')), inner = await freePort();
-  const S = { zero: null, mac: null, voiceDead: false, settled: [], controls: [] }, cards = new Map(), ears = createRemoteEars();
+  const S = { zero: null, mac: null, voiceDead: false, settled: [], controls: [], /** v6.8.8.14 s2: while ./window.mjs holds her, what she says goes by it */ say: null, pictures: [] }, cards = new Map(), ears = createRemoteEars();
   let link, remote, heard = 0;
   const invoke = async (op, a) => {
     const bad = c => { if (c) throw Object.assign(new Error(REMOTE_PROBLEMS[c]), { code: c }); }, now = Date.now();
@@ -41,7 +41,7 @@ export async function startRig({ pocket } = {}) {
   const mind = { available: () => true, async ask(kind, b) {
     if (kind === 'turn') {
       await pause(0);
-      const turnId = `t-${b.id}`, responseId = `r-${b.id}`, say = (t, x) => link.fromHome(t, x);
+      const turnId = `t-${b.id}`, responseId = `r-${b.id}`, say = (t, x) => (S.say ?? ((a, c) => link.fromHome(a, c)))(t, x); if (b.picture) S.pictures.push(b.picture);
       say('turn.user', { turnId, text: b.text, from: `from ${b.deviceName}`, asked: b.id, where: 'home', startedAt: Date.now() });
       say('response.started', { responseId, turnId, where: 'home', startedAt: Date.now() });
       await pause(300); say('response.route', { responseId, label: 'Qwen, on your Mac', onThisMac: true });
@@ -85,9 +85,9 @@ export async function startRig({ pocket } = {}) {
   fill(link);
 
   return {
-    url: `http://127.0.0.1:${port}/remote/`, state: S,
+    url: `http://127.0.0.1:${port}/remote/`, state: S, /** v6.8.8.14 s2: for ./window.mjs */ link, remote, mind,
     code: async () => (await mac('pair/start', {})).code,
-    mac: () => mac('state'),
+    mac: () => mac('state'), /** v6.8.8.14 s2: a setting of his on the Mac, e.g. the phone's daily limit */ set: body => mac('settings', body),
     confirm: id => mac('pair/confirm', { id, match: true }),
     card(id, kind = 'plain') { const c = CARDS[kind]; cards.set(id, c); const at = Date.now(); link.fromHome('approval.asked', { requestId: id, ...c, shown: '', tier: 'unknown', macOnly: true, at, expiresAt: at }); },
     settleElsewhere: id => link.fromHome('approval.settled', { requestId: id, outcome: 'approved', by: 'your Mac' }),

@@ -20,7 +20,7 @@ export function Now() {
   useLayoutEffect(() => { const e = main.current; if (!e) return; const look = () => setTall(e.scrollHeight > e.clientHeight + 1); look(); if (typeof ResizeObserver === 'undefined') return; const r = new ResizeObserver(look); r.observe(e); for (const c of e.children) r.observe(c); return () => r.disconnect(); });
   const next = v.today[0], busyMac = ready && v.floor.holder === 'mac' && ['listening', 'transcribing'].includes(v.visual);
   const line = !ready ? (l.tone === 'shut' ? 'I can’t reach home from here, boss.' : v.home ? 'One moment. I’m finding home again.' : 'One moment. I’m finding home.') : w.count === 1 ? `${hello}, boss. One thing needs you.` : w.count > 1 ? `${hello}, boss. ${COUNT[w.count] ?? w.count} things need you.` : liveReply(v) ? 'I’m in the middle of an answer.' : `${hello}, boss.`;
-  return <section className="view now" data-view="now" onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={e => { const d = drag.current; drag.current = null; if (!d) return; const dy = e.clientY - d.y; if (Math.abs(dy) > 70 && Math.abs(e.clientX - d.x) < 60) go(dy > 0 ? 'today' : 'thread'); }}>
+  return <section className="view now" data-view="now" onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={e => { const d = drag.current; drag.current = null; if (!d) return; const dy = e.clientY - d.y, dx = e.clientX - d.x; if (Math.abs(dy) > 70 && Math.abs(dx) < 60) go(dy > 0 ? 'today' : 'thread'); else if (Math.abs(dx) > 80 && Math.abs(dy) < 60) go(dx > 0 ? 'generate' : 'interact'); }}>
     <div className="bar"><button type="button" className="pill" onClick={() => go('today')}>Today{w.count ? <span className="n" aria-label={`${w.count} waiting`}>{w.count}</span> : null}</button>
       <button type="button" className={`pill line ${l.tone}`} onClick={() => go('brains')} aria-label={`${l.pill}. Brains and settings`}><i className="dot" aria-hidden="true" /><span>{l.pill}</span></button></div>
     <h1 className="sr">TIA</h1><div className={`now-main ${tall ? 'tall' : ''}`} ref={main}><Hers className="hello">{line}</Hers>
@@ -28,10 +28,11 @@ export function Now() {
     {ready && first ? <button type="button" className="need" onClick={() => go('yes', first.requestId)}><b>{titleOf(first)}</b><span>{first.macOnly ? 'Look at it here, answer it on your Mac' : 'Look, then say yes or no'}</span><Icon name="go" /></button>
       : ready && other ? <button type="button" className="need" onClick={() => go('today')}><b>{other.line}</b><span>Open it on your Mac</span><Icon name="go" /></button> : null}
     {ready ? <p className="after">{next ? `${next.kind === 'yours' ? 'On your list' : next.kind === 'hers' ? 'On mine' : 'Noted'}: ${next.line}` : busyMac ? 'Your Mac is listening to you now.' : v.errands.length ? `I’m on: ${v.errands[0]!.line}` : ''}</p> : null}</div>
+    <button type="button" className="side l" onClick={() => go('generate')}><i aria-hidden="true" />Generate</button><button type="button" className="side r" onClick={() => go('interact')}>Interact<i aria-hidden="true" /></button>
     <div className="limb">
-      <button type="button" className="round" onClick={() => go('thread')} aria-label="Type to TIA"><Icon name="keys" /></button>
+      <div className="duo"><button type="button" className="round" onClick={() => go('thread')} aria-label="Type to TIA"><Icon name="keys" /></button></div>
       <button type="button" className="talkto" disabled={!ready} onClick={() => { go('talk'); void p.talk.start(); }}><b>{ready ? 'Tap to talk' : 'Not connected'}</b><small>{ready ? 'your Mac hears you through this phone' : l.tone === 'shut' ? 'the line is shut' : 'the line comes back by itself'}</small></button>
-      <button type="button" className="round" onClick={() => go('brains')} aria-label="Brains, abilities and this iPhone"><Icon name="brain" /></button>
+      <div className="duo"><button type="button" className="round" onClick={() => go('show')} aria-label="Show TIA something with the camera"><Icon name="cam" /></button><button type="button" className="round" onClick={() => go('brains')} aria-label="Brains, abilities and this iPhone"><Icon name="brain" /></button></div>
     </div>
   </section>;
 }
