@@ -1125,6 +1125,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68813-z0-one-source-ability.tsx',
   // v6.8.8.13 Gate Z.0.3: a cloud voice he picked is checked by itself: picked during a conversation, already picked at start, back on the page, its key named later
   'tests/mounted-ui/v68813-z0-gpt-live-first-pick.tsx',
+  // v6.8.8.14 s1 A2, B1, C (security, privacy): TIA's Home Screen app against the real launcher: its key, three words and their abort, say, Stop, brains, tightening only, one pair of ears, a Mute that shuts the microphone (the launcher's half: scripts/remote/pocket-serve.test.mjs, phone-voice.test.mjs)
+  'tests/live-session/v68814-s1-pocket-link.ts',
+  // v6.8.8.14 s1: the app in a real browser at iPhone sizes, night and day: the install guide, every screen, talking, one yes with and without a hold, the five checks
+  'tests/mounted-ui/v68814-s1-pocket-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

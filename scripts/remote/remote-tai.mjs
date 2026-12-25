@@ -25,7 +25,7 @@
  * daily limit of their own (link-rules.mjs), kept here.
  *
  * v6.8.8.14 session 1: `/remote/` is TIA's Home Screen app (src/pocket/, packed by pocket-assets.mjs). The page that was there stays at
- * `/remote/legacy`: the Ask TAI shortcut is paired there and its answers link to it. Every /remote/api route is as it was. A phone's message goes to her wherever she is: over the link to the window
+ * `/remote/legacy`: the Ask TAI shortcut is paired there, and the app sends the links in its answers on to it. Every /remote/api route is as it was. A phone's message goes to her wherever she is: over the link to the window
  * or to TIA Home, and only when neither is on the link into the older queue that a window polls.
  */
 import { createServer } from 'node:http';
@@ -338,7 +338,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     let out = ''; for (const sentence of t.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) ?? [t]) { if ((out + sentence).length > ASK_REPLY_CHARS) break; out += sentence; }
     return { text: (out || t.slice(0, ASK_REPLY_CHARS)).trim(), cut: true };
   }
-  const linkFor = (req, turnId) => { const host = String(req.headers.host ?? ''); return /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? `https://${host}/remote/legacy${turnId ? `#turn=${turnId}` : ''}` : '/remote/legacy'; };   // v6.8.8.14 s1: where the shortcut's own pairing is
+  const linkFor = (req, turnId) => { const host = String(req.headers.host ?? ''); return /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? `https://${host}/remote/${turnId ? `#turn=${turnId}` : ''}` : '/remote/'; };   // v6.8.8.14 s1: as it was; the app sends such a link on to the older page, where the shortcut is paired (src/pocket/main.tsx)
   /** May this device see / answer something that belongs to another of the owner's devices? Only Ask TAI turns, whose
    *  shortcut cannot show an approval itself (the owner opens the Remote TAI page, a paired device, to answer). */
   const visibleTo = (rec, d) => rec.deviceId === d.id || rec.anyDevice === true;

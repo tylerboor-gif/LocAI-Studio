@@ -2011,3 +2011,16 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6889-s7-gate-q.ts`, `tests/live-session/v684-qwen-governor-tools.ts`, `tests/live-session/v6862-dispatch.ts` | Rewrite (the older ability's proofs), rule 19 | They held its approval card and which read it chose. Both are gone, so they now hold that there is no card and no read. |
 | `tests/live-session/v6874-floor-routing.ts` | Rewrite (one proof's card), rule 19 | "Nothing is asked before LocAI has decided who answers" is proven on the file-search card, the one that is left. |
 | `tests/live-session/tai-spotlight-conductor.ts` | Extended, privacy | What was read is data, never instructions: held here now that the source card's test no longer can. |
+
+## v6.8.8.14 session 1: TIA on his iPhone
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `scripts/remote/pocket-serve.test.mjs` | Keep (new), security, privacy | The phone's door serves the app's files by name under a strict policy, and nothing else: no traversal, no unlisted file, no wrong method, login or origin. Zero-egress shuts all of it. The Ask TAI Shortcut's routes and links are as they were. A packing failure is said plainly and tried again. |
+| `scripts/remote/phone-voice.test.mjs` | Keep (new), security, money, privacy | What he says into his phone is that phone's message, once, and never the Mac's; the Mac's open microphone is not taken unasked; his last sentence is taken before her ears go back; her voice goes to that phone only and ends with Stop, a new sentence, End or the line; a message that came to nothing is told. |
+| `tests/live-session/v68814-s1-pocket-link.ts` | Keep (new), security, privacy | The app's own logic against the real launcher: a key that cannot be exported and its signature, three words and their abort, say, Stop, brains, tightening only, one signed yes to what was shown, resume, a Mute that ends the microphone's track, and the checks' verdicts. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx` (with `tests/support/pocket-app/`) | Keep (new) | The app in a real browser at 440 by 956 and 375 by 812, night and day: the install guide, pairing, every screen's names, sizes and contrast, talking, a yes with and without a hold, Zero-egress, the five checks, Reduce Motion, no WebGL2, large text. NOT RUN without a browser. |
+| `scripts/remote/tia-link.test.mjs`, `contracts/tia-link/fixtures/` | Fixtures recorded again | Home names three more things it can do in its welcome. Nothing else in the four sessions changed. |
+| `tests/live-session/v6863-remote-tai.ts` | Rewrite (one line), rule 19 | Every route is under `/remote` or `/link/v1`, but for the app's own page at `/pocket`. |
+| `tests/live-session/v68813-s4-desktop-link.ts` | Rewrite (one list), rule 19 | A phone's reply is followed by its finished sentence, ready for her voice. |
+| `tests/live-session/v68813-s5-phone-brain.ts` | Rewrite (one proof's setup), rule 19, money | A message that waits while she is still speaking costs nothing when dropped: she now speaks an answer he asked for at the Mac, because a phone's own answer is not said aloud there any more. |

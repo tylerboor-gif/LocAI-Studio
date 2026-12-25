@@ -444,12 +444,13 @@ await proof('a_read_of_the_spend_rows_while_a_retry_is_written_keeps_each_rows_t
 }));
 
 await proof('a_message_dropped_while_it_waits_for_her_voice_gives_its_hold_back_and_costs_nothing', 'remoteRelay.ts handle (ended, over); sessionController.ts sendTyped', () => quickLooks(async () => {
-  fresh(); voice.lasting = true;   // her answer is written, and the Mac goes on saying it aloud
+  /* v6.8.8.14 s1 (rule 19): the answer she is still saying is to what he asked at the Mac. A phone's own answer is not said aloud there any more. */
+  fresh(); voice.lasting = true; chooseAtMac(MAC);
   const controller = createTaiController({});
-  const a = runnerOn(controller, 120_000), b = runnerOn(controller, -1);
+  const b = runnerOn(controller, -1);
   try {
     await controller.start('qwen-apple', { capture: false });
-    await a.send('rt-one', Q[0]!, choiceOf(PHONE));
+    const atMac = await controller.submitTyped(Q[0]!); assert.equal(atMac.outcome, 'accepted');
     await until(() => controller.getSnapshot().state === 'speaking', 'she is still speaking');
     await b.send('rt-two', Q[1]!, choiceOf(PHONE));
     const two = () => launch.outbox.filter(x => x.id === 'rt-two');
@@ -459,7 +460,7 @@ await proof('a_message_dropped_while_it_waits_for_her_voice_gives_its_hold_back_
     assert.deepEqual(two().slice(1), [{ id: 'rt-two', cost: true }], 'nothing was billed');
     assert.equal(launch.claude.length, 1); assert.equal(paidSpendRows().length, 1);
     assert.equal(controller.getSnapshot().turns.filter(t => t.role === 'user').length, 1, 'it never began');
-  } finally { a.runner.stop(); b.runner.stop(); await controller.stop(); }
+  } finally { b.runner.stop(); await controller.stop(); }
 }));
 
 await proof('the_macs_paid_brain_put_away_while_a_phones_slow_reply_is_written_is_still_counted_once', 'remoteRelay.ts handle (paid asked as it is taken)', () => quickLooks(async () => {

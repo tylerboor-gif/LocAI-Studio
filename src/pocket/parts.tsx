@@ -40,7 +40,7 @@ export function HoldToConfirm({ children, confirm, onConfirm, busy = false, onHo
   const [p, setP] = useState(0), [asking, setAsking] = useState(false), held = useRef({ on: false, at: 0, p: 0, raf: 0, done: false, wasHold: false }), sure = useRef<HTMLButtonElement>(null);
   const say = (v: number) => { held.current.p = v; setP(v); onHold?.(v); };
   const step = (t: number) => {
-    const h = held.current, dt = Math.min(50, t - h.at); h.at = t; const v = Math.max(0, Math.min(1, h.p + (h.on ? dt / HOLD_MS : -dt / 260))); say(v);
+    const h = held.current, dt = Math.min(250, t - h.at); h.at = t; const v = Math.max(0, Math.min(1, h.p + (h.on ? dt / HOLD_MS : -dt / 260))); say(v);
     if (v >= 1 && !h.done) { h.done = true; h.on = false; h.raf = 0; say(0); onConfirm(); return; }
     h.raf = h.on || v > 0 ? requestAnimationFrame(step) : 0;
   };

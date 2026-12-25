@@ -21,7 +21,7 @@ export interface TalkState {
   /** her words are shown and not heard, and why */ silent: string | null; level: number;
 }
 export const TALK_OFF: TalkState = Object.freeze({ phase: 'off', muted: false, open: false, hearing: '', asked: null, replyId: null, busy: null, why: null, mic: null, silent: null, level: 0 }) as TalkState;
-export const RATE = 16_000, STALL_MS = 4000, KEEP_MS = 3000, NO_VOICE_MS = 8000;
+export const RATE = 16_000, STALL_MS = 4000, KEEP_MS = 3000, NO_VOICE_MS = 15_000;   // her voice model may have to load first
 type VoiceEvent = Extract<LinkEvent, { type: 'voice.go' | 'voice.busy' | 'voice.ack' | 'voice.heard' | 'voice.said' }>;
 export interface TalkLink { send(type: 'voice.start' | 'voice.end', body: Record<string, unknown>): Promise<Ack>; tell(type: 'voice.sound' | 'voice.keepalive', body: Record<string, unknown>): boolean; spoken(text: string, asked: string): void; stopReply(responseId: string): Promise<Ack> }
 export interface TalkOptions { link: TalkLink; sound: () => Sound; onChange: () => void; /** The hardware check: nothing heard becomes a message (checks.ts). */ check?: boolean; onPiece?: (pcm: Int16Array, level: number) => void; onAck?: (seq: number) => void; now?: () => number; every?: (f: () => void, ms: number) => unknown; stopEvery?: (t: never) => void }

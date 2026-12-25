@@ -32,19 +32,21 @@ function useDay(sky: PocketPrefs['sky']): boolean {
   return sky === 'day' || (sky === 'auto' && light);
 }
 
+/** The line and the voice of one paired phone, for as long as it is paired. */
+function createSession(device: PocketDevice, onChange: () => void) {
+  let borrowed: Talk['voice'] | null = null;   // the microphone check, while it runs
+  const link: PocketLink = createPocketLink({ device, version: VERSION, onVoice: e => (borrowed ?? talk.voice)(e), onEvent: e => {
+    if (e.type === 'turn.failed') talk.failed(e.body.asked, e.body.reason);
+    if (e.type === 'response.completed' || e.type === 'response.cancelled') { const s = talk.state(), v = link.view(), i = v.turns.findIndex(t => t.asked === s.asked); if (s.asked && i >= 0 && v.turns.slice(i + 1).some(t => t.responseId === e.body.responseId)) talk.replyDone(s.asked); }
+    if (e.type === 'needs.cleared') tellWorker({ tia: 'settled', ids: e.body.ids }); if (e.type === 'approval.settled') tellWorker({ tia: 'settled', ids: [e.body.requestId] });
+  } });
+  const talk = createTalk({ link: link as never, sound: createSound, onChange });
+  return { link, talk, lend: (f: Talk['voice'] | null) => { borrowed = f; } };
+}
 /** A paired phone, on the line. */
 function Home({ device, body, prefs, setPrefs, onGone }: { device: PocketDevice; body: TiaBody | null; prefs: PocketPrefs; setPrefs: Pocket['setPrefs']; onGone: (note: string) => void }) {
-  const [screen, setScreen] = useState<Screen>('now'), [about, setAbout] = useState<string | null>(null), [toast, setToast] = useState<string | null>(null), [dictate, setDictate] = useState<string | null>(null), [, again] = useState(0), borrowed = useRef<Talk['voice'] | null>(null);
-  const { link, talk } = useMemo(() => {
-    let talk!: Talk;
-    const link: PocketLink = createPocketLink({ device, version: VERSION, onVoice: e => (borrowed.current ?? talk.voice)(e), onEvent: e => {
-      if (e.type === 'turn.failed') talk.failed(e.body.asked, e.body.reason);
-      if (e.type === 'response.completed' || e.type === 'response.cancelled') { const s = talk.state(), v = link.view(), i = v.turns.findIndex(t => t.asked === s.asked); if (s.asked && i >= 0 && v.turns.slice(i + 1).some(t => t.responseId === e.body.responseId)) talk.replyDone(s.asked); }
-      if (e.type === 'needs.cleared') tellWorker({ tia: 'settled', ids: e.body.ids }); if (e.type === 'approval.settled') tellWorker({ tia: 'settled', ids: [e.body.requestId] });
-    } });
-    talk = createTalk({ link: link as never, sound: createSound, onChange: () => again(n => n + 1) });
-    return { link, talk };
-  }, [device]);
+  const [screen, setScreen] = useState<Screen>('now'), [about, setAbout] = useState<string | null>(null), [toast, setToast] = useState<string | null>(null), [dictate, setDictate] = useState<string | null>(null), [, again] = useState(0);
+  const [{ link, talk, lend }] = useState(() => createSession(device, () => again(n => n + 1)));
   const view = useSyncExternalStore(link.subscribe, link.view), talking = talk.state(), ready = view.line.state === 'ready';
   useEffect(() => { link.start(); return () => { void talk.end(); link.stop(); }; }, [link, talk]);
   useEffect(() => { const on = () => { if (document.visibilityState === 'hidden') talk.hidden(); }; document.addEventListener('visibilitychange', on); window.addEventListener('pagehide', on); return () => { document.removeEventListener('visibilitychange', on); window.removeEventListener('pagehide', on); }; }, [talk]);
@@ -71,27 +73,30 @@ function Home({ device, body, prefs, setPrefs, onGone }: { device: PocketDevice;
     wipePrefs(); try { const r = await navigator.serviceWorker?.getRegistration('/remote/'); await (await r?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* there was none */ }
     onGone(problem ? `This phone’s key could not be deleted: ${problem}` : told ? 'This phone’s key is deleted, and your Mac has removed it.' : 'This phone’s key is deleted. Your Mac could not be told: remove this phone there too, in System & Remote.');
   }, [device.id, link, onGone, talk]);
-  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, about, prefs, setPrefs, body, say, dictate, setDictate, makeSound: createSound, borrowVoice: f => { borrowed.current = f; }, unpair }, Here = SCREENS[screen];
+  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, about, prefs, setPrefs, body, say, dictate, setDictate, makeSound: createSound, borrowVoice: lend, unpair }, Here = SCREENS[screen];
   return <PocketContext.Provider value={pocket}><Here key={screen} />{toast ? <p className="toast" role="status">{toast}</p> : null}</PocketContext.Provider>;
 }
 
 function tellWorker(m: unknown) { try { navigator.serviceWorker?.controller?.postMessage(m); } catch { /* there is none */ } }
 type Phase = { at: 'opening' } | { at: 'install' } | { at: 'pair'; pending: PocketDevice | null; notice?: string } | { at: 'home'; device: PocketDevice } | { at: 'broken'; why: string };
+/** Paired, half paired, or neither. */
+async function whatIsHere(): Promise<Phase> {
+  try { const d = await loadDevice(); return d?.state === 'paired' ? { at: 'home', device: d } : { at: 'pair', pending: d && (d.until ?? 0) + 60_000 > Date.now() ? d : null }; } catch (e) { return { at: 'broken', why: String((e as Error)?.message ?? e) }; }
+}
 export function PocketApp() {
-  const where = useMemo(() => whereAmI(window), []), [phase, setPhase] = useState<Phase>({ at: 'opening' }), [prefs, keep] = useState<PocketPrefs>(loadPrefs), day = useDay(prefs.sky), { host, body } = useBody(prefs, day);
+  const where = useMemo(() => whereAmI(window), []), [phase, setPhase] = useState<Phase>(() => ({ at: where.standalone ? 'opening' : 'install' })), [prefs, keep] = useState<PocketPrefs>(loadPrefs), day = useDay(prefs.sky), { host, body } = useBody(prefs, day);
   const setPrefs = useCallback((p: Partial<PocketPrefs>) => keep(x => { const n = { ...x, ...p }; savePrefs(n); return n; }), []);
-  const open = useCallback(async () => { try { const d = await loadDevice(); if (d?.state === 'paired') setPhase({ at: 'home', device: d }); else setPhase({ at: 'pair', pending: d && (d.until ?? 0) + 60_000 > Date.now() ? d : null }); } catch (e) { setPhase({ at: 'broken', why: String((e as Error)?.message ?? e) }); } }, []);
   // Safari keeps the Home Screen app's storage apart. In Safari itself nothing is even looked for: no key, no database.
-  useEffect(() => { if (where.standalone) void open(); else setPhase({ at: 'install' }); }, [where.standalone, open]);
+  useEffect(() => { if (where.standalone) void whatIsHere().then(setPhase); }, [where.standalone]);
   useEffect(() => { document.documentElement.dataset.sky = day ? 'day' : 'night'; document.querySelector('meta[name="theme-color"]')?.setAttribute('content', day ? '#f8f9fb' : '#05070f'); }, [day]);
   useEffect(() => { document.documentElement.dataset.calm = prefs.calm ? 'yes' : 'no'; }, [prefs.calm]);
   // The keyboard covers the page in a Home Screen app; what stands at the bottom is lifted by as much.
   useEffect(() => { const v = window.visualViewport; if (!v) return; const on = () => document.documentElement.style.setProperty('--kb', `${Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop))}px`); v.addEventListener('resize', on); v.addEventListener('scroll', on); on(); return () => { v.removeEventListener('resize', on); v.removeEventListener('scroll', on); }; }, []);
   const [pairing, setPairing] = useState<'code' | 'words'>('code');
   useEffect(() => { if (phase.at === 'home') return; body?.sit('pair'); body?.look(phase.at === 'pair' && pairing === 'words' ? 'needs' : 'alone'); }, [body, phase.at, pairing]);
-  const paired = useCallback((device: PocketDevice) => { body?.ripple(); setPhase({ at: 'home', device }); }, [body]), gone = useCallback((notice: string) => setPhase({ at: 'pair', pending: null, notice }), []);
+  const paired = useCallback((device: PocketDevice) => { void navigator.storage?.persist?.().catch(() => undefined); body?.ripple(); setPhase({ at: 'home', device }); }, [body]), gone = useCallback((notice: string) => setPhase({ at: 'pair', pending: null, notice }), []);
   return <main id="tia"><div className="sky" ref={host} />
-    {phase.at === 'install' ? <InstallGuide ios={where.ios} onAnyway={() => { if (!where.ios) void open(); }} /> : phase.at === 'pair' ? <PairScreen key={phase.notice ?? 'pair'} pending={phase.pending} notice={phase.notice ?? null} onPaired={paired} onStage={setPairing} />
+    {phase.at === 'install' ? <InstallGuide ios={where.ios} onAnyway={() => { if (!where.ios) void whatIsHere().then(setPhase); }} /> : phase.at === 'pair' ? <PairScreen key={phase.notice ?? 'pair'} pending={phase.pending} notice={phase.notice ?? null} onPaired={paired} onStage={setPairing} />
       : phase.at === 'home' ? <Home key={phase.device.id} device={phase.device} body={body} prefs={prefs} setPrefs={setPrefs} onGone={gone} /> : phase.at === 'broken' ? <section className="view pair" data-view="broken"><div className="body"><p className="hers">I can’t open my storage here.</p><p>{phase.why}</p><button type="button" className="act" onClick={() => location.reload()}>Try again</button></div></section> : null}
   </main>;
 }

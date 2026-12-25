@@ -65,8 +65,7 @@ export function ThisPhone() {
 /* ── the five checks ── */
 const ABOUT = ['Three seconds of sound to your Mac and back. Say something. Nothing you say becomes a message.', 'Makes a passkey for this address with Face ID, and uses it once. It opens nothing.', 'Watches the line while you turn Wi-Fi off and on. Up to two minutes.', 'Opens a harmless page the way a finished result will be, and tries every way out of it.', 'Asks to show notices, and shows one from this phone.'];
 export function Checks() {
-  const p = usePocket(), { view: v } = p, [results, setResults] = useState<Array<CheckResult | null>>([null, null, null, null, null]), [running, setRunning] = useState<number | null>(null), [step, setStep] = useState(''), [level, setLevel] = useState(0), [frame, setFrame] = useState<string | null>(null), [text, setText] = useState<string | null>(null), stop = useRef<AbortController | null>(null), page = useRef<HTMLIFrameElement>(null), latest = useRef(v), sealed = useRef<((r: SealedReport, over: boolean) => void) | null>(null);
-  latest.current = v;
+  const p = usePocket(), { view: v } = p, [results, setResults] = useState<Array<CheckResult | null>>([null, null, null, null, null]), [running, setRunning] = useState<number | null>(null), [step, setStep] = useState(''), [level, setLevel] = useState(0), [frame, setFrame] = useState<string | null>(null), [text, setText] = useState<string | null>(null), stop = useRef<AbortController | null>(null), page = useRef<HTMLIFrameElement>(null), sealed = useRef<((r: SealedReport, over: boolean) => void) | null>(null);
   useEffect(() => { const on = (e: MessageEvent) => { const m = e.data as { tia?: string; results?: SealedReport; done?: boolean } | null; if (m?.tia === 'sealed-preview' && e.source === page.current?.contentWindow && m.results) sealed.current?.(m.results, m.done === true); }; window.addEventListener('message', on); return () => { window.removeEventListener('message', on); stop.current?.abort(); }; }, []);
   async function sealedCheck(): Promise<CheckResult> {
     const a = await p.link.send('file.open', { check: 'sealed-preview' }), url = a.result?.url;
@@ -77,7 +76,7 @@ export function Checks() {
   async function run(i: number, take = false) {
     setRunning(i); setStep(''); setLevel(0); const ac = stop.current = new AbortController(); let r: CheckResult;
     try {
-      r = i === 0 ? await checkMicrophone({ link: p.link as never, floor: () => latest.current.floor.holder, sound: p.makeSound, take, onLevel: setLevel, bind: p.borrowVoice }) : i === 1 ? await checkPasskey() : i === 2 ? await checkLine({ link: p.link, view: () => p.link.view(), signal: ac.signal, onStep: setStep }) : i === 3 ? await sealedCheck() : await checkNotices();
+      r = i === 0 ? await checkMicrophone({ link: p.link as never, floor: () => p.link.view().floor.holder, sound: p.makeSound, take, onLevel: setLevel, bind: p.borrowVoice }) : i === 1 ? await checkPasskey() : i === 2 ? await checkLine({ link: p.link, view: () => p.link.view(), signal: ac.signal, onStep: setStep }) : i === 3 ? await sealedCheck() : await checkNotices();
     } catch (e) { r = { verdict: 'fail', line: `The check itself failed: ${String((e as Error)?.message ?? e).slice(0, 200)}`, facts: [] }; }
     setRunning(null); setResults(x => x.map((y, k) => (k === i ? r : y)));
   }

@@ -1,3 +1,17 @@
+# v6.8.8.14 session 1: TIA on his iPhone, a free Home Screen app (NOT RELEASED; `claude/zealous-tesla-023iat`, from `main` `1cbf1dfd`)
+
+Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Report: [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md), with the CI run. v6.8.8.13 is merged (PR #132, merge `1cbf1dfd`). **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
+
+| Gate | State |
+|---|---|
+| Gate 0: `archive/build-contracts-to-v6.8.8.13` made from merged `main` before the trim; the older folder and .13's session files trimmed; links rewritten; the plan and the kickoff | `823c9b68` (skip marker) |
+| Gate A: `src/pocket/` packed and served at `/remote/`, by name only; the install guide; the phone's own key; three words | `1223affc` (skip marker) and the CI push |
+| Gate B: her body, Now, Thread, Talk, Today, Brains, Abilities, This iPhone, one yes; his spoken words become his message, her voice goes back to the phone | the same |
+| Gate C: five checks for a real iPhone 16 Pro Max | the same |
+| Tests, the review's faults, the reports | the CI push |
+
+Not done and not claimed: anything on a real iPhone, in Safari, over Tailscale, or with the real LocAI Voice; the five checks (Ty's, before session 2); Generate, Interact, the Gallery and Hub Review on the phone (session 2); Web Push (session 3); the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.13: the close (Gate Z.0: a neuron for what was said while LocAI was closed, one source ability, GPT Live ready on the first pick; then Gate Z; NOT RELEASED; candidate on `claude/stoic-wright-a45yj5`, continued from `073b8edd`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.8.8.13/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.13/SESSION_Z.md). Starts from session 5's tip (run 51711081401 on `ccd0e12f`, green). CI: green on the first try, [51802383079](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51802383079) on `3a2e05a1`, 6 min 23 s, receipt valid (8 passed, 0 failed); 235 of 235 test files passed. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 9 more files wait for the milestone grid. Pull request: opened from this branch into `main` once the run is green. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0.

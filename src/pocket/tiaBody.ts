@@ -188,7 +188,7 @@ export function createTiaBody(host: HTMLElement, o: BodyOptions = {}) {
   function frame(now: number) {
     if (!running) return; running = raf(frame); frames++;
     // At rest, with nothing moving her, every second frame is enough; still, one a second (a new minute's tint, a lost canvas).
-    if (reduced() ? frames % 60 !== 1 && !moving() : look === 'rest' && !moving() && frames % 2) return;
+    if (reduced() ? frames % 60 !== 1 && !moving() : (look === 'rest' || look === 'needs' || look === 'alone') && !moving() && frames % 2) return;
     const dt = Math.min(.05, (now - last) / 1000 || .016); last = now; draw(dt);
   }
   const go = () => { const want = on && !hidden() && kind !== 'none'; if (want && !running) { last = globalThis.performance?.now?.() ?? 0; running = raf(frame); } else if (!want && running) { caf(running); running = 0; } };

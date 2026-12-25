@@ -15,17 +15,19 @@ const COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight
 
 /* ── Now ── */
 export function Now() {
-  const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], drag = useRef<{ x: number; y: number } | null>(null);
+  const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], drag = useRef<{ x: number; y: number } | null>(null), main = useRef<HTMLDivElement>(null), [tall, setTall] = useState(false);
+  // With large text the words can be more than the room above her: then they scroll, and a swipe there is a scroll.
+  useLayoutEffect(() => { const e = main.current; if (!e) return; const look = () => setTall(e.scrollHeight > e.clientHeight + 1); look(); if (typeof ResizeObserver === 'undefined') return; const r = new ResizeObserver(look); r.observe(e); for (const c of e.children) r.observe(c); return () => r.disconnect(); });
   const next = v.today[0], busyMac = ready && v.floor.holder === 'mac' && ['listening', 'transcribing'].includes(v.visual);
   const line = !ready ? (l.tone === 'shut' ? 'I can’t reach home from here, boss.' : v.home ? 'One moment. I’m finding home again.' : 'One moment. I’m finding home.') : w.count === 1 ? `${hello}, boss. One thing needs you.` : w.count > 1 ? `${hello}, boss. ${COUNT[w.count] ?? w.count} things need you.` : liveReply(v) ? 'I’m in the middle of an answer.' : `${hello}, boss.`;
   return <section className="view now" data-view="now" onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={e => { const d = drag.current; drag.current = null; if (!d) return; const dy = e.clientY - d.y; if (Math.abs(dy) > 70 && Math.abs(e.clientX - d.x) < 60) go(dy > 0 ? 'today' : 'thread'); }}>
     <div className="bar"><button type="button" className="pill" onClick={() => go('today')}>Today{w.count ? <span className="n" aria-label={`${w.count} waiting`}>{w.count}</span> : null}</button>
-      <button type="button" className={`pill line ${l.tone}`} onClick={() => go('brains')} aria-label={`${l.pill}. Brains and settings`}><i className="dot" aria-hidden="true" />{l.pill}</button></div>
-    <h1 className="sr">TIA</h1><Hers className="hello">{line}</Hers>
+      <button type="button" className={`pill line ${l.tone}`} onClick={() => go('brains')} aria-label={`${l.pill}. Brains and settings`}><i className="dot" aria-hidden="true" /><span>{l.pill}</span></button></div>
+    <h1 className="sr">TIA</h1><div className={`now-main ${tall ? 'tall' : ''}`} ref={main}><Hers className="hello">{line}</Hers>
     {l.why ? <p className="why" role="status">{l.why}{l.removed ? <button type="button" className="pill" onClick={() => go('phone')}>This iPhone</button> : null}</p> : null}
     {ready && first ? <button type="button" className="need" onClick={() => go('yes', first.requestId)}><b>{titleOf(first)}</b><span>{first.macOnly ? 'Look at it here, answer it on your Mac' : 'Look, then say yes or no'}</span><Icon name="go" /></button>
       : ready && other ? <button type="button" className="need" onClick={() => go('today')}><b>{other.line}</b><span>Open it on your Mac</span><Icon name="go" /></button> : null}
-    {ready ? <p className="after">{next ? `${next.kind === 'yours' ? 'On your list' : next.kind === 'hers' ? 'On mine' : 'Noted'}: ${next.line}` : busyMac ? 'Your Mac is listening to you now.' : v.errands.length ? `I’m on: ${v.errands[0]!.line}` : ''}</p> : null}
+    {ready ? <p className="after">{next ? `${next.kind === 'yours' ? 'On your list' : next.kind === 'hers' ? 'On mine' : 'Noted'}: ${next.line}` : busyMac ? 'Your Mac is listening to you now.' : v.errands.length ? `I’m on: ${v.errands[0]!.line}` : ''}</p> : null}</div>
     <div className="limb">
       <button type="button" className="round" onClick={() => go('thread')} aria-label="Type to TIA"><Icon name="keys" /></button>
       <button type="button" className="talkto" disabled={!ready} onClick={() => { go('talk'); void p.talk.start(); }}><b>{ready ? 'Tap to talk' : 'Not connected'}</b><small>{ready ? 'your Mac hears you through this phone' : l.tone === 'shut' ? 'the line is shut' : 'the line comes back by itself'}</small></button>
@@ -52,7 +54,7 @@ export function Thread() {
   const send = () => { const t = text.trim(); if (!t || !ready) return; setText(''); p.setDictate(null); stuck.current = true; p.body?.ripple(); void p.link.say(t); };
   const stopIt = async () => { const waiting = v.sending.find(m => m.state === 'sent'), a = live?.responseId ? await p.link.stopReply(live.responseId) : waiting ? await p.link.send('stop', { say: waiting.id }) : null; if (a && !a.ok) p.say(a.reason ?? 'That could not be stopped.'); };
   const stopping = !!live || v.sending.some(m => m.state === 'sent');
-  return <section className="view thread" data-view="thread"><Top title="Your conversation with TIA" big={false} back={p.back} end={<span className={`pill quiet-pill line ${l.tone}`}><i className="dot" aria-hidden="true" />{l.pill}</span>} />
+  return <section className="view thread" data-view="thread"><Top title="Your conversation with TIA" big={false} back={p.back} end={<span className={`pill quiet-pill line ${l.tone}`}><i className="dot" aria-hidden="true" /><span>{l.pill}</span></span>} />
     <div className="msgs" ref={list} role="log" aria-label="Conversation" aria-live="off" onScroll={e => { const x = e.currentTarget; stuck.current = x.scrollHeight - x.scrollTop - x.clientHeight < 60; }}>
       {!rows.length && !v.sending.length ? <Hers className="empty">{ready ? 'Nothing said yet today. What’s on your mind?' : 'Your conversation is on your Mac. It’s here again when the line is.'}</Hers> : null}
       {rows.map(({ t, gap }) => <div key={t.id}>{gap ? <span className="when">{when(t.at)}</span> : null}{t.role === 'user' ? <Mine t={t} me={v.device} /> : <Reply t={t} />}</div>)}
@@ -115,9 +117,9 @@ export function Today() {
 
 /* ── one yes ── */
 export function Yes() {
-  const p = usePocket(), { view: v } = p, a = v.approvals.find(x => x.requestId === p.about) ?? null, seen = useRef<LinkApproval | null>(a), [busy, setBusy] = useState(false), [why, setWhy] = useState<string | null>(null), [said, setSaid] = useState<'yes' | 'no' | null>(null);
-  if (a) seen.current = a;
-  const it = seen.current, end = it ? v.settled[it.requestId] : null, ready = v.line.state === 'ready';
+  const p = usePocket(), { view: v } = p, a = v.approvals.find(x => x.requestId === p.about) ?? null, [it, keep] = useState<LinkApproval | null>(a), [busy, setBusy] = useState(false), [why, setWhy] = useState<string | null>(null), [said, setSaid] = useState<'yes' | 'no' | null>(null);
+  if (a && a !== it) keep(a);   // what he was reading stays on the screen when it ends
+  const end = it ? v.settled[it.requestId] : null, ready = v.line.state === 'ready';
   if (!it || (!a && !busy)) return <section className="view yes" data-view="yes"><Top title="Already handled" big={false} back={p.back} /><div className="sheet"><Hers>{said === 'yes' && end?.outcome === 'approved' ? 'Done. Thank you, boss.' : said === 'no' ? 'All right, I won’t.' : 'That’s already handled.'}</Hers><p>{end ? { approved: `It was approved${end.by ? ` by ${end.by}` : ''}.`, declined: `It was declined${end.by ? ` by ${end.by}` : ''}.`, expired: 'It waited too long, so it was not done.', gone: 'It is no longer waiting.' }[end.outcome] ?? '' : 'It is no longer waiting for you.'}</p><button type="button" className="act" onClick={p.back}>Good</button></div></section>;
   const [head, ...rest] = it.shown.split('\n'), kind = { send: 'sends something', delete: 'deletes something', spend: 'spends money' }[it.tier as string] ?? 'is not on this phone’s list';
   const answer = async (yes: boolean) => { setBusy(true); setWhy(null); const r = yes ? await p.link.approve(it) : await p.link.decline(it.requestId); setBusy(false); if (r.ok) { setSaid(yes ? 'yes' : 'no'); p.body?.ripple(); } else if (r.code !== 'already-settled' && r.code !== 'gone') setWhy(r.reason ?? 'Your Mac did not take that.'); };

@@ -58,7 +58,10 @@ export function createLinkVoice({ invoke, floor = () => {}, ears = null, macList
       if (owner !== c) return c.send('voice.busy', { owner: owner?.name ?? 'mac', input: owner ? 'phone' : 'microphone', code: 'not-held', why: 'Your phone does not have her ears.' });
       return inOrder(async () => {
         if (owner !== c) return;
-        try { await invoke('remoteAudioChunk', { seq, pcmBase64: pcm }); } catch (e) { if (owner === c) c.send('voice.busy', { owner: c.name, input: 'phone', code: String(e?.code ?? 'failed').slice(0, 40), why: String(e?.message ?? 'That piece of sound was not taken.').slice(0, 300) }); return; }
+        const give = () => invoke('remoteAudioChunk', { seq, pcmBase64: pcm });
+        // LocAI Voice ends a capture by itself after five minutes (VoiceModule.swift remoteAudioStart). He is still talking: it is begun again, once.
+        const again = async (e) => { if (e?.code !== 'not-started' || owner !== c) throw e; await invoke('remoteAudioStart', { sampleRate: REMOTE_AUDIO_RATE, channels: REMOTE_AUDIO_CHANNELS }); await give(); };
+        try { await give().catch(again); } catch (e) { if (owner === c) c.send('voice.busy', { owner: c.name, input: 'phone', code: String(e?.code ?? 'failed').slice(0, 40), why: String(e?.message ?? 'That piece of sound was not taken.').slice(0, 300) }); return; }
         if (owner === c) { alive(); c.send('voice.ack', { seq }); }
       });
     },

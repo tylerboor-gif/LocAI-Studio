@@ -204,7 +204,7 @@ try {
     q.say('A blue kettle.'); await got('response.delta', b => b.responseId === q.responseId && b.text === 'kettle.');
     q.finish(); const done = (await got('response.completed', b => b.responseId === q.responseId)).body; assert.equal(done.text, 'A blue kettle.');
     const order = line.got.filter((m: any) => m.body?.turnId === q.turnId && m.type === 'turn.user' || (m.body?.responseId === q.responseId && m.type.startsWith('response.'))).map((m: any) => m.type);
-    assert.deepEqual(order, ['turn.user', 'response.started', 'response.delta', 'response.delta', 'response.completed']);
+    assert.deepEqual(order, ['turn.user', 'response.started', 'response.delta', 'response.delta', 'response.sentence', 'response.completed']);   // v6.8.8.14 s1: the phone asked, so its finished sentence is said too, ready for her voice
   });
 
   await proof('stop_stops_that_reply_once_and_no_other', 'mindSide.ts stop', async () => {

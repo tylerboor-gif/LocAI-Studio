@@ -95,7 +95,7 @@ export function TaiRemoteAccessPanel() {
         <Surface level={2} as="div" aria-labelledby="tai-remote-devices-h" style={{ marginTop: 12 }}>
           <SurfaceHead id="tai-remote-devices-h" level={4} title="Paired phones" help={s.enabled ? 'Pair a phone with a one-time code.' : 'Turn Remote access on to pair a phone.'}
             actions={<Button size="sm" variant="primary" data-remote-pair disabled={busy || !s.enabled} onClick={async () => { const b = await post('pair/start', {}); if (b?.code) setCode({ code: b.code, expiresAt: b.expiresAt }); }}>Pair a phone</Button>} />
-          {code && s.pairing.active && <p className="ui-note" data-remote-code>On your phone, open <strong>https://&lt;this Mac&gt;.&lt;tailnet&gt;.ts.net/remote/</strong> and enter <strong style={{ letterSpacing: '0.15em' }}>{code.code}</strong>. It works once, until {when(code.expiresAt)}.</p>}
+          {code && s.pairing.active && <p className="ui-note" data-remote-code>On your iPhone, open <strong>https://&lt;this Mac&gt;.&lt;tailnet&gt;.ts.net/remote/</strong> in Safari, add it to the Home Screen, open TIA there and enter <strong style={{ letterSpacing: '0.15em' }}>{code.code}</strong>. It works once, until {when(code.expiresAt)}.</p>}
           {pairs.map(p => <div key={p.id} role="group" aria-label={`Pair ${p.name}`} data-remote-words={p.id}>
             <p className="ui-note"><strong>{p.name}</strong> wants to pair. Does it show the same three words? <strong>{p.words.join(' · ')}</strong></p>
             <ButtonRow>
