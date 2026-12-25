@@ -37,3 +37,4 @@ If GPT Live fails to start, send me the words on screen. It has never spoken to 
 ## Questions for you
 
 1. **Two abilities read LocAI's code:** the new "Read LocAI's source code" (Mac & files) and the older "Read LocAI's own source" (Web & browser). Remove the older one, or merge them?
+2. **May a phone's paid brain read what you said at the Mac in the same conversation?** It does now, as any brain you switch to does. Your private sources stay out unless you let cloud brains see them. I would keep it: without it, the phone loses the thread.

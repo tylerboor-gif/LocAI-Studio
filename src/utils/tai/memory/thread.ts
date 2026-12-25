@@ -8,8 +8,8 @@
 // Only Ty's own local conversations continue: the earlier one must have been a model-backed conversation on this Mac
 // with no turn from a paired device or a trigger, and the new turn must be his own (withHandoverNote checks its origin).
 // Reuses what exists: the Mac-side transcript store and the saved summaries. Nothing new is stored.
-import type { TaiPaidSource, TaiRestrictedSource, TaiTurnV1 } from '../sessionProtocol';
-import { effectiveRestrictions, RESTRICTED_SOURCES, type PaidSeeable } from '../sourcePolicy';
+import type { TaiTurnV1 } from '../sessionProtocol';
+import { effectiveRestrictions, sourceMarks } from '../sourcePolicy';
 import { taiHistoryIndex, loadTaiTranscript, type TaiHistoryIndex, type TaiTranscriptRecord } from '../transcriptStore';
 import { memorySearch } from './client';
 import { clockTime } from './handoverNote';
@@ -67,12 +67,6 @@ export async function savedSummary(sessionId: string): Promise<string | null> {
 /* v6.8.8.2 Gate C (C2): read through hostText.modelTurn, so a reminder LocAI said before her answer is never carried into
    the next conversation as something said ("Stretch your legs"). */
 const delivered = (turn: TaiTurnV1) => { const t = modelTurn(turn); return t.role === 'user' ? (t.status === 'final' ? t.text.trim() : '') : (t.delivery === 'cancelled' || t.delivery === 'interrupted' ? (t.heardText ?? '').trim() : t.generatedText.trim()); };
-/** v6.8.8.13 s5. Cause: only the five private sources went along, so an answer made from what a paid brain may not see (LocAI's source, what he had
- *  open, his calendar) lost its mark with the conversation and the next one's paid brain was sent it. The paid lane's own sources go along too. */
-const marks = (sources: readonly TaiRestrictedSource[], paid: readonly PaidSeeable[] = []) => {
-  const own = paid.filter((x): x is TaiPaidSource => !(RESTRICTED_SOURCES as readonly string[]).includes(x) && x !== 'memory');   // carried is her memory of him by itself (sourcePolicy.ts)
-  return { ...(sources.length ? { restrictedSources: [...sources] } : {}), ...(own.length ? { paidSources: own } : {}) };
-};
 
 /* v6.8.8.8 s1 (D1). Cause (the private cloud's replay of 12-09: "Who are you?" and "Remember that my brother's name is
    Oswin." were answered with a parking errand's question from the conversation before): an errand's turn is LocAI's own
@@ -122,19 +116,19 @@ export function carryThread(prior: PriorConversation | null, summary: string | n
   const turns: TaiTurnV1[] = [];
   const s = summary?.replace(/\s+/g, ' ').trim();
   if (s) turns.push({ id: `carried-summary:${prior.sessionId}`, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: prior.endedAt, updatedAt: prior.endedAt,
-    text: `Earlier conversation (it ended at ${at}; TIA's own summary of it, not Ty's words): ${s}`, ...marks(all, paidAll) });
+    text: `Earlier conversation (it ended at ${at}; TIA's own summary of it, not Ty's words): ${s}`, ...sourceMarks(all, paidAll) });
   for (const t of last) {
     const own = eff.get(t.id) ?? [], paid = paidEff.get(t.id) ?? [];
     turns.push(t.role === 'user'
-      ? { id: `carried:${t.id}`, role: 'user', source: t.source, recognizedOn: t.recognizedOn, status: 'final', revisions: 0, startedAt: t.startedAt, updatedAt: t.updatedAt, text: `(From the earlier conversation that ended at ${at}) ${delivered(t)}`, ...marks(own, paid) }
-      : { id: `carried:${t.id}`, role: 'assistant', responseId: `carried:${t.responseId}`, source: t.source, generatedText: delivered(t), heardText: delivered(t), heardMs: 0, delivery: 'heard', startedAt: t.startedAt, updatedAt: t.updatedAt, ...marks(own, paid) } as TaiTurnV1);
+      ? { id: `carried:${t.id}`, role: 'user', source: t.source, recognizedOn: t.recognizedOn, status: 'final', revisions: 0, startedAt: t.startedAt, updatedAt: t.updatedAt, text: `(From the earlier conversation that ended at ${at}) ${delivered(t)}`, ...sourceMarks(own, paid) }
+      : { id: `carried:${t.id}`, role: 'assistant', responseId: `carried:${t.responseId}`, source: t.source, generatedText: delivered(t), heardText: delivered(t), heardMs: 0, delivery: 'heard', startedAt: t.startedAt, updatedAt: t.updatedAt, ...sourceMarks(own, paid) } as TaiTurnV1);
   }
   // D1: while an errand of that conversation is open, LocAI's one line says it waits in Today (with the restrictions of
   // the turns it stands for).
   if (errands.ids.size && errandOpen) {
     const own = [...new Set([...errands.ids].flatMap(id => eff.get(id) ?? []))], paid = [...new Set([...errands.ids].flatMap(id => paidEff.get(id) ?? []))];
     turns.push({ id: `carried-errand:${prior.sessionId}`, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: prior.endedAt, updatedAt: prior.endedAt,
-      text: `(From the earlier conversation that ended at ${at}) ${ERRAND_WAITING_LINE}`, ...marks(own, paid) });
+      text: `(From the earlier conversation that ended at ${at}) ${ERRAND_WAITING_LINE}`, ...sourceMarks(own, paid) });
   }
   if (!turns.length) return null;
   return { fromSessionId: prior.sessionId, endedAt: prior.endedAt, gapMinutes: Math.round(gap / 60_000), turns, carriedTurns: last.length, summarized: !!s };

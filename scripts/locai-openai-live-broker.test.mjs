@@ -144,7 +144,18 @@ test('gpt-live broker: each upstream failure has its kind and code', async (t) =
   }
   const boom = (e) => () => { throw e; };
   const net = await call(setup({ respond: boom(Object.assign(new TypeError(`fetch failed ${KEY}`), {})) }).broker, ASK);
-  assert.deepEqual([net.status, net.body.kind], [502, 'transport']); assert.ok(!('maybeMade' in net.body));
+  // Not known to have stopped before the connection: it may have been made, and paid for.
+  const lost = 'The connection to OpenAI was lost before it answered. If a session was made there, it is billed for 15 seconds.';
+  assert.deepEqual([net.status, net.body.kind, net.body.maybeMade, net.body.error], [502, 'transport', true, lost]);
+  for (const code of ['ECONNRESET', 'UND_ERR_SOCKET', 'ETIMEDOUT']) {
+    const r = await call(setup({ respond: boom(new TypeError('fetch failed', { cause: Object.assign(new Error('x'), { code }) })) }).broker, ASK);
+    assert.deepEqual([r.body.maybeMade, r.body.error], [true, lost], code);
+  }
+  for (const code of ['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT']) {
+    const r = await call(setup({ respond: boom(new TypeError(`fetch failed ${KEY}`, { cause: Object.assign(new Error(`about ${KEY}`), { code }) })) }).broker, ASK);
+    assert.deepEqual([r.status, r.body.kind], [502, 'transport'], code); assert.ok(!('maybeMade' in r.body), code);
+    assert.equal(r.body.error, `LocAI could not reach OpenAI (${code}). Nothing was sent.`);
+  }
   const slow = await withLate(t, (end) => call(setup({ respond: () => { end(); throw new DOMException('t', 'TimeoutError'); } }).broker, ASK));
   assert.deepEqual([slow.status, slow.body.kind, slow.body.maybeMade], [502, 'transport', true]); assert.match(slow.body.error, /15 seconds/);
   const notSent = await call(setup({ respond: boom(Object.assign(new Error('Vault has no key.'), { requestSent: false })) }).broker, ASK);
@@ -172,13 +183,13 @@ test('gpt-live broker: the status route contacts nobody', async () => {
 
 /* ── through the real vault wrap, as locai-local-services.mjs builds it ── */
 const got = [];
-let onUpstream = null;   // set: the next request is heard and never answered
+let onUpstream = null;   // set: the next request is heard and not answered; the hook gets the response
 const upstream = createServer((req, res) => {
   const chunks = [];
   req.on('data', (c) => chunks.push(c));
   req.on('end', () => {
     got.push({ method: req.method, path: req.url, host: req.headers['x-vault-host'], auth: req.headers.authorization, all: JSON.stringify(req.headers), body: Buffer.concat(chunks).toString() });
-    if (onUpstream) { const heard = onUpstream; onUpstream = null; heard(); return; }
+    if (onUpstream) { const heard = onUpstream; onUpstream = null; heard(res); return; }
     res.writeHead(201, { 'content-type': 'application/json' }); res.end(JSON.stringify({ session: { id: 'live_vault' }, transport: { sdp: ANSWER } }));
   });
 });
@@ -225,10 +236,30 @@ test('gpt-live broker: with no key in Vault, nothing reaches OpenAI and the page
 test('gpt-live broker: through Vault, a call that ran out of time still says a session may be billed', async (t) => {
   got.length = 0;
   const v = await throughVault();
-  const r = await withLate(t, (end) => { onUpstream = end; return call(v.broker, { ...ASK, apiKey: vaultMark('openai') }); });
+  const r = await withLate(t, (end) => { onUpstream = () => end(); return call(v.broker, { ...ASK, apiKey: vaultMark('openai') }); });
   assert.equal(got.length, 1, 'it did reach the upstream');
   assert.deepEqual([r.status, r.body.kind, r.body.maybeMade], [502, 'transport', true]);
   assert.equal(r.body.error, 'OpenAI did not answer in 15 seconds. If a session was made there, it is billed for 15 seconds.');
+});
+
+test('gpt-live broker: through Vault, a connection lost after OpenAI heard the call says a session may be billed', async () => {
+  got.length = 0;
+  const v = await throughVault();
+  onUpstream = (res) => res.destroy();
+  const r = await call(v.broker, { ...ASK, apiKey: vaultMark('openai') });
+  assert.equal(got.length, 1, 'it did reach the upstream');
+  assert.deepEqual([r.status, r.body.kind, r.body.maybeMade], [502, 'transport', true], JSON.stringify(r.body));
+});
+
+test('gpt-live broker: through Vault, a call whose time ran out before Vault sent it says nothing was sent', async (t) => {
+  got.length = 0;
+  let end = () => {}, looks = 0;
+  // The vault's own second look at Zero-egress is the last step before it sends: the 15 seconds end there.
+  const v = await throughVault({ egress: async () => { if (++looks === 3) end(); return null; } });
+  const r = await withLate(t, (over) => { end = over; return call(v.broker, { ...ASK, apiKey: vaultMark('openai') }); });
+  assert.equal(got.length, 0, 'nothing reached the upstream');
+  assert.ok(!('maybeMade' in r.body), `no receipt for a session that was never asked for: ${r.body.error}`);
+  assert.match(r.body.error, /Nothing was sent/);
 });
 
 test('gpt-live broker: a real key goes out by the plain fetch', async () => {

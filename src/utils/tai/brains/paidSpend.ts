@@ -49,7 +49,9 @@ export function syncPaidSpend(fetchImpl: typeof fetch = syncFetch ?? ((...a: Par
         const m = await fetchImpl('/launcher/tai/use/paid/move', { method: 'POST', headers: HEADERS, body: JSON.stringify({ rows: local }) });
         if (m.ok || m.status === 409) { try { globalThis.localStorage?.setItem(PAID_SPEND_MOVED_KEY, '1'); globalThis.localStorage?.removeItem(PAID_SPEND_KEY); } catch { /* storage refused */ } got = await read() ?? got; }
       } else if (!movedHere()) { try { globalThis.localStorage?.setItem(PAID_SPEND_MOVED_KEY, '1'); } catch { /* storage refused */ } }
-      launcherRows = (got.rows ?? []).filter(r => r && typeof r.at === 'number' && typeof r.model === 'string').map(fromLauncher);
+      // v6.8.8.13 s5 (Gate 0): the launcher keeps no turn, so this run's rows keep the one they were for (a phone's message is charged by it)
+      const nameOf = (r: PaidSpendRow) => `${r.at}|${r.run}|${r.model}|${r.usd}|${r.what}`, turnOf = new Map(readRows().flatMap(r => (r.turn ? [[nameOf(r), r.turn] as const] : [])));
+      launcherRows = (got.rows ?? []).filter(r => r && typeof r.at === 'number' && typeof r.model === 'string').map(fromLauncher).map(r => { const turn = turnOf.get(nameOf(r)); return turn ? { ...r, turn } : r; });
       for (const row of pending.splice(0)) void postRow(row);   // rows noted before the launcher answered, or not taken
       spendRevision++; for (const f of [...spendListeners]) { try { f(); } catch { /* never breaks a turn */ } }
       toLedger(launcherRows);

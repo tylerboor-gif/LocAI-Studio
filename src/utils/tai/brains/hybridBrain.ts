@@ -64,7 +64,7 @@ import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { aboutOpenDocument, fileSearchRequest } from '../senses/spotlight';
 import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, calendarToolRequest } from '../senses/calendarRange';
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
-import { effectiveRestrictions } from '../sourcePolicy';
+import { effectiveRestrictions, sourceMarks } from '../sourcePolicy';
 import { hubSense, type HubFact, type HubSense } from '../controls/seam';
 import { modelTurn } from '../hostText';
 
@@ -1469,7 +1469,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const first = older[0];
     // D5: the summary inherits the restrictions of every turn it stands for (a Mail fact in a summary stays on this Mac).
     const eff = effectiveRestrictions(history), inherited = [...new Set(cached.ids.flatMap(id => eff.get(id) ?? []))];
-    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not Ty's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...(inherited.length ? { restrictedSources: inherited } : {}) };
+    // v6.8.8.13 s5: and what a paid brain may not see (LocAI's source, his calendar), as a carried summary does (memory/thread.ts sourceMarks)
+    const paidEff = effectiveRestrictions(history, { paid: true }), paidInherited = [...new Set(cached.ids.flatMap(id => paidEff.get(id) ?? []))];
+    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not Ty's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...sourceMarks(inherited, paidInherited) };
     const compact = [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)], covers = cached.ids.slice();
     const assist = { kind: 'compaction' as const, ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true as const, reused: true, awaited: false, uncoveredTurns: uncovered.length, ...(cached.ms != null ? { summaryMs: cached.ms } : {}) };
     const historyViews = { full: history, compact, covers, assist };

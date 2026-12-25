@@ -323,47 +323,96 @@ await proof('a_web_errand_and_its_search_line_are_asked_of_the_brain_of_the_turn
       asks: { paid: async (prompt, signal) => ({ search: true, query: await paidAsk('made-up system', prompt, signal, { claude: claudeSender(written) }) }), apple: async () => { throw new Error('not on this machine'); } } });
     const q = await search('t-phone'); assert.deepEqual([q.by, written], ['paid', [PHONE]], `Mac on ${atMac}: ${JSON.stringify(q)}`);
     await search('t-mac'); assert.deepEqual(written, atMac ? [PHONE, MAC] : [PHONE]);
+    assert.deepEqual(paidSpendRows().map(r => [r.what, r.turn]), atMac ? [['errand', 't-phone'], ['errand', 't-mac'], ['query', 't-phone'], ['query', 't-mac']] : [['errand', 't-phone'], ['query', 't-phone']], 'each row names the turn it was for');
   }
   setPaidQueryAsk(null); setBrowserUse(false);
 });
 
-await proof('a_paid_answer_still_being_written_when_the_phone_is_answered_is_posted_as_of_unknown_cost', 'remoteRelay.ts handle (unfinished), spentSince', async () => {
-  /** The runner over a real conversation, with no time to wait for a reply; `reached` says when the answer is as far as it gets. */
+/** A provider that does not answer is let go by hand; the runner looks every half second for a reply that outlived its phone: here, at once. */
+const gate = () => { let open!: () => void; const p = new Promise<void>(r => { open = r; }); return { p, open }; };
+async function quickLooks<T>(run: () => Promise<T>): Promise<T> {
+  const real = globalThis.setTimeout;
+  globalThis.setTimeout = ((fn: () => void, ms?: number, ...a: unknown[]) => real(fn, ms === 500 ? 1 : ms, ...a)) as typeof setTimeout;
+  try { return await run(); } finally { globalThis.setTimeout = real; }
+}
+const until = async (f: () => unknown, what: string) => { for (let i = 0; i < 2000 && !f(); i++) await new Promise(r => setTimeout(r, 2)); assert.ok(f(), what); };
+/** The runner over a real conversation, as the launcher's long poll hands it items. */
+const runnerOn = (controller: ReturnType<typeof createTaiController>, replyTimeoutMs: number, after: () => Promise<unknown> | void = () => {}, /** as this message is being taken */ taking: () => void = () => {}) => {
+  const starting = { current: false }, done: Array<Promise<void> | undefined> = [];
+  const runner = createRemoteRunner({ session: () => controller.getSnapshot(), fetchImpl: launcher, replyTimeoutMs, submit: async (text: string, origin: RemoteTurnContext) => {
+    const taken = submitTypedTurn(controller, text, { preferredMode: 'qwen-apple' as TaiSessionMode, start: async m => { await controller.start(m, { capture: false }); }, starting, origin });
+    taking();
+    const out = await taken;
+    done.push(out.done); await after(); return out;
+  } });
+  return { runner, done, send: (id: string, text: string, choice: object | null) => runner.handle({ kind: 'turn', id, text, deviceId: 'dev-made-up', deviceName: 'Made-up phone', lookSenses: false, via: 'link', ...(choice ? { paid: choice } : {}) } as never) };
+};
+const rowsNow = () => paidSpendRows().map(r => r.usd);
+const sum = (l: Array<number | null>) => l.reduce<number>((n, u) => n + (u ?? 0), 0);
+
+await proof('a_paid_answer_still_being_written_keeps_the_hold_and_its_real_cost_is_posted_once', 'remoteRelay.ts handle (open, cost), spentOn', () => quickLooks(async () => {
+  /** No time to wait for a reply; `reached` says when the answer is as far as it gets. */
   const run = async (choice: object | null, setup: () => { reached: Promise<void> | ((c: ReturnType<typeof createTaiController>) => Promise<void>); release: () => void }) => {
     fresh(); const { reached, release } = setup();
-    const controller = createTaiController({}), starting = { current: false };
-    let done: Promise<void> | undefined;
-    const runner = createRemoteRunner({ session: () => controller.getSnapshot(), fetchImpl: launcher, replyTimeoutMs: -1, submit: async (text: string, origin: RemoteTurnContext) => {
-      const out = await submitTypedTurn(controller, text, { preferredMode: 'qwen-apple' as TaiSessionMode, start: async m => { await controller.start(m, { capture: false }); }, starting, origin });
-      done = out.done; await (typeof reached === 'function' ? reached(controller) : reached); return out;
-    } });
+    const controller = createTaiController({});
+    const r = runnerOn(controller, -1, () => (typeof reached === 'function' ? reached(controller) : reached));
     try {
       await controller.start('qwen-apple', { capture: false });
-      await runner.handle({ kind: 'turn', id: 'rt-slow', text: Q[0]!, deviceId: 'dev-made-up', deviceName: 'Made-up phone', lookSenses: false, via: 'link', ...(choice ? { paid: choice } : {}) } as never);
+      await r.send('rt-slow', Q[0]!, choice);
       assert.equal(launch.outbox.length, 1); const out = launch.outbox[0], rows = paidSpendRows().length;
-      release(); await done; return { out, rows };
-    } finally { runner.stop(); await controller.stop(); }
+      release(); await r.done[0];
+      if (out.open) await until(() => launch.outbox.length > 1, 'what it cost is sent when the reply is over');
+      await new Promise(res => setTimeout(res, 20));
+      return { out, rows, later: launch.outbox.slice(1), usd: rowsNow() };
+    } finally { r.runner.stop(); await controller.stop(); }
   };
-  const gate = () => { let open!: () => void; const p = new Promise<void>(r => { open = r; }); return { p, open }; };
   /** A provider that does not answer its nth request until it is let go. */
   const holding = (who: 'claude' | 'pcc', nth: number) => () => { const at = gate(), go = gate(); trouble.hold = (w, n) => (w === who && n === nth ? (at.open(), go.p) : undefined); return { reached: at.p, release: go.open }; };
+  /** The one post after the first: the real cost of this message's own rows. */
+  const costed = (x: Awaited<ReturnType<typeof run>>, rows: number) => {
+    assert.equal(x.usd.length, rows, JSON.stringify(x.usd)); assert.ok(sum(x.usd) > 0, 'the stand-in settles a cost');
+    assert.deepEqual(x.later, [{ id: 'rt-slow', cost: true, spentUsd: sum(x.usd), unpriced: x.usd.filter(u => u == null).length }]);
+  };
+  const toldOpen = (x: Awaited<ReturnType<typeof run>>, status: string) => assert.deepEqual([x.out.status, x.out.open, 'spentUsd' in x.out, 'unpriced' in x.out], [status, true, false, false], JSON.stringify(x.out));
 
   const nothing = await run(choiceOf(PHONE), holding('claude', 1));
-  assert.deepEqual([nothing.out.status, nothing.out.spentUsd, nothing.rows], ['failed', null, 0], JSON.stringify(nothing.out));
+  toldOpen(nothing, 'failed'); assert.equal(nothing.rows, 0); costed(nothing, 1);
 
   const part = await run(choiceOf(PHONE), () => {
     const end = gate(); trouble.partial = { said: 'A made-up start of an answer. And more of it, ', end: end.p };
     const said = (c: ReturnType<typeof createTaiController>) => c.getSnapshot().turns.some(t => t.role === 'assistant' && t.generatedText.includes('A made-up start'));
     return { reached: async c => { for (let i = 0; i < 20_000 && !said(c); i++) await new Promise(r => setImmediate(r)); assert.ok(said(c), 'she is part way through'); }, release: end.open };
   });
-  assert.deepEqual([part.out.status, part.out.spentUsd], ['answered', null], JSON.stringify(part.out)); assert.match(part.out.reply, /A made-up start/);
+  toldOpen(part, 'answered'); assert.match(part.out.reply, /A made-up start/); costed(part, 1);
 
   const later = await run(choiceOf(PHONE), () => { launch.calls.push({ name: 'calculate', input: { expression: '12 * 7' } }); return holding('claude', 2)(); });
-  assert.equal(later.rows, 1, 'the first request is booked already'); assert.deepEqual([later.out.status, later.out.spentUsd, later.out.unpriced], ['answered', 0, 2], 'the request that ended at her call, whose cost the stand-in does not settle, and the one still to come: ' + JSON.stringify(later.out));
+  toldOpen(later, 'answered'); assert.equal(later.rows, 1, 'the first request is booked already'); costed(later, 2);
 
   const free = await run(null, holding('pcc', 1));
-  assert.equal(free.out.status, 'failed'); assert.equal('spentUsd' in free.out, false, 'a free answer holds nothing back: ' + JSON.stringify(free.out));
-});
+  assert.equal(free.out.status, 'failed'); assert.deepEqual(['spentUsd' in free.out, 'open' in free.out, free.later.length], [false, false, 0], 'a free answer holds nothing back: ' + JSON.stringify(free.out));
+}));
+
+await proof('a_retry_after_a_slow_paid_reply_is_charged_only_for_its_own_rows', 'remoteRelay.ts spentOn; paidSpend.ts noteSpend (turn); paidBrain.ts paidGenerate', () => quickLooks(async () => {
+  fresh();
+  const controller = createTaiController({}), slow = gate(), first = gate();
+  /* The old call ends only as the retry is being taken: its row is written after the retry began, in the same conversation. */
+  trouble.hold = (w, n) => (w === 'claude' && n === 1 ? (first.open(), slow.p) : undefined);
+  const a = runnerOn(controller, -1, () => first.p), b = runnerOn(controller, 120_000, () => {}, slow.open);
+  try {
+    await controller.start('qwen-apple', { capture: false });
+    await a.send('rt-one', Q[0]!, choiceOf(PHONE));
+    await b.send('rt-two', Q[1]!, choiceOf(PHONE));
+    const costs = (id: string) => launch.outbox.filter(x => x.id === id && 'spentUsd' in x);
+    await until(() => paidSpendRows().length === 2 && costs('rt-two').length > 0, 'the retry is costed');
+    const rows = paidSpendRows();
+    const own = (i: number) => ({ spentUsd: rows[i]!.usd ?? 0, unpriced: rows[i]!.usd == null ? 1 : 0 });
+    const paid = (id: string) => { const o = costs(id); assert.equal(o.length, 1, `${id}: ${JSON.stringify(launch.outbox)}`); return { spentUsd: o[0].spentUsd, unpriced: o[0].unpriced }; };
+    assert.deepEqual(paid('rt-two'), own(1), `the retry is charged for its own row only: ${JSON.stringify(rows)}`);
+    await until(() => costs('rt-one').length > 0, 'the first message is costed');
+    assert.deepEqual(paid('rt-one'), own(0));
+    assert.ok(rows[0]!.turn && rows[1]!.turn && rows[0]!.turn !== rows[1]!.turn, 'each row names its turn');
+  } finally { a.runner.stop(); b.runner.stop(); await controller.stop(); }
+}));
 
 await proof('the_offer_after_a_phones_paid_brain_fails_names_the_macs_own_paid_brain_or_none', 'deepSeat.ts whenPccCannot (offer)', async () => {
   for (const atMac of [null, MAC]) {
@@ -413,7 +462,10 @@ await proof('the_line_says_a_phones_messages_go_to_the_paid_brain_when_only_a_ph
     const out = await submitTypedTurn(controller, Q[1]!, { preferredMode: 'qwen-apple' as TaiSessionMode, start: async () => {}, starting, origin: { kind: 'remote', deviceId: 'd', deviceName: 'Made-up phone', lookSenses: false, paid: choiceOf(PHONE), approve: async () => ({ approved: false }), validate: async () => {} } as never });
     await out.done; await mac(Q[2]!);
     assert.equal(launch.claude.length, 1); assert.match(line(), /audio stays on this Mac · a phone’s messages go to Anthropic \(Claude\)/); assert.doesNotMatch(line(), /deep turns go/);
-    chooseAtMac(MAC); await mac(Q[3]!);
+    chooseAtMac(MAC);
+    assert.match(line(), /deep turns go to Anthropic \(Claude\)/, 'a paid brain chosen here: his next words go to it, before any reply of its own');
+    assert.doesNotMatch(line(), /a phone’s messages/);
+    await mac(Q[3]!);
     assert.equal(launch.claude.length, 2); assert.match(line(), /deep turns go to Anthropic \(Claude\)/); assert.doesNotMatch(line(), /a phone’s messages/);
   } finally { await controller.stop(); }
 });

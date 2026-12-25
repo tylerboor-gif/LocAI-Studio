@@ -35,7 +35,7 @@ const said = (code, e) => WORDS[code] ?? (Object.hasOwn(VAULT_PROBLEMS, code) ? 
 const refusal = (code) => Object.assign(new Error(said(code)), { code });
 /* Whether a call that failed can have reached the provider, said here once, because money hangs on it: only what is known to have stopped
    on this Mac counts as not sent. Anything else (LocAI Vault stopped, silent, cut off, cancelled) may have been made, and paid for. */
-const STOPPED_HERE = new Set([...Object.keys(VAULT_PROBLEMS).filter((c) => !['network', 'redirect-to-another-host', 'response-too-large'].includes(c)), 'not-built', 'unsupported-platform', 'a-mark', 'busy', 'unknown-op', 'launch-timeout', 'launch-failed', 'unauthorized']);
+const STOPPED_HERE = new Set([...Object.keys(VAULT_PROBLEMS).filter((c) => !['network', 'redirect-to-another-host', 'response-too-large'].includes(c)), 'not-built', 'unsupported-platform', 'a-mark', 'busy', 'unknown-op', 'launch-timeout', 'launch-failed', 'unauthorized', 'cancelled-unsent']);
 /** An address refused by LocAI Vault itself (its receipt is there), after this launcher let it through: the provider sent the call on to it. */
 const REDIRECT_CODES = new Set(['invalid-url', 'https-only', 'credentials-in-url', 'port-not-allowed']);
 /** macOS's numbers for "never connected" (LocAI Vault's receipt carries them): no such host, no connection to it; and no network, which it
@@ -115,7 +115,7 @@ export function createVaultService({ selfRoot, envValue = () => undefined, platf
       res.end(stream ? undefined : out.body);
     } catch (e) {
       const code = String(e?.code ?? 'error');
-      if (code !== 'cancelled') log(`[locai-vault] a call was not made or not finished (${code})`);
+      if (!code.startsWith('cancelled')) log(`[locai-vault] a call was not made or not finished (${code})`);
       if (!res.destroyed) refuse(code, STATUS_OF[code] ?? (Object.hasOwn(VAULT_PROBLEMS, code) ? 422 : 503), said(code), !vaultNeverSent(e));
     }
   }

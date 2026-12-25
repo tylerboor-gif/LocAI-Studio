@@ -18,7 +18,7 @@ import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs'
 import { readLocaiCode, locaiCodeOffered, locaiCodePath, LOCAI_CODE_CAPABILITY, LOCAI_CODE_MAX_CHARS, LOCAI_CODE_OFF_TEXT, LOCAI_CODE_READS } from '../../src/utils/tai/senses/locaiCode';
 import { turnToolsFor, toolRuleFor, TOOL_ACT, LOCAI_CODE_TOOL, LOCAI_CODE_RULE_LINE, RECALL_PAST_TOOL, LOOK_TOOLS, DOCUMENT_TOOL, desktopContextTool } from '../../src/utils/tai/turn/tools';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
-import { runDeepTool, CODE_READ_NOTE, CODE_LAST_NOTE, CODE_READ_SAID, CODE_OFF_SAID, READ_AGAIN_LINE } from '../../src/utils/tai/turn/deepTools';
+import { runDeepTool, CODE_READ_NOTE, CODE_LAST_NOTE, CODE_NO_MORE_SAID, CODE_READ_SAID, CODE_OFF_SAID, READ_AGAIN_LINE } from '../../src/utils/tai/turn/deepTools';
 import { createTaiController } from '../../src/utils/tai/host';
 import { teacherSeat } from '../../src/utils/tai/teacher/seat';
 import { createDeepSeat, saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
@@ -42,6 +42,12 @@ import { setRepoTransport } from '../../src/utils/repoIntel';
 import { getPendingApprovals, settleApproval, subscribeApprovals } from '../../src/utils/toolApproval';
 import { carryThread } from '../../src/utils/tai/memory/thread';
 import { endedSession } from '../../src/utils/tai/memory/observer';
+import { recallPast } from '../../src/utils/tai/memory/recallPast';
+import { recallFor } from '../../src/utils/tai/memory/withMemory';
+import { saveEpisode } from '../../scripts/tai-store/noticer.mjs';
+import { createMemoryStore } from '../../scripts/tai-store/memory.mjs';
+import { noteEligible, OWN_SOURCE_REF } from '../../scripts/tai-store/explicit-screen.mjs';
+import { SPOTLIGHT_TOOL_ID } from '../../src/utils/tai/senses/spotlight';
 import { installLauncherBase } from '../../src/utils/launcherBase';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -217,18 +223,6 @@ await provesAsync({ ...C, id: 'v68813.s5.code.a_path_refused_by_its_letters_neve
   }
   const s = await readLocaiCode({ action: 'search', query: MARK }, { lane: 'local' });
   assert.equal(s.outcome, 'empty'); assert.ok(!s.text.includes(`const ${MARK}`));
-});
-
-await provesAsync({ ...C, id: 'v68813.s5.code.over_this_repository_where_paidbudget_is_defined_is_the_first_line_found', sourceRef: 'senses/locaiCode.ts codeSearchText; scripts/heal/repoIndex.mjs searchIndex' }, async () => {
-  reset(); turnOn(); root = { id: 'self', label: 'LocAI', path: process.cwd(), self: true };
-  assert.ok(paidBrainLine > 0);
-  const want = new RegExp(`^src/utils/tai/brains/paidBrain\\.ts:${paidBrainLine}: .*paidBudget`);
-  for (const query of ['paidBudget', 'where is paidBudget defined']) {
-    const s = await readLocaiCode({ action: 'search', query }, { lane: 'local' });
-    assert.equal(s.outcome, 'read'); assert.match(s.text.split('\n')[1]!, want, `${query}\n${s.text.split('\n').slice(1, 5).join('\n')}`);
-  }
-  const r = await readLocaiCode({ action: 'read_range', path: 'src/utils/tai/brains/paidBrain.ts', from: paidBrainLine, to: paidBrainLine + 2 }, { lane: 'local' });
-  assert.match(r.text, new RegExp(`\\b${paidBrainLine}\\t.*paidBudget`));
 });
 
 /* ───────── (c) more than one read on a turn ───────── */
@@ -468,18 +462,35 @@ const askSource = async (c: ReturnType<typeof paidConductor>, routes: Body[]) =>
   finally { await c.close?.(); await releaseKeptLocalWorker(); }
 };
 
-await provesAsync({ ...C, id: 'v68813.s5.code.a_paid_brain_without_the_source_switch_is_not_sent_it_by_the_older_card_either', sourceRef: 'qwenConductor.ts paidMaySee(locaiCode)' }, async () => {
-  for (const ability of [true, false]) {
-    reset(); if (ability) turnOn(); choosePaidConductor();
-    let refused: any = null;
-    const w = await watched(() => askSource(paidConductor(), []).catch(e => { refused = e; }));
-    assert.equal(refused?.code, 'withheld', `ability ${ability}`); assert.deepEqual(refused.sources, ['locaiCode']);
-    assert.deepEqual(w.cards, []); assert.equal(w.searched, 0); assert.deepEqual(paidRequests(), []);
+/** Claude's stream, made up, in place of the launcher's way to it; every other address is the launcher's as before. */
+async function claudeAnswers(run: (sent: string[]) => Promise<void>) {
+  const sent: string[] = [], before = globalThis.fetch;
+  const ev = (type: string, d: object) => `event: ${type}\ndata: ${JSON.stringify({ type, ...d })}\n\n`;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    if (!String(input).includes('/anthropic/v1/messages')) return before(input, init);
+    sent.push(String(init?.body ?? ''));
+    return new Response(ev('message_start', { message: { id: 'm1', type: 'message', role: 'assistant', model: 'x', content: [], usage: { input_tokens: 5, output_tokens: 1 } } })
+      + ev('content_block_start', { index: 0, content_block: { type: 'text', text: '' } }) + ev('content_block_delta', { index: 0, delta: { type: 'text_delta', text: 'Claude answers this.' } })
+      + ev('content_block_stop', { index: 0 }) + ev('message_delta', { delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 4 } }) + ev('message_stop', {}), { headers: { 'Content-Type': 'text/event-stream' } });
+  }) as typeof fetch;
+  try { await run(sent); } finally { globalThis.fetch = before; }
+}
+
+await provesAsync({ ...C, id: 'v68813.s5.code.a_paid_brain_without_the_source_switch_answers_with_no_card_and_none_of_the_source', sourceRef: 'qwenConductor.ts (source.enabled: paidMaySee(locaiCode))' }, async () => {
+  for (const ability of [true, false]) for (const say of [SOURCE_Q, 'Why does LocAI keep asking for my microphone?']) {
+    reset(); if (ability) turnOn(); setPaidBrainAllowed(true);
+    const claude = paidModelOf('claude-sonnet-5-6')!; setPaidChoice({ model: claude.id, level: claude.defaultLevel, maxOutput: 2048 });
+    const what = `ability ${ability}: ${say}`, routes: Body[] = [];
+    let said = '';
+    await claudeAnswers(async sent => {
+      const w = await watched(async () => { const c = paidConductor(); await c.prepare!(new AbortController().signal);
+        try { said = await c.respond(say, { turnIndex: 1, currentTurnId: 'src', sessionId: 's-src', history: [], signal: new AbortController().signal, onRoute: (x: Body) => routes.push(x) } as unknown as TaiResponderContext); }
+        finally { await c.close?.(); await releaseKeptLocalWorker(); } });
+      assert.deepEqual(w.cards, [], what); assert.equal(w.searched, 0, what); assert.equal(repoAsked.length, 0, what);
+      assert.equal(sent.length, 1, what); assert.doesNotMatch(sent[0]!, /older card|src\/money|return 25/, what);
+    });
+    assert.equal(said, 'Claude answers this.', what); assert.deepEqual(routes.flatMap(r => r.paidSources ?? []), [], what);
   }
-  /* and through the deep seat, with the paid brain the one he chose */
-  reset(); turnOn(); choosePaidConductor(); script = () => ({ text: 'Fine.' });
-  await watched(() => converse('paid', { say: SOURCE_Q, conductor: true }).catch(() => {}));
-  assert.doesNotMatch(JSON.stringify(paidRequests()), /older card/);
 });
 
 await provesAsync({ ...C, id: 'v68813.s5.code.with_the_switch_on_the_older_cards_read_names_the_paid_brain_and_marks_the_turn', sourceRef: 'qwenConductor.ts (card label; readFiles locaiCode)' }, async () => {
@@ -516,9 +527,9 @@ await provesAsync({ ...C, id: 'v68813.s5.code.a_lead_in_before_a_later_read_does
     reset(); turnOn(); setPaidMaySee('locaiCode', true); choosePaid();
     script = n => [{ call: SEARCH }, { text: 'Let me read those lines.', call: RANGE }][n] ?? {};
     const r = await converse(who);
-    const want = `Let me read those lines. ${CODE_READ_SAID}`;
+    const want = `Let me read those lines. ${CODE_NO_MORE_SAID}`;
     assert.ok(r.out.endsWith(want), `${who}: ${r.out}`); assert.ok(r.said.endsWith(want), `${who} streamed: ${r.said}`);
-    assert.equal(r.route.host?.kind, 'status', who); assert.equal(r.route.host?.tailChars, CODE_READ_SAID.length + 1, who); assert.ok(!r.route.host?.whole, who);
+    assert.equal(r.route.host?.kind, 'status', who); assert.equal(r.route.host?.tailChars, CODE_NO_MORE_SAID.length + 1, who); assert.ok(!r.route.host?.whole, who);
   }
 });
 
@@ -544,6 +555,67 @@ await provesAsync({ ...C, id: 'v68813.s5.code.when_nothing_was_looked_at_locais_
   }
 });
 
+/** The read loop itself over a seat scripted in pieces: the first search is made already, `steps` are the asks after it. */
+type Piece = { chunks?: string[]; call?: Record<string, unknown>; fail?: boolean };
+async function drive(steps: Piece[], lane: 'local' | 'pcc' | 'paid' = 'pcc') {
+  let n = 0, said = ''; const routes: Body[] = [], asks: TaiResponderContext[] = [];
+  const seat = { respond: async (_t: string, c: TaiResponderContext) => { asks.push(c); const s = steps[n++] ?? {}; let o = ''; for (const x of s.chunks ?? []) { o += x; c.onText?.(x); }
+    if (s.fail) throw new Error('made-up loss'); if (s.call) c.turnTools?.onCall({ id: `p${n}`, name: 'locai_code', arguments: JSON.stringify(s.call) }); return o; } } as unknown as TaiResponder;
+  const out = await runDeepTool({ text: 'q', words: '', lane, calls: [{ id: 'c', name: 'locai_code', arguments: JSON.stringify(SEARCH) }], seat, ...(lane === 'local' ? { keepTools: true } : {}),
+    context: { turnIndex: 1, currentTurnId: 't', sessionId: 's', history: [], signal: new AbortController().signal, turnTools: { tools: [LOCAI_CODE_TOOL], rule: '', onCall: () => {} }, onText: (t: string) => { said += t; }, onRoute: (r: Body) => routes.push(r) } as unknown as TaiResponderContext,
+    deps: { locaiCode: (async (a: Body) => ({ action: a.action, outcome: 'read', files: ['src/money.ts'], text: '[data] return 25' })) as never } });
+  return { out, said, asks, host: routes.map(r => r.host).filter(Boolean).at(-1) as Body | undefined };
+}
+const ANSWER = 'The cap is 25, set in src/money.ts at line 3.';
+
+await provesAsync({ ...C, id: 'v68813.s5.code.after_an_answer_the_same_call_again_adds_no_line_that_she_had_none', sourceRef: 'turn/deepTools.ts (locai_code: answered kept, saidAlready)' }, async () => {
+  for (const lane of ['pcc', 'local', 'paid'] as const) for (const [what, second] of [['says nothing', {}], ['is lost', { fail: true }]] as const) {
+    const r = await drive([{ chunks: [ANSWER], call: SEARCH }, second], lane);
+    assert.equal(r.asks.length, 2, `${lane}: asked once more`);
+    assert.equal(r.out, ANSWER, `${lane}, the extra ask ${what}`); assert.equal(r.said, ANSWER, `${lane}, the extra ask ${what}`); assert.equal(r.host, undefined, lane);
+    assert.ok(String(r.asks[1]!.hostRead).includes(`You already said to him: "${ANSWER}" Do not say it again`), `${lane}: ${r.asks[1]!.hostRead}`);
+  }
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.an_answer_that_broke_off_stays_hers_and_only_locais_line_is_marked', sourceRef: 'turn/deepTools.ts (locai_code: ask, lost)' }, async () => {
+  const pieces = ['The cap is decided in src/money.ts at line 3. ', 'The errand cap is separ'], half = pieces.join('');
+  const r = await drive([{ chunks: pieces, fail: true }]);
+  assert.equal(r.said, `${half} ${CODE_NO_MORE_SAID}`); assert.equal(r.out, `${half} ${CODE_NO_MORE_SAID}`);
+  assert.equal(r.host?.tailChars, CODE_NO_MORE_SAID.length + 1); assert.ok(!r.host?.whole, 'her words are not marked as LocAI\'s');
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.a_list_number_or_a_second_yes_is_not_taken_for_a_sentence_already_said', sourceRef: 'turn/deepTools.ts (locai_code: repeated, three words at least)' }, async () => {
+  for (const [first, second] of [
+    ['Two places hold it:\n\n1. The turn cap in money.ts.\n2. The day cap in host.ts.\n', 'In the order they run:\n\n1. The turn cap stops one answer.\n2. The day cap stops the day.\n3. Neither one asks you first.'],
+    ['Is it in money? Yes. ', 'Is it per day? Yes.'],
+  ] as const) {
+    const r = await drive([{ chunks: [first], call: RANGE }, { chunks: [second] }]);
+    assert.ok(r.said.endsWith(second), `streamed: ${r.said}`); assert.ok(r.out.endsWith(second), `returned: ${r.out}`);
+  }
+});
+
+/* ───────── (j) finding 1: once her code was read, his words are not matched again to search his files ───────── */
+await provesAsync({ ...C, id: 'v68813.s5.code.after_her_first_read_a_file_finding_sentence_searches_no_more', sourceRef: 'qwenConductor.ts (readHerCode: fileSearchRequest)' }, async () => {
+  const say = 'Find the file where madeUpBudget is defined in your code.';
+  for (const who of ['pcc', 'local'] as const) for (const armed of [true, false]) {
+    reset(); turnOn(); script = n => [{ call: SEARCH }, { call: RANGE }, { text: 'It is 25.' }][n] ?? { text: 'UNEXPECTED' };
+    const before = globalThis.fetch; let searches = 0;
+    globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url.includes('/tai/native/consent')) return Response.json({ capabilities: armed ? [{ id: 'spotlight', armed: true, scopes: ['/made-up/folder'] }] : [], log: [] });
+      if (url.includes('/tai/native/invoke')) { searches++; return new Response(`${JSON.stringify({ t: 'result', result: { results: [{ path: '/made-up/folder/budget.txt', name: 'budget.txt' }], complete: true }, receipt: { ms: 1 } })}\n`); }
+      return before(input, init);
+    }) as typeof fetch;
+    try {
+      const what = `${who}, folders ${armed ? 'chosen' : 'not chosen'}`;
+      const w = await watched(() => converse(who, { say, conductor: true }));
+      assert.equal(gens.length, 3, what); assert.equal(repoAsked.length, 2, what);
+      assert.equal(w.cards.filter(c => c.name === SPOTLIGHT_TOOL_ID).length, armed ? 1 : 0, `${what}: ${JSON.stringify(w.cards)}`); assert.equal(searches, armed ? 1 : 0, what);
+      assert.doesNotMatch(lastText(gens[2]!.body), /File search is off|Nothing was searched|Spotlight on this Mac/, what);
+    } finally { globalThis.fetch = before; }
+  }
+});
+
 proves({ ...C, id: 'v68813.s5.code.an_answer_from_her_read_keeps_its_mark_into_the_next_conversation', sourceRef: 'memory/thread.ts carryThread marks; sourcePolicy.ts cloudSafeHistory' }, () => {
   const now = 1_800_000_000_000, said = 'The made-up cap is twenty-five quibbles.';
   const turn = (id: string, extra: Record<string, unknown>) => (id.startsWith('u') ? { id, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: now - 7e5, updatedAt: now - 7e5, ...extra }
@@ -557,11 +629,83 @@ proves({ ...C, id: 'v68813.s5.code.an_answer_from_her_read_keeps_its_mark_into_t
   assert.ok(cloudSafeHistory(carried, { memory: true }, { paid: true }).history.some(t => t.id === 'carried:u1'), 'his own words still go');
 });
 
-proves({ ...C, id: 'v68813.s5.code.an_answer_from_her_read_is_restricted_in_the_conversation_memory_is_given', sourceRef: 'memory/observer.ts endedTurns' }, () => {
-  const a = (id: string, outcome: string) => ({ id, role: 'assistant', responseId: `r-${id}`, source: 'typed', generatedText: `Made-up answer ${id}.`, heardText: `Made-up answer ${id}.`, heardMs: 0, delivery: 'heard', startedAt: 1, updatedAt: 1,
-    route: { answeredBy: 'qwen', deepTool: { called: ['locai_code'], ran: 'locai_code', outcome } } });
-  const ended = endedSession({ sessionId: 's0', mode: 'qwen-apple', turns: [a('a1', 'read'), a('a2', 'refused-off')] } as never).turns;
-  assert.deepEqual(ended.map(t => [t.id, !!t.restricted]), [['a1', true], ['a2', false]]);
+const spoken = (id: string, extra: Record<string, unknown>) => (id.startsWith('u') ? { id, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: 1, updatedAt: 1, ...extra }
+  : { id, role: 'assistant', responseId: `r-${id}`, source: 'typed', heardText: extra.generatedText, heardMs: 0, delivery: 'heard', startedAt: 1, updatedAt: 1, ...extra }) as unknown as TaiTurnV1;
+/** Her reply as the conversation keeps it: by her tool (the route names it) or by the older card (only the turn's mark). */
+const byTool = (id: string, text: string, outcome = 'read') => { const route = { answeredBy: 'qwen', deepBrain: 'pcc', deepTool: { called: ['locai_code'], ran: 'locai_code', outcome, count: outcome === 'read' ? 1 : 0 } };
+  const paid = paidSourcesOfRoute(route as never); return spoken(id, { generatedText: text, route, ...(paid.length ? { paidSources: paid } : {}) }); };
+const byCard = (id: string, text: string) => spoken(id, { generatedText: text, route: { answeredBy: 'qwen', paidSources: ['locaiCode'] }, paidSources: ['locaiCode'] });
+
+proves({ ...C, id: 'v68813.s5.code.an_answer_from_her_source_is_marked_ownsource_not_restricted_by_tool_or_by_card', sourceRef: 'memory/observer.ts endedTurns (paidSources locaiCode)' }, () => {
+  const ended = endedSession({ sessionId: 's0', mode: 'qwen-apple', turns: [spoken('u1', { text: 'Where is it?' }), byTool('a1', 'Made-up answer one.'), byTool('a2', 'Made-up answer two.', 'refused-off'), byCard('a3', 'Made-up answer three.')] } as never).turns;
+  assert.deepEqual(ended.map(t => [t.id, !!t.restricted, !!t.ownSource]), [['u1', false, false], ['a1', false, true], ['a2', false, false], ['a3', false, true]]);
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.that_conversation_is_saved_and_recalled_here_and_by_the_private_cloud_and_by_a_paid_brain_only_with_the_switch', sourceRef: 'noticer.mjs saveEpisode (OWN_SOURCE_REF); explicit-screen.mjs noteEligible; memory/recallPast.ts recallAllowed' }, async () => {
+  const CODE = 'The made-up wake word is matched in src/wake.ts at line 12.';
+  for (const [what, turns] of [
+    ['a song, then one read by her tool', [spoken('u1', { text: 'The chorus of Glass Harbor should be slower than the verse.' }), spoken('a1', { generatedText: 'A slower chorus gives Glass Harbor room.', route: { answeredBy: 'qwen', deepBrain: 'pcc' } }), spoken('u2', { text: 'Where is the wake word matched?' }), byTool('a2', CODE)]],
+    ['the older card alone', [spoken('u1', { text: 'Where is the wake word matched, for Glass Harbor?' }), byCard('a1', CODE)]],
+  ] as const) {
+    reset();
+    const dir = mkdtempSync(join(base, 'mem-')), store = createMemoryStore({ dir }) as unknown as { put: unknown; search: (o: unknown) => unknown };
+    const saved = await saveEpisode(endedSession({ sessionId: 's1', mode: 'qwen-apple', startedAt: 1_800_000_000_000, turns } as never) as never, { store, decide: async () => ({ values: { summary: 'The chorus of Glass Harbor should be slower, and the wake word lives in one made-up file.', title: 'Glass Harbor', labels: '' } }) } as never);
+    assert.equal(saved.saved, true, what);
+    let kept: any;
+    const search = async (o: unknown) => { const v: any = await store.search(o); const found = Array.isArray(v) ? { hits: v } : v; kept ??= found.hits[0]?.memory; return found; };
+    const recall = async (lane: 'local' | 'pcc' | 'paid') => (await recallPast({ query: 'Glass Harbor', scope: 'conversations' }, { said: 'Glass Harbor', lane, replay: false, search: search as never, maySee: () => true })).count;
+    assert.equal(await recall('local'), 1, what); assert.equal(await recall('pcc'), 1, what);
+    assert.equal(await recall('paid'), 0, `${what}: the paid brain may not see the source`);
+    assert.ok(kept.sourceRefs.includes(OWN_SOURCE_REF), what); assert.ok(kept.sourceRefs.includes('restricted:none'), what);
+    assert.equal(noteEligible(kept), false, `${what}: not on the handover note or the Briefing Card`);
+    setPaidMaySee('locaiCode', true);
+    assert.equal(await recall('paid'), 1, `${what}: with the switch on`);
+    assert.equal(noteEligible(kept), false, what);
+  }
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.a_paid_brain_without_the_switch_is_not_sent_that_conversation_by_the_turns_own_memory_either', sourceRef: 'memory/withMemory.ts recallFor; qwenResponder.ts paid packing (context.memory)' }, async () => {
+  reset();
+  const SUMMARY = 'The chorus of Glass Harbor should be slower, and the wake word lives in one made-up file.';
+  const store = createMemoryStore({ dir: mkdtempSync(join(base, 'mem-')) }) as unknown as { search: (o: unknown) => any };
+  await saveEpisode(endedSession({ sessionId: 's1', mode: 'qwen-apple', startedAt: 1_800_000_000_000, turns: [spoken('u1', { text: 'Where is the wake word matched?' }), byTool('a1', 'It is matched in the made-up wake file.')] } as never) as never,
+    { store, decide: async () => ({ values: { summary: SUMMARY, title: 'Glass Harbor', labels: '' } }) } as never);
+  /* both ways an episode rides a turn: a question about an earlier conversation, and one plainly about its subject */
+  const sentTo = async (say: string) => {
+    const memory = await recallFor(say, undefined, (async (o: unknown) => store.search(o)) as never);
+    let body = '';
+    await claudeAnswers(async sent => {
+      setPaidBrainAllowed(true); const claude = paidModelOf('claude-sonnet-5-6')!; setPaidChoice({ model: claude.id, level: claude.defaultLevel, maxOutput: 2048 });
+      const c = paidConductor(); await c.prepare!(new AbortController().signal);
+      try { await c.respond(say, { turnIndex: 1, currentTurnId: 'mem', sessionId: 's2', history: [], memory: memory ?? undefined, signal: new AbortController().signal } as unknown as TaiResponderContext); }
+      finally { await c.close?.(); await releaseKeptLocalWorker(); }
+      assert.equal(sent.length, 1); body = sent[0]!;
+    });
+    return body;
+  };
+  setPaidMaySee('memory', true);
+  const sent: string[] = [];
+  for (const say of ['Tell me about the chorus of Glass Harbor.', 'What did we talk about last time?']) {
+    setPaidMaySee('locaiCode', true);
+    assert.match(await sentTo(say), /wake word lives in one made-up file/, `the control, with the switch on it goes: ${say}`);
+    setPaidMaySee('locaiCode', false);
+    if (/wake word lives in one made-up file/.test(await sentTo(say))) sent.push(say);
+  }
+  assert.deepEqual(sent, [], 'the summary of a conversation answered from the source went to the paid brain with the switch off');
+});
+
+/* ───────── (b, last) over this repository. It stays after the other window checks: indexing it hands every source file to the evidence harness's
+   watchers (tests/support/evidence.ts), after which each match in each later check is looked for in all of them. ───────── */
+await provesAsync({ ...C, id: 'v68813.s5.code.over_this_repository_where_paidbudget_is_defined_is_the_first_line_found', sourceRef: 'senses/locaiCode.ts codeSearchText; scripts/heal/repoIndex.mjs searchIndex' }, async () => {
+  reset(); turnOn(); root = { id: 'self', label: 'LocAI', path: process.cwd(), self: true };
+  assert.ok(paidBrainLine > 0);
+  const want = new RegExp(`^src/utils/tai/brains/paidBrain\\.ts:${paidBrainLine}: .*paidBudget`);
+  for (const query of ['paidBudget', 'where is paidBudget defined']) {
+    const s = await readLocaiCode({ action: 'search', query }, { lane: 'local' });
+    assert.equal(s.outcome, 'read'); assert.match(s.text.split('\n')[1]!, want, `${query}\n${s.text.split('\n').slice(1, 5).join('\n')}`);
+  }
+  const r = await readLocaiCode({ action: 'read_range', path: 'src/utils/tai/brains/paidBrain.ts', from: paidBrainLine, to: paidBrainLine + 2 }, { lane: 'local' });
+  assert.match(r.text, new RegExp(`\\b${paidBrainLine}\\t.*paidBudget`));
 });
 
 /* ───────── (f) TIA Home: a process with no window (kept last: launcherBase is installed once and stays) ───────── */

@@ -572,7 +572,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         const next = asked.find(c => c.name === LOCAI_CODE_TOOL_NAME), more = next ? toolArgs(next.arguments) : null;
         if (more && !did.has(JSON.stringify(more))) { a = more; continue; }
         // She called the same read again, or another tool and said nothing: asked once more for words, with what she has.
-        if (more || (!answered && asked.length)) answered = await ask(seat, { ...ctx, turnTools: undefined, hostRead: `${note} ${CODE_LAST_NOTE} ${READ_AGAIN_LINE}${told ? ` ${saidAlready(told)}` : ''}` }) || answered;
+        if (more || (!answered && asked.length)) answered = await ask(seat, { ...ctx, turnTools: undefined, hostRead: `${note} ${CODE_LAST_NOTE} ${READ_AGAIN_LINE}${told ? ` ${saidAlready(told)}` : ''}` });
       }
       if (answered) return told;
       /* The last ask gave no words (what she said before it, "Let me read those lines.", is not an answer): LocAI says so itself, after her words. */

@@ -27,10 +27,14 @@ export const SPOKEN_TURN_SETTLE_MS = 6000;
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
 type EndedTurn = EndedSession['turns'][number];
+/** v6.8.8.13 s5 (Gate A): an answer made from LocAI's own source is not kept word for word: the source is read live, a saved line of it goes stale, and
+ *  a brain that may not see the source would be told it from memory. What is kept is that he asked, and that she answered from it. */
+export const CODE_ANSWER_KEPT = "Answered him from LocAI's own source code, read at that moment. It can be read again.";
+const fromHerCode = (t: TaiSessionV1['turns'][number]): boolean => t.role === 'assistant' && !!t.paidSources?.includes('locaiCode');
 /** Each turn's delivered words, and whether a private source touched it (every turn, echoes included). */
 function endedTurns(s: TaiSessionV1): EndedTurn[] {
   const eff = effectiveRestrictions(s.turns);
-  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length || (t.role === 'assistant' && t.route?.desktopRead?.ok) /* v6.8.8.10 s2 (Gate A): what he copied or has open is data, never his statement */ ? { restricted: true } : {}), ...(t.role === 'assistant' && t.paidSources?.includes('locaiCode') ? { ownSource: true as const } : {}) /* v6.8.8.13 s5 (Gate A): made from LocAI's source, which a paid brain may not be allowed to see */, ...(unsure ? { unsure } : {}), ...(t.role === 'user' && keptInTurn(t.id) ? { kept: true as const } : {}) }; }).filter(t => t.text);
+  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: fromHerCode(t) ? CODE_ANSWER_KEPT : deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length || (t.role === 'assistant' && t.route?.desktopRead?.ok) /* v6.8.8.10 s2 (Gate A): what he copied or has open is data, never his statement */ ? { restricted: true } : {}), ...(unsure ? { unsure } : {}), ...(t.role === 'user' && keptInTurn(t.id) ? { kept: true as const } : {}) }; }).filter(t => t.text);
 }
 /** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's, from the turn's own record (appleSpeechAdapter sets it
  *  on voiceTiming); such a turn is not noticed on the Mac (noticer.mjs). Never from its words. */
@@ -99,7 +103,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         // Decision J (Checkpoint A): the rolling summary made during the conversation is what gets saved, when it may be.
         const all = endedTurns(s), echo = echoTurnIds(all), leftOut = leftOutOf(s, all);   // C4: a not-done exchange is left out of the summary too
         echoStats.ended += echo.size;
-        const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all, undefined, leftOut);
+        const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all.map(t => (t.text === CODE_ANSWER_KEPT ? { ...t, restricted: true } : t)), undefined, leftOut);   // nor a summary made over such an answer
         const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
         /* v6.8.8.8 s1 (B1): no handover note is written from a conversation of the replay (its session's mark). The
            noticer is still told it ended: the launcher's replay window skips it and counts the skip. */

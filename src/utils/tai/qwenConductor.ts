@@ -26,6 +26,7 @@ import { offersLocaiCode, LOCAI_CODE_ITEM } from './turn/tools';   // v6.8.8.13 
    source (`retrieval.locai-source`). Each keeps its existing approval card as the dispatcher's approval flow (the card
    asks even where the policy alone would not: stricter only, for behavior parity). Evidence, receipts, declines and
    failure wording are unchanged. A capability Ty switched off is not run, and the evidence says so. */
+const HER_CODE = /\b(?:your|LocAI(?:['’]s)?)\b[^.?!]*\b(?:code|source|source files?)\b|\bin LocAI\b/i;
 const offEvidence = (reason: string) => `${reason} Nothing was retrieved; do not invent it.`;
 
 export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceContext; /** v6.8.8.2 Gate B; v6.8.8.7 s2 D1: cloud-pro */ transport?: 'qwen-local' | 'pcc' | 'cloud-pro' | /** v6.8.8.7 s3 (L1) */ 'paid'; /** v6.8.8.2 B6 */ pictureToCloud?: () => boolean; fetchImpl?: typeof fetch; brain?: import('./contracts').BrainManifest; getSampling?: () => import('./qwenResponder').QwenSampling; capabilityFacts?: () => readonly import('./contracts').CapabilityFact[]; /** v6.8.8.9 s2 (A1) */ seatTools?: () => readonly unknown[] | null; /** v6.8.8.9 s3 (A2) */ seatRule?: () => string | null; /** v6.8.8.9 s3 (A1) */ keepWorker?: () => boolean }): TaiResponder & { primeNext(o: import('./qwenResponder').PrimeNextInput): void } {
@@ -49,7 +50,9 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
        as any question is. */
     // v6.8.8.13 s5 (Gate A): once her locai_code tool was asked on this turn, his words are not matched again to search his files or LocAI's.
     const readHerCode = !!context.hostData?.items.some(i => i.id === LOCAI_CODE_ITEM);
-    const files = readHerCode || (context.document && aboutOpenDocument(text)) ? null : fileSearchRequest(text);   // v6.8.8.11 s3 (Gate C): words about the open document look for no file
+    /* Nor, while her tool is offered, is a sentence that names her own code taken for a search of his files ("find the file where X is defined in
+       your code"): it raised a card for his folders, told her that file search is off, or sent the turn to another brain. Her tool finds it. */
+    const files = readHerCode || (offersLocaiCode(context.turnTools?.tools) && HER_CODE.test(text)) || (context.document && aboutOpenDocument(text)) ? null : fileSearchRequest(text);   // v6.8.8.11 s3 (Gate C): words about the open document look for no file
     if (context.hold && files) await decidedFirst();
     if (files) {
       // v6.8.5.1 (D1): Spotlight, app-directed like the routes above. It runs only on the owner's approval card, only in

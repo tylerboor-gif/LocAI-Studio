@@ -66,6 +66,14 @@ export function effectiveRestrictions(history: readonly TaiTurnV1[], o: { paid?:
   return out;
 }
 
+/** v6.8.8.13 s5: the marks a turn takes with it into another conversation, or a summary takes from the turns it stands for. Cause: only the five private
+ *  sources went along, so an answer made from what a paid brain may not see (LocAI's source, what he had open, his calendar) lost its mark there, and
+ *  the paid brain was sent it. `memory` is not one of them: a carried turn and a summary count as her memory of him by what they are. Pure. */
+export function sourceMarks(sources: readonly PaidSeeable[], paid: readonly PaidSeeable[] = []): { restrictedSources?: TaiRestrictedSource[]; paidSources?: TaiPaidSource[] } {
+  const five = (x: PaidSeeable): x is TaiRestrictedSource => (RESTRICTED_SOURCES as readonly string[]).includes(x);
+  const own = sources.filter(five), more = paid.filter((x): x is TaiPaidSource => !five(x) && x !== 'memory');
+  return { ...(own.length ? { restrictedSources: own } : {}), ...(more.length ? { paidSources: more } : {}) };
+}
 /** Sources whose content may go off-device. Empty by default: a private source needs its own permission. */
 export type SourceCloudPermissions = Partial<Record<PaidSeeable, boolean>>;
 

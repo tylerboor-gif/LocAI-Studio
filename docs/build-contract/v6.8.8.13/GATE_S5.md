@@ -4,7 +4,7 @@ Kickoff: [SESSION_5](SESSION_5.md). Plan: [PLAN](PLAN.md). Branch `claude/stoic-
 
 **CI:** CI_RUN_LINK
 
-**Commits:** the kickoff `f351b595`; Gates 0, B1 and C `a115898d`; Gates A and B2 `4e81fb05` (all three with the skip marker); the CI push `CI_PUSH_SHA`.
+**Commits:** the kickoff `f351b595`; Gates 0, B1 and C `a115898d`; Gates A and B2 `4e81fb05`; the review's fixes `1b05ed99` and `da540813` (all with the skip marker); the CI push `CI_PUSH_SHA`.
 
 ## Your ruling (Gate 0, 24 December)
 
@@ -32,9 +32,9 @@ A paired phone may choose a paid brain while the Mac is on a free one. It is for
 
 ## What it does now
 
-**A phone's brain.** A phone may pick a paid brain for its own messages, also when the Mac is on a free one. The Mac's choice is never changed by a phone's paid pick, also when the Mac is itself on a paid brain. Each of the phone's paid calls is held against its daily limit, at $0.25 while it is in flight. The pick is kept in the launcher's memory for this run only. A free pick, removing the phone or turning access off ends it. The older `/remote` page and the Ask shortcut use the Mac's brain.
+**A phone's brain.** A phone may pick a paid brain for its own messages, also when the Mac is on a free one. The Mac's choice is never changed by a phone's paid pick, also when the Mac is itself on a paid brain. Each of the phone's paid calls is held against its daily limit, at $0.25 while it is in flight. The pick is kept in the launcher's memory for this run only. A free pick, removing the phone or turning access off ends it. The older `/remote` page and the Ask shortcut use the Mac's brain. Web search and the fast price are on for a phone only while they are on at the Mac. A slow answer keeps its $0.25 held until it ends, and then its real cost is counted.
 
-**She reads LocAI's own code.** `locai_code` searches, outlines and reads lines. It is off until you turn on "Read LocAI's source code" (Abilities › Permissions & Sources › Mac & files). A paid brain or a cloud voice needs "Cloud may see" on as well. She gets up to 4 reads a turn, each at most 160 lines and 6,000 characters, 16,000 in all.
+**She reads LocAI's own code.** `locai_code` searches, outlines and reads lines. It is off until you turn on "Read LocAI's source code" (Abilities › Permissions & Sources › Mac & files). A paid brain or a cloud voice needs "Cloud may see" on as well. She gets up to 4 reads a turn, each at most 160 lines and 6,000 characters, 16,000 in all. A paid brain that may not see LocAI's source answers without it. An answer made from the source keeps its mark in the next conversation and in her memory of this one, so a paid brain is not given it later either.
 
 **GPT-6.3 Astra** is listed everywhere models are. It has no Pro mode, no Ultrafast and no temperature. Fast costs 2 times as much. Above 272,000 input tokens the long-context price applies. It is not in the grandfather list, and `tests/exact-models/v6884-integration-gaps.ts` passes unchanged. The Hub's audio input for it is "unknown" (there is no proven route), and Batch is left unknown.
 
@@ -49,6 +49,17 @@ A paired phone may choose a paid brain while the Mac is on a free one. It is for
 **Five page fixes.** System & Remote's short cards flow in their own column. Apple Intelligence waits under "More brains". The stage has no "Companion" title. Mini-TIA may sit in the empty part of a page's header row. New models folds what is wired in under "Wired in recently (N)".
 
 Mini-TIA was measured in a real browser on 6 pages at 1440 and 1920 wide against the old build: she never covers more than before, and three spots she used to cover are clear. Seen and not changed: on Activity at 1440 with the launcher down she still rests on the edge of the approvals card, exactly as before this session.
+
+## What the review found
+
+Ten reviewers and skeptics attacked the finished code, then five more attacked the fixes. **31 faults were confirmed by running the code, then 12 more in the fixes themselves.** All are fixed and each has a test that fails on the code before it. The ones that mattered most:
+
+- **System & Remote said your messages at the Mac do not reach the phone's brain.** They can: a phone's message goes with the conversation before it. The sentence is true now. See question 2.
+- **A paid brain could be sent LocAI's source with the switch off,** through the older ability's card.
+- **Typing while GPT Live was connecting** ended in an error with no Stop button, and the microphone then opened anyway.
+- **A "Yes" said right after her question was thrown away,** and a session OpenAI had made could leave no row in your ledger.
+- **A phone's slow paid answer was not counted against its daily limit.**
+- **Mini-TIA stayed on a page's title** when the title changed under her.
 
 ## Where the kickoff and the facts differed
 
@@ -70,10 +81,12 @@ Mini-TIA was measured in a real browser on 6 pages at 1440 and 1920 wide against
 - A real call to GPT-6.3 Astra. Its facts and prices come from the kickoff.
 - A phone's paid pick on a real iPhone, and `locai_code` asked of a real model.
 - A phone's pick of a *free* brain still changes the Mac's brain, as in session 4, unless it is the one the Mac is on. Gate 0 changed only paid picks.
+- Seen and left, older than this session: right after a phone's paid answer, the Mac's next reply is stored with the paid model's name in one field of its record. Every screen names who answered from another field, which is right.
 
 ## Questions for you
 
 1. **Two abilities read LocAI's code.** "Read LocAI's source code" (new, Mac & files) and "Read LocAI's own source" (older, Web & browser). Should the older one be removed, or the two merged?
+2. **May a phone's paid brain read what you said at the Mac in the same conversation?** It does now, as any brain you switch to does; your private sources stay out unless you let cloud brains see them. If you want it strict, the phone's brain would see only the phone's own messages and lose the thread. I would keep it as it is.
 
 ## Tests
 

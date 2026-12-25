@@ -346,7 +346,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         /* v6.8.8.7 s5 (F9): he asked her to keep it (her remember tool, called from his request) */ explicit: body?.explicit === true });
       json(200, out); return true;
     }
-    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(t?.ownSource === true ? { ownSource: true } : {}), ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}), ...(t?.kept === true ? { kept: true } : {}) })) : [];
+    const s = body?.session, turns = Array.isArray(s?.turns) ? s.turns.slice(-400).map(t => ({ id: String(t?.id ?? '').slice(0, 120), role: t?.role === 'user' ? 'user' : 'assistant', text: String(t?.text ?? '').slice(0, 4000), restricted: t?.restricted === true, ...(UNSURE_TURNS.has(t?.unsure) ? { unsure: t.unsure } : {}), ...(t?.kept === true ? { kept: true } : {}) })) : [];
     if (typeof s?.sessionId !== 'string' || !/^[\w:-]{1,200}$/.test(s.sessionId)) { json(422, { error: 'A session id is needed.', code: 'invalid' }); return true; }
     const startedAt = Number(s.startedAt) || now();
     // v6.8.8 Gate M (item 1): a conversation that started inside a scripted window (the probe kit, the speed check) is

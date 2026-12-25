@@ -125,7 +125,7 @@ export function createVaultClient({ selfRoot, mode = 'native', platform = proces
   async function invoke(op, args, { deadlineMs = VAULT_LOCAL_DEADLINE_MS, signal = null, onChunk = null } = {}) {
     const missing = nativeOperationProblem('vault', op);
     if (missing) throw new NativeError('unknown-op', missing);
-    if (signal?.aborted) throw new NativeError('cancelled', 'Cancelled before it started.');
+    if (signal?.aborted) throw new NativeError('cancelled-unsent', 'Cancelled before it started.');
     const me = await connect(), id = `v${++seq}`;
     return new Promise((resolve, reject) => {
       const timer = setTimeout(() => { me.send({ t: 'cancel', id, reason: 'deadline' }); call.settle(new NativeError('deadline', `No answer within ${Math.round(deadlineMs / 1000)} s.`)); }, deadlineMs + GRACE_MS);

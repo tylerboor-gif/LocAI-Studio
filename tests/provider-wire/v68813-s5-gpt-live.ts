@@ -163,7 +163,9 @@ await provesAsync({ ...C, id: 'v68813.s5.live.the_launcher_ask_sends_the_key_as_
   }
   for (const answer of [() => { throw new TypeError('down'); }, () => new Response('<html>', { status: 502 }), () => Response.json({ kind: 'mystery' }, { status: 500 }), () => Response.json({ kind: 'ok' })]) {
     const e = await fail(answer); assert.ok(e instanceof TaiBrokerError); assert.equal((e as any).kind, 'launcher');
+    assert.ok(!/nothing was sent/i.test(e.message), `the page cannot know that: ${e.message}`);
   }
+  assert.match((await fail(() => { throw new TypeError('down'); })).message, /If it had already asked OpenAI for a session, that session is billed for 15 seconds\.$/);
   const gone = new AbortController(); gone.abort();
   await assert.rejects(() => launcherLiveSession(() => 'k', (async () => { throw new DOMException('a', 'AbortError'); }) as typeof fetch)(ask, gone.signal), { name: 'AbortError' });
   const status = (b: unknown, hasKey = true) => launcherLiveStatus(() => hasKey, (async (u: string) => { assert.equal(u, `/launcher/tai/openai/live-status?browserKey=${hasKey ? 1 : 0}`); return Response.json(b); }) as typeof fetch)();
@@ -640,6 +642,33 @@ proves({ ...C, id: 'v68813.s5.live.the_spend_line_and_the_receipt_note_say_what_
 proves({ ...C, id: 'v68813.s5.live.a_starred_gpt_live_reply_is_kept_as_realtime', sourceRef: 'teacher/favorites.ts saidByOf' }, () => {
   for (const mode of ['openai-live', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']) assert.equal(saidByOf(undefined, mode), 'realtime', mode);
   assert.equal(saidByOf(undefined, 'qwen-text'), 'other');
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.live.a_nod_wholly_under_her_words_is_no_turn_when_she_pauses_and_goes_on', sourceRef: 'openaiLiveTurns.ts spoke (nod by where it lay)' }, async () => {
+  for (const nod of ['mhm', 'Okay']) {
+    const h = heldTools(), r = await toolTalk(h, ['look_up']);
+    r.he('Look up the tides for tomorrow', 0, 400); r.she('Sure, let me look that up for you.', 1000, 3000); r.he(nod, 2300, 2500);
+    r.she(' It takes a moment.', 3650, 4500);   // 650 ms after her last words
+    assert.deepEqual(r.users().map(u => u.text), ['Look up the tides for tomorrow'], nod);
+    assert.deepEqual(r.hers().map(a => [a.generatedText, a.delivery]), [['Sure, let me look that up for you. It takes a moment.', 'playing']], nod);
+    r.peer.emit({ type: 'session.delegation.created', delegation: { id: 'del1', target: 'responses' } });
+    call(r, 'c1', 'look_up');
+    assert.deepEqual([h.calls[0]!.o.text, h.calls[0]!.o.turnId], ['Look up the tides for tomorrow', r.users()[0]!.id], nod);
+    h.calls[0]!.finish(); r.timers.advance(20_000);
+    assert.equal(r.users().length, 1, nod);
+    await r.c.stop();
+  }
+});
+await provesAsync({ ...C, id: 'v68813.s5.live.a_yes_said_after_all_her_words_is_kept_though_her_last_piece_arrives_after_it', sourceRef: 'openaiLiveTurns.ts spoke (end > over.start)' }, async () => {
+  const r = await talk();
+  r.he('Find it', 0, 400); r.she('Should I look up', 1000, 2000);
+  r.he('Yes', 2400, 2450);
+  r.she(' the tides too?', 2000, 2300);   // said before his Yes, and arrives after it
+  assert.equal(r.users().length, 1, 'held while her reply is open');
+  r.timers.advance(10_000);
+  assert.deepEqual(r.users().map(u => u.text), ['Find it', 'Yes']);
+  assert.deepEqual(r.hers().map(a => [a.generatedText, a.delivery]), [['Should I look up the tides too?', 'heard']]);
+  await r.c.stop();
 });
 
 /* ───────────── f. Zero-egress and the switches ───────────── */

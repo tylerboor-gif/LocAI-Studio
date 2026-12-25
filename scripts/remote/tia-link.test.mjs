@@ -869,6 +869,57 @@ test('TIA Home with no window keeps a phone’s brain the same, and holds for it
   assert.deepEqual([no.ok, no.code], [false, 'spend-cap']); assert.equal(turns.length, 1); assert.equal(R.link.paidNow(), false);
 });
 
+test('a reply still being written keeps the phone’s hold; what it cost is counted once when it comes, and a second post is refused', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d);
+  await w.publish('brains', freeMac()); await pickPaid(line);
+  const money = async () => { const s = await spent(R); return [s.spentUsd, s.heldUsd]; };
+  let total = 0;
+  for (const [status, cost, counted] of [['answered', { spentUsd: 0.8 }, 0.8], ['failed', { spentUsd: 0.1, unpriced: 1 }, 0.1 + PHONE_HOLD_USD], ['failed', {}, 0], ['answered', { spentUsd: null }, PHONE_HOLD_USD]]) {
+    const what = `${status} ${JSON.stringify(cost)}`, t = await sayTurn(w, line);
+    assert.equal((await R.mac('outbox', { id: t.id, status, reply: 'part', open: true })).code, 200, what);
+    assert.deepEqual(await money(), [total, PHONE_HOLD_USD], `${what}: still held`);
+    assert.equal((await R.mac('outbox', { id: t.id, cost: true, ...cost })).code, 200, what);
+    total = Math.round((total + counted) * 1e6) / 1e6;
+    assert.deepEqual(await money(), [total, 0], what);
+    assert.equal((await R.mac('outbox', { id: t.id, cost: true, spentUsd: 1 })).code, 409, what);
+    assert.deepEqual(await money(), [total, 0], `${what}: once`);
+  }
+  // A message that was settled with its reply takes no cost afterwards.
+  const t = await sayTurn(w, line);
+  assert.equal((await answeredBy(R, t.id, { spentUsd: 0.05 })).code, 200);
+  assert.equal((await R.mac('outbox', { id: t.id, cost: true, spentUsd: 1 })).code, 409);
+  assert.deepEqual(await money(), [Math.round((total + 0.05) * 1e6) / 1e6, 0]);
+});
+
+test('a reply left open with nothing more heard counts as what was held when the message is forgotten', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d);
+  await w.publish('brains', freeMac()); await pickPaid(line);
+  const t = await sayTurn(w, line);
+  assert.equal((await R.mac('outbox', { id: t.id, status: 'answered', reply: 'part', open: true })).code, 200);
+  R.t += 10 * 60_000 + 1;
+  const next = await sayTurn(w, line);   // the launcher forgets old messages as it takes a new one
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [PHONE_HOLD_USD, PHONE_HOLD_USD]);
+  assert.equal((await R.mac('outbox', { id: t.id, cost: true, spentUsd: 1 })).code, 409);
+  assert.equal((await answeredBy(R, next.id, {})).code, 200);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [PHONE_HOLD_USD, 0]);
+});
+
+test('a phone is told its brain has only the web search and the fast price that are on at the Mac now', async () => {
+  const pick = { ...PICKED, choice: { ...PICKED.choice, tools: ['webSearch', 'other'], fast: true } };
+  const R = await rig(), d = await pair(R), line = await phone(R, d);
+  const w = await windowLine(R, { answers: { 'brain.pick': (b) => ({ ok: true, result: { brain: b.brain, phone: structuredClone(pick) } }) } });
+  const mac = (settings) => freeMac({ chosen: { id: PICKED.id, name: PICKED.name, paid: true, settings } });
+  const told = async () => { await sync(w); await sync(line); const c = line.of('brains').at(-1).body.chosen; assert.deepEqual([c.id, c.yours, c.settings.level, c.settings.maxOutput, 'model' in c.settings], [PICKED.id, true, 'low', 1024, false]); return [c.settings.tools, c.settings.fast]; };
+  await w.publish('brains', mac({ tools: ['webSearch'], fast: true })); assert.equal((await pickPaid(line)).ok, true);
+  assert.deepEqual(await told(), [['webSearch'], true]);
+  for (const [what, brains] of [['turned off at the Mac', mac({ tools: [] })], ['the Mac on a free brain', freeMac()]]) {
+    await w.publish('brains', brains);
+    assert.deepEqual(await told(), [[], undefined], what);
+  }
+  await w.publish('brains', mac({ tools: ['other', 'webSearch'], fast: true }));
+  assert.deepEqual(await told(), [['webSearch', 'other'], true], 'on again: the phone’s own pick is whole');
+});
+
 test('Remote access’s own list names a phone’s brain only while it is the one that answers that phone', async () => {
   const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d);
   await w.publish('brains', freeMac()); assert.equal((await pickPaid(line)).ok, true);

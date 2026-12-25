@@ -141,13 +141,16 @@ export function createRemoteRunner(d: RunnerDeps) {
       const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
-      const turnId = out.turnId, reply = await replyFor(turnId, out.done, item.id), conversation = d.session().sessionId ?? null;
+      // asked now: the Mac's paid brain may be put away while it writes; and a message dropped before it began (Stop, while she was still speaking) has ended
+      const turnId = out.turnId, paid = !!paidChoiceFor({ turnId });
+      let ended = false; void out.done?.then(() => { ended = true; }, () => { ended = true; });
+      const reply = await replyFor(turnId, out.done, item.id), conversation = d.session().sessionId ?? null;
       const cost = () => spentOn(turnId, from, conversation, spentOfReply(replyTo(turnId), d.session().mode));
       /* v6.8.8.13 s5. Cause: after two minutes the phone is told she did not finish, and the $0.25 held for the message was given back, while the
          paid call went on and was billed: a phone could pass its daily limit with slow answers. The hold now stays (`open`) until the reply is
          over, and what it cost is sent then. A line that ends first leaves the hold to the launcher, which counts it. */
-      const over = () => { const s = d.session(), r = replyTo(turnId); return (s.sessionId ?? null) !== conversation || (!!r && (r.textCompletedAt != null || r.responseId !== s.activeResponseId)); };
-      const open = !!paidChoiceFor({ turnId }) && !over(), told = open ? { open: true } : cost();
+      const over = () => { const s = d.session(), r = replyTo(turnId); return (s.sessionId ?? null) !== conversation || (!!r && (r.textCompletedAt != null || r.responseId !== s.activeResponseId)) || (!r && ended); };
+      const open = (paid || !!paidChoiceFor({ turnId })) && !over(), told = open ? { open: true } : cost();
       await post('outbox', reply != null ? { id: item.id, status: 'answered', reply, ...told } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.', ...told });
       if (open) void (async () => {
         const until = Date.now() + COST_WAIT_MS;

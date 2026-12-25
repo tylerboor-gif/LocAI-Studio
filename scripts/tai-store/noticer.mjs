@@ -18,7 +18,7 @@
 import { NOTICE_CATEGORIES, NEAR_DUPLICATE, wordSimilarity } from './memory.mjs';
 import { normalizeLabels } from './memoryTags.mjs';
 const UNSURE_DROP = Object.freeze({ 'held-during-playback': 'heldDuringPlayback', 'suppressed-words': 'suppressedWords', 'overlapping-audio': 'overlappingAudio', 'closed-while-voiced': 'closedWhileVoiced' });
-import { explicitOnly, OWN_SOURCE_REF } from './explicit-screen.mjs';
+import { explicitOnly } from './explicit-screen.mjs';
 
 export const MAX_PER_SESSION = 5;
 export const MAX_TURNS_READ = 14;
@@ -327,7 +327,7 @@ export async function saveEpisode(session, { decide, store, signal = null }) {
   const r = store.put({ text: summary.slice(0, 900), kind: 'episode', source: 'tai-noticed', createdAt: Number(session?.startedAt) || undefined, why: 'A summary of a past conversation.', ...(title ? { subject: title } : {}), labels,
     // v6.8.7.4 D3: whether any turn of the session was made from a private source (its lineage included). The summary is
     // made without those turns, but the handover note takes the safer reading and leaves such a conversation out.
-    sourceRefs: [`transcript:${sessionId}`, (session?.turns ?? []).some(t => t?.restricted) ? 'restricted:session' : 'restricted:none', /* v6.8.8.13 s5 (Gate A) */ ...((session?.turns ?? []).some(t => t?.ownSource) ? [OWN_SOURCE_REF] : [])], importKey: `episode:${sessionId}`.slice(0, 80) }, { by: 'noticer' });
+    sourceRefs: [`transcript:${sessionId}`, (session?.turns ?? []).some(t => t?.restricted) ? 'restricted:session' : 'restricted:none'], importKey: `episode:${sessionId}`.slice(0, 80) }, { by: 'noticer' });
   return { saved: !r.duplicate, id: r.memory?.id ?? null };
 }
 
