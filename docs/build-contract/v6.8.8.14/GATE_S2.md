@@ -88,7 +88,7 @@ Kickoff: [SESSION_2](SESSION_2.md). Plan: [PLAN](PLAN.md). Branch `claude/zealou
 | New: `v68814-s2-pocket-worlds.ts` (32 proofs: make, ask, Gallery and look over the real TIA Link to LocAI's real desk, the providers stood in for) | pass |
 | New: `v68814-s2-pocket-composer.tsx` (48 proofs in a real Chromium at 440 by 956 and 375 by 812, night and day, on the real composer contract) | pass |
 | New in Gate 0: `v68814-s2-activity-and-mobile-state.tsx`, `sealed-preview-webrtc.test.mjs` | pass |
-| 69 older test files that touch what changed | 65 pass; `tai-senses` and `v686-iphone-senses` need a Swift compiler, which is not here; `v6873-desk-tai` and `v6873-replicator` time out four at a time here and pass alone |
+| Every test file `preflight.mjs --runs-ci` names (264) | 259 pass; four need a Swift compiler, which is not here (`tai-senses`, `v686-iphone-senses`, `v6862-apple-tools`, `v6886-s5b-gate-r-voice`); one still counted fifteen preview states and was corrected, and passes |
 
 ## Not done and not claimed
 

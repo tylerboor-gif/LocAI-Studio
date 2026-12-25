@@ -2037,6 +2037,7 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v68814-s1-pocket-link.ts` | Extended (one assertion), security | The sealed check fails when a frame inside the page holds a way out. |
 | `tests/mounted-ui/v68814-s1-pocket-ui.tsx` | Rewrite (one proof), rule 19 | Eight ways out, every one shut, WebRTC too, and the check passes. |
 | `tests/live-session/v68810-s5-gate-a.ts` | Rewrite (the state list), rule 19 | The previewer has sixteen states: "Answering iPhone" after Document work. |
+| `tests/mounted-ui/v68810-s5-gate-a-ui.tsx` | Rewrite (one count), rule 19 | The previewer offers sixteen states on screen: "Answering iPhone" too. |
 | `tests/mounted-ui/tai-companion.tsx` | Rewrite (one list), rule 19 | TaiCompanion may import `./mobileWork`. |
 | `tests/support/runtimeSandbox.ts` | Harness, rule 19 | The sealed page's lockdown script is left out of the DOM stand-in, which has none of the classes it takes away; it is proven in a real browser. |
 
