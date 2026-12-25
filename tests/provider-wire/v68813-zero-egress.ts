@@ -2,7 +2,7 @@
 // launcher's half is scripts/zero-egress.test.mjs. Real here: egressDoor.ts over stand-in network classes that count, the setting's
 // reading (cloudPrefs.ts, prefsStore.ts, macStore.ts, scripts/zero-egress.mjs), inferenceBroker.inferenceFetch, the scheduled model
 // lists, the dispatcher with its declared abilities, the summarize path, the minutes' polish, the idle clean-up look and the session
-// controller over a stand-in cloud voice. Every case runs three ways: on (0 requests), damaged (0), off (the request is made).
+// controller over a stand-in cloud voice (and, v6.8.8.13 s5, a stand-in WebRTC connection). Every case runs three ways: on (0 requests), damaged (0), off (the request is made).
 // Made-up addresses and words. No network, no Mac. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -30,7 +30,7 @@ import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { withWebLookup } from '../../src/utils/tai/browser/webLookup';
 import { appleCloudPolish } from '../../src/utils/tai/scribe/minutesBrains';
 import { cleanupOnBeat, liveCleanupReads } from '../../src/utils/tai/analyst/live';
-import { endCloudVoiceOnZeroEgress } from '../../src/utils/tai/host';
+import { endCloudVoiceOnZeroEgress, isCloudVoice } from '../../src/utils/tai/host';
 import { TaiSessionController } from '../../src/utils/tai/sessionController';
 import { createFixtureAdapter } from '../../src/utils/tai/fixtureAdapter';
 import '../../src/utils/tai/mac/commands';
@@ -151,6 +151,20 @@ await provesAsync({ ...C, id: 'v68813.s1.g03.the_door_covers_every_way_a_page_as
   }
   assert.equal(page.WebSocket.OPEN, 1); set(null); assert.ok(new page.WebSocket('wss://a.example') instanceof page.WebSocket);
 });
+await provesAsync({ ...C, id: 'v68813.s5.b2.the_door_shuts_a_webrtc_connection_which_has_no_address', sourceRef: 'egressDoor.ts installEgressDoor (RTCPeerConnection, GPT Live)' }, async () => {
+  const made: unknown[] = [];
+  class Peer { static KIND = 'made-up'; constructor(public config?: unknown) { made.push(config); } }
+  const page = { RTCPeerConnection: Peer as never as typeof RTCPeerConnection };
+  installEgressDoor(page as never); installEgressDoor(page as never);
+  const config = { iceServers: [] };
+  for (const [way, raw, open] of [...WAYS, ...DAMAGED.map(d => ['damaged', d, false] as const)]) {
+    set(raw); made.length = 0;
+    if (open) { const p = new page.RTCPeerConnection(config); assert.deepEqual(made, [config], `${way}: made once, with what was asked`); assert.ok(p instanceof page.RTCPeerConnection, way); assert.ok(p instanceof (Peer as never as typeof RTCPeerConnection), way); }
+    else { assert.throws(() => new page.RTCPeerConnection(config), isBlocked, way); assert.throws(() => new page.RTCPeerConnection(), isBlocked, way); assert.deepEqual(made, [], `${way}: the real constructor is never called`); }
+  }
+  assert.equal((page.RTCPeerConnection as unknown as typeof Peer).KIND, 'made-up');
+  const bare: Record<string, unknown> = {}; set(ON); installEgressDoor(bare as never); assert.equal('RTCPeerConnection' in bare, false, 'a page without WebRTC is left alone'); set(null);
+});
 
 /* ───────── provider calls and model lists ───────── */
 await provesAsync({ ...C, id: 'v68813.s1.g03.no_provider_call_is_sent_reserved_traced_or_retried', sourceRef: 'inferenceBroker.ts inferenceFetch (refuseEgress first); retryGateway.ts fetchWithGatewayRetry' }, async () => {
@@ -218,7 +232,8 @@ await provesAsync({ ...C, id: 'v68813.s1.g03.the_idle_clean_up_look_does_not_ask
   set(OFF); const went = await during(() => liveCleanupReads.issues().catch(() => [])); assert.ok(went.some(u => u.includes('/github/')), 'off: it asks');
 });
 await provesAsync({ ...C, id: 'v68813.s1.g03.turning_it_on_ends_a_live_cloud_voice_session_and_no_other', sourceRef: 'host.ts endCloudVoiceOnZeroEgress (called by createTaiController)' }, async () => {
-  for (const egress of ['google-live', 'xai-realtime', 'none'] as const) {
+  assert.deepEqual(['google-live', 'xai-realtime', 'openai-live', 'none'].map(isCloudVoice), [true, true, true, false]);
+  for (const egress of ['google-live', 'xai-realtime', 'openai-live', 'none'] as const) {
     set(OFF); const base = createFixtureAdapter(), stopped: string[] = [];
     const adapter = { ...base, disclosure: { ...base.disclosure, egress: 'none' as const }, stop: async (why: string) => { stopped.push(why); await base.stop(why); } } as typeof base;
     const c = new TaiSessionController({ adapters: { fixture: () => adapter } as never });

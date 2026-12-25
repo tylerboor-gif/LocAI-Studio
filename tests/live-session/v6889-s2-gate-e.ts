@@ -27,7 +27,7 @@ const LABEL = PROFILE.profiles.find(p => p.key === PROFILE.default)!.label;
 const reset = () => { resetPaidChoiceForTests(); globalThis.localStorage.removeItem(DEEP_BRAIN_KEY); saveDeepBrain('pcc'); saveTaiTransportPreference('text'); };
 
 proves({ ...C, id: 'v6889.s2.e2.the_rails_cards_have_no_qwen_card_and_the_voice_cards_say_no_text_only', sourceRef: 'modelConfig.ts MODEL_CARDS, HER_VOICE_CARDS, cardVoiceLine' }, () => {
-  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'], 'seven cards, none of them the Qwen card');
+  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live'], 'eight cards (v6.8.8.13 s5, rule 19: GPT Live), none of them the Qwen card');
   assert.equal(MODEL_CARDS.some(c => (c.id as string) === 'qwen' || c.title === 'Qwen3.5-4B'), false);
   assert.deepEqual([...HER_VOICE_CARDS], ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt']);
   assert.equal(Object.keys(CARD_ACCENT).length, MODEL_CARDS.length, 'every card has an accent and no more'); assert.ok(MODEL_CARDS.every(c => c.id in CARD_ACCENT));
@@ -42,7 +42,7 @@ proves({ ...C, id: 'v6889.s2.e2.the_rails_cards_have_no_qwen_card_and_the_voice_
 proves({ ...C, id: 'v6889.s2.e2.a_stored_session_of_the_retired_modes_still_reads_as_the_apple_plus_deep_brain_card', sourceRef: 'modelConfig.ts cardForMode' }, () => {
   resetPaidChoiceForTests();
   assert.equal(cardForMode('qwen-local'), 'qwen-apple'); assert.equal(cardForMode('qwen-text'), 'qwen-apple'); assert.equal(cardForMode('qwen-apple'), 'qwen-apple');
-  assert.deepEqual((['apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).map(m => cardForMode(m)), ['apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'], 'the other modes are as they were');
+  assert.deepEqual((['apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live'] as const).map(m => cardForMode(m)), ['apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live'], 'the other modes are as they were');
   assert.equal(cardForMode('text'), null); assert.equal(cardForMode('fixture'), null);
   const h = paidModelOf(PAID_DEFAULT_MODEL)!; setPaidChoice({ model: h.id, level: h.defaultLevel, maxOutput: 2048 });
   assert.equal(cardForMode('qwen-apple'), 'paid-apple', 'the paid card still shares the hybrid\'s mode'); assert.equal(cardForMode('qwen-local'), 'qwen-apple', 'the retired mode is not the paid card');
@@ -76,7 +76,7 @@ proves({ ...C, id: 'v6889.s2.e4.the_tint_of_the_hybrid_card_follows_the_brain_in
   reset();
   assert.equal(accentOfCard('qwen-apple'), 'hybrid', 'Deep brain on the private cloud: the hybrid\'s tint'); saveDeepBrain('cloud-pro'); assert.equal(accentOfCard('qwen-apple'), 'hybrid', 'Cloud Pro sits on the private cloud\'s seat');
   saveDeepBrain('qwen'); assert.equal(accentOfCard('qwen-apple'), 'qwen', 'Deep brain on this Mac: Qwen\'s tint');
-  for (const [card, accent] of [['apple-intelligence', 'apple'], ['macgpt', 'apple'], ['xai-realtime', 'xai'], ['gemini-live-free', 'gemini'], ['gemini-live-paid', 'gemini']] as const) assert.equal(accentOfCard(card), accent, `${card} does not follow the Deep brain`);
+  for (const [card, accent] of [['apple-intelligence', 'apple'], ['macgpt', 'apple'], ['xai-realtime', 'xai'], ['gemini-live-free', 'gemini'], ['gemini-live-paid', 'gemini'], ['openai-live', 'openai']] as const) assert.equal(accentOfCard(card), accent, `${card} does not follow the Deep brain`);
   saveTaiTransportPreference('qwen-apple'); assert.equal(taiBrainAccent(), 'qwen', 'the saved next-session choice'); assert.equal(taiBrainAccent('qwen-local'), 'qwen', 'a stored qwen-local session reads in the same tint'); assert.equal(taiBrainAccent('qwen-text'), 'qwen');
   assert.equal(taiBrainAccent('apple-intelligence'), 'apple'); assert.equal(taiBrainAccent('text'), null);
   saveDeepBrain('pcc'); assert.equal(taiBrainAccent('qwen-apple'), 'hybrid'); assert.equal(taiBrainAccent('qwen-local'), 'hybrid', 'the tint is the seat\'s, not the retired mode\'s');

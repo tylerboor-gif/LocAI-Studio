@@ -178,7 +178,7 @@ import { ScribeStrip, ScribeStatusRow, MinutesCards, MinutesViewer, TaiMinutesSe
 const CARD_MODES: Record<string, TaiModelCardView['modes']> = {
   'apple-intelligence': [{ mode: 'apple-intelligence', label: 'Her voice' }],   // v6.8.8.9 s2 (E2): the Qwen card is retired
   'qwen-apple': [{ mode: 'qwen-apple', label: 'Her voice' }], 'paid-apple': [{ mode: 'qwen-apple', label: 'Her voice' }], macgpt: [{ mode: 'macgpt', label: 'Her voice' }], 'xai-realtime': [{ mode: 'xai-realtime', label: 'Grok voice' }],
-  'gemini-live-free': [{ mode: 'gemini-live-free', label: 'Gemini voice' }], 'gemini-live-paid': [{ mode: 'gemini-live-paid', label: 'Gemini voice' }],
+  'gemini-live-free': [{ mode: 'gemini-live-free', label: 'Gemini voice' }], 'gemini-live-paid': [{ mode: 'gemini-live-paid', label: 'Gemini voice' }], 'openai-live': [{ mode: 'openai-live', label: 'GPT voice' }],
 };
 /** v6.8.8.2 U5: the hybrid card follows the Deep brain setting (modelCardFor). v6.8.8.6 Gate R: each card's voice line is
  *  the voice that will speak for its first mode (`voiceLine`, from effectiveVoice.ts and TIA Voice's stand-in setting). */
@@ -309,7 +309,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
 
   const [preferredMode, setPreferredMode] = useState(() => { retireQwenCard(); return loadTaiTransportPreference(); });   // v6.8.8.9 s2 (E2)
   useEffect(() => {
-    if (['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(preferredMode)) loadVoices(preferredMode);   // s5 (0.8): a realtime card's static roster too
+    if (['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live'].includes(preferredMode)) loadVoices(preferredMode);   // s5 (0.8): a realtime card's static roster too
   }, [preferredMode, loadVoices]);
   /* v6.8.5.3 Gate E — rehearsal transports are diagnostics only (TAI Tuning › Diagnostics); hiding them never ends a session. */
   const fixtures = useSyncExternalStore(subscribeFixtureTransports, fixtureTransportsEnabled, fixtureTransportsEnabled);
@@ -460,7 +460,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     capabilities: async () => resolveTaiCapabilities(await loadCapabilityInputs()).entries.map(c => ({ id: c.id, title: c.title, effect: c.effect, enabled: c.enabled, readiness: c.readiness })),
     subscribe: f => controller.subscribe(f), mode: () => { const s = controller.getSnapshot(); return s.sessionId && !ENDED.includes(s.state) ? s.mode : preferredModeRef.current; },
   }), [controller]);
-  const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? `Notes mode records text without a model. Select and start Local ${seatedName()} text/Apple voice, Grok or Gemini Live for replies.`
+  const composerHint = session.mode === 'text' ? (preferredMode === 'text' ? `Notes mode records text without a model. Select and start Local ${seatedName()} text/Apple voice, Grok, Gemini Live or GPT Live for replies.`
     : TYPED_START_MODES.has(preferredMode) ? `Enter starts ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} for typing (the microphone stays off) and sends this to TIA.` : `Start ${TRANSPORT_LABEL[preferredMode] ?? preferredMode} first; typing does not start a paid or Live session.`) : 'Enter sends this to TIA in the current session.';
 
   /* v6.8.5.1 #57 — TAI's saved look: this browser's copy of the saved file restores it on launch without any request. */
@@ -789,7 +789,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   // A running session owns its transport and voice. Menu choices update the existing next-session preference only.
   const composerReport = readiness?.mode === composerMode ? readiness : null;
   const composerReadiness = composerReport ? { readiness: composerReport.checking ? 'checking' as const : undefined, reason: undefined } : undefined;
-  const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'].includes(composerMode);
+  const composerHasVoice = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live'].includes(composerMode);
   const localModes = ['qwen-local', 'qwen-text', 'qwen-apple', 'apple-intelligence', 'apple-local', 'macgpt'];
   const notReadyParts = composerReport?.report?.items.filter(i => i.state !== 'ready' && i.state !== 'not-needed' && i.id !== 'microphone').map(i => `${i.label}: ${i.reason ?? i.state}`) ?? [];
   const composerStatus = warmLine ? warmLine : composerReport?.checking ? READINESS_COPY.checking

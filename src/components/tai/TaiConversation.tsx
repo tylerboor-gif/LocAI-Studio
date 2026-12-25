@@ -27,7 +27,7 @@ export interface TaiTransportOption {
   reason?: string;
   /** v6.8.3.1 — checked readiness of the real launcher/helper (absent = not checked yet). */
   readiness?: TaiReadiness;
-  egress: 'none' | 'xai-realtime' | 'google-live';
+  egress: import('../../utils/tai/voiceAdapter').TaiAdapterDisclosure['egress'];
   costClass?: import('../../utils/tai/voiceAdapter').TaiAdapterDisclosure['costClass'];
   profileId?: string;profileRevision?:number;tier?:'free'|'paid'|'unknown';
   tokenRatesLabel?:string;
@@ -51,7 +51,7 @@ export interface TaiModelCardView {
   modes: Array<{ mode: TaiSessionMode; label: string }>;
   residency: string; egress: string; voice: string; model: string; note: string;
   /** Provider accent, used only inside the settings rail (never on TAI, the horizon, the backdrop or a composer). */
-  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'claude' | 'gemma';
+  accent: 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | 'openai' | 'claude' | 'gemma';
   /** v6.8.8.7 s4 (P6): why this card cannot be selected now (Zero-egress for the paid card), shown on it. */
   blocked?: string | null;
   /** v6.8.8.10 s5 (Z0.2): a note on the card that does not block it (the paid card while Paid brain is off: chosen and set
@@ -183,7 +183,7 @@ export function VoicePill({ label, mode, value, voices, discovery, onOpen, onRef
   const button=useRef<HTMLButtonElement>(null),box=useRef<HTMLDivElement>(null),list=useRef<HTMLDivElement>(null),listId=useId();
   const local=mode==='apple-local'||mode==='qwen-local'||mode==='apple-intelligence'||mode==='qwen-apple'||mode==='macgpt',google=mode.startsWith('gemini-live-');
   const qwenOnly=local&&qwenOnlyVoices;   // the owner's Voice engines choice, read by the host (local persistence stays there)
-  const fallback=qwenOnly?'Choose a Qwen voice':local?'System default':google?'Provider default':'Eve (default)';
+  const fallback=qwenOnly?'Choose a Qwen voice':local?'System default':google?'Provider default':mode==='openai-live'?'Marin (default)':'Eve (default)';
   const selected=voices?.find(v=>v.id===value);
   const current=compact ? discovery?.state==='error' ? 'Voice unavailable' : discovery?.state==='loading' ? 'Voice · Loading…' : voices===undefined ? value ? 'Saved voice · checking availability…' : 'Voice · Choose…' : value&&!selected ? settling ? 'Voice · Loading…' : 'Voice unavailable' : `Voice · ${selected?.label??fallback}`
     : selected?.label??(value?'Unavailable selection':fallback);
@@ -260,7 +260,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const compatibleResume=google && (transport?.resumeExpiresAt??0)>Date.now();
   useEffect(()=>{setResume(false);},[picked,transport?.profileId,transport?.profileRevision,p.voiceIds[picked]]);
   useEffect(()=>{if(!transport?.resumeExpiresAt)return;const timer=setTimeout(()=>{setResume(false);expiryTick(n=>n+1);},Math.max(0,transport.resumeExpiresAt-Date.now()));return()=>clearTimeout(timer);},[transport?.resumeExpiresAt]);
-  const paid = transport?.egress === 'xai-realtime';
+  const gpt = transport?.egress === 'openai-live', paid = transport?.egress === 'xai-realtime' || gpt;   // v6.8.8.13 s5 (B2): billed by the minute
   const showSessionFacts = live || s.mode === picked;
   /* v6.8.8.10 s3 (Gate A3) [Ty, 12-20: the per-session egress boxes moved to standing Controls]: a Gemini Live or Grok session
      needs no box ticked each time. With "Cloud voice sessions" on under Abilities › Overview (and Zero-egress off) Start
@@ -269,7 +269,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
      controller and the minter still check it exactly (geminiLiveConsent.ts, sessionController.ts). */
   useSyncExternalStore(subscribeRealtimePrefs, realtimePrefsRevision, realtimePrefsRevision);
   useSyncExternalStore(subscribeCloudPrefs, cloudPrefsRevision, cloudPrefsRevision);
-  const standingWhy = (google || transport?.egress === 'xai-realtime') ? realtimeVoicesBlockedReason() : null;
+  const standingWhy = (google || paid) ? realtimeVoicesBlockedReason() : null;
   const approved = !standingWhy && !!transport && transport.available === true && (!googlePaid || budgetOk);
   /* v6.8.8.10 s4 (0.2): the tools this session would be offered, from what its model takes and his switches now (none on a
      model that takes no tools, whatever the switches), so the profile line says "tools on (N)" only when it is true. */
@@ -279,7 +279,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   /* Without host card data (a host that predates v6.8.5.2), each model transport is its own plain card. */
   const cards: TaiModelCardView[] = p.cards ?? p.transports.filter(t => !['text', 'fixture', 'apple-local'].includes(t.mode)).map(t => ({
     id: t.mode, title: t.label, family: t.egress === 'none' ? 'local' : 'cloud', modes: [{ mode: t.mode, label: t.label }],
-    residency: t.egress === 'none' ? 'On this Mac' : 'Cloud', egress: t.privacy, voice: '', model: '', note: '', accent: t.egress === 'xai-realtime' ? 'xai' : t.egress === 'google-live' ? 'gemini' : 'qwen' }));
+    residency: t.egress === 'none' ? 'On this Mac' : 'Cloud', egress: t.privacy, voice: '', model: '', note: '', accent: t.egress === 'xai-realtime' ? 'xai' : t.egress === 'openai-live' ? 'openai' : t.egress === 'google-live' ? 'gemini' : 'qwen' }));
   /** Each selectable mode carries its readiness, as the old option did (tests and diagnostics read it). */
   const optionAttrs = (mode: TaiSessionMode) => ({ 'data-tai-mode-option': mode, 'data-tai-transport': mode, 'data-tai-readiness': p.transports.find(t => t.mode === mode)?.readiness ?? 'unchecked' });
   const choose = (mode: TaiSessionMode, sessionOnly = false) => {
@@ -306,12 +306,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   useLayoutEffect(() => { ownStart.current = { start, stop: p.onStop, voice: p.onVoiceOn }; });
   const [moreOpen, setMoreOpen] = useState(false);   // v6.8.8.11 s5 (Gate B)
   const [ownActions] = useState(() => ({ start: () => ownStart.current.start(), stop: () => ownStart.current.stop(), voice: () => ownStart.current.voice?.() }));
-  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'];
+  const VOICE_MODES = ['apple-local', 'qwen-local', 'apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live'];
   const startState: TaiStartFacts = { startable: !live && !!transport && transport.mode !== 'text', voice: VOICE_MODES.includes(picked), canStart, blocker: startBlocker,
     needsApproval: (paid || google) && !approved, live, liveMode: live ? s.mode : null, busy: !!p.busy, label: transport?.label ?? '',
     voiceOff: live && !!p.onVoiceOn && TYPED_VOICE_MODES.includes(s.mode) && !s.captureActive && !['error', 'stopped', 'idle', 'connecting', 'requesting-permission', 'recovering'].includes(s.state) };
   useEffect(() => { p.onStartAction?.(startState, ownActions); });
   const railStart = !p.composerOwnsControls || !p.composerMounted;
+  const byMinute = s.spend.kind === 'xai-realtime-minute' || s.spend.kind === 'openai-live-minute';
   const capturePending = live && s.mode.startsWith('gemini-live-') && !s.captureActive && !['error','stopped'].includes(s.state);
   const statusWord = capturePending ? s.privacy.microphone==='requested' ? 'Awaiting microphone permission' : s.connectedAt!=null ? 'Initializing microphone capture' : 'Connecting' : live && s.mode==='qwen-text' && s.state==='listening' ? 'Ready for typed conversation' : live ? POSTURE_COPY[posture] : transport && transport.mode !== 'text' && transport.readiness && transport.readiness !== 'ready' ? READINESS_COPY[transport.readiness] : POSTURE_COPY[posture];
 
@@ -386,7 +387,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
   const nowPicked=live?nextPick:picked, pickedInMore=['text','fixture','apple-local'].includes(nowPicked)||cards.some(c=>MORE_BRAINS.has(c.id)&&c.modes.some(m=>m.mode===nowPicked)), moreBrains=moreOpen||pickedInMore;
   const cardsPanel = (
     <div className="taui-session taui-session-brains" data-taui-session="cards">
-      {live && (s.spend.kind==='xai-realtime-minute' || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':'Grok session time'}>
+      {live && (byMinute || s.spend.kind==='gemini-live-tokens') && <div className="tai-session-countdown" data-tai-countdown role="timer" aria-label={s.spend.kind==='gemini-live-tokens'?'Google session time':s.spend.kind==='openai-live-minute'?'GPT Live session time':'Grok session time'}>
         <strong>{s.spend.capMs?`${fmtClock(Math.max(0,s.spend.capMs-s.spend.elapsedMs))} remaining`:'Duration cap unknown'}</strong>
         <span>{fmtClock(s.spend.elapsedMs)} elapsed{s.spend.capMs?` · ${fmtClock(s.spend.capMs)} approved limit`:''}</span>
         <small>LocAI stops at the duration limit; this is not a provider invoice ceiling.</small>
@@ -397,7 +398,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       <div className="taui-models" role="radiogroup" aria-label="Intelligence & Voice" data-tai-mode-selector data-tai-picked={picked} data-tai-next={nextPick}>
         <p className="field-label taui-models-label">Who answers</p>
         {/* RESUME_AFTER_G2 G2b item 2 [T]: every card is shown, as before .3. Her local brains first, then the cloud voices
-            (Grok Realtime, Gemini Live) as ordinary cards; no fold. */}
+            (Grok Realtime, Gemini Live, GPT Live) as ordinary cards; no fold. */}
         {cards.filter(c=>c.family!=='cloud'&&!MORE_BRAINS.has(c.id)).map(brainCard)}
         {cards.filter(c=>c.family==='cloud'&&!MORE_BRAINS.has(c.id)).map(brainCard)}
         {/* v6.8.8.11 s5 (Gate B; Ty 12-22, locked), v6.8.8.13 s5 (C2): Apple on its own, MacGPT and Notes only are used now and then, so they wait behind one pill. The
@@ -423,9 +424,9 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               </div>
               {/* v6.8.8.10 s3 (A3): his standing switch, not a box per session: what Start will do, or why it cannot. */}
               <p className={`tai-fine taui-standing${approved ? ' on' : ''}`} data-tai-consent={approved ? 'standing' : 'off'} id={consentHelp}>{approved
-                ? <>Start connects one Grok voice session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base. Cloud voice sessions is on in Controls.</>
+                ? <>Start connects one {gpt ? 'GPT Live' : 'Grok voice'} session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base. Cloud voice sessions is on in Controls.</>
                 : standingWhy ?? 'Unavailable.'}</p>
-              <p className="tai-fine">LocAI stops the session at the limit; xAI's invoice is not capped by LocAI.</p>
+              <p className="tai-fine">LocAI stops the session at the limit; {gpt ? 'OpenAI' : 'xAI'}'s invoice is not capped by LocAI.</p>
               {/* G2b: no caret folds in the rail; the rate's source is one quiet line under the consent. */}
               <p className="tai-fine taui-rate-source" data-tai-rate-source>Rate source: {transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p>
             </fieldset>
@@ -460,13 +461,13 @@ export function useTaiConversationParts(p: TaiConversationProps) {
       )}
       {live&&<p className="tai-fine" data-tai-active-profile data-tai-voice-applies>Active: {cards.find(c=>c.modes.some(m=>m.mode===s.mode)&&pairOwns(c))?.title ?? s.mode}{s.billing ? ` · ${s.billing.tier}` : ''} · voice {s.voice.label??s.voice.id??'provider default'}.{nextPick!==s.mode?` Next session: ${cards.find(c=>c.modes.some(m=>m.mode===nextPick)&&pairOwns(c))?.title ?? nextPick} — stop this session to switch; nothing switches on its own.`:' Session settings apply to your next session.'}</p>}
       {!p.composerOwnsControls&&<div className="taui-voices">
-        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid'].includes(t.mode)).map(t => (
-          <VoicePill key={t.mode} label={['qwen-local','qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'TIA’s voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]} qwenOnlyVoices={p.qwenOnlyVoices}
+        {p.transports.filter(t => t.mode===(live?s.mode:picked) && ['apple-local','qwen-local','apple-intelligence','qwen-apple','macgpt','xai-realtime','gemini-live-free','gemini-live-paid','openai-live'].includes(t.mode)).map(t => (
+          <VoicePill key={t.mode} label={['qwen-local','qwen-apple','apple-intelligence','macgpt'].includes(t.mode)?'TIA’s voice':t.mode==='apple-local'?'Apple fixture speech':t.mode.startsWith('gemini-live-')?'Gemini native voice':t.mode==='openai-live'?'GPT voice':'Grok voice'} mode={t.mode} value={p.voiceIds[t.mode]} voices={p.voices[t.mode]} discovery={p.voiceDiscovery?.[t.mode]} qwenOnlyVoices={p.qwenOnlyVoices}
             onOpen={()=>p.onLoadVoices(t.mode)} onRefresh={()=>p.onLoadVoices(t.mode,true)} onPick={id=>p.onVoice(t.mode,id)}/>
         ))}
       </div>}
       {!p.composerOwnsControls&&!live&&transport&&!['text','fixture'].includes(picked)&&<button className="btn btn-ghost taui-probe" data-tai-probe title="Checks the launcher and credential. Never starts recording or a provider session." onClick={()=>p.onProbe?.(picked)}>Check readiness</button>}
-      {live && s.spend.kind === 'xai-realtime-minute' && (
+      {live && byMinute && (
         <p className="tai-spend" data-tai-spend role="status">
           {fmtClock(s.spend.elapsedMs)}{s.spend.capMs ? ` of ${fmtClock(s.spend.capMs)}` : ''} · about {fmtUsd(s.spend.estimateUsd)} base (derived from elapsed time, not an invoice) · tools {s.spend.toolsEnabled.length ? s.spend.toolsEnabled.join(', ') : 'off'}
         </p>

@@ -18,7 +18,7 @@ export function taiSessionPresentation(s:TaiSessionV1,ambientMic?:'hot'|'armed'|
     speaks, or needs his attention, that word stands. The microphone's state is still said beside it. */
  const loading=modelWord&&LOADING_REPLACES.has(word)?modelWord:null,label=loading?loading.word:word;
  // v6.8.8.7 s5 (U2): the paid deep brain sends text, not audio: the audio stays on this Mac.
- const audioTo=s.privacy.egress==='google-live'?'Google':s.privacy.egress==='xai-realtime'?'xAI':null;
+ const audioTo=s.privacy.egress==='google-live'?'Google':s.privacy.egress==='xai-realtime'?'xAI':s.privacy.egress==='openai-live'?'OpenAI':null;
  const destination=runtime.micOn?(audioTo??'Local'):'';
  const privacy=runtime.micOn?`${ambientMic==='hot'&&['listening','rest','transcribing'].includes(runtime.state)?'Ambient microphone on · waiting for your wake phrase':'Microphone on'} · ${audioTo?`audio is sent to ${audioTo}`:`audio stays on this Mac${s.privacy.egress.startsWith('paid-')?` · ${egressWords(s.privacy.egress)}`:''}`}`:s.mode==='fixture'?'Rehearsal · simulated events · no audio':live?s.connectedAt!=null?'Transport connected · microphone off':'Connecting · microphone off':s.mode==='text'?'Typing only · microphone off':'No live session · microphone off';
  return {micOn:runtime.micOn,posture,label,destination,privacy,...(loading?{loading:true,labelTitle:loading.title??loading.word}:{}),description:`${label} · ${runtime.micOn?'Mic on':'Mic off'}${destination?` · ${destination}`:''}. ${privacy}${pending?'. Awaiting microphone permission.':''}${runtime.fixture?'. Simulated session.':''}`};

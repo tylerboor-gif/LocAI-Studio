@@ -91,6 +91,7 @@ export function brainIdOf(rec) {
   const mode = String(rec?.mode ?? '');
   if (mode === 'xai-realtime') return 'grok-realtime';
   if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return 'gemini-live';
+  if (mode === 'openai-live') return 'openai-live';
   const by = rec?.answeredBy, route = rec?.route ?? null, deep = route?.deepBrain;
   if (by === 'none' || by == null) return null;
   if (by === 'apple') return 'apple';

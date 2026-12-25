@@ -9,15 +9,15 @@ import { paidModelOf } from './paidChoice';
 
 export type BrainKind = 'on-device' | 'private-cloud' | 'local' | 'paid' | 'realtime';
 /** The tint a brain wears: its `data-provider` value (styles/70-v6852-tai-models.css), each from its own token. */
-export type BrainTint = 'apple' | 'qwen' | 'gemma' | 'gemini' | 'claude' | 'xai';
+export type BrainTint = 'apple' | 'qwen' | 'gemma' | 'gemini' | 'claude' | 'xai' | 'openai';
 export interface BrainEntry {
-  /** stable id: 'apple', 'pcc', 'cloud-pro', `local:<profile key>`, `paid:<model id>`, 'grok-realtime', 'gemini-live' */
+  /** stable id: 'apple', 'pcc', 'cloud-pro', `local:<profile key>`, `paid:<model id>`, 'grok-realtime', 'gemini-live', 'openai-live' */
   id: string; name: string; tint: BrainTint; kind: BrainKind;
   /** a local profile's key, or a paid model's id */ key?: string;
   /** whether the period holds any of its numbers (turns, calls or dollars) */ hasNumbers: boolean;
   /** what the period holds for it, when known (turns answered) */ turns: number;
 }
-export const APPLE_ID = 'apple', PCC_ID = 'pcc', CLOUD_PRO_ID = 'cloud-pro', GROK_ID = 'grok-realtime', GEMINI_LIVE_ID = 'gemini-live';
+export const APPLE_ID = 'apple', PCC_ID = 'pcc', CLOUD_PRO_ID = 'cloud-pro', GROK_ID = 'grok-realtime', GEMINI_LIVE_ID = 'gemini-live', OPENAI_LIVE_ID = 'openai-live';
 export const localBrainId = (key: string) => `local:${key}`;
 export const paidBrainId = (model: string) => `paid:${model}`;
 const LOCAL_TINT = (p: LocalModelProfile): BrainTint => (p.tint === 'gemma' ? 'gemma' : 'qwen');
@@ -28,6 +28,7 @@ export function brainOfRecord(r: { mode?: unknown; answeredBy?: unknown; localMo
   const mode = String(r.mode ?? '');
   if (mode === 'xai-realtime') return GROK_ID;
   if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return GEMINI_LIVE_ID;
+  if (mode === 'openai-live') return OPENAI_LIVE_ID;
   const by = r.answeredBy, deep = r.route?.deepBrain;
   if (by === 'none' || by == null) return null;
   if (by === 'apple') return APPLE_ID;
@@ -43,7 +44,7 @@ export interface BrainListInputs {
   /** turns per brain id in the period (from the records: brainOfRecord) */ counts?: Readonly<Record<string, number>>;
   /** local profile keys installed on this Mac (absent: every profile) */ installed?: readonly string[] | null;
   /** the paid model he has chosen now, if any */ paidChosen?: string | null;
-  /** whether the realtime voices are listed when they have no numbers (they are when he has a key for them) */ realtime?: { grok?: boolean; geminiLive?: boolean };
+  /** whether the realtime voices are listed when they have no numbers (they are when he has a key for them) */ realtime?: { grok?: boolean; geminiLive?: boolean; gptLive?: boolean };
   /** whether Cloud Pro is listed with no numbers (his shortcut is installed) */ cloudPro?: boolean;
 }
 /** The one list, in the order he chooses brains: Apple on this Mac, the private cloud, Cloud Pro, each local model, the paid
@@ -58,6 +59,7 @@ export function brainList(i: BrainListInputs = {}): BrainEntry[] {
   for (const m of paid) { const pm = paidModelOf(m); out.push(entry(paidBrainId(m), pm?.label ?? m, pm?.provider === 'anthropic' ? 'claude' : 'gemini', 'paid', m)); }
   if (i.realtime?.grok || n(GROK_ID) > 0) out.push(entry(GROK_ID, 'Grok Realtime', 'xai', 'realtime'));
   if (i.realtime?.geminiLive || n(GEMINI_LIVE_ID) > 0) out.push(entry(GEMINI_LIVE_ID, 'Gemini Live', 'gemini', 'realtime'));
+  if (i.realtime?.gptLive || n(OPENAI_LIVE_ID) > 0) out.push(entry(OPENAI_LIVE_ID, 'GPT Live', 'openai', 'realtime'));
   return out;
 }
 /** Turns per brain id from a period's records (each record's brainOfRecord). Pure. */
@@ -71,5 +73,5 @@ export function brainName(id: string | null | undefined): string | null {
   if (!id) return null;
   if (id.startsWith('paid:')) return paidModelOf(id.slice(5))?.label ?? id.slice(5);
   if (id.startsWith('local:')) { const p = LOCAL_MODEL_PROFILES.find(x => x.key === id.slice(6)); return p ? nameOf(p) : id.slice(6); }
-  return ({ [APPLE_ID]: 'Apple on this Mac', [PCC_ID]: 'Private cloud', [CLOUD_PRO_ID]: 'Cloud Pro', [GROK_ID]: 'Grok Realtime', [GEMINI_LIVE_ID]: 'Gemini Live' } as Record<string, string>)[id] ?? null;
+  return ({ [APPLE_ID]: 'Apple on this Mac', [PCC_ID]: 'Private cloud', [CLOUD_PRO_ID]: 'Cloud Pro', [GROK_ID]: 'Grok Realtime', [GEMINI_LIVE_ID]: 'Gemini Live', [OPENAI_LIVE_ID]: 'GPT Live' } as Record<string, string>)[id] ?? null;
 }

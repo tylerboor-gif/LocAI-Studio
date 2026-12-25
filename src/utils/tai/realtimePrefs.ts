@@ -3,7 +3,7 @@
 // model names on a switch, and no second camera switch.] Two switches, both off until he turns them on, kept locally
 // (choices only, never content), under Abilities › Overview › Spending money and Zero-egress, named for what they allow and
 // never for a model, so a realtime adapter added later inherits them without a new row:
-//  · voices ("Cloud voice sessions"): a realtime cloud voice (today Gemini Live, Free and Paid, and Grok Realtime) may
+//  · voices ("Cloud voice sessions"): a realtime cloud voice (today Gemini Live, Free and Paid, Grok Realtime and GPT Live) may
 //    connect when he starts one: his voice goes to its provider under the terms shown on its card, for at most the session
 //    limit he picks in the side rail; a Paid session's token bill is Unknown until the provider reports usage and is metered
 //    on the top-bar chip against his alert target (Advisory, never a ceiling).

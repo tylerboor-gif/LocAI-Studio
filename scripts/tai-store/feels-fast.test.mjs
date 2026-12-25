@@ -117,6 +117,7 @@ test('v6.8.8.9 s9 B3: the turns CSV says who answered beside answeredBy: Gemma, 
   assert.equal(brainIdOf({ answeredBy: 'qwen', route: { deepBrain: 'cloud-pro' } }), 'cloud-pro');
   assert.equal(brainIdOf({ answeredBy: 'qwen', route: { deepBrain: 'paid' } }), 'paid', 'a paid turn with no model');
   assert.equal(brainIdOf({ answeredBy: 'qwen', mode: 'gemini-live-paid' }), 'gemini-live');
+  assert.equal(brainIdOf({ answeredBy: 'qwen', mode: 'openai-live' }), 'openai-live');   // v6.8.8.13 s5 (B2, rule 19): GPT Live
   assert.equal(brainIdOf({}), null);
 });
 

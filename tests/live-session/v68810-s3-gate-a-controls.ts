@@ -5,6 +5,7 @@
 // (egressBlocked told the adapter's egress); host.ts's rule is read as text (createTaiController is too heavy to stand up).
 // Made-up profiles and prefs, in-memory storage, a stand-in launcher. No model, no network, no clock dependence. $0.
 import '../support/setup';
+import { isCloudVoice } from '../../src/utils/tai/host';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import {
@@ -73,7 +74,8 @@ proves({ ...C, id: 'v68810.s3.a3.liveCardFor_3_8_is_the_same_card_and_live_1_rea
   const values = (free: Partial<GeminiVad>, paid: Partial<GeminiVad> = {}) => ({ geminiFree: vad(free), geminiPaid: vad(paid) });
   for (const id of ['gemini-live-free', 'gemini-live-paid']) assert.equal(liveCardFor(card(id), values({}, {})), card(id), `${id}: 3.8 returns the same object`);
   // v6.8.8.10 s3 (Gate B): Grok's card now rewrites its tools row (his Realtime tools switch); every other non-Gemini card is returned as it is
-  for (const other of MODEL_CARDS.filter(c => !c.id.startsWith('gemini-live') && c.id !== 'xai-realtime')) assert.equal(liveCardFor(other, values({ model: L1 }, { model: L1 })), other, `${other.id} is never changed`);
+  // v6.8.8.13 s5 (B2), rule 19: GPT Live's card rewrites its tools row and its pictures fact by the same switches
+  for (const other of MODEL_CARDS.filter(c => !c.id.startsWith('gemini-live') && c.id !== 'xai-realtime' && c.id !== 'openai-live')) assert.equal(liveCardFor(other, values({ model: L1 }, { model: L1 })), other, `${other.id} is never changed`);
   const free = liveCardFor(card('gemini-live-free'), values({ model: L1 })), paid = liveCardFor(card('gemini-live-paid'), values({}, { model: L1 }));
   assert.equal(free.model, L1); assert.equal(paid.model, L1);
   assert.equal(liveCardFor(card('gemini-live-paid'), values({ model: L1 })), card('gemini-live-paid'), 'each card reads its own profile\'s model');
@@ -87,6 +89,11 @@ proves({ ...C, id: 'v68810.s3.a3.liveCardFor_3_8_is_the_same_card_and_live_1_rea
   assert.ok(free.facts.some(f => f.label === 'Images and video' && /Off until/.test(f.value)), 'with the picture policy off the card says so');
   assert.equal(free.tools.length, 1); assert.match(free.tools[0]!.value, /Tools in cloud voice sessions/);
   assert.notEqual(free.facts, card('gemini-live-free').facts);
+  const gpt = (on: { tools: boolean; look: boolean }) => liveCardFor(card('openai-live'), values({}, {}), on);
+  const shown = (c: ReturnType<typeof gpt>) => [c.facts.find(f => f.label === 'Images and video')!.value, c.tools.map(t => t.value)];
+  assert.deepEqual(shown(gpt({ tools: true, look: true })), ['One camera snapshot when you ask', ['On: Tools in cloud voice sessions']]);
+  assert.deepEqual(shown(gpt({ tools: false, look: false })), ['Off until What they may see › pictures and looks is on', ['Off until you turn on Tools in cloud voice sessions']]);
+  assert.equal(gpt({ tools: true, look: true }).model, card('openai-live').model); assert.deepEqual(gpt({ tools: true, look: true }).sections, ['openaiLive']);
 });
 
 proves({ ...C, id: 'v68810.s3.a3.a_section_saved_before_the_model_choice_keeps_its_activity_settings_and_reads_as_3_8_live', sourceRef: 'modelConfig.ts withSectionDefaults, loadModelConfig' }, () => {
@@ -195,7 +202,7 @@ await provesAsync({ ...C, id: 'v68810.s3.a3.controls_list_the_realtime_switches_
 
 await provesAsync({ ...C, id: 'v68810.s3.a3.the_controller_asks_egressBlocked_with_the_adapters_egress_and_a_block_stops_the_start', sourceRef: 'sessionController.ts start (egressBlocked(d.egress))' }, async () => {
   reset();
-  for (const egress of ['google-live', 'xai-realtime', 'none'] as const) {
+  for (const egress of ['google-live', 'xai-realtime', 'openai-live', 'none'] as const) {
     const seen: string[] = [];
     const base = createFixtureAdapter();
     const adapter = { ...base, disclosure: { ...base.disclosure, egress } } as typeof base;
@@ -208,17 +215,20 @@ await provesAsync({ ...C, id: 'v68810.s3.a3.the_controller_asks_egressBlocked_wi
 
 proves({ ...C, evidence: 'source-static', id: 'v68810.s3.a3.the_hosts_rule_refuses_google_live_and_xai_realtime_while_the_switch_is_off_and_nothing_else', sourceRef: 'host.ts egressBlocked + realtimePrefs.realtimeVoicesBlockedReason' }, () => {
   const src = readFileSync('src/utils/tai/host.ts', 'utf8');
-  const rule = /egressBlocked:\s*egress\s*=>\s*zeroEgressBlocksSession\(\)\s*\?\?\s*\(egress === 'google-live' \|\| egress === 'xai-realtime' \? realtimeVoicesBlockedReason\(\) : null\)/;
-  assert.match(src, rule, 'the host asks Zero-egress first, then the standing switch for exactly the two realtime cloud voices');
+  const rule = /egressBlocked:\s*egress\s*=>\s*zeroEgressBlocksSession\(\)\s*\?\?\s*\(isCloudVoice\(egress\) \? realtimeVoicesBlockedReason\(\) : null\)/;
+  assert.match(src, rule, 'the host asks Zero-egress first, then the standing switch for exactly the realtime cloud voices');
+  // v6.8.8.13 s5 (B2), rule 19: the cloud voices are named once in host.ts; exactly these three
+  assert.match(src, /const CLOUD_VOICES: readonly string\[\] = \['google-live', 'xai-realtime', 'openai-live'\];\nexport const isCloudVoice = \(egress: string\): boolean => CLOUD_VOICES\.includes\(egress\);/);
   assert.match(src, /import \{ realtimeVoicesBlockedReason(?:, realtimeLookAllowed)?(?:, cloudLookAllowed)? \} from '\.\/realtimePrefs'/);
   // the same rule, evaluated with the real functions
   reset(); saveCloudPrefs({ zeroEgress: false });
   const zero = () => loadCloudPrefs().zeroEgress ? 'zero' : null;
-  const rule2 = (egress: string) => zero() ?? (egress === 'google-live' || egress === 'xai-realtime' ? realtimeVoicesBlockedReason() : null);
-  for (const e of ['google-live', 'xai-realtime']) assert.ok(rule2(e), `${e} refused with the switch off`);
+  const rule2 = (egress: string) => zero() ?? (isCloudVoice(egress) ? realtimeVoicesBlockedReason() : null);
+  assert.deepEqual(['google-live', 'xai-realtime', 'openai-live', 'none', 'paid-gemini', 'paid-anthropic'].filter(isCloudVoice), ['google-live', 'xai-realtime', 'openai-live']);
+  for (const e of ['google-live', 'xai-realtime', 'openai-live']) assert.ok(rule2(e), `${e} refused with the switch off`);
   assert.equal(rule2('paid-gemini'), null, 'a hybrid paid brain is not a realtime voice');
   saveRealtimePrefs({ voices: true });
-  for (const e of ['google-live', 'xai-realtime']) assert.equal(rule2(e), null, `${e} allowed with the switch on`);
+  for (const e of ['google-live', 'xai-realtime', 'openai-live']) assert.equal(rule2(e), null, `${e} allowed with the switch on`);
   saveCloudPrefs({ zeroEgress: true }); assert.equal(rule2('google-live'), 'zero');
   saveCloudPrefs({ zeroEgress: false });
 });

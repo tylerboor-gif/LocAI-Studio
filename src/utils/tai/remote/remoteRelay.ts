@@ -41,7 +41,7 @@ export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: str
 type Item = RemoteItem;
 type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs'> & Partial<Pick<RemoteRelayDeps, 'stop'>>;
 /** A live cloud voice is billed by the minute, with no figure for one reply. */
-const BY_THE_MINUTE: ReadonlySet<string> = new Set(['xai-realtime', 'gemini-live-paid']);
+const BY_THE_MINUTE: ReadonlySet<string> = new Set(['xai-realtime', 'gemini-live-paid', 'openai-live']);
 /** What a reply cost him: dollars, null when it was billed and nobody knows how much, undefined when nothing was billed. Pure. */
 export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null } | null } | null; generationReceipt?: { paid?: { costUsd: number | null } | null } | null } | undefined, mode?: string): number | null | undefined {
   const paid = t?.route?.paidSpend ?? t?.generationReceipt?.paid;

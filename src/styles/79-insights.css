@@ -54,7 +54,7 @@
    The tints mirror the one tint table (70-v6852-tai-models.css, `data-provider`): a chart segment and a chip dot carry a
    `data-hue` of `tint-<tint>`, as the shared blocks colour by `data-hue`. */
 [data-hue="tint-apple"]{--hue:#d97757} [data-hue="tint-qwen"]{--hue:#7c5cff} [data-hue="tint-gemma"]{--hue:#e0457b}
-[data-hue="tint-xai"]{--hue:#6b7280} [data-hue="tint-gemini"]{--hue:#3b82f6} [data-hue="tint-claude"]{--hue:#d97757}
+[data-hue="tint-xai"]{--hue:#6b7280} [data-hue="tint-gemini"]{--hue:#3b82f6} [data-hue="tint-claude"]{--hue:#d97757} [data-hue="tint-openai"]{--hue:#0e9384}
 @media (prefers-color-scheme: dark){ [data-hue="tint-gemma"]{--hue:#f472a4} [data-hue="tint-xai"]{--hue:#9ca3af} [data-hue="tint-gemini"]{--hue:#60a5fa} }
 .ins-check-run{display:grid;gap:16px}
 .ins-check-picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px}

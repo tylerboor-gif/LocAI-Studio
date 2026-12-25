@@ -66,6 +66,11 @@ import { createFixtureAdapter } from './fixtureAdapter';
 import { createAppleSpeechAdapter } from './appleSpeechAdapter';
 import { createXaiRealtimeAdapter, launcherBrokerStatus, launcherSecretMinter } from './xaiRealtimeAdapter';
 import { createBrowserAudio } from './browserAudio';
+import { createOpenaiLiveAdapter, launcherLiveSession, launcherLiveStatus, ZERO_EGRESS_STOP } from './openaiLiveAdapter';   // v6.8.8.13 s5 (Gate B2)
+import { createLivePeer } from './openaiLivePeer';
+import { OPENAI_LIVE_CHANNEL } from '../../../scripts/openai-live-wire.mjs';
+import { storedAuxiliaryCredentials } from '../providerConnections';
+import { pictureFromDataUri, INLINE_MAX_PICTURE_BYTES } from './bench/applePicture';
 import { recordVoiceReceipt, recoverVoiceReceipt } from './voiceReceipt';
 import { governorAdviceTools } from './capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
 import type { TurnTool } from './turn/tools';
@@ -99,9 +104,9 @@ const capabilityFacts = () => fullCapabilityFacts(currentCapabilitySnapshot());
 /* v6.8.5 M3 — Apple Intelligence takes the local place of the old fixture-dialogue option, which stays reachable
    under Rehearsal. Qwen + Apple Intelligence is the default (first) local option; Qwen + Apple voice is kept
    unchanged as the control. */
-export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-local', 'fixture'];
+export const TRANSPORT_ORDER: TaiSessionMode[] = ['text', 'qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live', 'apple-local', 'fixture'];
 export const DEFAULT_LOCAL_MODE: TaiSessionMode = 'qwen-apple';
-export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', macgpt: 'MacGPT · ChatGPT via Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile' };
+export const TRANSPORT_LABEL: Record<TaiSessionMode, string> = { text: 'Notes only · no model', 'qwen-text':'Local Qwen · text only', fixture: 'Rehearsal (no audio)', 'apple-local': 'Rehearsal · Apple voice, fixture dialogue', 'qwen-local': 'Qwen + Apple voice (control)', 'apple-intelligence': 'Apple Intelligence · on-device', 'qwen-apple': 'Qwen + Apple Intelligence', macgpt: 'MacGPT · ChatGPT via Apple Intelligence', 'xai-realtime': 'Grok voice · paid', 'gemini-live-free':'Gemini Live · Free profile', 'gemini-live-paid':'Gemini Live · Paid profile', 'openai-live': 'GPT Live · paid' };
 /* v6.8.8.2 Gate F (F4): the hybrid's name follows the Deep brain setting (brains/deepBrainNames.ts hybridLabel), so no
    screen says "Qwen + Apple Intelligence" while Apple's private cloud holds the deep seat. Read at each use. */
 Object.defineProperty(TRANSPORT_LABEL, 'qwen-apple', { get: () => hybridLabel(loadDeepBrain(), paidName()), enumerable: true, configurable: true });
@@ -179,13 +184,17 @@ async function liveCameraLook(o: { what: string; signal: AbortSignal; sessionId?
 }
 /** v6.8.6.3 Gate A (A04): Zero-egress means nothing leaves this Mac, so a cloud voice session does not connect. */
 const zeroEgressBlocksSession = () => { const why = cloudBlockedReason(); return why ? `${why.replace(/\.$/, '')}: this cloud voice session was not connected. ${zeroEgressChosen() ? 'Turn Zero-egress off' : 'Choose again'} in Abilities to use it.` : null; };
+/** v6.8.8.13 s5 (B2): the cloud voices, named once for the two rules that end or refuse one: Zero-egress and his Cloud voice
+ *  sessions switch. */
+const CLOUD_VOICES: readonly string[] = ['google-live', 'xai-realtime', 'openai-live'];
+export const isCloudVoice = (egress: string): boolean => CLOUD_VOICES.includes(egress);
 /* v6.8.8.13 s1 (Gate 0.3). Cause: Zero-egress was asked only as a session starts, so turning it on in the middle of a cloud voice
    conversation left the microphone streaming to Google or xAI until the session's limit. It ends there and then; a
    conversation held on this Mac goes on (its deep turns are refused as they are asked). */
 export function endCloudVoiceOnZeroEgress(controller: Pick<TaiSessionController, 'getSnapshot' | 'stop'>): () => void {
   return subscribeCloudPrefs(() => {
-    const s = controller.getSnapshot(), cloudVoice = s.privacy.egress === 'google-live' || s.privacy.egress === 'xai-realtime';
-    if (cloudVoice && s.state !== 'stopped' && s.state !== 'idle' && cloudBlockedReason()) void controller.stop('Zero-egress was turned on');
+    const s = controller.getSnapshot();
+    if (isCloudVoice(s.privacy.egress) && s.state !== 'stopped' && s.state !== 'idle' && cloudBlockedReason()) void controller.stop(ZERO_EGRESS_STOP);
   });
 }
 export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: TaiSessionV1) => void; getXaiApiKey?: () => string | undefined; getEvidenceContext?: () => EvidenceContext; route?: TurnRouter; onHybridEvent?: (e: HybridEvent) => void; senses?: HybridSenses;
@@ -339,12 +348,17 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
       // v6.8.8.10 s3 (Gate B3): her tools as his switches allow (none while off), run through LocAI (brains/realtimeTools.ts)
       toolList: () => realtimeToolList(realtimeSourcesNow({ vision: false })), runTool: (call, o) => runRealtimeTool(call, o) as never,
     }),
+    /* v6.8.8.13 s5 (Gate B2): GPT Live. His key is the page's, or LocAI Vault's mark for it; the launcher makes the session. */
+    'openai-live': () => { const key = () => storedAuxiliaryCredentials().openai, live = cfg().openaiLive;
+      return createOpenaiLiveAdapter({ open: launcherLiveSession(key), status: launcherLiveStatus(() => !!key()), peer: () => createLivePeer(OPENAI_LIVE_CHANNEL), eagerness: live.speechEagerness, config: configReceipt('openaiLive', live),
+        toolList: () => realtimeToolList(realtimeSourcesNow({ vision: true })), runTool: (call, o) => runRealtimeTool(call, o) as never, look: o => liveCameraLook(o),
+        fit: async (uri, max) => (await pictureFromDataUri(uri, Math.min(max, INLINE_MAX_PICTURE_BYTES)))?.image ?? null }); },
   };
   // v6.8.5: the session controller is frozen authority (v6.8.4.2 preserved hashes), so the new on-device modes get
   // the same "an adapter error ends the session" rule as qwen-local here, from the observer, instead of inside it.
   const endsOnError = new Set<TaiSessionMode>(['apple-intelligence', 'qwen-apple', 'macgpt']);
   void recoverVoiceReceipt().catch(() => undefined);   // v6.8.8.9 s9 (0.8): a realtime conversation left open by a crash
-  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: egress => zeroEgressBlocksSession() ?? (egress === 'google-live' || egress === 'xai-realtime' ? realtimeVoicesBlockedReason() : null) /* v6.8.8.10 s3 (A3): his standing Realtime cloud voices switch */, observe: (e, s) => {
+  const controller: TaiSessionController = new TaiSessionController({ adapters: factories, replayMark: replayRunning /* v6.8.8.8 s1 (B1) */, onClosed: recordVoiceReceipt, egressBlocked: egress => zeroEgressBlocksSession() ?? (isCloudVoice(egress) ? realtimeVoicesBlockedReason() : null) /* v6.8.8.10 s3 (A3): his standing Realtime cloud voices switch */, observe: (e, s) => {
     // v6.8.8.11 s3 (A2): what a conversation had open ends with it, before the next one's start is read.
     if (e.type === 'session.requested') documentsFollow(s.sessionId); else if (e.type === 'session.stopped') documentsFollow(null);
     opts.observe?.(e, s);

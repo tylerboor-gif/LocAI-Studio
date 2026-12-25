@@ -57,6 +57,7 @@ export function lookUnsupportedReason(mode: TaiSessionMode): string | null {
   // v6.8.8.10 s3 (Gate C1): Gemini Live 1 takes one camera snapshot when he asks her to look (his switch in Controls); no other picture
   if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return 'Pictures you give stay on this Mac. In a Gemini Live 1 session with Camera snapshots on in Controls, ask her to look and she takes one photo.';
   if (mode === 'xai-realtime') return 'Looks stay on this Mac: Grok never receives images. Choose a Qwen option.';
+  if (mode === 'openai-live') return 'Pictures you give stay on this Mac. In a GPT Live session with tools and pictures on in Controls, ask her to look and she takes one photo.';   // v6.8.8.13 s5 (B2)
   return 'This option has no model that can see images. Choose a Qwen option.';
 }
 

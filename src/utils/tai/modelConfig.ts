@@ -11,6 +11,7 @@
  * Turn-bound settings take effect at the next owner turn; session-bound ones apply only when a new session starts.
  */
 import { realtimeToolsAllowed, realtimeLookAllowed } from './realtimePrefs';   // v6.8.8.10 s3 (Gates B, C), s4 (0.5)
+import { OPENAI_LIVE_MODEL, OPENAI_LIVE_HELPER_MODEL, type OpenaiLiveEagerness } from '../../../scripts/openai-live-wire.mjs';   // v6.8.8.13 s5 (Gate B2)
 import { GEMINI_LIVE_MODEL, GEMINI_LIVE_MODELS, GEMINI_LIVE_LABELS, GEMINI_LIVE_THINKING, type GeminiLiveModelId, type GeminiLiveThinking } from '../../../scripts/gemini-live-wire.mjs';   // v6.8.8.10 s3 (Gate A3)
 import { taiPrefGet, taiPrefSet } from './prefsStore';
 import { XAI_VOICE_MODEL } from './xaiRealtimeProtocol';
@@ -23,8 +24,8 @@ export const MODEL_CONFIG_SCHEMA = 'locai.tai.modelConfig/1';
 const STORAGE_KEY = 'locai.tai.modelConfig.v1';
 
 /* v6.8.8.9 s2 (E2): the Qwen card is retired (its modes belong to the Apple + deep brain card, `qwen-apple`). */
-export type TaiModelCardId = 'apple-intelligence' | 'qwen-apple' | /** v6.8.8.7 s4 (P1) */ 'paid-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid';
-export type TaiConfigSection = 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid';
+export type TaiModelCardId = 'apple-intelligence' | 'qwen-apple' | /** v6.8.8.7 s4 (P1) */ 'paid-apple' | 'macgpt' | 'xai-realtime' | 'gemini-live-free' | 'gemini-live-paid' | /** v6.8.8.13 s5 (B2) */ 'openai-live';
+export type TaiConfigSection = 'apple' | 'qwen' | 'geminiFree' | 'geminiPaid' | 'openaiLive';
 export type ControlState = 'wired' | 'fixed' | 'unwired' | 'unsupported' | 'sdk-dependent';
 export type ControlBinding = 'turn' | 'session';
 
@@ -46,6 +47,8 @@ export interface TaiConfigValues {
    *  profile key; this is the one in or for the seat). `topK` null: none is sent (0b.2). */
   qwen: { temperature: number; topP: number; topK: number | null; maxTokens: number };
   geminiFree: GeminiVad; geminiPaid: GeminiVad;
+  /** v6.8.8.13 s5 (B2): GPT Live's one setting: how soon she speaks in a pause. */
+  openaiLive: { speechEagerness: OpenaiLiveEagerness };
 }
 /** A Gemini Live profile's session settings: v6.8.8.10 s3 (Gate A3) the model (3.8 Live or Live 1) and Live 1's thinking
  *  level, then activity detection. */
@@ -69,7 +72,7 @@ export const DEFAULT_VALUES: Readonly<TaiConfigValues> = Object.freeze({
   /* v6.8.8.9 s4 (0.3), s6 (0b.1): the seated profile's sampling (Qwen: temperature 0.3 since 12-14, W1: 0.6 scored 24 and 24,
      0.3 scored 26, 0 scored 27). Maximum output tokens stays 512. */
   get qwen() { return localDefaults(seatedLocalModel()); },
-  geminiFree: vad(), geminiPaid: vad(),
+  geminiFree: vad(), geminiPaid: vad(), openaiLive: { speechEagerness: 'medium' },
 }) as TaiConfigValues;
 
 const SENSITIVITY = [{ value: 'default', label: 'Provider default' }, { value: 'high', label: 'High' }, { value: 'low', label: 'Low' }] as const;
@@ -101,7 +104,10 @@ export const localControls = (p: LocalModelProfile): TaiControl[] => [
   { key: 'maxTokens', label: 'Maximum output tokens', kind: 'number', min: 64, max: 768, step: 32, defaultValue: 512, binding: 'turn', basis: 'The worker\'s bounded output (default 512, ceiling 768, unchanged). Longer answers take longer to speak.' },
 ];
 
-const SECTION_CONTROLS: Record<TaiConfigSection, TaiControl[]> = { apple: appleControls, get qwen() { return localControls(seatedLocalModel()); }, geminiFree: geminiControls(), geminiPaid: geminiControls() };
+/** v6.8.8.13 s5 (B2): `session.speech_eagerness`, set once as the session is made. */
+const openaiLiveControls: TaiControl[] = [{ key: 'speechEagerness', label: 'How soon she speaks', kind: 'choice', defaultValue: 'medium', binding: 'session', options: [{ value: 'low', label: 'Low' }, { value: 'medium', label: 'Medium' }, { value: 'high', label: 'High' }],
+  basis: 'GPT Live speech_eagerness. Low gives you more time in a pause; High answers sooner and may start while you are still thinking.' }];
+const SECTION_CONTROLS: Record<TaiConfigSection, TaiControl[]> = { apple: appleControls, get qwen() { return localControls(seatedLocalModel()); }, geminiFree: geminiControls(), geminiPaid: geminiControls(), openaiLive: openaiLiveControls };
 
 export interface TaiModelCard {
   id: TaiModelCardId; title: string; family: 'local' | 'hybrid' | 'cloud'; residency: string; egress: string; voice: string; model: string;
@@ -160,6 +166,13 @@ export const MODEL_CARDS: readonly TaiModelCard[] = [
     sections: ['geminiPaid'], note: 'Token billing, Unknown until Google reports usage. Starts only with Cloud voice sessions on in Controls, metered against your alert target.',
     facts: [{ label: 'Thinking level', state: 'unsupported', value: 'None', basis: 'Standard gemini-3.8-live has no thinking level.' }, { label: 'Images and video', state: 'unsupported', value: 'Never', basis: 'LocAI Senses stay on this Mac.' }],
     tools: [{ label: 'Search, function calling', state: 'unwired', value: 'Off', basis: 'Supported upstream; not authorized in TAI Live sessions. An unexpected tool call ends the session.' }] },
+  /* v6.8.8.13 s5 (Gate B2): GPT Live, by the minute, on his OpenAI key (scripts/openai-live-wire.mjs, openaiLiveAdapter.ts). */
+  { id: 'openai-live', title: 'GPT Live', family: 'cloud', residency: 'OpenAI cloud', egress: 'Your voice is sent to OpenAI', voice: 'GPT voices', model: OPENAI_LIVE_MODEL,
+    sections: ['openaiLive'], note: 'Paid by the minute, 15 seconds at least. Starts only with Cloud voice sessions on in Controls; nothing reconnects or switches on its own.',
+    facts: [{ label: 'Turn-taking', state: 'fixed', value: 'It listens while it talks', basis: 'One continuous conversation: talk over her and she stops by herself. LocAI makes the turns you see from what each of you said.' },
+      { label: 'Images and video', state: 'fixed', value: 'Off until What they may see › pictures and looks is on', basis: 'The picture rule every cloud brain follows. One confirmed frame from LocAI Senses in a tool\'s result, never kept. No live video, so its higher rate never applies.' },
+      { label: 'Tool model', state: 'fixed', value: OPENAI_LIVE_HELPER_MODEL, basis: 'GPT Live hands tool work to a second model. Its tokens are billed on their own and counted in the session\'s total.' }],
+    tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: 'Off until you turn on Tools in cloud voice sessions', basis: 'Under Controls › Spending money.' }] },
 ];
 /* v6.8.8.6 Gate R (Ty, 12-05): the cards said "Apple voice". Her voice is her saved Pocket voice; an Apple voice speaks
    only as the stand-in while Pocket warms, when that is turned on in TIA Voice, or when the voice chosen is an Apple voice
@@ -195,6 +208,9 @@ export function geminiLiveSessionOf(v: Pick<GeminiVad, 'model' | 'thinkingLevel'
 export function liveCardFor(card: TaiModelCard, values: Pick<TaiConfigValues, 'geminiFree' | 'geminiPaid'>, on: { tools: boolean; look: boolean } = { tools: realtimeToolsAllowed(), look: realtimeLookAllowed() }): TaiModelCard {
   // Gate B: Grok's card says whether her tools are offered (his Tools in cloud voice sessions switch), as Live 1's does
   if (card.id === 'xai-realtime') return { ...card, tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: on.tools ? 'On: Tools in cloud voice sessions' : 'Off until you turn on Tools in cloud voice sessions', basis: 'Under Controls › Spending money. Client functions LocAI runs, with the same switches, approvals and Activity records as any turn. xAI\'s own web, X, collections and MCP tools are never sent.' }] };
+  // v6.8.8.13 s5 (B2): GPT Live takes tools and one photo at a time, by the same switches; the model that works them is named
+  if (card.id === 'openai-live') return { ...card, facts: card.facts.map(f => (f.label === 'Images and video' ? { ...f, value: on.look ? 'One camera snapshot when you ask' : 'Off until What they may see › pictures and looks is on' } : f)),
+    tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: on.tools ? 'On: Tools in cloud voice sessions' : 'Off until you turn on Tools in cloud voice sessions', basis: 'Under Controls › Spending money. OpenAI has a second model work them: LocAI runs each call with the same switches, approvals and Activity records as any turn. OpenAI\'s own web, file and code tools are never sent.' }] };
   if (card.id !== 'gemini-live-free' && card.id !== 'gemini-live-paid') return card;
   const v = values[card.id === 'gemini-live-free' ? 'geminiFree' : 'geminiPaid'];
   if (geminiLiveSessionOf(v).model !== 'gemini-live-1') return card;
@@ -203,13 +219,13 @@ export function liveCardFor(card: TaiModelCard, values: Pick<TaiConfigValues, 'g
       { label: 'Images and video', state: 'fixed', value: on.look ? 'One camera snapshot when you ask' : 'Off until What they may see › pictures and looks is on', basis: 'The picture rule every cloud brain follows: What they may see › pictures and looks, Camera and screen › Your screen and cameras, and Tools in cloud voice sessions, all under Controls. One confirmed frame from LocAI Senses, attached to the call\'s result, never kept. No continuous video.' }],
     tools: [{ label: 'Her tools (look up, calendar, remember, what you have open, your Mac)', state: 'fixed', value: on.tools ? 'On: Tools in cloud voice sessions' : 'Off until you turn on Tools in cloud voice sessions', basis: 'Under Controls › Spending money. Each call runs through LocAI with the same switches, approvals and Activity records as any turn; search and code execution are never sent.' }] };
 }
-export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', get qwen() { return seatedLocalModel().label; } /* s5 (0.3), s6 (0b.1): the seated model's */, geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid' };
+export const SECTION_LABEL: Record<TaiConfigSection, string> = { apple: 'Apple Intelligence', get qwen() { return seatedLocalModel().label; } /* s5 (0.3), s6 (0b.1): the seated model's */, geminiFree: 'Gemini Live · Free', geminiPaid: 'Gemini Live · Paid', openaiLive: 'GPT Live' };
 
 /** The card a session mode belongs to (rehearsal and notes have none). */
 export function cardForMode(mode: TaiSessionMode): TaiModelCardId | null {
   if (mode === 'qwen-local' || mode === 'qwen-text') return 'qwen-apple';   // E2: the retired Qwen card's modes
   if (mode === 'qwen-apple' && paidChoice()) return 'paid-apple';   // v6.8.8.7 s4 (P1): the paid card shares the hybrid's mode
-  return (['apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid'] as const).find(m => m === mode) ?? null;
+  return (['apple-intelligence', 'qwen-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live'] as const).find(m => m === mode) ?? null;
 }
 
 // ── validation ──────────────────────────────────────────────────────────────────────────────────────

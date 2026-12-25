@@ -22,6 +22,8 @@
 [data-provider="gemma"],.app-shell[data-tai-brain="gemma"]{--card-accent:#e0457b}
 [data-provider="xai"],.app-shell[data-tai-brain="xai"]{--card-accent:#6b7280}
 [data-provider="gemini"],.app-shell[data-tai-brain="gemini"]{--card-accent:#3b82f6}
+/* v6.8.8.13 s5 (Gate B2): GPT Live, OpenAI's own tint (providerTints.ts gpt) */
+[data-provider="openai"],.app-shell[data-tai-brain="openai"]{--card-accent:#0e9384}
 /* v6.8.8.7 s3 (L1.1), s4 (P2): the paid deep brain's card and rail, Claude's clay */
 [data-provider="claude"],.app-shell[data-tai-brain="claude"]{--card-accent:#d97757}
 @media (prefers-color-scheme: dark){

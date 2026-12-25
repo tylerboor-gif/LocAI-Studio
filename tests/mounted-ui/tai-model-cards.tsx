@@ -34,6 +34,7 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path === '/tai/local/launch') { qwenState = 'ready'; return Response.json({ ok: true }, { status: 202 }); }
   if (path === '/tai/local/generate') return new Response([{ type: 'started', identity, sampling: { temperature: body.temperature ?? 0.6, topP: body.topP ?? 0.95, maxTokens: body.maxTokens } }, { type: 'context', promptTokens: 9 }, { type: 'text', text: 'Hi.' }, { type: 'completed', metrics: {} }].map(p => JSON.stringify({ ...p, requestId: body.requestId })).join('\n'), { status: 200 });
   if (path === '/tai/gemini/broker-status') return Response.json({ kind: 'broker', reachable: true });
+  if (path === '/tai/openai/live-status') return Response.json({ kind: 'broker', keySource: 'environment' });   // v6.8.8.13 s5 (B2): a key is there; asks nothing of OpenAI
   if (path.startsWith('/tai/memory/')) return Response.json({ error: 'not in this test' }, { status: 503 });
   return Response.json({ ok: true });
 }) as typeof fetch;
@@ -64,8 +65,8 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
       await click(document.querySelector('.ui-popover [aria-label*="Close"]'));
       return text;
     };
-    /* v6.8.8.13 s5 (C2, rule 19): Apple on its own waits under More brains too, so it follows the cloud cards. (GPT Live's card joins the cloud cards; it is not this proof's.) */
-    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')).filter(id => id !== 'openai-live'), ['qwen-apple', 'paid-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'apple-intelligence', 'macgpt']);   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
+    /* v6.8.8.13 s5 (C2, rule 19): Apple on its own waits under More brains too, so it follows the cloud cards. v6.8.8.13 s5 (B2, rule 19): GPT Live is the last of the cloud cards. */
+    assert.deepEqual([...rail.querySelectorAll('[data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')), ['qwen-apple', 'paid-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live', 'apple-intelligence', 'macgpt']);   // v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired   // v6.8.6 Gate B: MacGPT; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple
     /* v6.8.8.2 U5 (Ty, 11-25): with Deep brain on the private cloud (the default) the hybrid card says so; "Qwen + Apple" is for Qwen in the seat (modelCardFor, v6882-ui-notes.tsx). */
     assert.match(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Apple \+ Private Cloud/); assert.doesNotMatch(rail.querySelector('[data-tai-model-card="qwen-apple"]')!.textContent!, /Qwen \+ Apple/);
     // v6.8.5.3 Gate E: Notes stays; the rehearsal transports left the rail and return only through the diagnostics switch.
@@ -114,6 +115,16 @@ await provesAsync({ claim: ['v6852.model_cards', 'v6852.model_config_contract', 
     panel = rail.querySelector('[data-tai-model-settings="gemini-live-paid"]')!;
     assert.match(panel.textContent!, /Thinking level\s*Unsupported/);
     assert.ok(panel.querySelector('[data-tai-control="geminiPaid.silenceMs"]'));
+
+    // v6.8.8.13 s5 (Gate B2): GPT Live: its one setting, where the voice goes, and what Start will do.
+    await act(async () => { saveRealtimePrefs({ voices: true }); }); await settle();
+    await click(rail.querySelector('[data-tai-mode-option="openai-live"]'));
+    panel = rail.querySelector('[data-tai-model-settings="openai-live"]')!;
+    const eager = panel.querySelector('[data-tai-control="openaiLive.speechEagerness"]')!;
+    assert.match(eager.textContent!, /How soon she speaks/); for (const word of ['Low', 'Medium', 'High']) assert.ok([...eager.querySelectorAll('button')].some(b => b.textContent === word), word);
+    assert.match(panel.textContent!, /OpenAI cloud · Your voice is sent to OpenAI · gpt-live-1\.2\./);
+    await until(() => !!document.querySelector('[data-tai-disclosure="openai-live"]'), 'GPT Live\'s start panel');
+    assert.match(document.querySelector('[data-tai-disclosure="openai-live"] [data-tai-consent]')!.textContent!, /Start connects one GPT Live session/);
   } finally {
     await act(async () => root.unmount()); host.remove(); rail.remove(); usage.remove();
   }

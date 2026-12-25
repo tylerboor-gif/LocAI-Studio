@@ -111,7 +111,7 @@ export function brainFacts(brain: PersonaInputs['brain'], _rendering: PersonaRen
      brain that hears him through speech recognition; no list of words. A lookup's query stays his words as heard
      (browser/webLookup.ts freshQuery has no model; GATE_S says why the answering brain is told instead). */
   if (brain.speech === 'apple-native') facts.push(`You hear Ty by speech recognition on this Mac; replies are spoken aloud. ${HEARD_WORD_LINE}`);
-  else if (brain.speech === 'xai-native' || brain.speech === 'google-native') facts.push('Ty speaks with you live, and your replies are spoken aloud.');
+  else if (brain.speech === 'xai-native' || brain.speech === 'google-native' || brain.speech === 'openai-native') facts.push('Ty speaks with you live, and your replies are spoken aloud.');
   else facts.push('Ty types to you and reads your replies.');
   return facts;
 }

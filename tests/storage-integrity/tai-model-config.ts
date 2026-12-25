@@ -68,7 +68,7 @@ proves({ claim: ['v6852.model_config_contract'], id: 'v6852.c2.persisted_version
 
 proves({ claim: ['v6852.model_config_contract', 'v6852.live_settings'], id: 'v6852.c2.cards_and_gemini_activity_fields_are_exact', evidence: 'production-behavior', sourceRef: 'modelConfig MODEL_CARDS / cardForMode / geminiActivityDetection; gemini-live-wire geminiLiveSetup/geminiActivityProblem' }, () => {
   /* v6.8.6 F2 — the seventh card, `macgpt`, is intentional: it sits after the Apple-side cards, before the cloud voices. */
-  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']);   // v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple; v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired
+  assert.deepEqual(MODEL_CARDS.map(c => c.id), ['apple-intelligence', 'qwen-apple', 'paid-apple', 'macgpt', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live']);   // v6.8.8.13 s5 (B2, rule 19): GPT Live last; v6.8.8.7 s4 P1: Apple + Paid Cloud directly after Qwen + Apple; v6.8.8.9 s2 (rule 19, E2): the Qwen card is retired
   assert.equal(cardForMode('qwen-text'), 'qwen-apple'); assert.equal(cardForMode('qwen-local'), 'qwen-apple');   // v6.8.8.9 s2 (rule 19, E2): the retired card's modes read as the hybrid's
    assert.equal(cardForMode('fixture'), null); assert.equal(cardForMode('text'), null);
   /* v6.8.6 F2 — MacGPT: maps from its own session mode, is explicit-only, invents no controls, keeps its egress disclosure. */
@@ -80,8 +80,9 @@ proves({ claim: ['v6852.model_config_contract', 'v6852.live_settings'], id: 'v68
   assert.match(macgpt.egress, /OpenAI/, 'the cloud destination is disclosed');
   assert.match(macgpt.egress, /text/, 'only text leaves the Mac, disclosed as such');
   assert.equal(macgpt.facts.find(f => f.label === 'Images')?.state, 'unsupported', 'pixels never go to MacGPT');
-  assert.deepEqual(Object.keys(DEFAULT_VALUES).sort(), ['apple', 'geminiFree', 'geminiPaid', 'qwen'], 'MacGPT adds no default value');
-  assert.equal(cardForMode('qwen-apple'), 'qwen-apple'); assert.equal(cardForMode('apple-intelligence'), 'apple-intelligence'); assert.equal(cardForMode('xai-realtime'), 'xai-realtime'); assert.equal(cardForMode('gemini-live-free'), 'gemini-live-free'); assert.equal(cardForMode('gemini-live-paid'), 'gemini-live-paid');
+  assert.deepEqual(Object.keys(DEFAULT_VALUES).sort(), ['apple', 'geminiFree', 'geminiPaid', 'openaiLive', 'qwen'], 'MacGPT adds no default value');
+  assert.deepEqual(DEFAULT_VALUES.openaiLive, { speechEagerness: 'medium' });   // v6.8.8.13 s5 (B2, rule 19)
+  assert.equal(cardForMode('qwen-apple'), 'qwen-apple'); assert.equal(cardForMode('apple-intelligence'), 'apple-intelligence'); assert.equal(cardForMode('xai-realtime'), 'xai-realtime'); assert.equal(cardForMode('gemini-live-free'), 'gemini-live-free'); assert.equal(cardForMode('gemini-live-paid'), 'gemini-live-paid'); assert.equal(cardForMode('openai-live'), 'openai-live');
   const grok = MODEL_CARDS.find(c => c.id === 'xai-realtime')!;
   assert.deepEqual(grok.sections, [], 'no adjustable Grok generation control is invented');
   assert.equal(grok.facts.find(f => /Reasoning/.test(f.label))?.state, 'unwired', 'reasoning high/none is stated, not offered');

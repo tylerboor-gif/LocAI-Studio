@@ -9,7 +9,7 @@
 // What leaves: any address that is not this page's own or this Mac's (loopback), and this page's own paths that Vite forwards
 // to a cloud (CLOUD_PATHS; tests/provider-wire/v68813-zero-egress.ts holds them equal to vite.config.ts). The launcher, the
 // local image servers (Forge, ComfyUI) and data: and blob: addresses never leave. What the launcher itself sends is checked
-// there (scripts/zero-egress.mjs).
+// there (scripts/zero-egress.mjs). A WebRTC connection (v6.8.8.13 s5, GPT Live) has no address to read: it always leaves.
 //
 // Not covered: a picture, clip or frame an element loads by its `src` (message media has its own check, ChatMedia.tsx
 // mediaLoadAllowed), and a link he clicks, which is his browser's.
@@ -41,7 +41,7 @@ export function refuseEgress(address: unknown): void {
   if (why && leavesThisMac(address)) throw new ZeroEgressBlocked(why);
 }
 
-type Door = { fetch?: typeof fetch; XMLHttpRequest?: typeof XMLHttpRequest; WebSocket?: typeof WebSocket; EventSource?: typeof EventSource; navigator?: { sendBeacon?: Navigator['sendBeacon'] } };
+type Door = { fetch?: typeof fetch; XMLHttpRequest?: typeof XMLHttpRequest; WebSocket?: typeof WebSocket; EventSource?: typeof EventSource; RTCPeerConnection?: typeof RTCPeerConnection; navigator?: { sendBeacon?: Navigator['sendBeacon'] } };
 const shut = new WeakSet<object>();
 /** Wrap every way a page's script can ask the network. Once per target. */
 export function installEgressDoor(target: Door = globalThis as unknown as Door): void {
@@ -54,6 +54,8 @@ export function installEgressDoor(target: Door = globalThis as unknown as Door):
     const Real = target[kind];
     if (Real) (target as Record<string, unknown>)[kind] = new Proxy(Real, { construct(ctor, args, self) { refuseEgress(args[0]); return Reflect.construct(ctor, args, self); } });
   }
+  const Peer = target.RTCPeerConnection;
+  if (Peer) target.RTCPeerConnection = new Proxy(Peer, { construct(ctor, args, self) { const why = zeroEgressBlocks(); if (why) throw new ZeroEgressBlocked(why); return Reflect.construct(ctor, args, self); } });
   const xhr = target.XMLHttpRequest?.prototype;
   if (xhr) {
     const { open, send } = xhr, addresses = new WeakMap<object, unknown>();

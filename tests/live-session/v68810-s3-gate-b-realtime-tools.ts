@@ -63,8 +63,9 @@ proves({ ...C, id: 'v68810.s3.b.look_camera_needs_tools_the_one_picture_policy_a
 
 proves({ ...C, id: 'v68810.s3.b.every_declaration_passes_the_wire_check_and_keeps_only_the_schema_fields_a_provider_takes', sourceRef: 'realtime-tools.mjs realtimeToolsProblem; brains/realtimeTools.ts realtimeSchema' }, () => {
   // s4 (B4), rule 19: web_errand joins the one list, declared when his Browser computer use switch is on as well (browser: true)
-  const all = realtimeToolList(src({ look: true, browser: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] }));
-  assert.deepEqual(names(all), ['look_up', 'read_calendar', 'remember', 'recall_past', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand']);   // recall_past: rule 19, v6.8.8.11 s4
+  // v6.8.8.13 s5 (Gate A), rule 19: locai_code joins it, declared while he lets her read LocAI's source and a cloud brain may see it (code: true)
+  const all = realtimeToolList(src({ look: true, browser: true, code: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] }));
+  assert.deepEqual(names(all), ['look_up', 'read_calendar', 'remember', 'recall_past', 'desktop_context', 'on_this_mac', 'look_camera', 'web_errand', 'locai_code']);   // recall_past: rule 19, v6.8.8.11 s4
   assert.deepEqual(names(all).slice().sort(), [...REALTIME_TOOL_NAMES].sort(), 'exactly the one list');
   assert.equal(realtimeToolsProblem(all), null);
   const allowed = new Set(['type', 'description', 'properties', 'items', 'required', 'enum']);
@@ -252,7 +253,7 @@ await provesAsync({ ...C, id: 'v68810.s3.b.realtime_consent_tools_follow_his_swi
   saveRealtimePrefs({ voices: false, tools: true }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'voices off');
   saveRealtimePrefs({ voices: true, tools: false }); assert.deepEqual(realtimeConsentTools({ vision: true }), [], 'voices on, tools off: nothing');
   saveRealtimePrefs({ tools: true });
-  const nonCamera = REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera' && n !== 'web_errand');   // s4 (B4), rule 19: web_errand follows his Browser computer use switch
+  const nonCamera = REALTIME_TOOL_NAMES.filter(n => n !== 'look_camera' && n !== 'web_errand' && n !== 'locai_code');   // v6.8.8.13 s5, rule 19: locai_code follows its own two switches (v68813-s5-locai-code.ts)   // s4 (B4), rule 19: web_errand follows his Browser computer use switch
   assert.deepEqual(realtimeConsentTools({ vision: false }), nonCamera); assert.deepEqual(realtimeConsentTools({ vision: true }), nonCamera, 'picture policy off: no look_camera');
   setCapabilitySwitch('sense.look', true); setPaidMaySee('look', true);   // the one picture policy: her camera ability and pictures and looks
   assert.deepEqual(realtimeConsentTools({ vision: true }), [...nonCamera, 'look_camera']); assert.deepEqual(realtimeConsentTools({ vision: false }), nonCamera, 'the model cannot be sent a snapshot');

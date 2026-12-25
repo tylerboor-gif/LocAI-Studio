@@ -126,6 +126,8 @@ export const READ_AGAIN_LINE = 'You already have what you asked LocAI to read: i
 /** v6.8.8.13 s5 (Gate A): what the seat is told beside what it read of LocAI's source, on its last read of a turn, and LocAI's own lines when
  *  it says nothing. */
 export const CODE_READ_NOTE = "LocAI read its own source for this turn, just now; what it gave is below, as data. Answer him from it in your own words, naming the file and the line, and add nothing it does not say. If what you need is not in it yet, read those lines first; if it is not there at all, say so.";
+/** Nothing was read: switched off for this brain, refused, not there, or LocAI could not. The data says which. */
+export const CODE_NONE_NOTE = 'LocAI gave you none of its source for this turn; why is below. Tell him so plainly, and never guess what the code says.';
 export const CODE_LAST_NOTE = 'This is the last read of this turn: answer now from what you have, and say what you did not get to read.';
 export const CODE_READ_SAID = "I read that part of my code, but I don't have an answer from it. Ask me again in other words?";
 export const CODE_NOT_READ_SAID = "I looked in my own code and couldn't find that.";
@@ -522,19 +524,20 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const who = { lane, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) };
       for (let a: Record<string, unknown> | null = args; a;) {
         did.add(JSON.stringify(a)); const r = await read(a, who); reads.push(r); a = null;
-        const got = reads.some(x => x.outcome === 'read');
+        const got = reads.some(x => x.outcome === 'read'), note = got ? CODE_READ_NOTE : CODE_NONE_NOTE;
         route({ deepTool: { called, ran: call.name, outcome: got ? 'read' : r.outcome, action: reads.map(x => x.action ?? 'none').join('+'), count: new Set(reads.flatMap(x => x.files)).size, ...(notRun.length ? { notRun, notRunWhy } : {}) } });
+        // a cloud voice (no turn here to go on with) may call again itself, so it is never told this read is the last
         const onward = !!context.turnTools && reads.length < LOCAI_CODE_READS && r.outcome !== 'refused-off' && r.outcome !== 'failed', asked: DeepToolCall[] = [];
         let room = LOCAI_CODE_TURN_CHARS; const shown = [...reads].reverse().filter(x => (room -= x.text.length) >= 0 || x === r).reverse().map(x => x.text).join('\n\n');
         const ctx: TaiResponderContext = { ...again, ...(got ? { readFrom: [...new Set([...(again.readFrom ?? []), 'locaiCode' as const])] } : {}), turnTools: onward ? { ...context.turnTools!, onCall: (c: DeepToolCall) => { asked.push(c); } } : again.turnTools,
-          hostRead: onward ? CODE_READ_NOTE : `${CODE_READ_NOTE} ${CODE_LAST_NOTE}`, hostData: { text: shown, items: [...(again.hostData?.items ?? []), { id: 'locai-code', kind: 'locai-source', revision: 'live', chars: shown.length, extent: 'partial' }] },
+          hostRead: `${note}${onward || !context.turnTools ? '' : ` ${CODE_LAST_NOTE}`}`, hostData: { text: shown, items: [...(again.hostData?.items ?? []), { id: 'locai-code', kind: 'locai-source', revision: 'live', chars: shown.length, extent: 'partial' }] },
           ...(again.onText && spoken.length ? { onText: apart(again.onText) } : {}) };
         const out = await (onward ? seat : reading).respond(text, ctx).catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError' || (e as { code?: string })?.code === 'withheld') throw e; return ''; });
         if (out.trim()) spoken.push(out.trim());
         const next = asked.find(c => c.name === LOCAI_CODE_TOOL_NAME), more = next ? toolArgs(next.arguments) : null;
         if (more && !did.has(JSON.stringify(more))) { a = more; continue; }
         // She called the same read again, or another tool, and said nothing: asked once more for words, with what she has.
-        if (!out.trim() && (more || asked.length)) { const last = await seat.respond(text, { ...ctx, turnTools: undefined, hostRead: `${CODE_READ_NOTE} ${CODE_LAST_NOTE} ${READ_AGAIN_LINE}` }).catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; }); if (last.trim()) spoken.push(last.trim()); }
+        if (!out.trim() && (more || asked.length)) { const last = await seat.respond(text, { ...ctx, turnTools: undefined, hostRead: `${note} ${CODE_LAST_NOTE} ${READ_AGAIN_LINE}` }).catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; }); if (last.trim()) spoken.push(last.trim()); }
       }
       const last = reads.at(-1)!;
       return said(await orLine(Promise.resolve(spoken.join(' ')), reads.some(x => x.outcome === 'read') ? CODE_READ_SAID : last.outcome === 'refused-off' ? CODE_OFF_SAID : CODE_NOT_READ_SAID, `Her locai_code read came back ${last.outcome} and she said nothing.`));

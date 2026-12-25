@@ -26,6 +26,7 @@ import { join, isAbsolute } from 'node:path';
 import { createConnection } from 'node:net';
 import { createQwenService } from './locai-qwen-service.mjs';
 import { createGeminiLiveBroker } from './locai-gemini-live-broker.mjs';
+import { createOpenaiLiveBroker } from './locai-openai-live-broker.mjs';   // v6.8.8.13 s5 (Gate B2)
 import { createHomeService } from './tai-home/service.mjs';
 import { createVaultService } from './locai-vault-service.mjs';
 import { ZERO_EGRESS_UNREADABLE } from './zero-egress.mjs';
@@ -175,6 +176,7 @@ export function createLocalServices(opts) {
   const vault = createVaultService({ ...opts, egress, guardRequest, readBoundedJson, ...(opts.vault ?? {}) });
   const viaVault = { ...opts, fetchImpl: vault.wrap(opts.fetchImpl ?? ((...a) => fetch(...a))) };
   const geminiLive = createGeminiLiveBroker({ ...viaVault, egress });
+  const openaiLive = createOpenaiLiveBroker({ ...viaVault, egress });   // v6.8.8.13 s5 (Gate B2)
   const extra = [];
   /* v6.8.3 Gate B — TAI speech helper + xAI secret broker (lazy import keeps Gate A tests independent). */
   let tai = null;
@@ -194,6 +196,7 @@ export function createLocalServices(opts) {
     async handle(url, req, json, res) {
       if (await vault.handle(url, req, json, res)) return true;
       if (await geminiLive.handle(url, req, json)) return true;
+      if (await openaiLive.handle(url, req, json)) return true;
       if (await qwen.handle(url, req, json, res)) return true;
       if (url.pathname.startsWith('/governor/')) {
         const mutating = url.pathname !== '/governor/status';

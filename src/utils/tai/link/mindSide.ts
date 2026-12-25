@@ -12,7 +12,7 @@ import { createTurnSpeaker } from './mindEvents';
 import { createRemoteRunner, noteStopSeen, type RemoteItem, type RemoteRelayDeps } from '../remote/remoteRelay';
 import { CONTROL_MASTERS, masterOf, masterOn, setMaster, subscribeControls, type ControlSwitch, type MasterId } from '../capabilities/controls';
 import { loadCloudPrefs, zeroEgressBlocks } from '../cloudPrefs';
-import { brainList, brainName, paidBrainId, localBrainId, GROK_ID, GEMINI_LIVE_ID, APPLE_ID, PCC_ID, CLOUD_PRO_ID } from '../brains/brainList';
+import { brainList, brainName, paidBrainId, localBrainId, GROK_ID, GEMINI_LIVE_ID, OPENAI_LIVE_ID, APPLE_ID, PCC_ID, CLOUD_PRO_ID } from '../brains/brainList';
 import { admitPaidChoice, paidChoice, paidModelOf, paidModels, setPaidChoice, spokenLevel, subscribePaidChoice, PAID_DEFAULT_OUTPUT, type PaidChoice } from '../brains/paidChoice';
 import { paidReadinessOf } from '../brains/paidBrain';
 import { paidBrainAllowed } from '../brains/paidBrainPrefs';
@@ -40,7 +40,7 @@ export interface LinkMindDeps {
   fetchImpl?: typeof fetch;
 }
 const no = (code: MindAnswer['code'], reason: string): MindAnswer => ({ ok: false, code, reason });
-const REALTIME: Readonly<Record<string, { id: string; paid: boolean }>> = { 'xai-realtime': { id: GROK_ID, paid: true }, 'gemini-live-paid': { id: GEMINI_LIVE_ID, paid: true }, 'gemini-live-free': { id: GEMINI_LIVE_ID, paid: false } };
+const REALTIME: Readonly<Record<string, { id: string; paid: boolean }>> = { 'xai-realtime': { id: GROK_ID, paid: true }, 'gemini-live-paid': { id: GEMINI_LIVE_ID, paid: true }, 'gemini-live-free': { id: GEMINI_LIVE_ID, paid: false }, 'openai-live': { id: OPENAI_LIVE_ID, paid: true } };
 /** Events of one kind are told at most this often while things change fast (a reply streams, a switch moves others). */
 const SOON_MS = 40, STATE_SOON_MS = 150;
 

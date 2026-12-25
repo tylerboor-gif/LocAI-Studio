@@ -5,11 +5,11 @@
 // brain's own ledger and the realtime meters; what is left from the launcher's account. Reading it sends nothing.
 import { useEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import { Surface, SurfaceHead } from '../ui';
-import { APPLE_ID, CLOUD_PRO_ID, GEMINI_LIVE_ID, GROK_ID, PCC_ID, brainOfRecord, localBrainId, type BrainTint } from '../../utils/tai/brains/brainList';
+import { APPLE_ID, CLOUD_PRO_ID, GEMINI_LIVE_ID, GROK_ID, OPENAI_LIVE_ID, PCC_ID, brainOfRecord, localBrainId, type BrainTint } from '../../utils/tai/brains/brainList';
 import { LOCAL_MODEL_PROFILES } from '../../utils/tai/localModels';
 import { readPccAccount, type PccAccount } from '../../utils/tai/brains/pccAccount';
 import { paidSpendRows, paidSpendRevision, refreshPaidSpend, spendOf, subscribePaidSpend, usdWords } from '../../utils/tai/brains/paidSpend';
-import { realtimeToday } from '../../utils/tai/brains/realtimeSpend';
+import { PAID_REALTIME_MODES, realtimeToday } from '../../utils/tai/brains/realtimeSpend';
 import { firstWordsSeconds } from './turnsView';
 
 type Rec = Parameters<typeof brainOfRecord>[0] & { at?: number; stages?: Parameters<typeof firstWordsSeconds>[0]['stages'] };
@@ -29,7 +29,7 @@ export function familyRows(records: readonly Rec[], o: { since?: number; account
     ...LOCAL_MODEL_PROFILES.map(p => row(localBrainId(p.key), p.label, p.tint === 'gemma' ? 'gemma' : 'qwen', '$0 · on this Mac', id => id === localBrainId(p.key))),
     row('apple-cloud', 'Private cloud and Cloud Pro', 'apple', pcc || pro ? `$0 · ${[pcc && `private cloud ${pcc}`, pro && `Cloud Pro ${pro}`].filter(Boolean).join(' · ')}` : '$0 · what is left was not read', id => id === PCC_ID || id === CLOUD_PRO_ID),
     row('paid', 'Paid cloud', 'claude', `${usdWords(o.paid.usd)} in this period${o.paid.unpriced ? ` · ${o.paid.unpriced} without a price` : ''}`, id => id === 'paid' || id.startsWith('paid:')),
-    row('realtime', 'Realtime voices', 'xai', `about ${usdWords(o.realtimeTodayUsd)} today`, id => id === GROK_ID || id === GEMINI_LIVE_ID),
+    row('realtime', 'Realtime voices', 'xai', `about ${usdWords(o.realtimeTodayUsd)} today`, id => id === GROK_ID || id === GEMINI_LIVE_ID || id === OPENAI_LIVE_ID),
   ];
 }
 
@@ -37,7 +37,7 @@ export function BrainFamilies({ records, since, readAccount = readPccAccount }: 
   const [account, setAccount] = useState<PccAccount | null>(null);
   useEffect(() => { let live = true; void readAccount().then(a => { if (live) setAccount(a); }, () => undefined); refreshPaidSpend(); return () => { live = false; }; }, [readAccount]);
   const paidRev = useSyncExternalStore(subscribePaidSpend, paidSpendRevision, paidSpendRevision);
-  const rows = useMemo(() => familyRows(records, { since, account, paid: spendOf(paidSpendRows().filter(r => since == null || r.at >= since)), realtimeTodayUsd: realtimeToday('xai-realtime') + realtimeToday('gemini-live-paid') }), [records, since, account, paidRev]);
+  const rows = useMemo(() => familyRows(records, { since, account, paid: spendOf(paidSpendRows().filter(r => since == null || r.at >= since)), realtimeTodayUsd: PAID_REALTIME_MODES.reduce((sum, m) => sum + realtimeToday(m), 0) }), [records, since, account, paidRev]);
   const most = Math.max(1, ...rows.map(r => r.turns)), slowest = Math.max(0.1, ...rows.map(r => r.first ?? 0));
   return <Surface data-ins-families>
     <SurfaceHead title="Every brain, side by side" help="Turns answered in this period, how soon the first words came (the middle turn), and what it cost or has left" />

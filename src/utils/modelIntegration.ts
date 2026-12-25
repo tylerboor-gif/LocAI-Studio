@@ -65,6 +65,8 @@ export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string; provider: Provid
      GEMINI_LIVE_1_PRICING); its test builds the Live setup through the wire the broker locks into the token, and the
      page's request to the broker. */
   { file: 'tests/provider-wire/v68810-gemini-live-1.ts', provider: 'gemini', models: ['gemini-live-1'] },
+  /* v6.8.8.13 s5 (Gate B2): GPT Live is billed by the minute (servicePricing.ts `openai.live.*`), so it has no chat record either. */
+  { file: 'tests/provider-wire/v68813-s5-gpt-live.ts', provider: 'openai', models: ['gpt-live-1.2'] },
   /* v6.8.8.5 session 4 (Gate M): a model's record names its request-shape test (`requestShapeTest`). */
   ...EXACT_MODEL_CONTRACTS.flatMap(c => c.requestShapeTest ? [{ file: c.requestShapeTest, provider: c.provider as Provider, models: [c.model] }] : []),
   ...[...new Set(GEMINI_EXACT_CONTRACTS.flatMap(c => c.requestShapeTest ? [c.requestShapeTest] : []))].map(file => ({ file, provider: 'gemini' as Provider, models: GEMINI_EXACT_CONTRACTS.filter(c => c.requestShapeTest === file).map(c => c.id) })),
