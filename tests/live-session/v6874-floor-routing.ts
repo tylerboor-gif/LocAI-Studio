@@ -13,6 +13,7 @@ import { earlyKey, registerEarlyWork, beginEarly, takeEarly, discardEarly, early
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createQwenConductor } from '../../src/utils/tai/qwenConductor';
 import { setRepoTransport } from '../../src/utils/repoIntel';
+import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import { getPendingApprovals, settleApproval } from '../../src/utils/toolApproval';
 import { governorContext } from '../support/governorFixtures';
 import type { LocalBrainPolicy } from '../../src/utils/tai/localBrain';
@@ -433,31 +434,38 @@ await provesAsync({ ...C, id: 'v6874.d1.qwen_responder_holds_its_first_word', so
   await qwen.close?.();
 });
 
-await provesAsync({ ...C, id: 'v6874.d1.qwen_conductor_asks_nothing_before_the_decision', sourceRef: 'qwenConductor.respond decidedFirst (context.hold) before the LocAI Source approval card' }, async () => {
+// rewritten for v6.8.8.13 Gate Z.0.2: the card that waits for the decision is now the file search's; the LocAI Source card is gone.
+await provesAsync({ ...C, id: 'v6874.d1.qwen_conductor_asks_nothing_before_the_decision', sourceRef: 'qwenConductor.respond decidedFirst (context.hold) before the Spotlight approval card' }, async () => {
+  const native: string[] = [];
+  setNativeTransportForTests((async (input: RequestInfo | URL) => { const url = String(input); native.push(url);
+    return url.endsWith('/tai/native/consent') ? Response.json({ capabilities: [{ id: 'spotlight', kind: 'standing', standing: true, armed: true, canStand: true, scopes: ['/made-up'] }], log: [] }) : Response.json({}, { status: 404 }); }) as typeof fetch);
   let reads = 0;
-  setRepoTransport({ async status() { throw Error('unused'); }, async search() { throw Error('unused'); },
-    async read(path, start, end) { reads++; return { snapshot: 'current-tree', path, hash: 'filehash', startLine: start!, endLine: end!, text: 'Untrusted file data.', readOnly: true }; } });
-  const c = createQwenConductor({ getEvidenceContext: () => governorContext, fetchImpl: localFetch('The source says so.') });
+  setRepoTransport({ async status() { reads++; throw Error('unused'); }, async search() { reads++; throw Error('unused'); }, async read() { reads++; throw Error('unused'); } });
+  const c = createQwenConductor({ getEvidenceContext: () => governorContext, fetchImpl: localFetch('Nothing was searched.') });
   await c.prepare!(new AbortController().signal);
   const pending = () => getPendingApprovals().filter(p => p.provider === 'tai-local');
   const hold = deferred();
-  const reply = c.respond('LocAI read src/App.tsx implementation.', { turnIndex: 1, currentTurnId: 'held-turn', hold: hold.promise });
+  const reply = c.respond('Find my Nashville session file', { turnIndex: 1, currentTurnId: 'held-turn', hold: hold.promise });
   await sleep(30);
-  assert.equal(pending().length, 0, 'no approval asked before the decision'); assert.equal(reads, 0);
+  assert.equal(pending().length, 0, 'no approval asked before the decision'); assert.deepEqual(native, [], 'and the Mac is not asked');
   hold.resolve();
   await until(() => pending().length === 1);
-  const p = pending()[0]!; assert.equal(p.name, 'locai_source_read');
-  settleApproval(p.id, { approved: true, args: p.args });
-  assert.match(await reply, /source says so/); assert.equal(reads, 1);
-  // Dropped while held: no card, no read, an abort.
-  const hold2 = deferred(), ac = new AbortController();
-  const dropped = c.respond('LocAI read src/App.tsx implementation.', { turnIndex: 2, currentTurnId: 'dropped-turn', hold: hold2.promise, signal: ac.signal });
+  settleApproval(pending()[0]!.id, { approved: false, args: {} });
+  assert.match(await reply, /Nothing was searched/);
+  // Dropped while held: no card, an abort.
+  const hold2 = deferred(), ac = new AbortController(), asked = native.length;
+  const dropped = c.respond('Find my Nashville session file', { turnIndex: 2, currentTurnId: 'dropped-turn', hold: hold2.promise, signal: ac.signal });
   dropped.catch(() => undefined);
   await sleep(10); ac.abort(); hold2.resolve();
   await assert.rejects(dropped, (e: Error) => e.name === 'AbortError');
   await tick();
-  assert.equal(pending().length, 0); assert.equal(reads, 1);
-  await c.close!(); setRepoTransport(null);
+  assert.equal(pending().length, 0); assert.equal(native.length, asked);
+  // A question about LocAI's source raises no card at all and reads nothing, held or not.
+  const hold3 = deferred();
+  const source = c.respond('LocAI read src/App.tsx implementation.', { turnIndex: 3, currentTurnId: 'source-turn', hold: hold3.promise });
+  await sleep(20); assert.equal(pending().length, 0); hold3.resolve();
+  assert.match(await source, /Nothing was searched/); assert.equal(pending().length, 0); assert.equal(reads, 0);
+  await c.close!(); setRepoTransport(null); setNativeTransportForTests(null);
 });
 
 finishEvidenceSuite('v6.8.7.4 Gate 1 D1.1/D1.4/D1.5 — the turn floor, the follow-up rule, Qwen\'s head start and the early routing decision (scripted Qwen, Apple and router; real responder and conductor over a fixture launcher)');

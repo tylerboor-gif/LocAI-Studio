@@ -32,6 +32,9 @@
 //   carries thinking (turn/thoughtNow.ts), then "Thinking…" while it arrives and "Thought" once she answers; clicking opens it
 //   (TaiThought.tsx). Close closes that card only: the neuron stays, to be opened again, until her next reply (v6.8.8.13 s3). On Mini
 //   TIA her status word says it.
+// v6.8.8.13 Gate Z.0.1 (Ty, 12-25): what he and TIA said while LocAI was closed lights a lime neuron, "2 while LocAI was closed", on the stage
+//   and on Mini TIA's orb. Clicking it opens the turns (TaiAwayTurns.tsx). Close keeps it lit; Got it puts it out. It stood in the
+//   transcript before.
 // Nothing here starts work on its own: Do it runs actOnProposal() (recorded in TIA Activity), Undo runs the sleep pass's
 // undo, Later snoozes until the next conversation, Dismiss runs dismissFinding() (it is not proposed again).
 import { TaiCountdowns } from './tai/TaiCountdowns';   // v6.8.8.7 s4 (C2)
@@ -51,6 +54,8 @@ import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol
 import { openNodeAt, setNodeBusy, setNodeLevel, setOpenNode, NODE_KINDS, WORK_NODE_KINDS, type NodeKind, type OpenNodeKind, type WorkNodeKind } from './tai/deliveryBus';
 import { countdownPlace } from './tai/TaiCountdowns';
 import { ThoughtInspector, thoughtLabel } from './TaiThought';   // v6.8.8.11 s5 (Gate A)
+import { TaiAwayTurns, awayLabel } from './TaiAwayTurns';   // v6.8.8.13 Gate Z.0.1
+import { desktopLink, dismissAway, subscribeDesktopLink } from '../utils/tai/link/desktopLink';
 import type { ThoughtNow } from '../utils/tai/turn/thoughtNow';
 import { BACKGROUND_LABEL } from './tai/backgroundLook';
 import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
@@ -65,9 +70,11 @@ export const DRAWER_W = 340, DRAWER_GAP = 10;
 export const DRAWER_H = 400;
 /** E3: where a node sits inside the ring when the network has not drawn it (no WebGL, or before its first frame): a share
  *  of the ring's radius and an angle (ideas upper right, changes lower left). */
-export const NODE_AT: Readonly<Record<NodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 }, dreaming: { r: 0.62, deg: -142 }, 'checkup-running': { r: 0.62, deg: 38 }, 'handover-note': { r: 0.5, deg: 90 }, thought: { r: 0.62, deg: 0 } };
-/** V2: the same for Mini TIA's orb: on its rim at 2 and 4 o'clock (the mock-up's B), only while her network draws nothing. */
-export const MINI_NODE_AT: Readonly<Record<OpenNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.5, deg: -30 }, changes: { r: 0.5, deg: 30 } };
+export const NODE_AT: Readonly<Record<NodeKind, { r: number; deg: number }>> = { ideas: { r: 0.58, deg: -38 }, changes: { r: 0.58, deg: 142 }, dreaming: { r: 0.62, deg: -142 }, 'checkup-running': { r: 0.62, deg: 38 }, 'handover-note': { r: 0.5, deg: 90 }, thought: { r: 0.62, deg: 0 }, away: { r: 0.62, deg: 180 } };
+/** What waits for him, so Mini TIA's orb has it too (her work and her thinking are said in her status words there). */
+export type MiniNodeKind = OpenNodeKind | 'away';
+/** V2: the same for Mini TIA's orb: on its rim at 2 and 4 o'clock (the mock-up's B), and 9 for what he missed, only while her network draws nothing. */
+export const MINI_NODE_AT: Readonly<Record<MiniNodeKind, { r: number; deg: number }>> = { ideas: { r: 0.5, deg: -30 }, changes: { r: 0.5, deg: 30 }, away: { r: 0.5, deg: 180 } };
 const SLEEP_POLL_MS = 60_000;
 /** TIA appearing reads nothing from the launcher (v6.8.5.3 round 2): the first read of the sleep pass's changes waits as
  *  long as the standing layer's first read (standing/live.ts STANDING_START_DELAY_MS). */
@@ -166,7 +173,7 @@ export function stageNode(ring: { cx: number; cy: number; rh: number }, kind: No
   return { x: ring.cx + ring.rh * at.r * Math.cos(a), y: ring.cy + ring.rh * at.r * Math.sin(a) };
 }
 /** V2: a node's place on Mini TIA's orb when her network has not drawn it. Pure. */
-export function miniNode(orb: Box, kind: OpenNodeKind): { x: number; y: number } {
+export function miniNode(orb: Box, kind: MiniNodeKind): { x: number; y: number } {
   const at = MINI_NODE_AT[kind], a = at.deg * Math.PI / 180, cx = orb.left + orb.width / 2, cy = orb.top + orb.height / 2, rh = Math.min(orb.width, orb.height);
   return { x: cx + rh * at.r * Math.cos(a), y: cy + rh * at.r * Math.sin(a) };
 }
@@ -264,6 +271,9 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const ideasKey = ideas.map(p => p.id).join('|'), changesKey = [...changes.map(c => c.id), `jobs:${jobs}`].join('|');
   useEffect(() => { setOpenNode('ideas', ideas.length, ideasKey); }, [ideas.length, ideasKey]);
   useEffect(() => { setOpenNode('changes', changes.length + jobs, changesKey); }, [changes.length, jobs, changesKey]);
+  // Gate Z.0.1: what was said while LocAI was closed, until he has seen it (both lists keep their identity until they change).
+  const away = useSyncExternalStore(subscribeDesktopLink, () => desktopLink().away, () => desktopLink().away), awayNotices = useSyncExternalStore(subscribeDesktopLink, () => desktopLink().awayNotices, () => desktopLink().awayNotices);
+  const awayWords = awayLabel(away.length, awayNotices.length), awayKey = [...away, ...awayNotices].map(x => x.id).join('|');
   useEffect(() => { setWaitingLabel(label); }, [label]);   // E2: what she says when Ty asks what is waiting
 
   // Which list the drawer shows: one node's, or everything (when Ty asks what is waiting).
@@ -287,7 +297,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
       for (const kind of NODE_KINDS) {
         const el = nodeEls.current[kind]; if (!el || !a) continue;
         // Calm or reduced motion: the network is drawn about twice a second, so its last place holds a little longer.
-        const at = openNodeAt(kind, horizonStill() ? 1500 : 500) ?? { ...(a.mini ? (kind === 'ideas' || kind === 'changes' ? miniNode(a.orb, kind) : { x: a.orb.left, y: a.orb.top }) : stageNode(a.ring, kind)), front: 1 };
+        const at = openNodeAt(kind, horizonStill() ? 1500 : 500) ?? { ...(a.mini ? (kind === 'ideas' || kind === 'changes' || kind === 'away' ? miniNode(a.orb, kind) : { x: a.orb.left, y: a.orb.top }) : stageNode(a.ring, kind)), front: 1 };
         el.style.left = `${at.x}px`; el.style.top = `${at.y}px`; el.dataset.front = inFront(at.front, el.dataset.front !== 'false') ? 'true' : 'false';
         const size = labelSize.current[kind];
         if (!a.mini && size) labels.push({ kind, el, box: { x: at.x + 18, y: at.y - size.h / 2, w: size.w, h: size.h } });
@@ -310,7 +320,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   }, []);
   /* The labels' own sizes, the composer's top and the countdowns' box: read when what is shown changes and twice a second, never
      in the frame that moves the nodes (a read there would lay the page out on every frame). */
-  const shownKinds = [nodeLabel.ideas ?? '', nodeLabel.changes ?? '', ...work.map(w => w.kind), thought ? thoughtLabel(thought) : ''].join('|');
+  const shownKinds = [nodeLabel.ideas ?? '', nodeLabel.changes ?? '', awayWords ?? '', ...work.map(w => w.kind), thought ? thoughtLabel(thought) : ''].join('|');
   useEffect(() => {
     const read = () => {
       for (const kind of NODE_KINDS) { const el = nodeEls.current[kind]?.querySelector<HTMLElement>('.tai-open-node-label'); if (el) labelSize.current[kind] = { w: el.offsetWidth, h: el.offsetHeight }; else delete labelSize.current[kind]; }
@@ -340,6 +350,9 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const thoughtId = thought?.turnId ?? '', thinking = !!thought?.active;
   useEffect(() => { setOpenNode('thought', thoughtId ? 1 : 0, thoughtId); setNodeBusy('thought', thinking); if (!thoughtId) setOpen(o => (o === 'thought' ? null : o)); }, [thoughtId, thinking]);
   useEffect(() => () => { setNodeBusy('thought', false); setOpenNode('thought', 0, ''); }, []);
+  // Gate Z.0.1: the neuron stays lit while there is something he has not said he has seen; its card closes with the last of it.
+  useEffect(() => { setOpenNode('away', away.length + awayNotices.length, awayKey); if (!awayKey) setOpen(o => (o === 'away' ? null : o)); }, [away.length, awayNotices.length, awayKey]);
+  useEffect(() => () => setOpenNode('away', 0, ''), []);
   useEffect(() => {
     if (!open) return;
     // U4: a click in Mini TIA's composer or its conversation never closes the popover (they are independent). A click on a
@@ -380,6 +393,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const workOpen = !anchor.mini ? work.find(w => w.kind === open) ?? null : null;
   const workSaid = !anchor.mini && !workOpen && (!!said || busy === open) && (WORK_NODE_KINDS as readonly string[]).includes(open ?? '');   // its work has ended; its answer has not been read
   const thoughtOpen = !anchor.mini && open === 'thought' ? thought : null;
+  const awayOpen = open === 'away' && !!awayWords;
   const termsOnStage = !anchor.mini && !!termsCard;   // H9: while it is open, the ideas popover gives way
   return createPortal(<>
     {/* v6.8.8.7 s4 (C2): anything counting down, beside her and on the horizon's rim, on the stage and on Mini TIA. */}
@@ -390,6 +404,13 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
         <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{nodeLabel[kind]}</span>
       </button>
     ))}
+    {/* v6.8.8.13 Gate Z.0.1: what was said while LocAI was closed. */}
+    {awayWords && (
+      <button ref={el => { nodeEls.current.away = el; }} type="button" className="tai-open-node" data-tai-open-node="away" data-anchor={where} style={style}
+        aria-expanded={open === 'away'} aria-label={`${awayWords}. Open what you missed`} onClick={() => toggle('away')}>
+        <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{awayWords}</span>
+      </button>
+    )}
     {/* v6.8.8.11 s2 (Gate A): her background work, on the big stage only (Mini TIA's status line says it). */}
     {!anchor.mini && work.map(w => (
       <button key={w.kind} ref={el => { nodeEls.current[w.kind] = el; }} type="button" className="tai-open-node" data-tai-open-node={w.kind} data-tai-work-node data-anchor="ring" style={style}
@@ -409,13 +430,14 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
         {termsCard}
       </div>
     )}
-    {open && !termsOnStage && (workOpen || workSaid || thoughtOpen || showChanges || showIdeas) && (
-      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={thoughtOpen ? 'Her thinking' : workOpen ? workOpen.label : workSaid ? BACKGROUND_LABEL[open as WorkNodeKind] : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
+    {open && !termsOnStage && (workOpen || workSaid || thoughtOpen || awayOpen || showChanges || showIdeas) && (
+      <div ref={card} className="tai-drawer" data-tai-drawer data-tai-drawer-list={open} data-anchor={where} style={drawerStyle} role="dialog" aria-label={thoughtOpen ? 'Her thinking' : awayOpen ? 'While LocAI was closed' : workOpen ? workOpen.label : workSaid ? BACKGROUND_LABEL[open as WorkNodeKind] : open === 'ideas' ? 'Her ideas' : open === 'changes' ? 'What changed' : 'What is waiting'}>
         <Surface level={2}>
-          <section aria-label={thoughtOpen ? 'Her thinking' : workOpen || workSaid ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
+          <section aria-label={thoughtOpen ? 'Her thinking' : awayOpen ? 'What was said' : workOpen || workSaid ? 'What it is doing' : 'Open items'} data-tai-drawer-items>
             {thoughtOpen && <ThoughtInspector key={thoughtOpen.turnId} thought={thoughtOpen} onClose={() => setOpen(null)} />}
+            {awayOpen && <TaiAwayTurns away={away} notices={awayNotices} onClose={() => setOpen(null)} onSeen={() => { setOpen(null); dismissAway(); }} />}
             {workOpen && <WorkItem key={workOpen.kind} w={workOpen} busy={busy === workOpen.kind} onAct={(_, run) => void act(workOpen.kind, async () => run())} />}
-            {!workOpen && !workSaid && !thoughtOpen && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
+            {!workOpen && !workSaid && !thoughtOpen && !awayOpen && !(showChanges && (changes.length || jobs)) && !(showIdeas && ideas.length) && <p className="ui-note">Nothing is waiting.</p>}
             {showChanges && changes.map(c => { const { pitch, why } = changePitch(c); return (
               <article key={c.id} className="tai-drawer-item" data-tai-drawer-change={c.id}>
                 <p className="tai-drawer-pitch">{pitch}</p>

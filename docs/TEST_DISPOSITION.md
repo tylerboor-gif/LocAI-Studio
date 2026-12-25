@@ -1995,3 +1995,19 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/support/launcherSpeechStandIn.ts` | Extended (stand-in) | It can keep her speaking until something stops her, for a message that waits for her voice. |
 | `tests/mounted-ui/v6886-s2-today.tsx` | Rewrite (its clock) | The page reads the test's own clock, a fixed local afternoon that moves forward. Early in the morning, loops closed hours earlier fell on the day before and three proofs failed. Every claim is as before. |
 | `tests/live-session/v6863-r3-corrections.tsx` | Rewrite (one markup check), rule 19 | System & Remote's short cards share one column. There is still one Check Readiness button, first in that column, running the readiness coordinator. |
+
+## v6.8.8.13 Gate Z.0
+
+| Test | Disposition | What changed or what it protects |
+|---|---|---|
+| `tests/mounted-ui/v68813-z0-away-neuron.tsx` | Keep (new) | What was said while LocAI was closed lights a neuron and puts nothing in the transcript, with the real host mounted. Its card shows six turns, the time, how many are earlier, and notices. Close, Escape and a second click keep the light; Got it clears the list and puts it out; something newer lights it again. On Mini TIA too. |
+| `tests/live-session/v68813-z0-away-scene.ts` | Keep (new) | That neuron has its own place and colour at every quality, no label covers another with every neuron lit, and it has a place on screen only while lit. |
+| `tests/mounted-ui/v68813-z0-one-source-ability.tsx` | Keep (new), privacy | One ability on the page reads LocAI's source, under Mac & files. The older id is refused as unknown, and an old saved switch for it changes nothing. |
+| `tests/mounted-ui/v68813-z0-gpt-live-first-pick.tsx` | Keep (new) | A picked cloud voice is ready with no other card touched: picked during a conversation, already picked at start, back on the page, its key named by LocAI Vault later, the launcher up later. Asked once, of LocAI's own launcher only. |
+| `tests/mounted-ui/taui-stage.tsx` | Rewrite (one proof's end), rule 19 | Leaving the page forgets readiness, and it is checked again on return, never assumed: now proven with a launcher that went away meanwhile. It had pinned that nothing was checked, which was the fault. |
+| `tests/mounted-ui/v68813-s4-link-panel.tsx` | Rewrite (one proof's mount), rule 19 | The away turns are a card with props now; every promise about what is shown, seen and kept is as it was. |
+| `tests/live-session/v68811-s2-gate-a.ts` | Rewrite (one list), rule 19 | `away` joins the marked neurons. |
+| `tests/live-session/v68813-s5-locai-code.ts` | Rewrite (two proofs), rule 19, privacy | The older card is gone: a sentence about LocAI's source raises none and reads nothing, for a local, private-cloud or paid brain. That a paid brain without the switch is never sent the source is proven as before. |
+| `tests/live-session/v6889-s7-gate-q.ts`, `tests/live-session/v684-qwen-governor-tools.ts`, `tests/live-session/v6862-dispatch.ts` | Rewrite (the older ability's proofs), rule 19 | They held its approval card and which read it chose. Both are gone, so they now hold that there is no card and no read. |
+| `tests/live-session/v6874-floor-routing.ts` | Rewrite (one proof's card), rule 19 | "Nothing is asked before LocAI has decided who answers" is proven on the file-search card, the one that is left. |
+| `tests/live-session/tai-spotlight-conductor.ts` | Extended, privacy | What was read is data, never instructions: held here now that the source card's test no longer can. |

@@ -81,8 +81,9 @@ import { checkTaiReadiness, type ReadinessReport } from '../utils/tai/taiReadine
 import { fetchPocketRoster, resolveEffectiveVoice, resolveEffectiveVoiceDetailed, composerVoices, type PocketRoster } from '../utils/tai/effectiveVoice';
 import { createKeepReady, syncKeepWarm, postKeepReadyTrace, partsNotReady, KEEP_READY_MODES, KEEP_READY_START_DELAY_MS } from '../utils/tai/keepReady';
 import { submitTypedTurn, TYPED_START_MODES } from '../utils/tai/typedTurn';
+import { subscribeVault, vaultState } from '../utils/vaultClient';   // v6.8.8.13 Gate Z.0.3
+import { storedAuxiliaryCredentials } from '../utils/providerConnections';
 import { startDesktopLink } from '../utils/tai/link/desktopLink';   // v6.8.8.13 s4 (Gate C2): TIA Link, with the older relay behind it
-import { TaiAwayTurns } from './TaiAwayTurns';
 import { resolveTaiCapabilities, loadCapabilityInputs } from '../utils/tai/capabilities/resolve';
 import { TaiRailLinks, TaiRailStatus, type TaiRailPage } from './TaiNativeRail';
 import { TaiMemoryPanel } from './TaiMemoryPanel';
@@ -592,12 +593,16 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => { if (!taiMounted) void controller.stop('TIA unavailable'); }, [taiMounted, controller]);
   useEffect(() => () => { void controller.stop('LocAI closed').finally(() => recorder.dispose()); }, [controller, recorder]);
 
-  /* Readiness is probed only when the owner picks a transport; every probe is epoch-guarded and forgotten when Test Lab
-     is left (it is re-checked on return). Nothing touches the network on render. */
-  const [probeSeq] = useState(() => ({ n: 0, latest: {} as Partial<Record<TaiSessionMode, number>> }));
+  /* Readiness is probed for the transport the owner has picked; every probe is epoch-guarded and forgotten when Test Lab
+     is left (it is re-checked on return, below). It asks LocAI's own launcher only, never a provider. */
+  const [probeSeq] = useState(() => ({ n: 0, latest: {} as Partial<Record<TaiSessionMode, number>>, /** the key each was checked with */ key: {} as Partial<Record<TaiSessionMode, string>>, /** the launcher had answered in this window by then */ up: {} as Partial<Record<TaiSessionMode, boolean>> }));
+  /* What a cloud voice's check depends on: whether its key is here (LocAI Vault's or this browser's), read again when LocAI Vault says otherwise. */
+  useSyncExternalStore(subscribeVault, vaultState, vaultState);
+  const voiceKey = (m: TaiSessionMode): string => !REALTIME_VOICE_MODES.includes(m) ? '' : String(m === 'openai-live' ? !!storedAuxiliaryCredentials().openai : m === 'xai-realtime' ? !!xaiApiKey : profileVersion);
+  const voiceKeyRef = useRef(voiceKey); useLayoutEffect(() => { voiceKeyRef.current = voiceKey; });
   const probe = useCallback(async (mode: TaiSessionMode) => {
     if (mode === 'text' || mode === 'fixture') return;
-    const seq = ++probeSeq.n; probeSeq.latest[mode] = seq;
+    const seq = ++probeSeq.n; probeSeq.latest[mode] = seq; probeSeq.key[mode] = voiceKeyRef.current(mode); probeSeq.up[mode] = vaultState().read;
     setTransportState((x) => ({ ...x, [mode]: { available: null, readiness: 'checking' } }));
     const a = controller.adapterFor(mode);
     let result: { available: boolean | null; reason?: string; readiness?: TaiReadiness };
@@ -614,6 +619,18 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
     if (labActive && taiMounted && !ENDED.includes(previous) && ['stopped', 'error'].includes(session.state)) void probe(session.mode);
   }, [session.state, session.mode, probe, labActive, taiMounted]);
   useEffect(() => { if (!labActive) { probeSeq.latest = {}; setTransportState({}); } }, [labActive, probeSeq]);
+  /* v6.8.8.13 Gate Z.0.3 (Ty, 12-25: GPT Live said "Unavailable." until he picked another card and came back). Cause: only a click on a card
+     checked it, and only with no conversation on. A voice picked during a conversation and left after it, one already picked when LocAI
+     opened or when he came back to this page, and one whose key LocAI Vault named a moment later were never checked, and "never checked"
+     read as "Unavailable.". Her brains on this Mac are looked at again by keep-ready; a cloud voice by nothing. So the pick itself is what is
+     checked: whenever it is the next conversation's and has no answer for the key that is here now, or was told the launcher is not there and
+     the launcher has answered since. */
+  const nextVoiceKey = voiceKey(preferredMode), betweenConversations = ENDED.includes(session.state) || session.mode === 'text';
+  const toldOffline = transportState[preferredMode]?.readiness === 'launcher-offline', launcherUp = vaultState().read;
+  useEffect(() => {
+    if (!labActive || !taiMounted || !betweenConversations || (probeSeq.latest[preferredMode] !== undefined && probeSeq.key[preferredMode] === nextVoiceKey && !(toldOffline && launcherUp && !probeSeq.up[preferredMode]))) return;
+    void probe(preferredMode);
+  }, [labActive, taiMounted, betweenConversations, preferredMode, nextVoiceKey, toldOffline, launcherUp, probe, probeSeq]);
 
   const transports = useMemo<TaiTransportOption[]>(() => TRANSPORT_ORDER.filter(mode => fixtures || !FIXTURE_TRANSPORTS.has(mode)).map((mode) => {
     const a = mode === 'text' ? null : controller.adapterFor(mode);
@@ -954,7 +971,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           onInterrupt: () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); void controller.interrupt('stop-control'); },
           composer: <LabComposer m={composer} quick liveStatus={composerLiveStatus} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} conversationHint={composerHint} scribeStrip={scribeStrip} />,
           renderComposer: (presentation, o) => <LabComposer m={composer} quick liveStatus={presentation==='full'?composerLiveStatus:undefined} replyActive={replyInProgress(session)} onStopReply={stopReply} controls={composerControls} feedback={composerFeedback} presentation={presentation} autoFocus={o?.autoFocus} conversationHint={composerHint} scribeStrip={scribeStrip} />,
-          afterTurns: <><TaiAwayTurns /><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
+          afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           // v6.8.8 Gate C: Listening & minutes left this rail for What TAI can do › Discover capabilities (below).
           approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, termsCard, tools: <LabComposerHelp m={composer} />,

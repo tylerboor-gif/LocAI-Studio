@@ -34,7 +34,6 @@ export const PHRASE: Record<string, string> = {
   'scribe.start': 'take meeting minutes when Ty says “take minutes”',
   'minutes.notes-send': 'save text or minutes to Apple Notes through Ty’s “TAI Save to Notes” shortcut and check it landed',
   'retrieval.weather': 'look up current weather for coordinates Ty approves',
-  'retrieval.locai-source': 'read LocAI’s own source code, read only, after Ty approves',
   'memory.remember': 'remember what Ty explicitly asks TIA to remember',
   'cloud.apple-cloud': 'think harder through Apple Private Cloud Compute when Ty asks (that text leaves this Mac for Apple)',
 };

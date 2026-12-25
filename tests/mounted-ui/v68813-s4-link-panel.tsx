@@ -1,7 +1,7 @@
 // v6.8.8.13 session 4, Gate C2, mounted: Remote access's TIA Link lines and pairing, and what was said while LocAI was closed. Real
 // here: components/TaiRemoteAccessPanel.tsx and TaiAwayTurns.tsx with the blocks they use, tai/link/desktopLink.ts and its client, and
 // the launcher's answer, which is the real createRemoteTai(…).view() over a temporary folder and a real TIA Link, with values changed.
-// Stand-ins: the launcher's /tai/remote routes are a fetch; the panel's 2 s timer is held by this file and rung by hand; this window's
+// Stand-ins (Gate Z.0.1: the away card takes its turns as props, so a small wrapper reads the store): the launcher's /tai/remote routes are a fetch; the panel's 2 s timer is held by this file and rung by hand; this window's
 // line has a scripted WebSocket (the away store has no other way in). No network, made-up words.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -12,7 +12,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { TaiRemoteAccessPanel, phoneLinkWords, windowLinkWords, type RemoteState } from '../../src/components/TaiRemoteAccessPanel';
 import { TaiAwayTurns, AWAY_SHOWN } from '../../src/components/TaiAwayTurns';
-import { desktopLink, startDesktopLink, type DesktopLinkDeps } from '../../src/utils/tai/link/desktopLink';
+import { desktopLink, dismissAway, startDesktopLink, subscribeDesktopLink, type DesktopLinkDeps } from '../../src/utils/tai/link/desktopLink';
 import { LINK } from '../../src/utils/tai/link/protocol';
 import { createRemoteTai } from '../../scripts/remote/remote-tai.mjs';
 import { createTiaLink } from '../../scripts/remote/tia-link.mjs';
@@ -206,6 +206,9 @@ await provesAsync({ ...C, id: 'v68813.s4.panel_this_windows_link', sourceRef: 'T
   });
 });
 
+// Gate Z.0.1: the card is now what her away neuron opens (v68813-z0-away-neuron.tsx mounts it there); here it is fed from the store.
+const Away = () => { const v = React.useSyncExternalStore(subscribeDesktopLink, desktopLink, desktopLink); return <TaiAwayTurns away={v.away} notices={v.awayNotices} onClose={() => {}} onSeen={dismissAway} />; };
+
 await provesAsync({ ...C, id: 'v68813.s4.panel_away_turns_and_got_it', sourceRef: 'TaiAwayTurns over desktopLink().away' }, async () => {
   localStorage.clear();
   const t0 = Date.now() - 60_000;
@@ -213,7 +216,7 @@ await provesAsync({ ...C, id: 'v68813.s4.panel_away_turns_and_got_it', sourceRef
   const snapshot = (turns: unknown[], notices: unknown[] = []) => ({ turns, notices, needs: [], approvals: [], chrome: { awake: true, capabilities: [] }, floor: { holder: 'mac' }, state: {} });
   const open = async () => { let end = () => {}; await act(async () => { end = start(async () => ({ url: 'ws://made-up', protocols: [] })); }); await ready(); return end; };
   const tell = async (body: unknown) => { await act(async () => lines.at(-1)!.say('snapshot', body)); await settle(); };
-  await mount(<ul><TaiAwayTurns /></ul>, async h => {
+  await mount(<div><Away /></div>, async h => {
     const rows = () => [...h.querySelectorAll('[data-tai-away-turn]')];
     assert.equal(h.querySelectorAll('li, button').length, 0, 'nothing when there is nothing');
     let end = await open();
@@ -223,11 +226,11 @@ await provesAsync({ ...C, id: 'v68813.s4.panel_away_turns_and_got_it', sourceRef
       await tell(snapshot([turn(0), turn(1, { cancelled: true })]));
       assert.deepEqual(rows().map(r => [r.getAttribute('data-tai-away-turn'), r.getAttribute('data-who')]), [['user', 'You'], ['assistant', 'TAI']]);
       assert.match(rows()[0]!.textContent!, /^You made-up words 0$/); assert.match(rows()[1]!.textContent!, /^TIA made-up words 1 stopped$/);
-      assert.match(h.querySelector('[role="status"]')!.textContent!, /While LocAI was closed/); assert.doesNotMatch(h.textContent!, /earlier/);
+      assert.equal(h.querySelector('.tai-drawer-pitch')!.textContent, 'While LocAI was closed'); assert.doesNotMatch(h.textContent!, /earlier/);
       await tell(snapshot([0, 1, 2, 3, 4, 5, 6, 7].map(i => turn(i))));
       assert.equal(AWAY_SHOWN, 6); assert.equal(rows().length, 6);
       assert.deepEqual(rows().map(r => r.querySelector('span')!.textContent), [2, 3, 4, 5, 6, 7].map(i => `made-up words ${i}`));
-      assert.match(h.querySelector('[role="status"]')!.textContent!, /2 earlier in Activity/);
+      assert.match(h.querySelector('[data-tai-away-since]')!.textContent!, /2 earlier in Activity/);
       named(h);
       await click(button(h, 'Got it'));
       assert.equal(h.querySelectorAll('li, button').length, 0); assert.equal(desktopLink().away.length, 0);

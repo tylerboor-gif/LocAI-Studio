@@ -405,25 +405,21 @@ proves({ ...C, id: 'v68813.s5.code.the_longest_lists_with_it_fit_the_private_clo
 });
 
 /* ───────── (h) LocAI does not also read it by his words ───────── */
-await provesAsync({ ...C, id: 'v68813.s5.code.no_source_card_on_a_turn_whose_tools_hold_it_and_the_card_as_before_without', sourceRef: 'qwenConductor.ts offersLocaiCode' }, async () => {
+/* v6.8.8.13 Gate Z.0.2 (Ty, 12-25): the older read, started by a match of his words and asked for on a card, is gone. */
+await provesAsync({ ...C, id: 'v68813.z0.source.his_words_raise_no_source_card_and_read_nothing_with_or_without_the_tool', sourceRef: 'qwenConductor.ts respond (no LocAI Source branch)' }, async () => {
   reset(); saveDeepBrain('qwen');
-  let searched = 0;
-  setRepoTransport({ async status() { throw Error('unused'); }, async search(query: string) { searched++; return { snapshot: 'x', indexedAt: 1, query, files: 0, lines: 0, hits: [], readOnly: true }; }, async list() { return { snapshot: 'x', paths: [], readOnly: true }; }, async read() { throw Error('unused'); } } as never);
-  try {
-    const turn = async (tools: unknown[] | null, hostData?: unknown) => {
-      await releaseKeptLocalWorker();
-      const c = createQwenConductor({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher }); await c.prepare!(new AbortController().signal);
-      const cards: string[] = []; const watch = setInterval(() => { for (const p of getPendingApprovals()) { cards.push(p.name); settleApproval(p.id, { approved: true, args: p.args }); } }, 3);
-      try { await c.respond('LocAI source: where is the approval card implementation?', { turnIndex: 1, currentTurnId: 'h', history: [], signal: new AbortController().signal, ...(tools ? { turnTools: { tools, rule: toolRuleFor('W0', tools as never), onCall: () => {} } } : {}), ...(hostData ? { hostData } : {}) } as unknown as TaiResponderContext); }
-      finally { clearInterval(watch); await c.close!(); await releaseKeptLocalWorker(); }
-      return cards;
-    };
-    assert.deepEqual(await turn([LOCAI_CODE_TOOL]), []); assert.equal(searched, 0);
-    assert.deepEqual(await turn([RECALL_PAST_TOOL]), ['locai_source_search']); assert.equal(searched, 1);
-    assert.deepEqual(await turn(null), ['locai_source_search']); assert.equal(searched, 2);
-    /* what locai_code gave is in the turn: an ask with no tools raises no card either */
-    assert.deepEqual(await turn(null, { text: 'x', items: [{ id: 'locai-code', kind: 'locai-source', revision: 'live', chars: 1, extent: 'partial' }] }), []); assert.equal(searched, 2);
-  } finally { setRepoTransport(null); }
+  const turn = async (tools: unknown[] | null, hostData?: unknown) => {
+    await releaseKeptLocalWorker();
+    const c = createQwenConductor({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher }); await c.prepare!(new AbortController().signal);
+    try { await c.respond('LocAI source: where is the approval card implementation in src/money.ts?', { turnIndex: 1, currentTurnId: 'h', history: [], signal: new AbortController().signal, ...(tools ? { turnTools: { tools, rule: toolRuleFor('W0', tools as never), onCall: () => {} } } : {}), ...(hostData ? { hostData } : {}) } as unknown as TaiResponderContext); }
+    finally { await c.close!(); await releaseKeptLocalWorker(); }
+  };
+  for (const [what, tools, data] of [['her tool offered', [LOCAI_CODE_TOOL]], ['another tool', [RECALL_PAST_TOOL]], ['no tools', null],
+    ['what her tool gave is in the turn', null, { text: 'x', items: [{ id: 'locai-code', kind: 'locai-source', revision: 'live', chars: 1, extent: 'partial' }] }]] as const) {
+    const before = gens.length, w = await watched(() => turn(tools as unknown[] | null, data));
+    assert.deepEqual(w.cards, [], what); assert.equal(w.searched, 0, what); assert.equal(repoAsked.length, 0, what); assert.equal(gens.length, before + 1, `${what}: answered`);
+    assert.doesNotMatch(JSON.stringify(gens.at(-1)!.body.messages), /APPLICATION-RETRIEVED EVIDENCE|older card|source inspection was declined|Nothing was retrieved/, what);
+  }
 });
 
 /* ───────── (i) its row ───────── */
@@ -435,7 +431,7 @@ proves({ ...C, id: 'v68813.s5.code.its_row_is_under_mac_and_files_with_its_switc
 /* ───────── (j) after the review: the window's conductor seats, what a brain may still do between reads, and what outlives the turn ───────── */
 const SOURCE_Q = "Where in LocAI's own code is the budget decided?";
 const NOTE_ONLY = 'LocAI runs only locai_code from here on this turn';
-/** Every approval card raised while `run` goes, each answered yes; the older source card reads through this made-up search. */
+/** Every approval card raised while `run` goes, each answered yes; a read of LocAI's source by his words would go through this made-up search. */
 async function watched(run: () => Promise<unknown>) {
   const cards: Array<{ name: string; label: string }> = [], seen = new Set<string>(); let searched = 0;
   setRepoTransport({ async status() { throw Error('unused'); }, async search(query: string) { searched++; return { snapshot: 'x', indexedAt: 1, query, files: 1, lines: 1, hits: [{ path: 'src/money.ts', hash: 'h', startLine: 2, endLine: 3, reason: 'x', text: 'return 25; // older card' }], readOnly: true }; }, async list() { return { snapshot: 'x', paths: [], readOnly: true }; }, async read() { throw Error('unused'); } } as never);
@@ -479,7 +475,7 @@ async function claudeAnswers(run: (sent: string[]) => Promise<void>) {
   try { await run(sent); } finally { globalThis.fetch = before; }
 }
 
-await provesAsync({ ...C, id: 'v68813.s5.code.a_paid_brain_without_the_source_switch_answers_with_no_card_and_none_of_the_source', sourceRef: 'qwenConductor.ts (source.enabled: paidMaySee(locaiCode))' }, async () => {
+await provesAsync({ ...C, id: 'v68813.s5.code.a_paid_brain_without_the_source_switch_answers_with_no_card_and_none_of_the_source', sourceRef: 'qwenConductor.ts respond (no LocAI Source branch); a paid brain is never sent the source by his words' }, async () => {
   for (const ability of [true, false]) for (const say of [SOURCE_Q, 'Why does LocAI keep asking for my microphone?']) {
     reset(); if (ability) turnOn(); setPaidBrainAllowed(true);
     const claude = paidModelOf('claude-sonnet-5-6')!; setPaidChoice({ model: claude.id, level: claude.defaultLevel, maxOutput: 2048 });
@@ -496,20 +492,27 @@ await provesAsync({ ...C, id: 'v68813.s5.code.a_paid_brain_without_the_source_sw
   }
 });
 
-await provesAsync({ ...C, id: 'v68813.s5.code.with_the_switch_on_the_older_cards_read_names_the_paid_brain_and_marks_the_turn', sourceRef: 'qwenConductor.ts (card label; readFiles locaiCode)' }, async () => {
-  reset(); choosePaidConductor(); setPaidMaySee('locaiCode', true);
-  const routes: Body[] = [];
-  const w = await watched(() => askSource(paidConductor(), routes).catch(() => {}));   // the made-up launcher answers no paid request
-  assert.deepEqual(w.cards.map(c => c.name), ['locai_source_search']);
-  assert.match(w.cards[0]!.label, /then sent to .+ on your own key/); assert.doesNotMatch(w.cards[0]!.label, /\$0|on this Mac$/);
-  assert.match(JSON.stringify(paidRequests()), /older card/);
-  assert.ok(routes.some(r => r.paidSources?.includes('locaiCode')), JSON.stringify(routes));
-  /* on this Mac: the card as it was, and the turn marked the same way */
-  reset(); saveDeepBrain('qwen');
-  const local: Body[] = [];
-  const here = await watched(() => askSource(createQwenConductor({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher }), local));
-  assert.match(here.cards[0]!.label, /on this Mac · read only \/ \$0 model charge$/);
-  assert.deepEqual(local.flatMap(r => r.paidSources ?? []), ['locaiCode']);
+await provesAsync({ ...C, id: 'v68813.z0.source.a_source_question_is_an_ordinary_turn_on_this_mac_the_private_cloud_and_a_paid_brain_with_both_switches_on', sourceRef: 'qwenConductor.ts respond (no LocAI Source branch)' }, async () => {
+  for (const who of ['local', 'pcc', 'paid'] as const) {
+    reset(); turnOn(); saveDeepBrain('qwen'); setPaidMaySee('locaiCode', true); setPaidBrainAllowed(true);
+    const claude = paidModelOf('claude-sonnet-5-6')!; setPaidChoice({ model: claude.id, level: claude.defaultLevel, maxOutput: 2048 });
+    script = () => ({ text: 'An ordinary answer.' });
+    const routes: Body[] = []; let said = '', sentText = '';
+    await claudeAnswers(async sent => {
+      const w = await watched(async () => {
+        const c = who === 'paid' ? paidConductor() : createQwenConductor({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher, pollMs: 1, ...(who === 'pcc' ? { transport: 'pcc' as const, brain: PCC_DEEP_MANIFEST } : {}) } as never);
+        await c.prepare!(new AbortController().signal);
+        try { said = await c.respond(SOURCE_Q, { turnIndex: 1, currentTurnId: 'src', sessionId: 's-src', history: [], signal: new AbortController().signal, onRoute: (x: Body) => routes.push(x) } as unknown as TaiResponderContext); }
+        finally { await c.close?.(); await releaseKeptLocalWorker(); }
+      });
+      assert.deepEqual(w.cards, [], who); assert.equal(w.searched, 0, who); assert.equal(repoAsked.length, 0, who);
+      sentText = who === 'paid' ? sent.join('') : JSON.stringify(gens.map(g => g.body.messages));
+    });
+    assert.equal(said, who === 'paid' ? 'Claude answers this.' : 'An ordinary answer.', who);
+    if (who !== 'paid') assert.deepEqual(gens.map(g => g.to), [who]);
+    assert.ok(sentText.includes('budget decided'), `${who}: the question went`); assert.doesNotMatch(sentText, /APPLICATION-RETRIEVED EVIDENCE|older card|src\/money|return 25/, who);
+    assert.deepEqual(routes.flatMap(r => r.paidSources ?? []), [], who);
+  }
 });
 
 await provesAsync({ ...C, id: 'v68813.s5.code.between_reads_a_cloud_brain_is_offered_locai_code_alone_and_a_dropped_call_is_on_the_record', sourceRef: 'turn/deepTools.ts (locai_code: tools, CODE_ONLY_NOTE, afterCalls)' }, async () => {

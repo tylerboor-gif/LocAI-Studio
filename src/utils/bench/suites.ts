@@ -1118,6 +1118,13 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.8.8.13 s5 Gate C: System & Remote's two columns, the More brains fold, the stage header without its title, Mini-TIA in a page header's open space, New models without what is wired in
   'tests/mounted-ui/v68813-s5-ui-polish.tsx',
   'tests/mounted-ui/v68813-s5-dock-header.tsx',
+  // v6.8.8.13 Gate Z.0.1: what was said while LocAI was closed is a neuron: Close keeps it lit, Got it puts it out, nothing in the transcript; its own place and colour on her network
+  'tests/mounted-ui/v68813-z0-away-neuron.tsx',
+  'tests/live-session/v68813-z0-away-scene.ts',
+  // v6.8.8.13 Gate Z.0.2: one ability reads LocAI's source, and the older one's id is refused
+  'tests/mounted-ui/v68813-z0-one-source-ability.tsx',
+  // v6.8.8.13 Gate Z.0.3: a cloud voice he picked is checked by itself: picked during a conversation, already picked at start, back on the page, its key named later
+  'tests/mounted-ui/v68813-z0-gpt-live-first-pick.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

@@ -18,8 +18,10 @@ export type WorkNodeKind = 'dreaming' | 'checkup-running' | 'handover-note';
 export const WORK_NODE_KINDS: readonly WorkNodeKind[] = ['dreaming', 'checkup-running', 'handover-note'];
 /* v6.8.8.11 s5 (Gate A, Ty 12-22): and one for her thinking, lit only while the newest reply has some (turn/thoughtNow.ts); `busy`
  * while it is arriving. Last, so its label is the one that gives way. */
-export type NodeKind = OpenNodeKind | WorkNodeKind | 'thought';
-export const NODE_KINDS: readonly NodeKind[] = [...OPEN_NODE_KINDS, ...WORK_NODE_KINDS, 'thought'];
+/* v6.8.8.13 Gate Z.0.1 (Ty, 12-25): and one for what was said while LocAI was closed (link/desktopLink.ts), lit until he says he has seen it. Like her
+ * ideas and changes it waits for him, so Mini TIA's orb has it too. */
+export type NodeKind = OpenNodeKind | WorkNodeKind | 'away' | 'thought';
+export const NODE_KINDS: readonly NodeKind[] = [...OPEN_NODE_KINDS, 'away', ...WORK_NODE_KINDS, 'thought'];
 export interface OpenNodeState { count: number; rev: number; level?: number; busy?: boolean }
 export interface OpenNodePlace { x: number; y: number; front: number }
 type Slot = { state: OpenNodeState; key: string; at: (OpenNodePlace & { t: number }) | null };

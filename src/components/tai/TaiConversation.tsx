@@ -425,7 +425,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               {/* v6.8.8.10 s3 (A3): his standing switch, not a box per session: what Start will do, or why it cannot. */}
               <p className={`tai-fine taui-standing${approved ? ' on' : ''}`} data-tai-consent={approved ? 'standing' : 'off'} id={consentHelp}>{approved
                 ? <>Start connects one {gpt ? 'GPT Live' : 'Grok voice'} session · up to {capMin} min · {fmtUsd(transport.ratePerMinuteUsd)}/min · about {fmtUsd(transport.ratePerMinuteUsd == null ? null : transport.ratePerMinuteUsd * capMin)} base. Cloud voice sessions is on in Controls.</>
-                : standingWhy ?? 'Unavailable.'}</p>
+                : standingWhy ?? (transport.readiness === 'checking' ? READINESS_COPY.checking : 'Unavailable.')}</p>
               <p className="tai-fine">LocAI stops the session at the limit; {gpt ? 'OpenAI' : 'xAI'}'s invoice is not capped by LocAI.</p>
               {/* G2b: no caret folds in the rail; the rate's source is one quiet line under the consent. */}
               <p className="tai-fine taui-rate-source" data-tai-rate-source>Rate source: {transport.rateSource ?? 'Unknown'}{transport.rateAsOf ? ` · as of ${transport.rateAsOf}` : ''}.</p>
@@ -449,7 +449,7 @@ export function useTaiConversationParts(p: TaiConversationProps) {
               ? (googlePaid
                 ? <>Start connects one Paid session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Billing is <strong>Unknown until Google reports usage</strong>; metered on the top bar against your {fmtUsd(budgetUsd)} alert target, <strong>not a ceiling</strong>.</>
                 : <>Start connects one Free session · {p.voiceIds[picked]||'provider default'} voice · {capMin} min{resume&&compatibleResume?' · resume':''}. Audio goes to Google under the Free terms above.</>)
-              : googlePaid && !budgetOk ? 'Enter a positive alert target; it is not a billing ceiling.' : standingWhy ?? 'Unavailable.'}</p>
+              : googlePaid && !budgetOk ? 'Enter a positive alert target; it is not a billing ceiling.' : standingWhy ?? (transport.readiness === 'checking' ? READINESS_COPY.checking : 'Unavailable.')}</p>
             <p className="tai-fine taui-profile-id" data-tai-session-tools={sessionTools.length}>{transport.profileId} · rev {transport.profileRevision} · {sessionTools.length ? `tools on (${sessionTools.length})` : 'tools off'} · no automatic reconnect or {googlePaid ? 'fallback' : 'Paid fallback'}</p>
             {googlePaid && <p className="tai-fine taui-rate-source">Pricing source · {transport.rateAsOf}: {transport.rateSource} Google's Tier 1 rolling limit is not your session ceiling.</p>}
           </fieldset>}
