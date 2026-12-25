@@ -30,9 +30,9 @@ proves({ ...C, id: 'v68810.s5.ga.drawer_sits_under_the_readout_right_edge_aligne
 
 // ── A.2 the states (twelve, and since v6.8.8.11 s2 her three background ones at the end) ──
 proves({ ...C, id: 'v68810.s5.ga.preview_states_in_tys_order_with_distinct_ids_and_labels', sourceRef: 'visualPreview.ts VISUAL_PREVIEW_STATES, previewLabel' }, () => {
-  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.label), ['Rest', 'Listening', 'Ambient', 'Thinking', 'Speaking', 'Interrupted', 'Scribing', 'Camera look', 'Screen look', 'Hands typing', 'Hands pressing', 'Document work', 'Handover note', 'Check-up running', 'Dreaming']);
-  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.id), ['rest', 'listening', 'ambient', 'thinking', 'speaking', 'interrupted', 'scribing', 'camera-look', 'screen-look', 'hands-typing', 'hands-pressing', 'document-work', 'handover-note', 'checkup-running', 'dreaming']);
-  assert.equal(new Set(VISUAL_PREVIEW_STATES.map(s => s.id)).size, 15, 'ids are distinct');
+  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.label), ['Rest', 'Listening', 'Ambient', 'Thinking', 'Speaking', 'Interrupted', 'Scribing', 'Camera look', 'Screen look', 'Hands typing', 'Hands pressing', 'Document work', 'Answering iPhone', 'Handover note', 'Check-up running', 'Dreaming']);
+  assert.deepEqual(VISUAL_PREVIEW_STATES.map(s => s.id), ['rest', 'listening', 'ambient', 'thinking', 'speaking', 'interrupted', 'scribing', 'camera-look', 'screen-look', 'hands-typing', 'hands-pressing', 'document-work', 'remote-mobile', 'handover-note', 'checkup-running', 'dreaming']);
+  assert.equal(new Set(VISUAL_PREVIEW_STATES.map(s => s.id)).size, 16, 'ids are distinct');
   assert.ok(Object.isFrozen(VISUAL_PREVIEW_STATES), 'the list is not edited at run time');
   for (const s of VISUAL_PREVIEW_STATES) assert.equal(previewLabel(s.id), s.label);
   assert.equal(previewLabel('nonsense' as VisualPreviewId), 'nonsense', 'an unknown id reads as itself');
@@ -53,6 +53,7 @@ proves({ ...C, id: 'v68810.s5.ga.each_preview_state_draws_what_its_words_say', s
     'document-work': { state: 'document-edit', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
     'handover-note': { state: 'handover-note', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
     'checkup-running': { state: 'checkup-running', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
+    'remote-mobile': { state: 'remote-mobile', micOn: false, speaking: false, ambient: false, vision: null, hands: null },   // v6.8.8.14 s2 (rule 19): his iPhone's
     dreaming: { state: 'dreaming', micOn: false, speaking: false, ambient: false, vision: null, hands: null },
   };
   for (const { id } of VISUAL_PREVIEW_STATES) {

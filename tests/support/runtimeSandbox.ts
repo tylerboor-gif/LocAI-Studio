@@ -76,6 +76,9 @@ export async function mountArtifactDom(a: { files: Array<{ name: string; text: s
   const { composeSrcdoc } = await import('../../src/utils/interactiveArtifact');
   const composed = composeSrcdoc(a.files, a.entry ?? 'index.html');
   const { window: w, document: doc, Event } = parseHTML(composed) as unknown as { window: Record<string, unknown>; document: Document; Event: typeof globalThis.Event };
+  // The sealed page's lockdown (scripts/remote/sealed-lockdown.mjs) takes a browser's own classes away, and this DOM has none of them: it is proven in a
+  // real browser (scripts/remote/sealed-preview-webrtc.test.mjs), and left out here.
+  for (const s of doc.querySelectorAll('script[data-locai-sealed]')) s.remove();
   const scripts = [...doc.querySelectorAll('script')].map(s => { const t = s.textContent ?? ''; s.remove(); return t; });
   const listeners: Array<(e: unknown) => void> = [];
   const parent = { postMessage() {} };

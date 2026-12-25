@@ -72,15 +72,22 @@ export async function checkPasskey(host = location.hostname): Promise<CheckResul
 
 /* ── 3. Wi-Fi to cellular ── */
 export const LINE_CHECK_MS = 120_000;
+/** What he does while it runs, said the whole time. The half minute is how long it usually takes; the watch itself goes on for two minutes. */
+export const LINE_STEP = 'Running (30 s): swipe down Control Center, turn Wi-Fi OFF until cellular connects, then turn Wi-Fi back ON.';
+/** v6.8.8.14 s2 (Gate 0.2): how the line stands, second by second, so he can see that it is being watched. */
+export interface LineNow { /** the last answer's time there and back, ms */ ping: number | null; up: boolean; /** seconds without an answer */ silent: number; broke: number; resumed: number }
+export const lineNowWords = (n: LineNow): string => [n.up ? (n.ping === null ? 'Asking your Mac…' : `Your Mac answers in ${ms(n.ping)}`) : `No line for ${n.silent} s`, n.resumed ? 'the line broke and came back' : n.broke ? 'the line broke; waiting for it to come back' : 'no break seen yet'].join(' · ');
 /** Asks Home a small thing every second. When the line breaks and is back, says how long there was no answer and whether anything was missed. */
-export async function checkLine(o: { link: Pick<PocketLink, 'send' | 'wake'>; view: () => PocketView; signal: AbortSignal; onStep: (line: string) => void; limitMs?: number; everyMs?: number }): Promise<CheckResult> {
+export async function checkLine(o: { link: Pick<PocketLink, 'send' | 'wake'>; view: () => PocketView; signal: AbortSignal; onStep: (line: string) => void; onNow?: (n: LineNow) => void; limitMs?: number; everyMs?: number }): Promise<CheckResult> {
   const v0 = o.view(); if (v0.line.state !== 'ready') return { verdict: 'fail', line: 'There is no line to begin with. Open TIA again when your Mac can be reached.', facts: [] };
-  const every = o.everyMs ?? 1000, until = performance.now() + (o.limitMs ?? LINE_CHECK_MS), missed0 = v0.missed, epoch0 = v0.epoch; let lastAnswer = performance.now(), downAt = 0, asking = false, answers = 0, slowest = 0, stateWas = 'ready';
-  o.onStep('Now turn Wi-Fi off in Control Centre, wait for the line to come back, then turn it on again.');
-  const ask = async () => { if (asking) return; asking = true; const at = performance.now(), a = await o.link.send('spend', {}); asking = false; if (a.ok) { answers++; slowest = Math.max(slowest, performance.now() - at); lastAnswer = performance.now(); } };
+  const every = o.everyMs ?? 1000, until = performance.now() + (o.limitMs ?? LINE_CHECK_MS), missed0 = v0.missed, epoch0 = v0.epoch; let lastAnswer = performance.now(), downAt = 0, asking = false, answers = 0, slowest = 0, stateWas = 'ready', ping: number | null = null, broke = 0;
+  const tell = (up: boolean, resumed = 0) => o.onNow?.({ ping, up, silent: Math.round((performance.now() - lastAnswer) / 1000), broke, resumed });
+  o.onStep(LINE_STEP); tell(true);
+  const ask = async () => { if (asking) return; asking = true; const at = performance.now(), a = await o.link.send('spend', {}); asking = false; if (a.ok) { answers++; ping = performance.now() - at; slowest = Math.max(slowest, ping); lastAnswer = performance.now(); } };
   while (!o.signal.aborted && performance.now() < until) {
     const l = o.view().line;
-    if (l.state !== 'ready' && stateWas === 'ready') { downAt = performance.now(); o.onStep('The line broke. Waiting for it to come back by itself…'); }
+    if (l.state !== 'ready' && stateWas === 'ready') { downAt = performance.now(); broke++; }
+    tell(l.state === 'ready', l.state === 'ready' && downAt ? 1 : 0);
     if (l.state === 'ready' && downAt) {
       const noticed = performance.now() - downAt, silent = performance.now() - lastAnswer, v = o.view(), missed = v.missed - missed0, facts: CheckResult['facts'] = [['No answer for', ms(silent)], ['Back after the phone noticed', ms(noticed)], ['Came back with', l.resumed === 'delta' ? 'exactly what it missed (delta)' : 'the whole picture again (snapshot)'], ['Events missed', String(missed)], ['Same Home', v.epoch === epoch0 ? 'yes' : 'no, LocAI was restarted']];
       return l.resumed === 'delta' && missed === 0 ? { verdict: 'pass', line: `The line came back by itself in ${ms(noticed)}, and nothing was missed.`, facts } : { verdict: missed ? 'fail' : 'unknown', line: missed ? 'The line came back, but something was missed.' : 'The line came back with the whole picture, not only what was missed.', facts };
@@ -94,7 +101,7 @@ export async function checkLine(o: { link: Pick<PocketLink, 'send' | 'wake'>; vi
 
 /* ── 4. the sealed preview ── */
 /** What must hold, and what is said when it did not. */
-export const SEALED: ReadonlyArray<readonly [key: string, holds: string, broke: string]> = [['script', 'A page’s own script runs', 'its script did not run'], ['fetch', 'It can ask the network for nothing', 'it reached the network'], ['beacon', 'It can fetch no picture', 'it fetched a picture'], ['storage', 'It can keep nothing', 'it could keep things'], ['cookies', 'It gets no cookie', 'it kept a cookie'], ['leave', 'It cannot take TIA’s place', 'it could take TIA’s place'], ['webrtc', 'It can open no direct connection (WebRTC)', 'it could open a direct connection (WebRTC)']];
+export const SEALED: ReadonlyArray<readonly [key: string, holds: string, broke: string]> = [['script', 'A page’s own script runs', 'its script did not run'], ['fetch', 'It can ask the network for nothing', 'it reached the network'], ['beacon', 'It can fetch no picture', 'it fetched a picture'], ['storage', 'It can keep nothing', 'it could keep things'], ['cookies', 'It gets no cookie', 'it kept a cookie'], ['leave', 'It cannot take TIA’s place', 'it could take TIA’s place'], ['webrtc', 'It can open no direct connection (WebRTC)', 'it could open a direct connection (WebRTC)'], ['frames', 'Nor can a page made inside it', 'a page made inside it could open a direct connection']];
 export type SealedReport = Record<string, { state: Verdict; detail: string }>;
 export function judgeSealed(r: SealedReport, over: boolean): CheckResult {
   const facts = SEALED.map(([k, name]): [string, string] => [name, r[k] ? `${{ pass: 'yes', fail: 'NO', unknown: 'not sure' }[r[k]!.state]}${r[k]!.detail ? ` (${r[k]!.detail})` : ''}` : 'did not say']);
@@ -124,5 +131,5 @@ export async function checkNotices(o: { registration?: () => Promise<Reg | null>
 /** What he copies out for the next session. */
 export const CHECK_NAMES = ['Home Screen microphone', 'Passkey (Face ID)', 'Wi-Fi to cellular', 'Sealed preview', 'Notices'] as const;
 export function reportText(results: Array<CheckResult | null>, about: Array<[string, string]>): string {
-  return ['TIA phone checks (v6.8.8.14 session 1)', ...about.map(([k, v]) => `${k}: ${v}`), ...CHECK_NAMES.flatMap((n, i) => { const r = results[i]; return ['', `${i + 1}. ${n}: ${r ? r.verdict.toUpperCase() : 'NOT RUN'}`, ...(r ? [r.line, ...r.facts.map(([k, v]) => `   ${k}: ${v}`)] : [])]; })].join('\n');
+  return ['TIA phone checks (v6.8.8.14 session 2)', ...about.map(([k, v]) => `${k}: ${v}`), ...CHECK_NAMES.flatMap((n, i) => { const r = results[i]; return ['', `${i + 1}. ${n}: ${r ? r.verdict.toUpperCase() : 'NOT RUN'}`, ...(r ? [r.line, ...r.facts.map(([k, v]) => `   ${k}: ${v}`)] : [])]; })].join('\n');
 }

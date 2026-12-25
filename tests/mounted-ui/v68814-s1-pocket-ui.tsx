@@ -120,8 +120,9 @@ sees('under_zero_egress_the_app_still_opens_and_says_why', ['zero'], 'pocket/lin
 });
 sees('five_checks_and_the_sealed_preview_reports_every_way_out', ['checks'], 'pocket/settings.tsx Checks; checks.ts judgeSealed; scripts/remote/link-check-page.mjs', c => {
   assert.equal(c.checks.length, 5); for (const k of c.checks) assert.deepEqual(k.run, ['Run'], k.name);
-  assert.equal(c.facts.length, 7, JSON.stringify(c.facts));
-  for (const [way, said] of c.facts) { assert.ok(said !== 'did not say', way); if (!/WebRTC/.test(way)) assert.match(said, /^yes/, `${way}: ${said}`); }   // WebRTC's own verdict is the browser's: Chromium does not block it
+  assert.equal(c.facts.length, 8, JSON.stringify(c.facts));
+  for (const [way, said] of c.facts) assert.match(said, /^yes/, `${way}: ${said}`);   // WebRTC too: the page itself lost it (sealed-lockdown.mjs)
+  assert.match(c.verdict, /pass/i, `${c.verdict}: ${c.line}`);
 });
 sees('she_is_drawn_and_stands_still_with_reduce_motion', ['bodyMoving', 'bodyStill'], 'pocket/tiaBody.ts createTiaBody (reduced)', (moving, still) => {
   assert.ok(still.reduced && !moving.reduced); assert.ok(still.colours > 8, `${still.colours} colours`);

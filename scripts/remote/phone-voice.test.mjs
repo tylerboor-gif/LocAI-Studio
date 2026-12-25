@@ -14,6 +14,7 @@ import { LAST_WORDS_MS, SETTLE_MS, createPhoneEars } from './link-ears.mjs';
 import { APPLE_VOICE, NO_VOICE, SENTENCE_MAX, pieces } from './link-speech.mjs';
 import { CHECK_PAGE } from './link-check-page.mjs';
 import { RUN_HEADERS } from './link-tickets.mjs';
+import { sealPage } from './sealed-lockdown.mjs';
 import { readEvent } from './tia-link-protocol.mjs';
 import { OWNER, makeDevice, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
@@ -310,7 +311,7 @@ test('the sealed preview check is a ticket for its own page, under the run frame
   const a = await line.ask('file.open', { check: 'sealed-preview' });
   assert.equal(a.ok, true, JSON.stringify(a)); assert.equal(a.result.kind, 'run'); assert.match(a.result.url, /^\/link\/v1\/run\//);
   const page = await http(R.port, a.result.url, { headers: phoneHeaders({ Origin: null }) });
-  assert.equal(page.status, 200); assert.equal(page.text, CHECK_PAGE);
+  assert.equal(page.status, 200); assert.equal(page.text, sealPage(CHECK_PAGE));
   for (const [k, v] of Object.entries(RUN_HEADERS)) assert.equal(page.headers[k.toLowerCase()], v, k);
   assert.equal(R.activity.length, 0);
 });

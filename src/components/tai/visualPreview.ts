@@ -6,12 +6,13 @@
 import type { TaiRuntimeVisual, HandsActionLook } from './taiModel';
 import type { HorizonVisionKind, HorizonVisionStage } from './horizon/horizonBus';
 
-export type VisualPreviewId = 'rest' | 'listening' | 'ambient' | 'thinking' | 'speaking' | 'interrupted' | 'scribing' | 'camera-look' | 'screen-look' | 'hands-typing' | 'hands-pressing' | 'document-work' | 'handover-note' | 'checkup-running' | 'dreaming';
-/** Every state the previewer offers, in Ty's order (12-21; her background work's three, 12-22). */
+export type VisualPreviewId = 'rest' | 'listening' | 'ambient' | 'thinking' | 'speaking' | 'interrupted' | 'scribing' | 'camera-look' | 'screen-look' | 'hands-typing' | 'hands-pressing' | 'document-work' | 'remote-mobile' | 'handover-note' | 'checkup-running' | 'dreaming';
+/** Every state the previewer offers, in Ty's order (12-21; her background work's three, 12-22; his iPhone's, 12-25). */
 export const VISUAL_PREVIEW_STATES: ReadonlyArray<{ id: VisualPreviewId; label: string }> = Object.freeze([
   { id: 'rest', label: 'Rest' }, { id: 'listening', label: 'Listening' }, { id: 'ambient', label: 'Ambient' }, { id: 'thinking', label: 'Thinking' },
   { id: 'speaking', label: 'Speaking' }, { id: 'interrupted', label: 'Interrupted' }, { id: 'scribing', label: 'Scribing' }, { id: 'camera-look', label: 'Camera look' },
   { id: 'screen-look', label: 'Screen look' }, { id: 'hands-typing', label: 'Hands typing' }, { id: 'hands-pressing', label: 'Hands pressing' }, { id: 'document-work', label: 'Document work' },
+  { id: 'remote-mobile', label: 'Answering iPhone' },
   { id: 'handover-note', label: 'Handover note' }, { id: 'checkup-running', label: 'Check-up running' }, { id: 'dreaming', label: 'Dreaming' },
 ]);
 export interface VisualPreviewLook {
@@ -37,6 +38,7 @@ export function previewLook(id: VisualPreviewId): VisualPreviewLook {
     case 'hands-typing': return { ...none, runtime: base('processing'), hands: { act: 'type', app: 'Preview', state: 'acting' } };
     case 'hands-pressing': return { ...none, runtime: base('processing'), hands: { act: 'press', app: 'Preview', state: 'acting', control: 'Preview' } };
     case 'document-work': return { ...none, runtime: base('document-edit') };
+    case 'remote-mobile': return { ...none, runtime: base('remote-mobile') };   // v6.8.8.14 s2 (Gate 0.4)
     case 'handover-note': case 'checkup-running': case 'dreaming': return { ...none, runtime: base(id) };   // v6.8.8.11 s2 (Gate A)
   }
 }

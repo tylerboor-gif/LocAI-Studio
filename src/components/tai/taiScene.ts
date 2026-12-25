@@ -72,6 +72,7 @@ export interface TaiSceneOptions {
 const VS = 'attribute float aSize;attribute vec3 aColor;attribute float aAlpha;varying vec3 vC;varying float vA;uniform float uDist;uniform float uR;uniform float uPx;void main(){vec4 mv=modelViewMatrix*vec4(position,1.0);float d=max(-mv.z,20.0);float rel=clamp((d-uDist)/uR*0.5+0.5,0.0,1.0);float f=1.0-rel*0.75;vC=aColor;vA=aAlpha*f;gl_PointSize=min(aSize*uPx*(420.0/d)*(0.55+0.45*f),150.0*uPx);gl_Position=projectionMatrix*mv;}';
 const FS = 'varying vec3 vC;varying float vA;void main(){vec2 p=gl_PointCoord-0.5;float r=length(p)*2.0;if(r>1.0)discard;float g=(1.0-smoothstep(0.0,0.3,r))+(1.0-smoothstep(0.0,1.0,r))*0.3;gl_FragColor=vec4(vC,g*vA);}';
 import { docPhaseAt, docWordFor, wordDots, dotOfNode, DOC_CASCADE_FRONTS, DOC_CASCADE_STAGGER_S } from './docWork';   // v6.8.8.10 s5 (Gate C)
+import { barColor, barLight, barPlaces, nextFigure, STILL_FRAME_MS } from './mobileWork';   // v6.8.8.14 s2 (Gate 0.4)
 const RADIUS = 130, RW = 143, CAM_Z = 420;
 /** v6.8.8.10 s5 (Gate C): Document work's warm parchment gold (the horizon's DOCUMENT_TINT). */
 const DOC_RGB: readonly [number, number, number] = [1, 0.82, 0.52];
@@ -100,7 +101,7 @@ export class TaiScene {
   private depth!: Float32Array; private sx!: Float32Array; private sy!: Float32Array;
   private nodes!: PointsBuf; private pulse!: PointsBuf; private glow!: PointsBuf; private dust: PointsBuf | null = null;
   private dustG = new THREE.Group(); private core = new THREE.Group();
-  private ePos!: Float32Array; private eCol!: Float32Array; private eGeo!: THREE.BufferGeometry;
+  private ePos!: Float32Array; private eCol!: Float32Array; private eGeo!: THREE.BufferGeometry; private web!: THREE.LineSegments;
   private aPos!: Float32Array; private aCol!: Float32Array; private aGeo!: THREE.BufferGeometry;
   private icoA!: THREE.LineSegments; private icoB!: THREE.LineSegments;
   private rings: Array<{ m: THREE.LineSegments; spin: number }> = [];
@@ -118,6 +119,9 @@ export class TaiScene {
      so entering and leaving never snap); docWord: each node's place in the word (local x, y, z) and its scan place u. */
   private docT = 0; private docMix = 0; private docVel = 0; private docCycle = -1; private docFired = 0; private docSeed = Math.floor(Math.random() * 8);
   private docWord: Float32Array | null = null; private docU: Float32Array | null = null; private qInv = new THREE.Quaternion(); private docV = new THREE.Vector3();
+  /* v6.8.8.14 s2 (Gate 0.4): answering his iPhone. The bars use the word's spring and places: `figure` is what those places make now. barOf, barUp: each
+     node's bar and how far up it; barT: seconds since the bars began. */
+  private figure: 'word' | 'bars' | null = null; private made: 'word' | 'bars' = 'word'; private barOf: Int8Array | null = null; private barUp: Float32Array | null = null; private barT = 0;
   /* v6.8.8.11 s2 (Gate A, Ty 12-22 locked): her background work. bgMix: how far each look is in (it eases in, and gives way at
      once to anything live); dreamT / waveT: the loop's clock and its waves' own; bgT, bgVisit, traceAcc: the sweep's and the
      note's clocks. `dream`: his three sliders. */
@@ -200,6 +204,7 @@ export class TaiScene {
     const cfg = this.cfg = TAI_QUALITY[quality];
     const g = this.g = buildTaiGraph(cfg.nodes, RADIUS);
     const N = g.n;
+    this.docWord = this.docU = null; if (this.figure === 'bars') this.setBars();   // v6.8.8.14 s2: a figure is laid out for these nodes, not for the ones before a change of quality
     // U3: the ideas neuron is a real node of this network, upper right and towards the front at rest, with its own edges.
     let best = -Infinity, ideaIdx = -1;
     for (let i = 0; i < N; i++) { const s = g.pos[i * 3] + g.pos[i * 3 + 1] + 0.5 * g.pos[i * 3 + 2]; if (g.adj[i].length && s > best) { best = s; ideaIdx = i; } }
@@ -232,7 +237,7 @@ export class TaiScene {
     this.eGeo = this.track(new THREE.BufferGeometry());
     this.eGeo.setAttribute('position', new THREE.BufferAttribute(this.ePos, 3));
     this.eGeo.setAttribute('color', new THREE.BufferAttribute(this.eCol, 3));
-    const lines = new THREE.LineSegments(this.eGeo, this.additiveLines()); lines.frustumCulled = false; this.net.add(lines);
+    const lines = this.web = new THREE.LineSegments(this.eGeo, this.additiveLines()); lines.frustumCulled = false; this.net.add(lines);
     this.nodes = this.pointsBuf(N); this.net.add(this.nodes.m);
     this.pulse = this.pointsBuf(cfg.maxPulses); this.net.add(this.pulse.m);
     const segs = cfg.maxArcs * cfg.arcSegments;
@@ -463,6 +468,12 @@ export class TaiScene {
       pos[i * 3] = d ? d.x : 0; pos[i * 3 + 1] = d ? d.y : 0; pos[i * 3 + 2] = (this.g.phase[i] % 1) * 10 - 5 - extra * 14; u[i] = d ? d.u : 0.5; }
     this.docWord = pos; this.docU = u;
   }
+  /** v6.8.8.14 s2 (Gate 0.4): each node's place in the signal bars. */
+  private setBars() {
+    const N = this.g.n, at = barPlaces(N), pos = this.docWord ?? new Float32Array(N * 3); this.barOf = new Int8Array(N); this.barUp = new Float32Array(N);
+    for (let i = 0; i < N; i++) { const b = at[i]!; pos[i * 3] = b.x; pos[i * 3 + 1] = b.y; pos[i * 3 + 2] = (this.g.phase[i]! % 1) * 8 - 4; this.barOf[i] = b.bar; this.barUp[i] = b.up; }
+    this.docWord = pos;
+  }
   /** s5 (Gate C): one wave-front of the cascade: a ripple from a node of one region, its pathways lit, a pulse along each. */
   private docFront(k: number) {
     const C = TAI_CLUSTERS.length, seed = this.randIn((this.docCycle * 3 + k * 2) % C);
@@ -552,7 +563,8 @@ export class TaiScene {
     // Reduced motion renders only when something actually changed.
     // v6.8.8.11 s2 (Gate A): while she dreams the slow colours still turn (nothing moves), a few frames a second.
     const bg = isBackgroundLook(this.runtime.state) ? this.runtime.state : null, dreamy = bg === 'dreaming' || this.bgMix.dreaming > 0, sinceDrawn = now - this.lastDrawn;
-    if (reduce && !this.dirty && !(dreamy && sinceDrawn >= DREAM_STILL_FRAME_MS) && !this.hl.some((v, i) => Math.abs((this.targetHl(i)) - v) > 0.01)) return;
+    const barsBreathe = this.runtime.state === 'remote-mobile' && sinceDrawn >= STILL_FRAME_MS;   // v6.8.8.14 s2: the still bars breathe, a few frames a second
+    if (reduce && !this.dirty && !(dreamy && sinceDrawn >= DREAM_STILL_FRAME_MS) && !barsBreathe && !this.hl.some((v, i) => Math.abs((this.targetHl(i)) - v) > 0.01)) return;
     this.dirty = false; this.lastDrawn = now;
     const t0 = performance.now();
     this.time += dt; this.idle += dt;
@@ -647,8 +659,14 @@ export class TaiScene {
        the camera whatever her turn, with a scan running left to right; the cascade phase springs them back into the sphere
        and fires wave-fronts through several regions. Leaving the state springs back to her sphere. Reduced motion: no
        flight; her core holds a warm, steady glow. */
-    const docOn = this.runtime.state === 'document-edit' && !reduce;
+    /* v6.8.8.14 s2 (Gate 0.4): and the signal bars, by the same spring: one figure is left for her sphere before the other begins. Reduced motion: the bars
+       are simply there, still, and breathe. */
+    const want = this.runtime.state === 'remote-mobile' ? 'bars' as const : this.runtime.state === 'document-edit' && !reduce ? 'word' as const : null;
+    const fig = nextFigure(this.figure, want, reduce ? 0 : this.docMix);
+    if (fig.figure !== this.figure) { this.figure = fig.figure; this.docCycle = -1; if (fig.figure) this.made = fig.figure; if (fig.figure === 'bars') { this.barT = 0; this.setBars(); } }
+    const docOn = this.figure === 'word' && want === 'word', barsOn = this.figure === 'bars' && want === 'bars';
     let docScan = -1;
+    if (barsOn) this.barT += reduce ? Math.min(0.5, Math.max(0, sinceDrawn) / 1000) : dt;
     if (docOn) {
       this.docT += dt;
       const ph = docPhaseAt(this.docT);
@@ -656,7 +674,8 @@ export class TaiScene {
       if (ph.phase === 'word') docScan = ph.scan;
       else while (this.docFired < DOC_CASCADE_FRONTS && ph.inPhase >= this.docFired * DOC_CASCADE_STAGGER_S) this.docFront(this.docFired++);
       this.docSpring(ph.phase === 'word' ? 1 : 0, dt);
-    } else { this.docT = 0; this.docCycle = -1; this.docSpring(0, dt); }
+    } else { this.docT = 0; this.docCycle = -1; if (reduce) { this.docMix = barsOn ? 1 : 0; this.docVel = 0; } else this.docSpring(fig.target, dt); }
+    const bars = this.made === 'bars' ? this.docMix : 0;   // how far she is in the bars
     const dm = this.docMix;
     if (dm > 0.002 && this.docWord) {
       this.qInv.copy(this.net.quaternion).invert();
@@ -704,7 +723,7 @@ export class TaiScene {
       const c3 = g.cluster[i], h = this.hl[i], f2 = this.fl[i], dp = this.depth[i], cc = TAI_CLUSTERS[c3].color, boost = hi >= 0 && c3 === hi ? 1 + this.charge * 0.9 : 1;
       const rr = TAI_BASE_COLOR[0] * (1 - h) + cc[0] * h, gg = TAI_BASE_COLOR[1] * (1 - h) + cc[1] * h, bb = TAI_BASE_COLOR[2] * (1 - h) + cc[2] * h;
       // s5 (Gate C): the word's glyphs are warm and luminous; a cascade's wave-front reads warm too while she works
-      const dmx = this.runtime.state === 'document-edit' ? Math.max(this.docMix, 0.25) : this.docMix, R0 = rr + (DOC_RGB[0] - rr) * dmx * 0.85, G0 = gg + (DOC_RGB[1] - gg) * dmx * 0.85, B0 = bb + (DOC_RGB[2] - bb) * dmx * 0.85;
+      const dmx = bars ? 0 : this.runtime.state === 'document-edit' ? Math.max(this.docMix, 0.25) : this.docMix, R0 = rr + (DOC_RGB[0] - rr) * dmx * 0.85, G0 = gg + (DOC_RGB[1] - gg) * dmx * 0.85, B0 = bb + (DOC_RGB[2] - bb) * dmx * 0.85;
       let R = R0 + (1 - R0) * f2 * 0.6, G = G0 + (1 - G0) * f2 * 0.6, B = B0 + (1 - B0) * f2 * 0.6, glow = 0, quiet = 0, up = 0;
       if (sweep && sweepMix > 0) { const on = reduce ? 0.3 : sweep.lit(c3), b = bandLit(this.high[i]!, band), wake = reduce ? 0 : b.wake, hot = Math.max(b.front, 0.6 * wake, 0.75 * on), k = sweepMix * (0.38 + 0.6 * hot), C = SCENE_COLOR['checkup-running'];
         R += (C[0] - R) * k; G += (C[1] - G) * k; B += (C[2] - B) * k;
@@ -725,10 +744,15 @@ export class TaiScene {
         }
         glow += dreamMix * on * 0.5;
       }
+      let shine = 1;
+      if (bars > 0 && this.barOf && this.barUp) {   // v6.8.8.14 s2: the beam climbs each bar as it crosses; what it has not reached stays lit, softer
+        const li = barLight(this.barT, this.barOf[i]!, this.barUp[i]!, reduce), C = barColor(this.barOf[i]!), k = bars * 0.94, white = 0.42 * Math.max(0, li - 0.62), at = 0.5 + 0.8 * li;
+        R += ((C[0] + (1 - C[0]) * white) * at - R) * k; G += ((C[1] + (1 - C[1]) * white) * at - G) * k; B += ((C[2] + (1 - C[2]) * white) * at - B) * k; shine = 1 - bars * (0.55 * (1 - li));
+      }
       this.nodes.c[i * 3] = R; this.nodes.c[i * 3 + 1] = G; this.nodes.c[i * 3 + 2] = B;
-      this.nodes.s[i] = (2 + 2.6 * dp + h * 2.4 + f2 * 6 + (i === this.hovered ? 5 : 0)) * boost * (this.opts.compact ? 0.8 : 1) * (1 + 1.3 * this.docMix) * (1 + 0.7 * glow);
+      this.nodes.s[i] = (2 + 2.6 * dp + h * 2.4 + f2 * 6 + (i === this.hovered ? 5 : 0)) * boost * (this.opts.compact ? 0.8 : 1) * (1 + 1.3 * this.docMix + 4 * bars) * (1 + 0.7 * glow);
       this.lift[i] = up;
-      this.nodes.a[i] = Math.min(1, (0.3 + 0.45 * dp + h * 0.4 + f2 + 0.6 * this.docMix + glow) * dim * (1 - quiet));   // s5 (Gate C): the word's glyphs at full light
+      this.nodes.a[i] = Math.min(1, (0.3 + 0.45 * dp + h * 0.4 + f2 + 0.6 * this.docMix + glow) * dim * (1 - quiet) * shine);   // s5 (Gate C): the word's glyphs at full light
     }
     /* v6.8.8.2 U3 (Ty, 11-25): what is waiting is part of the network, not a sticker on it. While something is open its
        neuron glows and grows, its pathways to its neighbours light up, and when its items change, signal travels out along
@@ -753,6 +777,7 @@ export class TaiScene {
       this.nodes.s[k] = (9 + 3 * this.depth[k] + this.fl[k] * 6 + 5 * (st.level ?? 0)) * (this.opts.compact ? 0.85 : 1); this.nodes.a[k] = 1;
       if (st.count > 0) { const at = this.calmAt(k); publishOpenNode(kind, r.left + at.x, r.top + at.y, at.front); }
     }
+    this.web.visible = !(this.docMix > 0.97);   // v6.8.8.14 s2: unlit threads across a word or the bars still darkened what is behind Mini TIA
     const E = g.edges.length / 2;
     for (let k = 0; k < E; k++) {
       const ea = g.edges[k * 2], eb = g.edges[k * 2 + 1];
@@ -779,7 +804,7 @@ export class TaiScene {
     }
     const pc = [hc[0] * 0.55 + 0.45, hc[1] * 0.55 + 0.45, hc[2] * 0.55 + 0.45];
     for (let p = 0; p < this.cfg.maxPulses; p++) {
-      if (p < this.pulses.length) { const u = this.pulses[p]; for (let a = 0; a < 3; a++) this.pulse.p[p * 3 + a] = lerp(this.dpos[u.a * 3 + a], this.dpos[u.b * 3 + a], u.t); this.pulse.c.set(u.c ?? pc, p * 3); this.pulse.s[p] = u.s ?? 5.5; this.pulse.a[p] = u.c ? 1 : 1 - 0.8 * dreamMix; }
+      if (p < this.pulses.length) { const u = this.pulses[p]; for (let a = 0; a < 3; a++) this.pulse.p[p * 3 + a] = lerp(this.dpos[u.a * 3 + a], this.dpos[u.b * 3 + a], u.t); this.pulse.c.set(u.c ?? pc, p * 3); this.pulse.s[p] = u.s ?? 5.5; this.pulse.a[p] = (u.c ? 1 : 1 - 0.8 * dreamMix) * (1 - 0.9 * bars); }
       else this.pulse.a[p] = 0;
     }
     // Lightning arcs: jagged, re-rolled every frame so they crackle rather than slide.
@@ -808,19 +833,19 @@ export class TaiScene {
     // transcribing and interrupted show their own colour while the horizon's 12 o'clock marker says the mic is live.
     const st = this.runtime.state, listeningHot = this.runtime.micOn && (st === 'listening' || st === 'rest');
     const dreamCore = dreamMix > 0 ? dreamHue(this.waveT * -0.045 + 0.1) : null, coreLit = dream.surge * this.dream.chroma * 0.7;
-    const rc = dreamCore && st === 'dreaming' ? DREAM_SETTLED.map((v, a) => v + (dreamCore[a]! - v) * coreLit) : st==='checkup-running'||st==='handover-note' ? SCENE_COLOR[st] : st==='document-edit' ? DOC_RGB : st==='scribing' ? [0.94,0.58,0.82] : st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
+    const rc = dreamCore && st === 'dreaming' ? DREAM_SETTLED.map((v, a) => v + (dreamCore[a]! - v) * coreLit) : st==='checkup-running'||st==='handover-note' ? SCENE_COLOR[st] : st==='document-edit' ? DOC_RGB : st==='remote-mobile' ? [0.34,0.68,1] : st==='scribing' ? [0.94,0.58,0.82] : st==='deliberating' ? [0.28,0.66,1] : listeningHot ? [1,0.04,0.09] : this.runtime.speaking ? [1,0.72,0.2] : this.runtime.state==='processing' ? [0.75,0.4,1] : this.runtime.state==='transcribing' ? [0.2,1,0.85] : this.runtime.state==='interrupted' ? [1,0.48,0.15] : this.runtime.state==='error' ? [0.4,0.42,0.48] : hc;
     // Deliberating: a slow orbit and a slow, deep swell instead of speech's quick pulse (a bridge line may be playing).
     const deliberating = st === 'deliberating';
     const speechPulse=reduce ? 0 : deliberating ? 0.07*Math.sin(this.time*1.3) : this.runtime.speaking ? 0.12*Math.sin(this.time*8) : 0;
-    this.core.scale.setScalar((1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3 + 0.16 * noteBeat + 0.1 * bandCore) * (1 - 0.9 * this.docMix));   // s5 (Gate C): the core steps back behind the word
+    this.core.scale.setScalar((1 + speechPulse + 0.06 * Math.sin(this.time * 4) * (reduce ? 0 : 1) + Math.min(1.6, e) * 0.22 + this.charge * 0.3 + 0.16 * noteBeat + 0.1 * bandCore) * (1 - 0.9 * this.docMix) * (1 - 0.95 * bars));   // s5 (Gate C): the core steps back behind the word
     const spin = reduce ? 0 : deliberating ? 0.4 : 1 - 0.7 * dreamMix;   // v6.8.8.11 s2: she turns slowly while she dreams
     this.icoA.rotation.x += dt * (0.3 + e * 2.2) * spin; this.icoA.rotation.y += dt * (0.2 + e * 1.5) * spin;
     this.icoB.rotation.x -= dt * (0.5 + e * 3) * spin; this.icoB.rotation.z += dt * (0.4 + e * 2) * spin;
     (this.icoA.material as THREE.LineBasicMaterial).color.setRGB(rc[0] * 0.7, rc[1] * 0.7, rc[2] * 0.7);
     (this.icoB.material as THREE.LineBasicMaterial).color.setRGB(rc[0], rc[1], rc[2]);
-    (this.icoA.material as THREE.LineBasicMaterial).opacity = (0.35 + Math.min(0.5, e * 0.3)) * dim; (this.icoB.material as THREE.LineBasicMaterial).opacity = 0.55 * dim;
+    (this.icoA.material as THREE.LineBasicMaterial).opacity = (0.35 + Math.min(0.5, e * 0.3)) * dim; (this.icoB.material as THREE.LineBasicMaterial).opacity = 0.55 * dim * (1 - 0.9 * bars);
     this.glow.c.set(listeningHot ? rc : [rc[0] * 0.7 + 0.3, rc[1] * 0.7 + 0.3, rc[2] * 0.7 + 0.3], 0);
-    this.glow.s[0] = (40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin) * (1 - 0.6 * this.docMix) * (1 + 0.6 * noteBeat + 0.35 * bandCore); this.glow.a[0] = Math.min(1, (0.55 + Math.min(0.45, e * 0.3) + 0.3 * noteBeat + 0.3 * bandCore) * dim);
+    this.glow.s[0] = (40 + Math.min(1.6, e) * 45 + Math.sin(this.time * 6) * 4 * spin) * (1 - 0.6 * this.docMix) * (1 + 0.6 * noteBeat + 0.35 * bandCore); this.glow.a[0] = Math.min(1, (0.55 + Math.min(0.45, e * 0.3) + 0.3 * noteBeat + 0.3 * bandCore) * dim) * (1 - 0.92 * bars);
     // v6.8.8.11 s3 (Gate 0.1): the rings carry the look's own colour while a note is written or a check-up runs.
     const ringTo = noteMix >= sweepMix ? SCENE_COLOR['handover-note'] : SCENE_COLOR['checkup-running'], ringMix = 0.8 * Math.max(noteMix, sweepMix), rgc = ringMix > 0 ? hc.map((v, a) => v + (ringTo[a]! - v) * ringMix) : hc;
     for (const rg of this.rings) {

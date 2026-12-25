@@ -505,6 +505,8 @@ await proof('sealed_preview_verdicts', 'pocket/checks.ts judgeSealed', async () 
   const missing = all(); delete missing.script;
   assert.equal(judgeSealed(missing, true).verdict, 'fail');
   assert.equal(judgeSealed({ ...all(), webrtc: { state: 'unknown', detail: '' } }, true).verdict, 'unknown');
+  const inside = judgeSealed({ ...all(), frames: { state: 'fail', detail: 'a frame held one' } }, true);
+  assert.equal(inside.verdict, 'fail'); assert.match(inside.line, /a page made inside it/);
 });
 
 await proof('microphone_check_passes_and_no_sound_becomes_a_message', 'pocket/checks.ts checkMicrophone; talk.ts check; link-ears.mjs check', async () => {

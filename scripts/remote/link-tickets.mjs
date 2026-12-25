@@ -5,13 +5,17 @@
 // accepted, and a file is read again through his Shelf (its folder's permission, links, exclusions) each time it is asked for.
 import { randomBytes } from 'node:crypto';
 import { LINK } from './tia-link-protocol.mjs';
+import { sealPage } from './sealed-lockdown.mjs';
 
 const TYPES = { txt: 'text/plain; charset=utf-8', text: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', markdown: 'text/plain; charset=utf-8', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
 export const typeOfFile = (name) => TYPES[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()] ?? 'application/octet-stream';
-/** The frame a finished page runs in: its own scripts and styles, nothing else; no network, no form that goes anywhere, no camera or
- *  microphone. X-Frame-Options is left out for this one answer only, or the frame could not show it. */
+/** The frame a finished page runs in: its own scripts and styles, nothing else; no network, no page in it, no form that goes anywhere, no
+ *  camera or microphone. X-Frame-Options is left out for this one answer only, or the frame could not show it.
+ *  v6.8.8.14 s2 (Gate 0.1): what a header can say against WebRTC is said (`Connection-Allowlist` holds in Chromium 152 and later, `webrtc 'block'`
+ *  nowhere yet), and every page is served with the lockdown first in it (sealed-lockdown.mjs), which is what holds in Safari today. */
 export const RUN_HEADERS = Object.freeze({
-  'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'",
+  'Content-Security-Policy': "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; require-trusted-types-for 'script'; trusted-types default",
+  'Connection-Allowlist': '()', 'X-DNS-Prefetch-Control': 'off',
   'Permissions-Policy': 'camera=(), microphone=(), geolocation=()', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'Content-Type': 'text/html; charset=utf-8',
 });
 const FILE_HEADERS = Object.freeze({ 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'SAMEORIGIN', 'Content-Security-Policy': "default-src 'none'; frame-ancestors 'self'", 'Accept-Ranges': 'bytes' });
@@ -49,7 +53,7 @@ export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, r
       const t = tickets.get(ticket);
       // One answer for every way it can be wrong: it says nothing about what exists.
       if (!t || t.kind !== kind || now() >= t.expiresAt || !deviceOk(t.deviceId) || (t.address && address !== t.address)) return refuse(404, 'That link has ended. Open it again from TIA.');
-      if (kind === 'run') { const body = Buffer.from(t.html, 'utf8'); if (t.first) { t.first = false; opened(t); } res.writeHead(200, { ...RUN_HEADERS, 'Content-Length': body.length }); return pour(res, body, () => deviceOk(t.deviceId)); }
+      if (kind === 'run') { const body = Buffer.from(sealPage(t.html), 'utf8'); if (t.first) { t.first = false; opened(t); } res.writeHead(200, { ...RUN_HEADERS, 'Content-Length': body.length }); return pour(res, body, () => deviceOk(t.deviceId)); }
       const got = await readFile(t.shelfId, t.rel);
       if (got.code !== 200) return refuse(got.code === 404 ? 404 : 403, got.body?.error ?? 'That file cannot be read now.');
       if (now() >= t.expiresAt || !deviceOk(t.deviceId)) return refuse(404, 'That link has ended. Open it again from TIA.');   // asked again after the read

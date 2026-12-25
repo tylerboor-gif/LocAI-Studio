@@ -64,14 +64,11 @@ jobs:
       - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
         with:
           node-version: '24'
-      # v6.8.7.3 (environment only; no test, product code or grading rule changes): the first grid attempt on this build
-      # (run 43734884754) stopped while provisioning: `python3` was a 3.15 pre-release, Pillow 11.3.0 had no ready-made
-      # wheel for it, pip tried to compile it and failed for lack of the JPEG libraries. Nothing had run, so that run is
-      # NOT RUN / INCOMPLETE qualification evidence, never a grid result. This step is the one sandbox-ci.yml already uses:
-      # the first installed Python, newest stable first, that installs Pillow from a ready-made wheel (never compiled).
-      # It runs first, before the slow install, so a runner that cannot host the grid fails in seconds and says why.
-      # The Qwen-fixture tests spawn `python3` from PATH and need Pillow; they pass on Python 3.9 to 3.13.
-      - name: Environment preflight (tools, disk, a Python with a ready-made Pillow)
+      # What the grid needs, looked at first, so a runner that cannot host it fails in seconds and says why (v6.8.7.3: run
+      # 43734884754 stopped while provisioning, which is NOT RUN, never a grid result). v6.8.8.14 session 2: its Python is the
+      # one sandbox-ci.yml keeps on the runner (scripts/ci-python.mjs): proven before use, built again only when it does not hold
+      # every pinned package, so a grid asks nothing of PyPI on a Mac that has run the lane.
+      - name: Environment preflight (tools, disk, the kept Python)
         shell: bash
         run: |
           set -uo pipefail
@@ -86,20 +83,9 @@ jobs:
           [ "$major" -ge 24 ] || { note "FAIL Node $major is older than 24"; bad=1; }
           free_kb="$(df -Pk "${GITHUB_WORKSPACE:-.}" | awk 'NR==2{print $4}')"
           if [ "${free_kb:-0}" -ge 2097152 ]; then note "ok   free disk $((free_kb / 1024)) MB"; else note "FAIL free disk ${free_kb:-unknown} KB is under 2 GB"; bad=1; fi
-          VENV="${RUNNER_TEMP:-/tmp}/locai-qualification-python"
-          chosen=0
-          for py in python3.13 python3.12 python3.11 python3.10 /usr/bin/python3 python3; do
-            command -v "$py" >/dev/null 2>&1 || continue
-            rm -rf "$VENV"
-            "$py" -m venv "$VENV" 2>/dev/null || { note "skip $py: cannot make a virtual environment"; continue; }
-            if "$VENV/bin/python" -m pip install --quiet --only-binary=:all: -r scripts/ci-python-requirements.txt; then
-              note "ok   $("$VENV/bin/python" -c 'import sys, PIL; print(sys.executable, sys.version.split()[0], "Pillow", PIL.__version__)')"
-              [ -z "${GITHUB_PATH:-}" ] || echo "$VENV/bin" >> "$GITHUB_PATH"
-              chosen=1; break
-            fi
-            note "skip $py: no ready-made Pillow 11.3.0 for $("$py" --version 2>&1)"
-          done
-          [ "$chosen" -eq 1 ] || { note "FAIL no installed Python has a ready-made Pillow 11.3.0 (the Qwen-fixture tests need it)"; bad=1; }
+          if [ "$major" -ge 24 ]; then
+            if node scripts/ci-python.mjs 2>&1 | tee -a "$LOG"; then note "ok   the pinned Python packages"; else note "FAIL no installed Python holds the pinned packages (the Qwen-fixture and document tests need them)"; bad=1; fi
+          fi
           if [ "$bad" -ne 0 ]; then
             echo '::error::Environment preflight failed before any test ran; see environment-preflight.txt. This run is NOT RUN / INCOMPLETE, not a grid result.'
             exit 1

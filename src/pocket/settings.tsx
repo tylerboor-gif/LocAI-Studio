@@ -3,7 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePocket, lineWords } from './app';
 import { Choice, Hers, HoldToConfirm, Icon, money, Row, Sure, Switch, Top } from './parts';
 import { whereAmI } from './prefs';
-import { CHECK_NAMES, checkLine, checkMicrophone, checkNotices, checkPasskey, judgeSealed, reportText, type CheckResult, type SealedReport } from './checks';
+import { CHECK_NAMES, checkLine, lineNowWords, type LineNow, checkMicrophone, checkNotices, checkPasskey, judgeSealed, reportText, type CheckResult, type SealedReport } from './checks';
 
 /* ── who answers ── */
 export function Brains() {
@@ -65,7 +65,7 @@ export function ThisPhone() {
 /* ── the five checks ── */
 const ABOUT = ['Three seconds of sound to your Mac and back. Say something. Nothing you say becomes a message.', 'Makes a passkey for this address with Face ID, and uses it once. It opens nothing.', 'Watches the line while you turn Wi-Fi off and on. Up to two minutes.', 'Opens a harmless page the way a finished result will be, and tries every way out of it.', 'Asks to show notices, and shows one from this phone.'];
 export function Checks() {
-  const p = usePocket(), { view: v } = p, [results, setResults] = useState<Array<CheckResult | null>>([null, null, null, null, null]), [running, setRunning] = useState<number | null>(null), [step, setStep] = useState(''), [level, setLevel] = useState(0), [frame, setFrame] = useState<string | null>(null), [text, setText] = useState<string | null>(null), stop = useRef<AbortController | null>(null), page = useRef<HTMLIFrameElement>(null), sealed = useRef<((r: SealedReport, over: boolean) => void) | null>(null);
+  const p = usePocket(), { view: v } = p, [results, setResults] = useState<Array<CheckResult | null>>([null, null, null, null, null]), [running, setRunning] = useState<number | null>(null), [step, setStep] = useState(''), [now, setNow] = useState<LineNow | null>(null), [level, setLevel] = useState(0), [frame, setFrame] = useState<string | null>(null), [text, setText] = useState<string | null>(null), stop = useRef<AbortController | null>(null), page = useRef<HTMLIFrameElement>(null), sealed = useRef<((r: SealedReport, over: boolean) => void) | null>(null);
   useEffect(() => { const on = (e: MessageEvent) => { const m = e.data as { tia?: string; results?: SealedReport; done?: boolean } | null; if (m?.tia === 'sealed-preview' && e.source === page.current?.contentWindow && m.results) sealed.current?.(m.results, m.done === true); }; window.addEventListener('message', on); return () => { window.removeEventListener('message', on); stop.current?.abort(); }; }, []);
   async function sealedCheck(): Promise<CheckResult> {
     const a = await p.link.send('file.open', { check: 'sealed-preview' }), url = a.result?.url;
@@ -74,9 +74,9 @@ export function Checks() {
     return new Promise(done => { const over = (r: SealedReport, whole: boolean) => { clearTimeout(t); sealed.current = null; setFrame(null); done(judgeSealed(r, whole)); }, t = setTimeout(() => over(got, false), 15_000); sealed.current = (r, whole) => { got = r; if (whole) over(r, true); }; setFrame(url); });
   }
   async function run(i: number, take = false) {
-    setRunning(i); setStep(''); setLevel(0); const ac = stop.current = new AbortController(); let r: CheckResult;
+    setRunning(i); setStep(''); setNow(null); setLevel(0); const ac = stop.current = new AbortController(); let r: CheckResult;
     try {
-      r = i === 0 ? await checkMicrophone({ link: p.link as never, floor: () => p.link.view().floor.holder, sound: p.makeSound, take, signal: ac.signal, onLevel: setLevel, bind: p.borrowVoice }) : i === 1 ? await checkPasskey() : i === 2 ? await checkLine({ link: p.link, view: () => p.link.view(), signal: ac.signal, onStep: setStep }) : i === 3 ? await sealedCheck() : await checkNotices();
+      r = i === 0 ? await checkMicrophone({ link: p.link as never, floor: () => p.link.view().floor.holder, sound: p.makeSound, take, signal: ac.signal, onLevel: setLevel, bind: p.borrowVoice }) : i === 1 ? await checkPasskey() : i === 2 ? await checkLine({ link: p.link, view: () => p.link.view(), signal: ac.signal, onStep: setStep, onNow: setNow }) : i === 3 ? await sealedCheck() : await checkNotices();
     } catch (e) { r = { verdict: 'fail', line: `The check itself failed: ${String((e as Error)?.message ?? e).slice(0, 200)}`, facts: [] }; }
     setRunning(null); setResults(x => x.map((y, k) => (k === i ? r : y)));
   }
@@ -86,13 +86,14 @@ export function Checks() {
     <p className="none">Five things only this iPhone can answer. Run each once, then copy the results.</p>
     {CHECK_NAMES.map((n, i) => { const r = results[i]; return <div key={n} className={`check ${r?.verdict ?? ''}`} role="group" aria-label={`Check ${i + 1}: ${n}`}>
       <div className="check-head"><span className="num" aria-hidden="true">{i + 1}</span><b>{n}</b>{r ? <span className={`verdict ${r.verdict}`}>{{ pass: 'Pass', fail: 'Fail', unknown: 'Not sure' }[r.verdict]}</span> : null}</div>
-      <p>{running === i && step ? step : r ? r.line : ABOUT[i]}</p>
+      <p className={running === i && step ? 'do' : ''} role={running === i && step ? 'status' : undefined}>{running === i && step ? step : r ? r.line : ABOUT[i]}</p>
+      {running === 2 && i === 2 && now ? <p className={`live ${now.up ? '' : 'down'}`} data-line-now><i className="dot" aria-hidden="true" />{lineNowWords(now)}</p> : null}
       {running === 0 && i === 0 ? <i className="meter" style={{ '--p': Math.min(1, level * 6) } as React.CSSProperties} aria-hidden="true" /> : null}
       {i === 3 && frame ? <iframe ref={page} title="Sealed preview check" sandbox="allow-scripts allow-forms" src={frame} /> : null}
       {r?.facts.length ? <dl className="facts">{r.facts.map(([k, x]) => <div key={k}><dt>{k}</dt><dd>{x}</dd></div>)}</dl> : null}
       <button type="button" className="pill" disabled={running !== null && !(running === 2 && i === 2)} onClick={() => (running === 2 && i === 2 ? stop.current?.abort() : void run(i, r?.next === 'take'))}>{running === i ? (i === 2 ? 'Stop watching' : 'Running…') : r?.next === 'take' ? 'Run it here instead' : r ? 'Run once more' : 'Run'}</button>
     </div>; })}
-    <button type="button" className="act" disabled={!done} onClick={async () => { const t = report(); setText(t); try { await navigator.clipboard.writeText(t); p.say('Copied. Paste it to Claude before session 2.'); } catch { p.say('Not copied by itself: select the text below.'); } }}>Copy the results ({done} of 5)</button>
+    <button type="button" className="act" disabled={!done} onClick={async () => { const t = report(); setText(t); try { await navigator.clipboard.writeText(t); p.say('Copied. Paste it to Claude.'); } catch { p.say('Not copied by itself: select the text below.'); } }}>Copy the results ({done} of 5)</button>
     {text ? <textarea className="report" readOnly value={text} rows={10} aria-label="The results as text" onFocus={e => e.currentTarget.select()} /> : null}
   </div></section>;
 }

@@ -13,6 +13,7 @@ import { copyFileSync, mkdirSync, rmSync, mkdtempSync, readdirSync, readFileSync
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTiaLink } from './tia-link.mjs';
+import { LOCKDOWN_SCRIPT } from './sealed-lockdown.mjs';
 import { createRemoteTai } from './remote-tai.mjs';
 import { createLinkVoice } from './link-voice.mjs';
 import { createIntentTable, MAX_EACH } from './link-intents.mjs';
@@ -587,8 +588,9 @@ test('a finished page is served sealed', async () => {
   const line = await phone(R, d);
   const opened = (await line.ask('file.open', { run: { jobId: 'j', artifactId: 'a', revision: 1, contentHash: 'h' } })).result;
   const r = await get(R, opened.url);
-  assert.deepEqual([r.status, r.text], [200, '<p>done</p>']);
-  assert.equal(r.headers['content-security-policy'], "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'");
+  assert.deepEqual([r.status, r.text], [200, `<!doctype html>${LOCKDOWN_SCRIPT}<p>done</p>`]);
+  assert.equal(r.headers['content-security-policy'], "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; require-trusted-types-for 'script'; trusted-types default");
+  assert.equal(r.headers['connection-allowlist'], '()');
   assert.equal(r.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
   assert.equal(r.headers['x-frame-options'], undefined); assert.equal(r.headers['cache-control'], 'no-store');
 });

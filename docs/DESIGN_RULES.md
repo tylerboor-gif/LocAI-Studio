@@ -41,7 +41,7 @@ Floating TAI (the Mini orb) never covers page controls. While it's docked, works
 ## Copy is for Ty, not for builders
 
 - Write what the setting does and what happens next, in plain words. Don't explain where a component came from ("Moved here from Decision Lab…"), and don't use internal names, ledger terms or version numbers.
-- Name things the way Ty would: "Let your phone look at this Mac", not "lookSenses".
+- Name things the way Ty would: "Let remote requests view this Mac’s screen or camera", not "lookSenses".
 - One line of help under a setting. No caret folds on TIA's pages: detail opens on demand, in a popover, an inspector or a tab.
 - Honest states only: say what is true now ("Off · turned off from your phone"), never what was only requested.
 
