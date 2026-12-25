@@ -1196,7 +1196,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.12';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z: the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.13';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1385,6 +1385,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.13',
+    note: 'v6.8.8.13: the close (Gate Z). TIA Home (her mind with no window open), LocAI Vault (provider keys in the Keychain), TIA Link for the window, TIA Home and a paired phone, a phone\'s own paid brain, locai_code, GPT-6.3 Astra, GPT Live 1.2, Zero-egress for all of LocAI, Compare retired. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.12',
     note: 'v6.8.8.12: the close (Gate Z). The New job page, Squad as a party, the Decision check with Gemini Decision 2 beside GPT-6 Luna, fast mode per exact model, a new model\'s own pages read whole, Test Bench GitHub Actions with a live monitor, Claude Opus 5.6 and Sonnet 5.6, and five Hub cost and recovery fixes. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

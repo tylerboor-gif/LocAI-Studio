@@ -25,6 +25,23 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.8.8.13',date:'Dec 25, 2026',label:'TIA Home, LocAI Vault, TIA Link · the close · Owner smoke: exceptions recorded (sessions 1 to 5 passed on your Mac; this close’s three fixes are still yours to check) · Qualification in progress (the milestone grid has not run) · Candidate, not released',changes:[
+    {type:'✨',text:'TIA Home: closing LocAI no longer stops TIA. Her heartbeat, timers, automations and typed turns go on in a process of their own on this Mac, and an open window takes her back at once. She opens no microphone there. The switch is in TIA › Settings › System & Remote.'},
+    {type:'🎨',text:'What you and TIA said while LocAI was closed is a lime light on her network, “2 while LocAI was closed”. Click it to read. Close keeps the light, Got it puts it out. It no longer stands in the conversation.'},
+    {type:'✨',text:'LocAI Vault, a fifth Mac app: your provider keys can live in your Mac’s Keychain instead of the browser. It makes each call itself, only to that provider’s own addresses, and never gives a key back.'},
+    {type:'🔌',text:'TIA Link: one live line to TIA for LocAI’s window, TIA Home and a paired phone. A phone can make things stricter and never looser, and what sends, deletes or spends is approved at the Mac.'},
+    {type:'✨',text:'A paired phone may use a paid brain of its own, for its own messages, under a daily limit. She keeps the thread of the conversation you had at the Mac. Your private sources stay behind “Cloud may see”.'},
+    {type:'✨',text:'GPT Live 1.2 is a third cloud voice, beside Gemini Live and Grok: $0.05 a minute, 15 seconds at least, 23 voices, Marin to start with. She can take one look through your camera when you ask.'},
+    {type:'✨',text:'TIA can read LocAI’s own source code, read only and off until you turn it on: Abilities › Permissions & Sources › Mac & files. The older “Read LocAI’s own source”, which asked on a card each time, is gone.'},
+    {type:'✨',text:'GPT-6.3 Astra is wired in everywhere models are listed, with Fast at twice the price. TIA’s Claude now starts on Sonnet 5.6.'},
+    {type:'🐛',text:'Zero-egress now covers all of LocAI, not only TIA: Interact, Projects, Roundtable, the Hub, model lists, a running cloud voice and a paired phone. A script and two fonts that every page fetched from outside are gone.'},
+    {type:'🐛',text:'TIA no longer interrupts herself when the Mac’s speakers reach its microphone. “Stop” still stops her at once.'},
+    {type:'🐛',text:'A cloud voice you have picked is ready without picking another card first. GPT Live could say “Unavailable.” when it had simply never been checked.'},
+    {type:'🐛',text:'A reply you stop is booked at what it cost. Every tool switch you see is really sent. Claude’s prompt cache is on in chats and with TIA. An item deleted from the Gallery stays deleted.'},
+    {type:'🎨',text:'Compare is retired. Its page and doors open the Roundtable, and your Roundtables are untouched.'},
+    {type:'⚠️',text:'Mac TIA’s paid calls are counted and never limited. The limits you set in the Hub, the Roundtable and for a phone all stay.'},
+    {type:'⚠️',text:'There is no new iPhone screen yet: v6.8.8.14 brings it. Nothing here has been tried on a real iPhone.'},
+  ]},
   {version:'v6.8.8.12',date:'Dec 24, 2026',label:'Hub overhaul, live CI, Claude 5.6 · the close · Owner smoke: exceptions recorded (Session 3’s check and this build’s final check are still yours to do) · Qualification in progress (the milestone grid has not run) · Candidate, not released',changes:[
     {type:'✨',text:'Claude Opus 5.6 and Claude Sonnet 5.6 are wired in: Interact, Projects, Roundtable, the Hub, Squad, Compare and TIA’s Apple + Paid Cloud. Opus 5.6 is $4 in and $20 out per million tokens, Sonnet 5.6 $2 and $10. Both always think, and Effort sets how deeply (Medium unless you choose). Neither offers Fast mode on Claude’s own API. Your defaults are unchanged.'},
     {type:'🎨',text:'A new New job page, set up by hand: the goal, the seats, files, pictures, whole folders and an audio clip you can trim, with what it needs from you and its estimate at the top. Nothing leaves this Mac until Go.'},

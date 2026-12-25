@@ -1,40 +1,46 @@
-# v6.8.8.13 session 5 is built: a 12-minute check
+# v6.8.8.13: your final check (5 minutes), then the grid and the merge
 
-> **No Swift changed.** macOS asks you for nothing, and no Mac app is rebuilt.
-
-**CI is green:** run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f`. You can begin.
+> **No Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing.
 
 ## Before you start
 
 1. Pull `claude/stoic-wright-a45yj5` in GitHub Desktop.
-2. Restart LocAI's launcher and reload the page. The launcher changed, so a reload alone is not enough.
-
-Cost: a few cents if you ask with Claude. The optional GPT Live minute is about 5 cents, plus a little if she uses a tool.
+2. Restart LocAI's launcher and reload the page.
+3. Cost: $0, or about 2 cents if you start GPT Live for a moment.
 
 ## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 4 | TIA › Abilities › Permissions & Sources › Mac & files: turn on **Read LocAI's source code** (for Claude, also **Cloud may see**). Ask TIA: "Look up where paidBudget is defined in your own code and tell me what it does" | A real file and line (`src/utils/tai/brains/paidBrain.ts`), and that her paid calls are tracked, not limited |
-| 4 to 6 | Open the model picker in Interact, then in Projects, Roundtable, the Hub and Squad | **GPT-6.3 Astra** is there. No Pro mode, no Ultrafast; Fast is offered |
-| 6 to 8 | TIA's side rail. Optional: with OpenAI connected, **Cloud voice sessions** on and Zero-egress off, pick **GPT Live**, 1 minute, say one sentence, press Stop after 15 seconds | A GPT Live card with "How soon she speaks" and a voice list (Marin). She answers aloud; the cost appears in the top bar |
-| 8 to 10 | TIA › Settings › System & Remote. Then TIA › Companion, and look in the rail for Apple Intelligence | No large empty gap under the short cards. No "Companion" heading. Apple Intelligence is under **More brains** |
-| 10 to 12 | Look at Mini-TIA on a page with a wide header row. Open New models | She can sit in the empty part of the header and never covers its words or buttons. Finished models are under **Wired in recently** |
+| 0 to 2 | Close every LocAI tab, wait 30 seconds and run the line below. When she has answered, open LocAI › TIA › Companion | Nothing under the conversation. A **lime light** on her network says "2 while LocAI was closed" (your message and hers) |
+| 2 to 3 | Click it, press **Close**, click it again, press **Got it** | Close: the light stays. Got it: the light goes out |
+| 3 to 4 | TIA › Abilities › Permissions & Sources | One row about LocAI's code: **Read LocAI's source code**, under Mac & files. None under Web & browser |
+| 4 to 5 | With OpenAI connected, **Cloud voice sessions** on and Zero-egress off: start a typed conversation on **Apple + Paid Cloud**, click **GPT Live** while it is on, then press Stop. Then reload the page | Both times GPT Live is ready to start without clicking anything else. Never "Unavailable." |
 
-If GPT Live fails to start, send me the words on screen. It has never spoken to OpenAI, so this is the most likely thing to need a fix.
+For minute 0, in Terminal:
+
+```bash
+curl -s http://127.0.0.1:8890/tai/home/turn -H 'X-LocAI-Client: locai-app' -H 'Content-Type: application/json' -d '{"text":"What time is it?"}'
+```
+
+## Then
+
+1. **The grid.** On GitHub: Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow, runner `locai-sandbox`. Give it the pull request's last commit (all 40 characters) and `AUTHORIZE_FULL_GRID`. The CI Mac must be on.
+2. **Merge** the pull request when the grid is green. Only you do either.
 
 ## Know before you go on
 
-- **Your phone may now choose a paid brain** for its own messages, under its daily limit. Your choice on the Mac is not changed by it. System & Remote shows which brain a phone uses.
-- **An older hole is closed:** the launcher could be led to read a file outside LocAI's folder, or a settings file with secrets in `scripts`.
-- **The next new tool for TIA needs room made.** The private cloud's limit is nearly full.
+- **The lime light is on Mini TIA too,** as ideas and changes are, so you see it when LocAI opens on another page.
+- **Removing the older source ability freed no room in the private cloud's tool list.** It was never one of those tools. The list is still full at 26, so the next new tool needs room made first.
+- With "Read LocAI's source code" off, she answers a question about her code without reading it. No card asks any more.
 
 ## Status and links
 
-- Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). Earlier: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md), [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md), [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md), [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.8.8.13/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- Next: this check, then Gate Z closes v6.8.8.13.
+- CI: the run on this close's commit; its result is recorded in the commit after it.
+- Pull request: opened from this branch into `main` (its number is on GitHub).
+- Report: [CLOSEOUT](docs/build-contract/v6.8.8.13/CLOSEOUT.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Next: v6.8.8.14, the free Home Screen app for your iPhone.
 
-## Questions for you
+## Questions for Ty
 
-1. **Two abilities read LocAI's code:** the new "Read LocAI's source code" (Mac & files) and the older "Read LocAI's own source" (Web & browser). Remove the older one, or merge them?
-2. **May a phone's paid brain read what you said at the Mac in the same conversation?** It does now, as any brain you switch to does. Your private sources stay out unless you let cloud brains see them. I would keep it: without it, the phone loses the thread.
+None open.

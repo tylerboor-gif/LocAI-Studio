@@ -1,3 +1,19 @@
+# v6.8.8.13: the close (Gate Z.0: a neuron for what was said while LocAI was closed, one source ability, GPT Live ready on the first pick; then Gate Z; NOT RELEASED; candidate on `claude/stoic-wright-a45yj5`, continued from `073b8edd`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.13/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.13/SESSION_Z.md). Starts from session 5's tip (run 51711081401 on `ccd0e12f`, green). CI: the run on this close's commit; its result is recorded in the commit after it. Pull request: opened from this branch into `main` once the run is green. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0.
+
+| Gate | State |
+|---|---|
+| The kickoff | `17918f1c` (skip marker) |
+| Gate Z.0.1: what was said while LocAI was closed lights a neuron; Close keeps it, Got it puts it out; nothing in the transcript | `8b6e9236` (skip marker) |
+| Gate Z.0.2: the older "Read LocAI's own source" ability and its card removed | the same commit |
+| Gate Z.0.3: a picked cloud voice is checked by itself | the same commit |
+| Gate Z: the version in five places, the release entry, the close report, the records | the close's CI push |
+
+**Ty's ruling (25 December):** a paired phone's paid brain keeps reading the ongoing conversation at the Mac (one TIA, with continuity across both bodies); his private sources stay behind "Cloud may see".
+
+Ty reported every owner-Mac check of sessions 1 to 5 done; the proofs are listed in the close report. Not done and not claimed: this close's three fixes on his Mac; anything on a real iPhone; the milestone grid and merge (Ty's).
+
 # v6.8.8.13 session 5: a phone's own paid brain, TIA reads LocAI's code, GPT-6.3 Astra, GPT Live, five page fixes (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
 Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). CI run [51703629585](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51703629585) on `ae899992` was red on 5 test files, all fixed. The fix's run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f`: green. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
