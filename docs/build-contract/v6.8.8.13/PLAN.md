@@ -2,14 +2,14 @@
 
 TIA's mind moves out of the Chrome tab into its own process on Ty's Mac, so closing the tab no longer stops her. v6.8.8.14 (`pocket/`, the iPhone app's link) builds on it.
 
-**Where this outline comes from.** Ty's session 1 kickoff ([SESSION_1](SESSION_1.md)) fixes session 1 whole and says what sessions 3 to 5 use. The work list is [TIA_HOME](https://github.com/tylerboor-gif/LocAI-Studio/blob/design/tia-ios-companion/docs/ios-companion/TIA_HOME.md) (measured on v6.8.8.11). The kickoffs of sessions 3 to 5 are not written yet; where this page and a kickoff disagree, the kickoff wins.
+**Where this outline comes from.** Ty's session 1 kickoff ([SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_1.md)) fixes session 1 whole and says what sessions 3 to 5 use. The work list is [TIA_HOME](https://github.com/tylerboor-gif/LocAI-Studio/blob/design/tia-ios-companion/docs/ios-companion/TIA_HOME.md) (measured on v6.8.8.11). The kickoffs of sessions 3 to 5 are not written yet; where this page and a kickoff disagree, the kickoff wins.
 
 | Session | What | Fixed by |
 |---|---|---|
 | **1** | Security cleanup: the leftover `grok.com` script, the Zero-egress check. Then every Swift change of the build: LocAI Vault, the Desktop Bridge, Media's first permission, barge-in, one pair of ears (D56) | Session 1's kickoff |
-| **2** | Session 1's follow-ups, Compare retired, every shown switch sent, honest spend after Stop, Claude's output cap and cache, Gallery deletes, archived chats. No Swift | [SESSION_2](SESSION_2.md) |
-| **3** | Ty's rulings and smoke fixes. TIA Home runs with no window. The provider keys can move into LocAI Vault, live | [SESSION_3](SESSION_3.md) |
-| **4** | TIA Link: one live line to TIA for the window, TIA Home and a paired phone. Zero-egress shuts out the paired phone too (`:8891`) | [SESSION_4](SESSION_4.md) |
+| **2** | Session 1's follow-ups, Compare retired, every shown switch sent, honest spend after Stop, Claude's output cap and cache, Gallery deletes, archived chats. No Swift | [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_2.md) |
+| **3** | Ty's rulings and smoke fixes. TIA Home runs with no window. The provider keys can move into LocAI Vault, live | [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_3.md) |
+| **4** | TIA Link: one live line to TIA for the window, TIA Home and a paired phone. Zero-egress shuts out the paired phone too (`:8891`) | [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_4.md) |
 | **5** | TIA Home, continued, against LocAI Vault; then the close (Gate Z: the version, the pull request, Ty's grid and merge) | Session 1's kickoff; house rules |
 
 ## Rules for the whole build
