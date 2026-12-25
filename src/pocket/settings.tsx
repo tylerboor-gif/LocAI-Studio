@@ -1,8 +1,10 @@
 // ── pocket/settings.tsx (v6.8.8.14 session 1, Gates B1 and C) — who answers, what she may, this phone, and its five checks ──
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePocket, lineWords } from './app';
-import { Choice, Hers, HoldToConfirm, Icon, money, Row, Sure, Switch, Top } from './parts';
+import { Choice, clock, Hers, HoldToConfirm, Icon, money, Row, Sure, Switch, Top } from './parts';
 import { whereAmI } from './prefs';
+import { NoticeProblem, noNotices, noticesOff, noticesOn, readNotices, testNotice, type NoticeView } from './notices';
+import { APP_BUILD, reloadApp } from './update';
 import { CHECK_NAMES, checkLine, lineNowWords, type LineNow, checkMicrophone, checkNotices, checkPasskey, judgeSealed, reportText, type CheckResult, type SealedReport } from './checks';
 
 /* ── who answers ── */
@@ -25,7 +27,7 @@ export function Brains() {
       {s ? <><h2>What this iPhone spends</h2><div className="spend"><b>{money(s.spentUsd)}</b><span>{s.capUsd ? `of ${money(s.capUsd)} today` : 'today, with no limit'}{s.heldUsd ? `, and ${money(s.heldUsd)} held for what is being answered` : ''}</span>{s.capUsd ? <i style={{ '--p': Math.min(1, (s.spentUsd + s.heldUsd) / s.capUsd) } as React.CSSProperties} aria-hidden="true" /> : null}</div>
         {lower.length ? <div className="pills" role="group" aria-label="Lower the daily limit"><span>Lower it to</span>{lower.map(n => <button key={n} type="button" className="pill" disabled={!ready} onClick={async () => { const a = await p.link.send('control.set', { control: 'phone-spend-cap', value: n }); if (a.ok) { void p.link.lookSpend(); p.say(`At most ${money(n)} a day from this phone. Raise it on your Mac.`); } else p.say(a.reason ?? 'That was not changed.'); }}>{money(n)}</button>)}</div> : null}</> : null}
     </> : <p className="none">{ready ? 'Your Mac has not said yet.' : 'The list comes from your Mac.'}</p>}
-    <h2>More</h2><Row icon="shield" title="Abilities" sub="What she may do. Tighten it from here" end={<Icon name="go" />} onClick={() => p.go('abilities')} /><Row icon="phone" title="This iPhone" sub="How she looks here, five checks, unpair" end={<Icon name="go" />} onClick={() => p.go('phone')} />
+    <h2>More</h2><Row icon="note" title="Files" sub="What is on your Mac’s Shelf" end={<Icon name="go" />} onClick={() => p.go('files')} /><Row icon="check" title="Results" sub="What the Hub made, to look at and judge" end={<Icon name="go" />} onClick={() => p.go('reviews')} /><Row icon="shield" title="Abilities" sub="What she may do. Tighten it from here" end={<Icon name="go" />} onClick={() => p.go('abilities')} /><Row icon="phone" title="This iPhone" sub="Notices, how she looks here, checks, unpair" end={<Icon name="go" />} onClick={() => p.go('phone')} />
   </div></section>;
 }
 
@@ -45,13 +47,29 @@ export function Abilities() {
   </div></section>;
 }
 
+/* ── notices (v6.8.8.14 s3, Gate B) ── */
+function Notices() {
+  const p = usePocket(), { device } = p, ready = p.view.line.state === 'ready', [v, setV] = useState<NoticeView | null>(null), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false), [wait, setWait] = useState<number | null>(null), cannot = noNotices(), on = p.prefs.notices === true && v?.on !== false;
+  const words = (e: unknown) => String((e as Error)?.message ?? e), look = () => readNotices(device).then(x => { setV(x); setWhy(null); }, e => { if (!(e instanceof NoticeProblem && e.code === 'unreachable')) setWhy(words(e)); });
+  useEffect(() => { if (ready) void look(); const back = () => { if (document.visibilityState === 'visible') { setWait(null); void look(); } }; document.addEventListener('visibilitychange', back); return () => document.removeEventListener('visibilitychange', back); }, [ready, device]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const turn = async () => { setBusy(true); setWhy(null); try { if (on) { p.setPrefs({ notices: false }); setV(await noticesOff(device)); } else { setV(await noticesOn(device)); p.setPrefs({ notices: true }); } } catch (e) { setWhy(words(e)); } setBusy(false); };
+  const test = async () => { setBusy(true); setWhy(null); try { const { inMs } = await testNotice(device); setWait(Date.now() + inMs); setTimeout(() => { setWait(null); void look(); }, inMs + 2500); } catch (e) { setWhy(words(e)); } setBusy(false); };
+  return <><h2>Notices</h2><Switch label="Notices on this iPhone" sub={cannot ?? (busy ? 'One moment…' : on ? 'Your Mac tells you here when something needs you and TIA is closed' : 'Only that something waits. What it is never leaves your Mac and this phone')} on={on} disabled={busy || !ready || (!!cannot && !on)} onPress={() => void turn()} />
+    {on && v?.on ? <><button type="button" className="act alt" disabled={busy || !ready || wait !== null} onClick={() => void test()}>{wait !== null ? 'On its way. Lock this iPhone now' : 'Send test notice from Mac'}</button>
+      <p className="fine left" role="status">{wait !== null ? 'Your Mac sends it in a few seconds.' : v.last ? (v.last.ok ? `Your Mac last sent one at ${clock(v.last.at)}, and Apple took it.` : `The last one did not go out: ${v.last.reason ?? 'no reason was given'}`) : 'Press it, then lock the phone or close TIA.'}</p></> : null}
+    {why ? <p className="error" role="alert"><span>{why}</span></p> : null}</>;
+}
+
 /* ── this phone ── */
 export function ThisPhone() {
-  const p = usePocket(), { view: v } = p, l = lineWords(v), at = whereAmI(window), stop = p.prefs.hardStop ?? (p.prefs.hardStop === null ? null : v.composer?.limits.hardStopUsd?.start), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false);
+  const p = usePocket(), { view: v } = p, l = lineWords(v), at = whereAmI(window), stop = p.prefs.hardStop ?? (p.prefs.hardStop === null ? null : v.composer?.limits.hardStopUsd?.start), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), making = Object.values(v.works).some(w => !w.done);
   return <section className="view list" data-view="phone"><Top title="This iPhone" back={p.back} backTo="Brains" /><div className="scroll">
     <Row icon="phone" title={p.device.name} sub={`${l.pill}${v.line.state === 'ready' && v.line.resumed ? ` · ${v.line.resumed === 'delta' ? 'caught up where it left off' : 'has the whole picture'}` : ''}`} />
     <Row icon="key" title="Its own key" sub="Made here, and it cannot leave. Your Mac keeps the public half." />
     {!at.standalone ? <Row icon="warn" tone="warn" title="This is a browser page" sub="The Home Screen app has a key and storage of its own." /> : null}
+    <Notices />
+    <h2>Microphone</h2><p className="none">So that iOS stops asking each time: in Safari, on this Mac’s <b>ts.net</b> address, open Website Settings and set Microphone to Allow, once.</p>
+    <h2>The app</h2><Row icon="redo" title="Reload app" sub={making ? 'What is being made goes on at your Mac; look for it in the Gallery' : `Takes the newest one from your Mac${APP_BUILD ? ` · now ${APP_BUILD.slice(0, 6)}` : ''}`} end={<Icon name="go" />} onClick={() => { p.say('Getting the newest one…'); void reloadApp(); }} />
     <h2>How she looks here</h2>
     <Choice label="Light" value={p.prefs.sky} options={[['auto', 'As iOS'], ['night', 'Night'], ['day', 'Day']]} onPick={sky => p.setPrefs({ sky })} />
     <Switch label="Calm" sub="No bounce, no shimmer. Reduce Motion in iOS goes further" on={p.prefs.calm} onPress={() => p.setPrefs({ calm: !p.prefs.calm })} />

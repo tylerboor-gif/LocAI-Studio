@@ -7,7 +7,7 @@ import { LINK, readEvent, readIntent, type ClientEnvelope, type HomeEnvelope } f
 import type { Need } from '../../needsTy';
 import type { ReviewCard } from '../../hubReviewCard';
 
-export { LINK, EVENTS, INTENTS, PAIR_WORDS, canonicalJson, commonVersion, parseMessage, proofText, approveText, approvalRecord, pairText, wordsOf, readBody, readEvent, readIntent } from '../../../../scripts/remote/tia-link-protocol.mjs';
+export { LINK, EVENTS, INTENTS, PAIR_WORDS, canonicalJson, commonVersion, parseMessage, proofText, requestText, approveText, approvalRecord, pairText, wordsOf, readBody, readEvent, readIntent } from '../../../../scripts/remote/tia-link-protocol.mjs';
 export type { ClientEnvelope, HomeEnvelope, ApprovalFields } from '../../../../scripts/remote/tia-link-protocol.mjs';
 
 /** Where her mind was when it happened. */
@@ -79,11 +79,15 @@ export interface EventBodies {
   /** This Mac's own window only. */
   'tab.request': { requestId: string; kind: string; body: Fields; /** not begun after this */ until?: number };
   'tab.pref': { key: string; value: string | null };
+  /** v6.8.8.14 s3: how many paired phones are on the line now. */
+  'tab.phones': { count: number };
 }
 export interface IntentBodies {
   hello: { protocol: { min: number; max: number }; app: { name: string; version: string }; device: string; tz: string; lastSeq: number | null; epoch: string | null; composer?: string | null; /** v6.8.8.14 s2: makes and asks of this phone it has not heard the end of */ works?: string[]; window?: { id: string; mind: boolean; visible: boolean; capabilities: TabCapability[] } };
   proof: { signature: string };
   say: { text: string };
+  /** v6.8.8.14 s3 (Gate B): TIA is in front of him on this phone, or put away. In front, nothing needs a notice. */
+  here: { visible: boolean };
   heard: { responseId: string; ms: number; chars?: number };
   stop: { responseId?: string; say?: string; /** v6.8.8.14 s1: his message, by the name Home gave it */ asked?: string; /** v6.8.8.14 s2: a make or an ask, by the id it was sent with */ make?: string };
   'floor.take': Record<never, never>;
@@ -115,8 +119,9 @@ export interface IntentBodies {
   'gallery.redo': { id: string };
   'gallery.find': { query: string };
   'gallery.unlock': { pin: string };
+  /** v6.8.8.14 s3 (A1): an empty query gives the newest. */
   'file.find': { query: string; limit?: number };
-  'file.open': { fileId?: string; run?: { jobId: string; artifactId: string; revision: number; contentHash: string }; /** v6.8.8.14 s1: a page made for the phone's own check, no file of his */ check?: 'sealed-preview' };
+  'file.open': { fileId?: string; run?: { jobId: string; artifactId: string; revision: number; contentHash: string; /** v6.8.8.14 s3 (A2): one of that result's own files, by its name on the card */ file?: string }; /** v6.8.8.14 s1: a page made for the phone's own check, no file of his */ check?: 'sealed-preview' };
   /** v6.8.8.14 s1: what this phone's paid messages cost today, and its limit. */
   spend: Record<never, never>;
   verdict: { jobId: string; artifactId: string; revision: number; contentHash: string; action: 'accept' | 'revise' | 'reject'; note?: string };

@@ -10,9 +10,11 @@ import { watchHubNeeds } from '../../hubNeeds';
 import { pickCrew, type CrewInputs } from '../../hubBrief';
 import { nativeInvoke } from '../nativeClient';
 import { hubVoice, requestOpenHubJob, setHubHistory, setHubLinkDesk, setHubRowActions, setHubSense, type HubLinkDesk } from './seam';
-import { cardIsStale, hasFinishedResult, reviewCardOf, reviewCards } from '../../hubReviewCard';
+import { cardIsStale, hasFinishedResult, reviewCardOf, reviewCards, type ReviewCard } from '../../hubReviewCard';
 import { loadArtifactSnapshot } from '../../artifactSnapshots';
-import { artifactPreviewAllowed, jobArtifactRecords } from '../../hub';
+import { artifactPreviewAllowed, jobArtifactRecords, outputFilesOf } from '../../hub';
+import { fileBytes, binaryFile } from '../../executionFiles';
+import { sha256Hex } from '../../sourceCapture';
 import { composeSrcdoc } from '../../interactiveArtifact';
 import { writeTaiHubRow } from './probeRow';
 import { taiHubSense } from './turn';
@@ -60,8 +62,11 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
 
 /** v6.8.8.13 s4 (Gate B2): the Hub on TIA Link. The cards are the ones Mission Control shows (hubReviewCard.ts), an answer is held to the
  *  revision and content he saw, by the Hub's own commands, and what opens is that revision's pinned bytes, never a later file of the same name.
- *  From a phone, a code change is accepted at the Mac (it can go on to a pull request), and so is a rejection (it asks who is to blame). */
+ *  From a phone, a code change is accepted at the Mac (it can go on to a pull request), and so is a rejection (it asks who is to blame).
+ *  v6.8.8.14 s3 (A2): what should change may be said from a phone about any result, and one of a result's own files can be read there. */
 const LINK_CARDS = 20;
+/** The largest file a phone is given of a result (it crosses LocAI's own line to the launcher in one piece). */
+export const LINK_FILE_BYTES = 8 * 1024 * 1024;
 export function linkDesk(commands: Pick<ReturnType<typeof hubCommands>, 'accept' | 'sendBack'>): HubLinkDesk {
   const jobOf = (id: string) => getJobs().find(j => j.id === id);
   return {
@@ -71,20 +76,33 @@ export function linkDesk(commands: Pick<ReturnType<typeof hubCommands>, 'accept'
       const job = jobOf(a.jobId), card = job ? reviewCardOf(job, a.artifactId) : null;
       if (!job || !card) return { ok: false, code: 'not-found', reason: 'That result is no longer in the Hub.' };
       const stale = cardIsStale(job, a.artifactId, a); if (stale) return { ok: false, code: 'stale', reason: stale };
-      if (a.remote && (card.kind === 'code' || a.action === 'reject')) return { ok: false, code: 'mac-only', reason: card.kind === 'code' ? 'A code change is judged at your Mac.' : 'A result is rejected at your Mac, where you say why.' };
+      if (a.remote && a.action === 'reject') return { ok: false, code: 'mac-only', reason: 'A result is rejected at your Mac, where you say why.' };
+      if (a.remote && a.action === 'accept' && card.kind === 'code') return { ok: false, code: 'mac-only', reason: 'A code change is accepted at your Mac.' };
       const expect = { revision: a.revision, contentHash: a.contentHash };
       if (a.action === 'accept') return commands.accept(a.jobId, { artifactId: a.artifactId, expect });
       return a.action === 'revise' ? commands.sendBack(a.jobId, a.note ?? '', { artifactId: a.artifactId, expect }) : { ok: false, code: 'mac-only', reason: 'A result is rejected in the Hub, where you say why.' };
     },
     async open(a) {
       const job = jobOf(a.jobId), card = job ? reviewCardOf(job, a.artifactId) : null, rec = job ? jobArtifactRecords(job).find(r => r.id === a.artifactId) : undefined;
-      if (!job || !card || !rec || card.kind !== 'interactive-web') return { reason: 'That result is not a page that can be opened.' };
-      const stale = cardIsStale(job, a.artifactId, a); if (stale) return { reason: stale };
+      if (job && card && a.file) return fileOf(job, card, a);
+      if (!job || !card || !rec || card.kind !== 'interactive-web') return { reason: 'That result is not a page that can be opened.', code: 'not-found' };
+      const stale = cardIsStale(job, a.artifactId, a); if (stale) return { reason: stale, code: 'stale' };
       const may = artifactPreviewAllowed(job, rec.id, rec.revision); if (!may.allowed) return { reason: may.reason ?? 'It is not ready to open yet.' };
       const files = await loadArtifactSnapshot(rec.id, rec.revision);
       return files?.length ? { html: composeSrcdoc(files, rec.entry), title: rec.title } : { reason: 'The Hub kept no copy of that revision. Open it on your Mac.' };
     },
   };
+}
+/** One file of a result as the card names it: the pinned bytes of a page's revision, or what the job wrote, held to the hash on the card. */
+async function fileOf(job: HubJob, card: ReviewCard, a: { artifactId: string; revision: number; contentHash: string; file?: string }): Promise<{ base64: string; name: string } | { reason: string; code?: 'stale' | 'not-found' }> {
+  const stale = cardIsStale(job, a.artifactId, a); if (stale) return { reason: stale, code: 'stale' };
+  const names: Array<{ name: string; sha256?: string }> = card.body.kind === 'document' ? card.body.files : card.body.kind === 'interactive-web' ? card.body.files.map(name => ({ name })) : [], told = names.find(f => f.name === a.file);
+  if (!told) return { reason: card.kind === 'code' ? 'A code change is read at your Mac.' : 'That result has no such file.', code: 'not-found' };
+  const files = card.body.kind === 'document' ? await outputFilesOf(job.id) : await loadArtifactSnapshot(card.artifactId, card.revision), f = files?.find(x => x.name === told.name);
+  if (!f) return { reason: 'The Hub kept no copy of that file. Open it on your Mac.', code: 'not-found' };
+  const bytes = fileBytes(f); if (bytes.byteLength > LINK_FILE_BYTES) return { reason: 'That file is too large to show here. Open it on your Mac.' };
+  if (told.sha256 && await sha256Hex(bytes) !== told.sha256) return { reason: 'That file has changed since this result was made. Look at it again on your Mac.', code: 'stale' };
+  return { base64: binaryFile('file', bytes).dataBase64!, name: told.name };
 }
 /** Is a member's question the same as one Ty already answered for this job? Asked of the model on this Mac, as a typed
  *  choice: the number of the earlier question, or none. Anything unclear is none, and the question is relayed to Ty. */

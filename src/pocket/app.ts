@@ -7,14 +7,16 @@ import type { PocketPrefs } from './prefs';
 import type { PocketDevice } from './deviceKey';
 import type { Sound } from './sound';
 
-export type Screen = 'now' | 'talk' | 'thread' | 'today' | 'brains' | 'abilities' | 'phone' | 'checks' | 'yes' | /** v6.8.8.14 s2 */ 'generate' | 'interact' | 'gallery' | 'show';
+export type Screen = 'now' | 'talk' | 'thread' | 'today' | 'brains' | 'abilities' | 'phone' | 'checks' | 'yes' | /** v6.8.8.14 s2 */ 'generate' | 'interact' | 'gallery' | 'show' | /** v6.8.8.14 s3 */ 'files' | 'reviews' | 'review';
 /** Where she sits on each screen. */
-export const SITS: Record<Screen, Altitude> = { now: 'now', talk: 'talk', thread: 'thread', today: 'list', brains: 'list', abilities: 'list', phone: 'list', checks: 'list', yes: 'yes', generate: 'world', interact: 'world', gallery: 'world', show: 'show' };
+export const SITS: Record<Screen, Altitude> = { now: 'now', talk: 'talk', thread: 'thread', today: 'list', brains: 'list', abilities: 'list', phone: 'list', checks: 'list', yes: 'yes', generate: 'world', interact: 'world', gallery: 'world', show: 'show', files: 'list', reviews: 'list', review: 'list' };
 /** The way back from each, by its button. */
-export const BACK: Record<Screen, readonly [Screen, string]> = { now: ['now', 'TIA'], talk: ['now', 'TIA'], thread: ['now', 'TIA'], today: ['now', 'TIA'], brains: ['now', 'TIA'], abilities: ['brains', 'Brains'], phone: ['brains', 'Brains'], checks: ['phone', 'This iPhone'], yes: ['now', 'TIA'], generate: ['now', 'TIA'], interact: ['now', 'TIA'], gallery: ['generate', 'Generate'], show: ['now', 'TIA'] };
+export const BACK: Record<Screen, readonly [Screen, string]> = { now: ['now', 'TIA'], talk: ['now', 'TIA'], thread: ['now', 'TIA'], today: ['now', 'TIA'], brains: ['now', 'TIA'], abilities: ['brains', 'Brains'], phone: ['brains', 'Brains'], checks: ['phone', 'This iPhone'], yes: ['now', 'TIA'], generate: ['now', 'TIA'], interact: ['now', 'TIA'], gallery: ['generate', 'Generate'], show: ['now', 'TIA'], files: ['today', 'Today'], reviews: ['today', 'Today'], review: ['reviews', 'Results'] };
+/** Screens that are opened from several places go back to the one they were opened from. */
+export const FROM: Partial<Record<Screen, Partial<Record<Screen, string>>>> = { files: { today: 'Today', brains: 'Brains' }, reviews: { today: 'Today', brains: 'Brains' }, review: { now: 'TIA', today: 'Today', reviews: 'Results' }, yes: { now: 'TIA', today: 'Today' } };
 export interface Pocket {
   view: PocketView; link: PocketLink; talk: Talk; talking: TalkState; device: PocketDevice;
-  screen: Screen; go: (s: Screen, about?: string) => void; back: () => void; /** the approval the `yes` screen shows */ about: string | null;
+  screen: Screen; go: (s: Screen, about?: string) => void; back: () => void; /** where `back` leads, in words */ backTo: string; /** what the `yes` or the `review` screen shows */ about: string | null;
   prefs: PocketPrefs; /** daylight, by iOS or by him */ day: boolean; setPrefs: (p: Partial<PocketPrefs>) => void; body: TiaBody | null; say: (line: string) => void;
   /** why he was sent to the keyboard */ dictate: string | null; setDictate: (why: string | null) => void;
   makeSound: () => Sound; /** the microphone check hears the voice's events while it runs */ borrowVoice: (f: Talk['voice'] | null) => void;

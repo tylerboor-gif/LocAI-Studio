@@ -62,7 +62,8 @@ export const hubVoice = (): HubVoice | null => voice;
 export interface HubLinkDesk {
   cards(): import('../../hubReviewCard').ReviewCard[]; subscribe(f: () => void): () => void;
   verdict(a: { jobId: string; artifactId: string; revision: number; contentHash: string; action: string; note?: string; remote?: boolean }): Promise<{ ok: boolean; code?: string; reason?: string }>;
-  open(a: { jobId: string; artifactId: string; revision: number; contentHash: string }): Promise<{ html: string; title: string } | { reason: string }>;
+  /** The page itself; with `file`, one of the result's own files as its bytes (v6.8.8.14 s3, A2). */
+  open(a: { jobId: string; artifactId: string; revision: number; contentHash: string; file?: string }): Promise<{ html: string; title: string } | { base64: string; name: string } | { reason: string; code?: 'stale' | 'not-found' }>;
 }
 let desk: HubLinkDesk | null = null;
 const deskListeners = new Set<() => void>();

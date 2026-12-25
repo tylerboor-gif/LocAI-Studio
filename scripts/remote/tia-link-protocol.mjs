@@ -81,6 +81,8 @@ export function canonicalJson(v) {
 /* The exact text each signature covers. The first line keeps a signature given for one thing from standing for another. */
 export const proofText = (nonce, device, epoch) => `${LINK.signing.proof}\n${device}\n${epoch}\n${nonce}`;
 export const approveText = (digest, device) => `${LINK.signing.approve}\n${device}\n${digest}`;
+/** v6.8.8.14 s3 (Gate B): a plain request of a paired phone, which has no line to prove itself on: when, what it asks, and the SHA-256 (hex) of its body. */
+export const requestText = (device, at, route, bodyHash) => `${LINK.signing.request}\n${device}\n${at}\n${route}\n${bodyHash}`;
 /** What an approval's digest is taken of (SHA-256 over its canonical JSON). `shown` is Home's own text (approvals.mjs `shownText`). */
 export const approvalRecord = (a, shown, challenge) => ({ requestId: a.requestId, capabilityId: a.capabilityId, arguments: a.arguments ?? {}, terms: a.terms ?? null, page: a.page ?? null, control: a.control ?? null, shown, challenge });
 /** What the three words are the SHA-256 of: the code he typed, both public keys (base64url of each key's 65 raw bytes) and a fresh

@@ -11,7 +11,8 @@ import { gzipSync } from 'node:zlib';
 import { pocketIcon } from './pocket-icon.mjs';
 
 const GROUND = '#05070f';
-export const POCKET_ENTRIES = Object.freeze({ app: 'src/pocket/main.tsx', ears: 'src/pocket/earsWorklet.ts', sw: 'src/pocket/sw.ts' });
+export const POCKET_ENTRIES = Object.freeze({ app: 'src/pocket/main.tsx', ears: 'src/pocket/earsWorklet.ts', sw: 'src/pocket/sw.ts', /** v6.8.8.14 s3: only when a PDF is opened */ pdf: 'src/pocket/pdf.ts' });
+const PDF_WORKER = 'node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs';
 export const MANIFEST = Object.freeze({
   name: 'TIA', short_name: 'TIA', id: '/remote/', start_url: '/remote/', scope: '/remote/', display: 'standalone', orientation: 'portrait', background_color: GROUND, theme_color: GROUND,
   icons: [{ src: '/remote/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/remote/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/remote/icon-mask-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }],
@@ -20,7 +21,7 @@ const JS = 'text/javascript; charset=utf-8', PNG = 'image/png';
 /** Every file of the app, by its address. `page`: the app's own page. */
 export const POCKET_FILES = Object.freeze({
   '/remote': 'page', '/remote/': 'page', '/pocket': 'page', '/pocket/': 'page',
-  '/remote/app.js': JS, '/remote/app.css': 'text/css; charset=utf-8', '/remote/ears.js': JS, '/remote/sw.js': JS, '/remote/manifest.webmanifest': 'application/manifest+json',
+  '/remote/app.js': JS, '/remote/app.css': 'text/css; charset=utf-8', '/remote/ears.js': JS, '/remote/sw.js': JS, '/remote/pdf.js': JS, '/remote/pdf-worker.mjs': JS, '/remote/manifest.webmanifest': 'application/manifest+json',
   '/remote/icon-180.png': PNG, '/remote/icon-192.png': PNG, '/remote/icon-512.png': PNG, '/remote/icon-mask-512.png': PNG,
 });
 /** What the page may do. Its scripts, styles and pictures are its own; it speaks to this Mac's own address and to no other, so that is named
@@ -38,7 +39,7 @@ export async function bundlePocket({ selfRoot, entries = POCKET_ENTRIES, minify 
     loader: { '.json': 'json' }, define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' } });
   void stop?.();   // its helper process is not kept: the app is packed once
   const file = (name) => out.outputFiles.find((f) => f.path.replace(/\\/g, '/').endsWith(`/${name}`))?.text ?? '';
-  return { app: file('app.js'), css: file('app.css'), ears: file('ears.js'), sw: file('sw.js'), inputs: Object.keys(out.metafile.inputs) };
+  return { app: file('app.js'), css: file('app.css'), ears: file('ears.js'), sw: file('sw.js'), pdf: file('pdf.js'), inputs: Object.keys(out.metafile.inputs) };
 }
 
 export function createPocket({ selfRoot, bundle = () => bundlePocket({ selfRoot }), log = () => {} }) {
@@ -47,7 +48,7 @@ export function createPocket({ selfRoot, bundle = () => bundlePocket({ selfRoot 
   async function make() {
     const b = await bundle(), build = createHash('sha256').update(b.app).update(b.css).update(b.ears).update(b.sw).digest('base64url').slice(0, 12);
     const page = readFileSync(join(selfRoot, 'src/pocket/index.html'), 'utf8').replaceAll('%BUILD%', build), text = (s) => gz(Buffer.from(s, 'utf8'));
-    return { build, files: new Map([['page', text(page)], ['/remote/app.js', text(b.app)], ['/remote/app.css', text(b.css)], ['/remote/ears.js', text(b.ears)], ['/remote/sw.js', text(b.sw.replaceAll('%BUILD%', build))], ['/remote/manifest.webmanifest', text(JSON.stringify(MANIFEST))],
+    return { build, files: new Map([['page', text(page)], ['/remote/app.js', text(b.app)], ['/remote/app.css', text(b.css)], ['/remote/ears.js', text(b.ears)], ['/remote/sw.js', text(b.sw.replaceAll('%BUILD%', build))], ['/remote/pdf.js', text(b.pdf ?? '')], ['/remote/pdf-worker.mjs', gz(readFileSync(join(selfRoot, PDF_WORKER)))], ['/remote/manifest.webmanifest', text(JSON.stringify(MANIFEST))],
       ['/remote/icon-180.png', gz(pocketIcon(180))], ['/remote/icon-192.png', gz(pocketIcon(192))], ['/remote/icon-512.png', gz(pocketIcon(512))], ['/remote/icon-mask-512.png', gz(pocketIcon(512, 0.26))]]) };
   }
   const ready = () => (made ??= make().then((m) => { failed = null; return m; }, (e) => { made = null; failed = String(e?.message ?? e).split('\n')[0].slice(0, 300); log(`[remote] TIA’s iPhone app could not be packed: ${failed}`); throw e; }));

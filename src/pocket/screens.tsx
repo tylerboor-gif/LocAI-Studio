@@ -4,10 +4,13 @@ import { usePocket, lineWords, part, type Pocket } from './app';
 import { fromWords, liveReply, type PocketTurn } from './state';
 import { clock, Hers, HoldToConfirm, Icon, Row, Sure, Top, when, type IconName } from './parts';
 import type { LinkApproval } from '../utils/tai/link/protocol';
+import { cardKey, cardOfJob, waitsForHim } from './review';
 
 /** What waits for him: the cards he may answer here, and what only points at a place on the Mac. A card is said twice by the Mac (as a
  *  card and as a need); it counts once. */
 export const waitingFor = (v: Pocket['view']) => { const elsewhere = v.needs.filter(n => n.kind !== 'approval' || !v.approvals.length); return { cards: v.approvals, elsewhere, count: v.approvals.length + elsewhere.length }; };
+/** A thing of the Hub's that can be looked at here: the result it points at. */
+const resultOf = (v: Pocket['view'], n: { kind: string; target: { id: string } } | undefined) => (n?.kind === 'hub-finished' ? cardOfJob(v.reviews, n.target.id) : null);
 const titleOf = (a: LinkApproval) => a.shown.split('\n')[0] || 'Something of hers';
 const TIER: Record<string, IconName> = { spend: 'cash', send: 'share', delete: 'warn' };
 
@@ -15,7 +18,7 @@ const COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight
 
 /* ── Now ── */
 export function Now() {
-  const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], drag = useRef<{ x: number; y: number } | null>(null), main = useRef<HTMLDivElement>(null), [tall, setTall] = useState(false);
+  const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], made = resultOf(v, other), drag = useRef<{ x: number; y: number } | null>(null), main = useRef<HTMLDivElement>(null), [tall, setTall] = useState(false);
   // With large text the words can be more than the room above her: then they scroll, and a swipe there is a scroll.
   useLayoutEffect(() => { const e = main.current; if (!e) return; const look = () => setTall(e.scrollHeight > e.clientHeight + 1); look(); if (typeof ResizeObserver === 'undefined') return; const r = new ResizeObserver(look); r.observe(e); for (const c of e.children) r.observe(c); return () => r.disconnect(); });
   const next = v.today[0], busyMac = ready && v.floor.holder === 'mac' && ['listening', 'transcribing'].includes(v.visual);
@@ -26,7 +29,7 @@ export function Now() {
     <h1 className="sr">TIA</h1><div className={`now-main ${tall ? 'tall' : ''}`} ref={main}><Hers className="hello">{line}</Hers>
     {l.why ? <p className="why" role="status">{l.why}{l.removed ? <button type="button" className="pill" onClick={() => go('phone')}>This iPhone</button> : null}</p> : null}
     {ready && first ? <button type="button" className="need" onClick={() => go('yes', first.requestId)}><b>{titleOf(first)}</b><span>{first.macOnly ? 'Look at it here, answer it on your Mac' : 'Look, then say yes or no'}</span><Icon name="go" /></button>
-      : ready && other ? <button type="button" className="need" onClick={() => go('today')}><b>{other.line}</b><span>Open it on your Mac</span><Icon name="go" /></button> : null}
+      : ready && other ? <button type="button" className="need" onClick={() => { if (made) go('review', cardKey(made)); else go('today'); }}><b>{other.line}</b><span>{made ? 'Look at it here' : 'Open it on your Mac'}</span><Icon name="go" /></button> : null}
     {ready ? <p className="after">{next ? `${next.kind === 'yours' ? 'On your list' : next.kind === 'hers' ? 'On mine' : 'Noted'}: ${next.line}` : busyMac ? 'Your Mac is listening to you now.' : v.errands.length ? `I’m on: ${v.errands[0]!.line}` : ''}</p> : null}</div>
     <button type="button" className="side l" onClick={() => go('generate')}><i aria-hidden="true" />Generate</button><button type="button" className="side r" onClick={() => go('interact')}>Interact<i aria-hidden="true" /></button>
     <div className="limb">
@@ -103,10 +106,11 @@ const NEED_ICON: Record<string, IconName> = { 'hub-decision': 'brain', 'hub-fini
 export function Today() {
   const p = usePocket(), { view: v } = p, w = waitingFor(v), ready = v.line.state === 'ready', [closing, setClosing] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [undone, setUndone] = useState<Record<string, string>>({});
   const act = async (id: string, f: () => Promise<{ ok: boolean; reason?: string }>, done?: string) => { setBusy(id); const a = await f(); setBusy(null); if (!a.ok) p.say(a.reason ?? 'Your Mac did not do that.'); else if (done) setUndone(x => ({ ...x, [id]: done })); };
-  const s = v.sleep, notices = [...v.notices].reverse().slice(0, 6);
+  const waits = v.reviews.filter(waitsForHim).length, s = v.sleep, notices = [...v.notices].reverse().slice(0, 6);
   return <section className="view list" data-view="today"><Top title="Today" back={p.back} /><div className="scroll">
     {!ready ? <p className="why">{v.home ? 'This is how it stood when the line broke.' : 'Your day is on your Mac. It’s here when the line is.'}</p> : null}
-    {w.count ? <><h2>Needs you</h2>{w.cards.map(a => <Row key={a.requestId} icon={TIER[a.tier] ?? 'shield'} tone="warn" title={titleOf(a)} sub={a.macOnly ? 'Answered on your Mac' : 'You can say yes here'} end={<Icon name="go" />} onClick={() => p.go('yes', a.requestId)} />)}{w.elsewhere.map(n => <Row key={n.id} icon={NEED_ICON[n.kind] ?? 'note'} tone="warn" title={n.line} sub={`Open it on your Mac · since ${when(n.at)}`} />)}</> : null}
+    {w.count ? <><h2>Needs you</h2>{w.cards.map(a => <Row key={a.requestId} icon={TIER[a.tier] ?? 'shield'} tone="warn" title={titleOf(a)} sub={a.macOnly ? 'Answered on your Mac' : 'You can say yes here'} end={<Icon name="go" />} onClick={() => p.go('yes', a.requestId)} />)}{w.elsewhere.map(n => { const c = resultOf(v, n); return <Row key={n.id} icon={NEED_ICON[n.kind] ?? 'note'} tone="warn" title={n.line} sub={`${c ? 'Look at it here' : 'Open it on your Mac'} · since ${when(n.at)}`} end={c ? <Icon name="go" /> : null} onClick={c ? () => p.go('review', cardKey(c)) : undefined} />; })}</> : null}
+    <h2>On your Mac</h2><Row icon="note" title="Files" sub="What is on your Shelf, to read here" end={<Icon name="go" />} onClick={() => p.go('files')} /><Row icon="check" title="Results" sub={waits ? `${waits} for you to judge` : 'What the Hub made'} end={<Icon name="go" />} onClick={() => p.go('reviews')} />
     <h2>What I’m doing</h2>{v.errands.length ? v.errands.map(e => closing === e.id ? <Sure key={e.id} ask={`Stop this: “${e.line}”?`} yes="Stop it" onYes={() => { setClosing(null); void act(e.id, () => p.link.send('errand.close', { errandId: e.id })); }} onNo={() => setClosing(null)} /> : <Row key={e.id} icon="mac" title={e.line} sub={e.state ? e.state.charAt(0).toUpperCase() + e.state.slice(1).replace(/-/g, ' ') : undefined} end={<button type="button" className="undo" disabled={busy === e.id || !ready} onClick={() => setClosing(e.id)}>Stop</button>} />) : <p className="none">Nothing on the go.</p>}
     <h2>On the list</h2>{v.today.length ? v.today.map(x => <Row key={x.id} icon={x.kind === 'yours' ? 'person' : x.kind === 'hers' ? 'check' : 'note'} title={x.line} sub={`${x.kind === 'yours' ? 'Yours' : x.kind === 'hers' ? 'Hers' : 'She noted it'}${x.at ? ` · ${when(x.at)}` : ''}`} />) : <p className="none">Nothing open.</p>}
     {notices.length ? <><h2>From TIA</h2>{notices.map(n => <Row key={n.id} icon="note" title={n.text} sub={when(n.at)} />)}</> : null}
@@ -121,10 +125,10 @@ export function Yes() {
   const p = usePocket(), { view: v } = p, a = v.approvals.find(x => x.requestId === p.about) ?? null, [it, keep] = useState<LinkApproval | null>(a), [busy, setBusy] = useState(false), [why, setWhy] = useState<string | null>(null), [said, setSaid] = useState<'yes' | 'no' | null>(null);
   if (a && a !== it) keep(a);   // what he was reading stays on the screen when it ends
   const end = it ? v.settled[it.requestId] : null, ready = v.line.state === 'ready';
-  if (!it || (!a && !busy)) return <section className="view yes" data-view="yes"><Top title="Already handled" big={false} back={p.back} /><div className="sheet"><Hers>{said === 'yes' && end?.outcome === 'approved' ? 'Done. Thank you, boss.' : said === 'no' ? 'All right, I won’t.' : 'That’s already handled.'}</Hers><p>{end ? { approved: `It was approved${end.by ? ` by ${end.by}` : ''}.`, declined: `It was declined${end.by ? ` by ${end.by}` : ''}.`, expired: 'It waited too long, so it was not done.', gone: 'It is no longer waiting.' }[end.outcome] ?? '' : 'It is no longer waiting for you.'}</p><button type="button" className="act" onClick={p.back}>Good</button></div></section>;
+  if (!it || (!a && !busy)) return <section className="view yes" data-view="yes"><Top title="Already handled" big={false} back={p.back} backTo={p.backTo} /><div className="sheet"><Hers>{said === 'yes' && end?.outcome === 'approved' ? 'Done. Thank you, boss.' : said === 'no' ? 'All right, I won’t.' : 'That’s already handled.'}</Hers><p>{end ? { approved: `It was approved${end.by ? ` by ${end.by}` : ''}.`, declined: `It was declined${end.by ? ` by ${end.by}` : ''}.`, expired: 'It waited too long, so it was not done.', gone: 'It is no longer waiting.' }[end.outcome] ?? '' : 'It is no longer waiting for you.'}</p><button type="button" className="act" onClick={p.back}>Good</button></div></section>;
   const [head, ...rest] = it.shown.split('\n'), kind = { send: 'sends something', delete: 'deletes something', spend: 'spends money' }[it.tier as string] ?? 'is not on this phone’s list';
   const answer = async (yes: boolean) => { setBusy(true); setWhy(null); const r = yes ? await p.link.approve(it) : await p.link.decline(it.requestId); setBusy(false); if (r.ok) { setSaid(yes ? 'yes' : 'no'); p.body?.ripple(); } else if (r.code !== 'already-settled' && r.code !== 'gone') setWhy(r.reason ?? 'Your Mac did not take that.'); };
-  return <section className="view yes" data-view="yes"><Top title="TIA needs your yes" big={false} back={p.back} /><div className="sheet">
+  return <section className="view yes" data-view="yes"><Top title="TIA needs your yes" big={false} back={p.back} backTo={p.backTo} /><div className="sheet">
     <Hers>{it.macOnly ? 'This one is for your Mac.' : 'Here’s exactly what I’d do.'}</Hers>
     <h2>{head}</h2>
     {rest.length ? <dl className="terms">{rest.map((l, i) => { const at = l.indexOf(': '), deep = /^\s/.test(l); return at > 0 ? <div key={i} className={deep ? 'deep' : ''}><dt>{l.slice(0, at).trim()}</dt><dd>{l.slice(at + 2)}</dd></div> : <div key={i}><dt>{l.trim()}</dt><dd /></div>; })}</dl> : null}

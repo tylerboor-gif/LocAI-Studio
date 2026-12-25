@@ -125,11 +125,11 @@ export async function checkNotices(o: { registration?: () => Promise<Reg | null>
   if (p !== 'granted') return { verdict: 'fail', line: 'Notices are not allowed. You can change that in Settings › Notifications › TIA.', facts };
   try { await reg.showNotification('TIA', { body: 'This is what a notice from TIA looks like', tag: 'phone-check', icon: '/remote/icon-192.png', data: { id: 'phone-check' } }); facts.push(['Shown', 'yes, iOS took it']); } catch (e) { return { verdict: 'fail', line: 'iOS did not take the notice.', facts: [...facts, ['Shown', named(e)]] }; }
   try { facts.push(['Already subscribed', (await reg.pushManager?.getSubscription()) ? 'yes' : 'no']); } catch (e) { facts.push(['Already subscribed', named(e)]); }
-  return reg.pushManager ? { verdict: 'pass', line: 'A notice was shown. Did you see it? Session 3 can send them from your Mac.', facts } : { verdict: 'unknown', line: 'A notice was shown by the phone itself, but your Mac could not send one here.', facts };
+  return reg.pushManager ? { verdict: 'pass', line: 'A notice was shown. Did you see it? Turn on Notices in This iPhone, and your Mac sends them too.', facts } : { verdict: 'unknown', line: 'A notice was shown by the phone itself, but your Mac could not send one here.', facts };
 }
 
 /** What he copies out for the next session. */
 export const CHECK_NAMES = ['Home Screen microphone', 'Passkey (Face ID)', 'Wi-Fi to cellular', 'Sealed preview', 'Notices'] as const;
 export function reportText(results: Array<CheckResult | null>, about: Array<[string, string]>): string {
-  return ['TIA phone checks (v6.8.8.14 session 2)', ...about.map(([k, v]) => `${k}: ${v}`), ...CHECK_NAMES.flatMap((n, i) => { const r = results[i]; return ['', `${i + 1}. ${n}: ${r ? r.verdict.toUpperCase() : 'NOT RUN'}`, ...(r ? [r.line, ...r.facts.map(([k, v]) => `   ${k}: ${v}`)] : [])]; })].join('\n');
+  return ['TIA phone checks (v6.8.8.14)', ...about.map(([k, v]) => `${k}: ${v}`), ...CHECK_NAMES.flatMap((n, i) => { const r = results[i]; return ['', `${i + 1}. ${n}: ${r ? r.verdict.toUpperCase() : 'NOT RUN'}`, ...(r ? [r.line, ...r.facts.map(([k, v]) => `   ${k}: ${v}`)] : [])]; })].join('\n');
 }

@@ -7,8 +7,15 @@ import { randomBytes } from 'node:crypto';
 import { LINK } from './tia-link-protocol.mjs';
 import { sealPage } from './sealed-lockdown.mjs';
 
-const TYPES = { txt: 'text/plain; charset=utf-8', text: 'text/plain; charset=utf-8', md: 'text/plain; charset=utf-8', markdown: 'text/plain; charset=utf-8', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
-export const typeOfFile = (name) => TYPES[/\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase()] ?? 'application/octet-stream';
+const PLAIN = 'text/plain; charset=utf-8';
+/* v6.8.8.14 s3 (A1, A2): what the phone may read there, by the name alone. Anything a page or a program is made of is plain text here, never run: a file of
+   the Hub's with a page in it opens as its words, and only a sealed result (`run`) opens as a page. */
+const TYPES = { txt: PLAIN, text: PLAIN, md: PLAIN, markdown: PLAIN, csv: PLAIN, tsv: PLAIN, json: PLAIN, jsonl: PLAIN, yaml: PLAIN, yml: PLAIN, toml: PLAIN, xml: PLAIN, svg: PLAIN, html: PLAIN, htm: PLAIN, css: PLAIN, js: PLAIN, mjs: PLAIN, jsx: PLAIN, ts: PLAIN, tsx: PLAIN, py: PLAIN, sh: PLAIN, sql: PLAIN, swift: PLAIN, log: PLAIN,
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', heic: 'image/heic', pdf: 'application/pdf', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document' };
+const endOf = (name) => /\.([a-z0-9]+)$/i.exec(name)?.[1]?.toLowerCase() ?? '';
+export const typeOfFile = (name) => TYPES[endOf(name)] ?? 'application/octet-stream';
+/** How the phone shows it: markdown, text, image, pdf, word, or other (iOS opens that one). */
+export const kindOfFile = (name) => { const e = endOf(name), t = typeOfFile(name); return e === 'md' || e === 'markdown' ? 'markdown' : t === PLAIN ? 'text' : t.startsWith('image/') ? 'image' : e === 'pdf' ? 'pdf' : e === 'docx' ? 'word' : 'other'; };
 /** The frame a finished page runs in: its own scripts and styles, nothing else; no network, no page in it, no form that goes anywhere, no
  *  camera or microphone. X-Frame-Options is left out for this one answer only, or the frame could not show it.
  *  v6.8.8.14 s2 (Gate 0.1): what a header can say against WebRTC is said (`Connection-Allowlist` holds in Chromium 152 and later, `webrtc 'block'`
