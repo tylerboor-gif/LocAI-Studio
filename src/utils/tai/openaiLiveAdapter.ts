@@ -37,11 +37,11 @@ export const launcherLiveSession = (getKey: () => string | undefined, fetchImpl:
   try {
     r = await fetchImpl('/launcher/tai/openai/live-session', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, signal,
       body: JSON.stringify({ purpose: 'tai-live-session', audioEgressConsent: true, ...ask, ...(getKey() ? { apiKey: getKey() } : {}) }) });
-  } catch (e) { if (signal.aborted) throw e; throw new TaiBrokerError('launcher', 'The LocAI launcher is not reachable. Restart LocAI (npm run dev); nothing was sent to OpenAI.'); }
+  } catch (e) { if (signal.aborted) throw e; throw new TaiBrokerError('launcher', 'The LocAI launcher did not answer. Restart LocAI (npm run dev). If it had already asked OpenAI for a session, that session is billed for 15 seconds.'); }
   const b = await r.json().catch(() => null) as { kind?: string; sessionId?: string; sdp?: string; error?: string; maybeMade?: boolean } | null;
   if (r.ok && typeof b?.sessionId === 'string' && typeof b.sdp === 'string') return { sessionId: b.sessionId, sdp: b.sdp };
   const kind = KINDS.find(k => k === b?.kind);
-  if (!kind) throw new TaiBrokerError('launcher', `The LocAI launcher did not answer (HTTP ${r.status}). Restart LocAI; nothing was sent to OpenAI.`, r.status);
+  if (!kind) throw new TaiBrokerError('launcher', `The LocAI launcher did not answer (HTTP ${r.status}). Restart LocAI.`, r.status);
   throw Object.assign(new TaiBrokerError(kind, b?.error ?? `GPT Live is not available (HTTP ${r.status}).`, r.status), b?.maybeMade === true ? { maybeMade: true } : {});
 };
 export type LiveReadiness = { state: 'ready' | 'launcher-offline' | 'credential-missing'; reason?: string };

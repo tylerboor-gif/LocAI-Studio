@@ -20,6 +20,7 @@
 //   · Spend: metered, never limited (paidBudget): each request through the inference broker (the request trace and its receipt) and
 //     noted on the paid spend ledger as an errand (the top-bar chip, the Global Ledger), with the model, also when it is stopped.
 // What comes back is a short summary for her to say, the run's record (steps, provider, where it stopped), never page data.
+import { turnOfSignal } from '../origin/turnOrigin';   // v6.8.8.13 s5 (Gate 0)
 import { dispatchCapability } from '../capabilities/dispatch';
 import { nativeInvoke, browserEndTask } from '../nativeClient';
 import { newBrowserTaskId } from './browserTask';
@@ -171,12 +172,12 @@ export async function runWebErrand(req: WebErrandRequest, ctx: { signal?: AbortS
   } catch (e) {
     /* v6.8.8.13 s3 (Gate 0.2): what the errand cost before it ended, Stop included; not the $0 it was booked at. */
     const early = endedEarly(trace.actionId); usd = early ? early.usd : usd;
-    if (early) noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand' });
+    if (early) noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand', turn: turnOfSignal(ctx.signal) });
     if ((e as Error)?.name === 'AbortError') throw e;
     if (driver.paused) return { ok: true, said: sayPause(driver.paused, site), state: 'paused', pause: driver.paused, steps: driver.steps, url: driver.url, provider: m.provider, model: m.id, usd, taskId };
     return { ok: false, said: `The errand on ${site} stopped: ${String((e as Error)?.message ?? e).slice(0, 160)}. Nothing past it was done.`, state: 'failed', steps: driver.steps, url: driver.url, provider: m.provider, model: m.id, usd, taskId };
   }
-  noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand' });
+  noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand', turn: turnOfSignal(ctx.signal) });
   if (driver.paused) return { ok: true, said: sayPause(driver.paused, site), state: 'paused', pause: driver.paused, steps: driver.steps, url: driver.url, provider: m.provider, model: m.id, usd, taskId };
   void browserEndTask(taskId).catch(() => undefined);
   const words = said.replace(/\s+/g, ' ').trim().slice(0, 900);

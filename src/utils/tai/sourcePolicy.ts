@@ -55,7 +55,9 @@ export function effectiveRestrictions(history: readonly TaiTurnV1[], o: { paid?:
     // v6.8.8.7 s5 (F1): for the paid lane, a reply the paid brain itself wrote was packed through this same policy, so it
     // was sent nothing withheld and inherits nothing; what it saw was already the paid brain's to see.
     const paidWrote = !!o.paid && t.role === 'assistant' && t.route?.deepBrain === 'paid';
-    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' && !paidWrote ? [...seen] : [];
+    // v6.8.8.13 s5: a carried turn's marks were worked out in its own conversation (memory/thread.ts), lineage included; the carried summary before it
+    // stands for the whole of that conversation and says nothing about this one turn.
+    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' && !paidWrote && !t.id.startsWith('carried') ? [...seen] : [];
     const all = [...new Set([...own, ...lineage])];
     out.set(t.id, all);
     for (const r of own) seen.add(r);

@@ -157,6 +157,10 @@ await provesAsync({ ...C, id: 'v68813.s5.panel_a_phones_own_brain', sourceRef: '
   await panel(view({ devices: BASE.devices.map(d => (d.id === 'dev-keyed' ? { ...d, brain: 'Made-up Paid' } : d)) }), async h => {
     const line = (id: string) => h.querySelector(`[data-remote-device="${id}"] [data-remote-device-brain]`);
     assert.match(line('dev-keyed')!.textContent!, /Made-up Paid/); assert.equal(line('dev-old'), null);
+    // v6.8.8.13 s5: a phone's turn carries the conversation before it, the Mac's messages included, so the line says so and no longer
+    // says that what is said here does not go.
+    assert.equal(line('dev-keyed')!.textContent, 'Its own messages go to Made-up Paid, with the conversation before them, within the daily limit. The brain you chose here stays as it is.');
+    assert.doesNotMatch(h.textContent!, /Yours here do not/);
     named(h);
   });
 });

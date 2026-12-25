@@ -15,6 +15,7 @@
 //     Hub › Global Ledger has every row.
 //   · Her prompt is the private cloud's own (qwenResponder.ts transport `paid`): persona, memory pack, turns, working line,
 //     what LocAI read; L2 decides what of it the paid brain may see.
+import { turnOfSignal } from '../origin/turnOrigin';   // v6.8.8.13 s5 (Gate 0)
 import { takePicture, pictureFacts, type CloudPicture } from '../senses/cloudPicture';   // v6.8.8.10 s3 (Gate C2)
 import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
 import { paidCardStandingNote } from './paidBrainPrefs';   // v6.8.8.10 s5 (Z0.2)
@@ -183,7 +184,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
       };
       const used = new Map<string, number>(), use = (t: string, n = 1) => used.set(t, (used.get(t) ?? 0) + n);
       let booked = false;   // one row a call, whatever ends it; a lesson's cost is a lesson row (N3)
-      const book = (usd: number | null) => { if (booked) return; booked = true; noteSpend(usd, { conversation: body.spendAs === 'lesson' ? null : body.conversation ?? null, model: m.id, what: body.spendAs === 'lesson' ? 'lesson' : 'answer' }); };
+      const book = (usd: number | null) => { if (booked) return; booked = true; noteSpend(usd, { conversation: body.spendAs === 'lesson' ? null : body.conversation ?? null, model: m.id, what: body.spendAs === 'lesson' ? 'lesson' : 'answer', turn: turnOfSignal(signal) }); };
       try {
         let receipt: PaidReceipt;
         try {
@@ -284,7 +285,7 @@ export async function paidAsk(system: string, prompt: string, signal: AbortSigna
   if (!ready.ready) throw new Error(ready.reason);
   const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
   const low = m.levels.includes('low') ? 'low' : m.defaultLevel;
-  const book = (usd: number | null) => noteSpend(usd, { conversation: conversation ?? null, model: m.id, what: 'query' });
+  const book = (usd: number | null) => noteSpend(usd, { conversation: conversation ?? null, model: m.id, what: 'query', turn: turnOfSignal(signal) });
   const early = (e: unknown): never => { const had = endedEarly(trace.actionId); if (had) book(had.usd); throw e; };   // v6.8.8.13 s3 (Gate 0.2)
   if (m.provider === 'gemini') {
     const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: 1024, signal, identity: { singleShot: true }, trace }).catch(early);

@@ -28,7 +28,7 @@ put('server/s.ts', 'export const port = () => 1;\n');
 put('package.json', '{"name":"made-up","scripts":{"go":"echo"}}\n');
 put('README.md', '# Made up\n');
 /* forbidden */
-const FORBIDDEN = ['.env', '.env.local', 'scripts/.env', 'scripts/keys.env', 'src/x.env', 'src/id_rsa', 'docs/secrets.json', 'scripts/made.pem', '.locai/tai/x.json', '.git/config',
+const FORBIDDEN = ['.env', '.env.local', 'scripts/.env', 'scripts/keys.env', 'src/x.env', 'src/id_rsa', 'docs/secrets.json', 'scripts/made.pem', 'scripts/service-account.json', 'src/service-account-prod.json', '.locai/tai/x.json', '.git/config',
   'node_modules/p/index.js', 'src/node_modules/p/index.ts', 'src/.hidden.ts', 'src/.cache/c.ts', 'tests/t.ts', 'notes.txt', 'dist/d.js'];
 for (const f of FORBIDDEN) put(f, `const ${MARK} = "${MARK} ${f}";\n`);
 const outside = join(base, 'outside.ts'); writeFileSync(outside, `const ${MARK} = "outside";\n`);
@@ -140,11 +140,11 @@ test('of two lines that match as well, search opens on the one that declares the
 test('a folder he added himself is read in full, but for hidden files, secrets and links that leave it', () => {
   const own = join(base, 'own');
   put('lib/m.ts', 'export function ownThing() {}\n', own); put('tests/t.ts', 'export const t = () => 1;\n', own);
-  for (const f of ['.env', 'config/.env', 'config/prod.env', 'keys/server.key', '.hidden/h.ts', 'node_modules/p/i.js', 'credentials.json']) put(f, `const ${MARK} = 1;\n`, own);
+  for (const f of ['.env', 'config/.env', 'config/prod.env', 'keys/server.key', '.hidden/h.ts', 'node_modules/p/i.js', 'credentials.json', 'service-account.json', 'keys/service-account-prod.json']) put(f, `const ${MARK} = 1;\n`, own);
   symlinkSync(outside, join(own, 'lib/out.ts')); symlinkSync('../.env', join(own, 'lib/link.ts')); symlinkSync('m.ts', join(own, 'lib/in.ts'));
   const root = { id: 'root1', label: 'Own', path: own, self: false };
   for (const p of ['lib/m.ts', 'tests/t.ts', 'lib/in.ts']) assert.equal(read(p, {}, root).code, 200, p);
-  for (const p of ['.env', 'config/.env', 'config/prod.env', 'keys/server.key', '.hidden/h.ts', 'node_modules/p/i.js', 'credentials.json', 'lib/out.ts', 'lib/link.ts', '../outside.ts', '/etc/passwd']) assert.ok([403, 415].includes(read(p, {}, root).code), `${p}: ${read(p, {}, root).code}`);
+  for (const p of ['.env', 'config/.env', 'config/prod.env', 'keys/server.key', '.hidden/h.ts', 'node_modules/p/i.js', 'credentials.json', 'service-account.json', 'keys/service-account-prod.json', 'lib/out.ts', 'lib/link.ts', '../outside.ts', '/etc/passwd']) assert.ok([403, 415].includes(read(p, {}, root).code), `${p}: ${read(p, {}, root).code}`);
   assert.doesNotMatch(JSON.stringify(ask('index-search', { q: MARK }, root).body.hits), new RegExp(`${MARK} = `));
 });
 

@@ -10,6 +10,7 @@ import { ZERO_EGRESS_CODE, ZERO_EGRESS_UNREADABLE } from './zero-egress.mjs';
 
 const BODY_KEYS = Object.freeze(['purpose', 'apiKey', 'audioEgressConsent', 'capMs', 'sdp', 'persona', 'voice', 'eagerness', 'tools']);
 const SDP_MAX = 64 * 1024;
+const NEVER_REACHED = Object.freeze(['ECONNREFUSED', 'ENOTFOUND', 'EAI_AGAIN', 'ENETUNREACH', 'EHOSTUNREACH', 'UND_ERR_CONNECT_TIMEOUT']);
 /** The longest session he can choose (as Gemini Live's). LocAI stops it there; OpenAI is not told of a limit. */
 const CAP_MAX_MS = 5 * 60_000;
 const keyOk = (k) => typeof k === 'string' && !!k.trim() && k.length <= 4096 && !/[\r\n]/.test(k);
@@ -49,7 +50,9 @@ export function createOpenaiLiveBroker({ fetchImpl = fetch, now = () => Date.now
       // Vault says itself that it never sent. A call that ran out of time may have reached OpenAI, and a session made is billed: `maybeMade`.
       if (e?.requestSent === false) return refuse(502, { kind: 'transport', error: `${e.message} Nothing was sent to OpenAI.` });
       if (late.aborted) return refuse(502, { kind: 'transport', maybeMade: true, error: 'OpenAI did not answer in 15 seconds. If a session was made there, it is billed for 15 seconds.' });
-      return refuse(502, { kind: 'transport', error: `LocAI could not reach OpenAI (${e?.name ?? 'network error'}).` });
+      // A connection that was never made asked for nothing; one that was made and then lost may have.
+      if (NEVER_REACHED.includes(e?.cause?.code)) return refuse(502, { kind: 'transport', error: `LocAI could not reach OpenAI (${e.cause.code}). Nothing was sent.` });
+      return refuse(502, { kind: 'transport', maybeMade: true, error: 'The connection to OpenAI was lost before it answered. If a session was made there, it is billed for 15 seconds.' });
     }
     const raw = await r.json().catch(() => null);
     if (!r.ok) {

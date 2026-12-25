@@ -418,10 +418,13 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     }
     if (!get && p === 'outbox') {
       const t = turns.get(clean(body.id, 40));
+      // `spentUsd`: what the reply cost; null: billed, and nobody knows how much; not named: nothing was billed.
+      const cost = body.spentUsd === null ? null : Number.isFinite(body.spentUsd) ? Number(body.spentUsd) + PHONE_HOLD_USD * Math.min(20, Math.max(0, Math.round(Number(body.unpriced) || 0))) : undefined;
+      // v6.8.8.13 s5: her reply was still being written when the phone was answered (`open`): what it cost comes now, once.
+      if (t?.costOpen && body.cost === true) { t.costOpen = false; settleHeld(t, cost); json(200, { ok: true }); return true; }
       if (!t || t.status !== 'running') { json(409, { error: 'That remote turn is no longer running.' }); return true; }
       const status = ['answered', 'refused', 'failed', 'cancelled'].includes(body.status) ? body.status : 'failed';
-      // `spentUsd`: what the reply cost; null: billed, and nobody knows how much; not named: nothing was billed.
-      settleHeld(t, body.spentUsd === null ? null : Number.isFinite(body.spentUsd) ? Number(body.spentUsd) + PHONE_HOLD_USD * Math.min(20, Math.max(0, Math.round(Number(body.unpriced) || 0))) : undefined);
+      if (body.open === true) t.costOpen = true; else settleHeld(t, cost);   // open: what was held stays held; `prune` counts it if nothing more is heard
       Object.assign(t, { status, reply: body.reply == null ? null : String(body.reply).slice(0, 8000), reason: body.reason == null ? null : clean(body.reason, 300), doneAt: now() });
       json(200, { ok: true }); return true;
     }

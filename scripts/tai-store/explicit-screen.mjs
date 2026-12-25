@@ -23,11 +23,16 @@ export function explicitOnly(text) {
 const PRIVATE_REF = /^(restricted:session|mail[:-]|source:mail)/;
 /** Learned from Mail, or the summary of a conversation that read a private source (the noticer's mark). Pure. */
 export const privateSourced = (m) => (m?.sourceRefs ?? []).some(r => PRIVATE_REF.test(String(r)));
+/** v6.8.8.13 s5 (Gate A): the summary of a conversation in which she answered from LocAI's own source. The model on this Mac and the private cloud
+ *  may read it as any other; a paid brain only while it may see that source (recallPast.ts), so it stays off the note and the Briefing Card,
+ *  which every brain reads. */
+export const OWN_SOURCE_REF = 'paid-off:locaiCode';
+export const ownSourced = (m) => (m?.sourceRefs ?? []).includes(OWN_SOURCE_REF);
 /** v6.8.7.4 D3, one rule for the note, the Briefing Card and what a cloud's recall_past is given (moved here in v6.8.8.11 s4
  *  so the launcher reads it too): a memory may go there when it is not deleted, not LocAI's own action record, not learned
  *  from a test run, not explicit-only (by its category or its words) and not from a private source. Pure. */
 export function noteEligible(m) {
   if (m.deletedAt || m.kind === 'handover' || m.source === 'tai-verified' || m.testRun || !String(m.text ?? '').trim()) return false;
   if (m.category && EXPLICIT_ONLY_CATEGORIES.includes(m.category)) return false;
-  return !explicitOnly(m.text) && !privateSourced(m);
+  return !explicitOnly(m.text) && !privateSourced(m) && !ownSourced(m);
 }

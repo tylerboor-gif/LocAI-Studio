@@ -49,12 +49,13 @@ export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null
   return paid ? (typeof paid.costUsd === 'number' && Number.isFinite(paid.costUsd) ? paid.costUsd : null) : undefined;
 }
 
-/** Everything a phone's message was billed for: her answer, and what she looked up for it (its rows in her spend, by its conversation). */
-function spentSince(from: number, conversation: string | null, reply: number | null | undefined, /** a paid reply is still being written: it will be billed, and nobody knows how much */ unfinished = false): { spentUsd?: number | null; unpriced?: number } {
-  const rows = conversation ? paidSpendRows().filter(r => r.at >= from && r.conversation === conversation) : [];
-  if (!rows.length) return unfinished ? { spentUsd: null } : reply === undefined ? {} : { spentUsd: reply };
+/** Everything a phone's message was billed for: her answer, and what she looked up for it. Its rows in her spend, by its turn; a row that names no
+ *  turn, by its time and conversation. v6.8.8.13 s5: by time alone a message was charged for the one before it, whose call ended after it began. */
+function spentOn(turnId: string, from: number, conversation: string | null, reply: number | null | undefined): { spentUsd?: number | null; unpriced?: number } {
+  const rows = paidSpendRows().filter(r => (r.turn ? r.turn === turnId : !!conversation && r.at >= from && r.conversation === conversation));
+  if (!rows.length) return reply === undefined ? {} : { spentUsd: reply };
   const known = rows.filter(r => typeof r.usd === 'number' && Number.isFinite(r.usd));
-  return { spentUsd: known.reduce((n, r) => n + r.usd!, 0), unpriced: rows.length - known.length + (unfinished ? 1 : 0) };
+  return { spentUsd: known.reduce((n, r) => n + r.usd!, 0), unpriced: rows.length - known.length };
 }
 /* The number of the last Stop that came over TIA Link. Cause: the long poll forgot what it had seen while it rested, so a Stop sent in the
    second after the line broke was taken for an old one and stopped nothing. */
@@ -69,6 +70,8 @@ const phonesBrain = (item: Item): { paid?: PaidChoice } => {
   try { return { paid: admitPaidChoice({ ...chosen, tools: (tools ?? []).filter(t => mac?.tools?.includes(t)), ...(fast && mac?.fast ? { fast: true } : {}) }) }; } catch { return {}; }
 };
 
+/** How long the cost of a reply that outlived its phone is waited for (the launcher forgets a message after ten minutes), and how often it is looked at. */
+const COST_WAIT_MS = 7 * 60_000, COST_LOOK_MS = 500;
 /** Runs one phone's message through TIA's normal typed path and posts what came of it. */
 export function createRemoteRunner(d: RunnerDeps) {
   const f: Fetch = d.fetchImpl ?? ((...a) => fetch(...a));
@@ -138,12 +141,20 @@ export function createRemoteRunner(d: RunnerDeps) {
       const out = await d.submit(item.text, origin);
       if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
-      const reply = await replyFor(out.turnId, out.done, item.id), now = d.session(), hers = replyTo(out.turnId);
+      const turnId = out.turnId, reply = await replyFor(turnId, out.done, item.id), conversation = d.session().sessionId ?? null;
+      const cost = () => spentOn(turnId, from, conversation, spentOfReply(replyTo(turnId), d.session().mode));
       /* v6.8.8.13 s5. Cause: after two minutes the phone is told she did not finish, and the $0.25 held for the message was given back, while the
-         paid call went on and was billed: a phone could pass its daily limit with slow answers. */
-      const unfinished = !!paidChoiceFor({ turnId: out.turnId }) && (!hers || (hers.textCompletedAt == null && hers.responseId === now.activeResponseId));
-      const spent = spentSince(from, now.sessionId ?? null, spentOfReply(hers, now.mode), unfinished);
-      await post('outbox', reply != null ? { id: item.id, status: 'answered', reply, ...spent } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.', ...spent });
+         paid call went on and was billed: a phone could pass its daily limit with slow answers. The hold now stays (`open`) until the reply is
+         over, and what it cost is sent then. A line that ends first leaves the hold to the launcher, which counts it. */
+      const over = () => { const s = d.session(), r = replyTo(turnId); return (s.sessionId ?? null) !== conversation || (!!r && (r.textCompletedAt != null || r.responseId !== s.activeResponseId)); };
+      const open = !!paidChoiceFor({ turnId }) && !over(), told = open ? { open: true } : cost();
+      await post('outbox', reply != null ? { id: item.id, status: 'answered', reply, ...told } : { id: item.id, status: 'failed', reason: 'TIA did not finish a reply in time.', ...told });
+      if (open) void (async () => {
+        const until = Date.now() + COST_WAIT_MS;
+        while (!stopped && !over() && Date.now() < until) await pause(COST_LOOK_MS);
+        await pause(COST_LOOK_MS);   // its row is written as the call ends, beside its last words
+        if (over()) await post('outbox', { id: item.id, cost: true, ...cost() });
+      })().catch(() => undefined);
     } catch (e) {
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
     } finally { running.delete(item.id); stopSoon.delete(item.id); setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends

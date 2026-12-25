@@ -34,6 +34,9 @@ export function closeTurnOrigin(turnId: string): void { const e = byTurn.get(tur
 /** The adapter's per-turn abort signal belongs to that turn (most turn-bound dispatches carry the signal). */
 export function bindSignalToTurn(signal: AbortSignal | undefined, turnId: string | undefined): void { if (signal && turnId) bySignal.set(signal, turnId); }
 
+/** The turn a request's signal belongs to, whoever began it; undefined when nobody bound it. */
+export const turnOfSignal = (signal: AbortSignal | undefined): string | undefined => (signal ? bySignal.get(signal) : undefined);
+
 export interface ResolvedOrigin { origin: TurnOrigin; bound: boolean; turnId?: string }
 export function resolveOrigin(req: { turnId?: string; signal?: AbortSignal }): ResolvedOrigin {
   const id = req.turnId ?? (req.signal ? bySignal.get(req.signal) : undefined);

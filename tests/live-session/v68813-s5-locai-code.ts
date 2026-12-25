@@ -2,7 +2,8 @@
 // dispatcher; turn/tools.ts; host.ts's own tool lists (the teacher seat hands out the deep seat's list); the real deep seat
 // (brains/deepSeat.ts) over the real qwenResponder on the local, private-cloud and paid transports; turn/deepTools.ts; brains/paidBrain.ts
 // paidGenerate; brains/realtimeTools.ts; qwenConductor.ts; launcherBase.ts; the launcher's own read routes (scripts/repo-reads.mjs
-// repoReadRoute) over a made-up repository on disk with the real index (house rule 22). Stand-ins: the model launcher and the paid engine
+// repoReadRoute) over a made-up repository on disk with the real index (house rule 22). After the review: the real conductor seats under the
+// deep seat, memory/thread.ts, memory/observer.ts and sourcePolicy.ts. Stand-ins: the model launcher and the paid engine
 // (scripted), the address the launcher routes are served at. Made-up files; no model, no Mac, no network beyond loopback. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
@@ -38,7 +39,9 @@ import { realtimeToolList, runRealtimeTool, realtimeSourcesNow, NOT_OFFERED_LINE
 import { realtimeConsentTools, saveRealtimePrefs } from '../../src/utils/tai/realtimePrefs';
 import { createQwenConductor } from '../../src/utils/tai/qwenConductor';
 import { setRepoTransport } from '../../src/utils/repoIntel';
-import { getPendingApprovals, settleApproval } from '../../src/utils/toolApproval';
+import { getPendingApprovals, settleApproval, subscribeApprovals } from '../../src/utils/toolApproval';
+import { carryThread } from '../../src/utils/tai/memory/thread';
+import { endedSession } from '../../src/utils/tai/memory/observer';
 import { installLauncherBase } from '../../src/utils/launcherBase';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -68,6 +71,7 @@ const repoAsked: Array<{ method: string; path: string; query: string; client: st
 const otherAsked: Array<{ url: string; body: string }> = [];
 let root = { id: 'self', label: 'Made up', path: repo, self: true }, previous: unknown = null;
 let onRepo: (path: string) => void = () => {};
+let repoDown = false;
 const serveRepo = (address: URL, method: string, client: string | null) => {
   repoAsked.push({ method, path: address.pathname.replace(/^\/launcher/, ''), query: address.search, client });
   const at = root, sub = address.pathname.replace(/^(\/launcher)?\/repo\//, '');
@@ -89,7 +93,7 @@ const frames = (id: string, who: unknown, s: Step) => new Response([{ type: 'sta
 const launcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
   const url = String(input), sent = init?.body ? String(init.body) : '';
   if (url.startsWith('/launcher/repo/')) { if (init?.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-    const r = serveRepo(new URL(url, 'http://127.0.0.1'), init?.method ?? 'GET', new Headers(init?.headers).get('X-LocAI-Client')); return Response.json(r.body as never, { status: r.code }); }
+    const r = serveRepo(new URL(url, 'http://127.0.0.1'), init?.method ?? 'GET', new Headers(init?.headers).get('X-LocAI-Client')); if (repoDown) return Response.json({ error: 'made-up failure' }, { status: 500 }); return Response.json(r.body as never, { status: r.code }); }
   otherAsked.push({ url, body: sent });
   if (url.endsWith('/status')) return Response.json({ state: 'ready', configured: { pythonExists: true, modelExists: true, profileKnown: true }, health: { identity: IDENTITY }, pccCheck: { available: true } });
   if (url.endsWith('/generate') || url.endsWith('/pcc/chat')) { const to = url.includes('/pcc/') ? 'pcc' as const : 'local' as const, body = JSON.parse(sent) as Body; gens.push({ to, body }); return frames(body.requestId, to === 'pcc' ? PCC_IDENTITY : IDENTITY, step()); }
@@ -100,7 +104,7 @@ const realFetch = globalThis.fetch;
 globalThis.fetch = launcher;
 
 /* ───────── helpers ───────── */
-const reset = () => { localStorage.clear(); resetShortcutPrefsForTests(); resetDispatcherForTests(); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); repoAsked.length = 0; otherAsked.length = 0; gens.length = 0; script = () => ({ text: 'Done.' }); onRepo = () => {}; root = { id: 'self', label: 'Made up', path: repo, self: true }; previous = null; };
+const reset = () => { localStorage.clear(); resetShortcutPrefsForTests(); resetDispatcherForTests(); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); repoAsked.length = 0; otherAsked.length = 0; gens.length = 0; script = () => ({ text: 'Done.' }); onRepo = () => {}; repoDown = false; root = { id: 'self', label: 'Made up', path: repo, self: true }; previous = null; };
 const turnOn = () => setCapabilitySwitch(LOCAI_CODE_CAPABILITY, true);
 const names = (tools: unknown) => ((tools ?? []) as Array<{ function: { name: string } }>).map(t => t.function.name);
 createTaiController({});
@@ -112,11 +116,11 @@ const choosePaid = () => { setPaidBrainAllowed(true); const m = gemini(); setPai
 
 interface Ran { out: string; said: string; routes: Body[]; route: Body; receipts: unknown[] }
 /** One turn through the real deep seat: `who` answers it (the paid brain, the private cloud, or the model on this Mac). */
-async function converse(who: 'paid' | 'pcc' | 'local', o: { say?: string; history?: TaiTurnV1[]; signal?: AbortSignal; id?: string } = {}): Promise<Ran> {
+async function converse(who: 'paid' | 'pcc' | 'local', o: { say?: string; history?: TaiTurnV1[]; signal?: AbortSignal; id?: string; /** each brain is the window's conductor seat (host.ts responderOf), not the bare responder */ conductor?: boolean } = {}): Promise<Ran> {
   await releaseKeptLocalWorker();
   const setting = who === 'local' ? 'qwen' : 'pcc';
   saveDeepBrain(setting); setQwenTools(true);
-  const make = (t: Record<string, unknown>) => createQwenResponder({ fetchImpl: launcher, pollMs: 1, loadBriefing: async () => undefined, ...t } as never) as unknown as TaiResponder;
+  const make = (t: Record<string, unknown>) => (o.conductor ? createQwenConductor : createQwenResponder)({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher, pollMs: 1, loadBriefing: async () => undefined, ...t } as never) as unknown as TaiResponder;
   const qwen = make({}), pcc = make({ transport: 'pcc', brain: PCC_DEEP_MANIFEST });
   const engines = { gemini: async (a: Body) => { gens.push({ to: 'paid', body: a }); const s = step(); if (s.text) a.onChunk(s.text); if (s.call && a.onFunctionCall) await a.onFunctionCall(s.tool ?? 'locai_code', s.call);
     return { text: s.text ?? '', streamed: !!s.text, usage: { inputTokens: 1, outputTokens: 1 }, costUsd: 0 }; } } as unknown as PaidEngines;
@@ -409,17 +413,19 @@ await provesAsync({ ...C, id: 'v68813.s5.code.no_source_card_on_a_turn_whose_too
   let searched = 0;
   setRepoTransport({ async status() { throw Error('unused'); }, async search(query: string) { searched++; return { snapshot: 'x', indexedAt: 1, query, files: 0, lines: 0, hits: [], readOnly: true }; }, async list() { return { snapshot: 'x', paths: [], readOnly: true }; }, async read() { throw Error('unused'); } } as never);
   try {
-    const turn = async (tools: unknown[] | null) => {
+    const turn = async (tools: unknown[] | null, hostData?: unknown) => {
       await releaseKeptLocalWorker();
       const c = createQwenConductor({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher }); await c.prepare!(new AbortController().signal);
       const cards: string[] = []; const watch = setInterval(() => { for (const p of getPendingApprovals()) { cards.push(p.name); settleApproval(p.id, { approved: true, args: p.args }); } }, 3);
-      try { await c.respond('LocAI source: where is the approval card implementation?', { turnIndex: 1, currentTurnId: 'h', history: [], signal: new AbortController().signal, ...(tools ? { turnTools: { tools, rule: toolRuleFor('W0', tools as never), onCall: () => {} } } : {}) } as unknown as TaiResponderContext); }
+      try { await c.respond('LocAI source: where is the approval card implementation?', { turnIndex: 1, currentTurnId: 'h', history: [], signal: new AbortController().signal, ...(tools ? { turnTools: { tools, rule: toolRuleFor('W0', tools as never), onCall: () => {} } } : {}), ...(hostData ? { hostData } : {}) } as unknown as TaiResponderContext); }
       finally { clearInterval(watch); await c.close!(); await releaseKeptLocalWorker(); }
       return cards;
     };
     assert.deepEqual(await turn([LOCAI_CODE_TOOL]), []); assert.equal(searched, 0);
     assert.deepEqual(await turn([RECALL_PAST_TOOL]), ['locai_source_search']); assert.equal(searched, 1);
     assert.deepEqual(await turn(null), ['locai_source_search']); assert.equal(searched, 2);
+    /* what locai_code gave is in the turn: an ask with no tools raises no card either */
+    assert.deepEqual(await turn(null, { text: 'x', items: [{ id: 'locai-code', kind: 'locai-source', revision: 'live', chars: 1, extent: 'partial' }] }), []); assert.equal(searched, 2);
   } finally { setRepoTransport(null); }
 });
 
@@ -427,6 +433,135 @@ await provesAsync({ ...C, id: 'v68813.s5.code.no_source_card_on_a_turn_whose_too
 proves({ ...C, id: 'v68813.s5.code.its_row_is_under_mac_and_files_with_its_switch_and_cloud_may_see', sourceRef: 'TaiCapabilitiesView abilityPlaceOf; paidSight.ts PAID_SIGHT_OF_CAPABILITY' }, () => {
   const cap = DECLARED_CAPABILITIES.find(c => c.id === LOCAI_CODE_CAPABILITY)!;
   assert.equal(cap.title, "Read LocAI's source code"); assert.equal(cap.switchFrom, 'capability'); assert.equal(abilityPlaceOf(cap), 'files'); assert.equal(PAID_SIGHT_OF_CAPABILITY[cap.id], 'locaiCode');
+});
+
+/* ───────── (j) after the review: the window's conductor seats, what a brain may still do between reads, and what outlives the turn ───────── */
+const SOURCE_Q = "Where in LocAI's own code is the budget decided?";
+const NOTE_ONLY = 'LocAI runs only locai_code from here on this turn';
+/** Every approval card raised while `run` goes, each answered yes; the older source card reads through this made-up search. */
+async function watched(run: () => Promise<unknown>) {
+  const cards: Array<{ name: string; label: string }> = [], seen = new Set<string>(); let searched = 0;
+  setRepoTransport({ async status() { throw Error('unused'); }, async search(query: string) { searched++; return { snapshot: 'x', indexedAt: 1, query, files: 1, lines: 1, hits: [{ path: 'src/money.ts', hash: 'h', startLine: 2, endLine: 3, reason: 'x', text: 'return 25; // older card' }], readOnly: true }; }, async list() { return { snapshot: 'x', paths: [], readOnly: true }; }, async read() { throw Error('unused'); } } as never);
+  const stop = subscribeApprovals(() => { for (const p of getPendingApprovals()) { if (seen.has(p.id)) continue; seen.add(p.id); cards.push({ name: p.name, label: p.providerLabel }); queueMicrotask(() => settleApproval(p.id, { approved: true, args: p.args })); } });
+  try { await run(); } finally { stop(); setRepoTransport(null); }
+  return { cards, searched };
+}
+
+await provesAsync({ ...C, id: 'v68813.s5.code.on_the_conductor_seats_no_older_source_card_follows_her_own_reads', sourceRef: 'qwenConductor.ts (LOCAI_CODE_ITEM); turn/deepTools.ts (locai_code last ask and retry)' }, async () => {
+  const four = (n: number): Step => (n < 4 ? { call: { action: 'read_range', path: 'src/short.ts', from: n * 10 + 1, to: n * 10 + 5 } } : { text: 'That is what I read.' });
+  const same = (n: number): Step => (n < 2 ? { call: SEARCH } : { text: 'It is 25.' });
+  const failed = (n: number): Step => (n ? { text: 'I could not.' } : { call: SEARCH });
+  for (const who of ['pcc', 'local'] as const) for (const [what, steps] of [['four reads', four], ['the same read twice', same], ['a failed read', failed]] as const) {
+    reset(); turnOn(); script = steps; repoDown = what === 'a failed read';
+    const w = await watched(() => converse(who, { say: SOURCE_Q, conductor: true }));
+    assert.deepEqual(w.cards, [], `${who}, ${what}`); assert.equal(w.searched, 0, `${who}, ${what}`);
+    assert.doesNotMatch(JSON.stringify(gens.map(g => g.body.messages)), /source inspection was declined|older card|Nothing was retrieved/, `${who}, ${what}`);
+  }
+});
+
+const paidRequests = () => otherAsked.filter(a => /\/(gemini|anthropic|openai)\//.test(a.url));
+const choosePaidConductor = () => { choosePaid(); localStorage.setItem('locai:gemini:key-tier:v1', 'paid'); };
+const paidConductor = () => createQwenConductor({ getEvidenceContext: () => ({}) as never, transport: 'paid', brain: PCC_DEEP_MANIFEST, fetchImpl: launcher });
+const askSource = async (c: ReturnType<typeof paidConductor>, routes: Body[]) => {
+  await c.prepare!(new AbortController().signal);
+  try { await c.respond(SOURCE_Q, { turnIndex: 1, currentTurnId: 'src', sessionId: 's-src', history: [], signal: new AbortController().signal, onRoute: (x: Body) => routes.push(x) } as unknown as TaiResponderContext); }
+  finally { await c.close?.(); await releaseKeptLocalWorker(); }
+};
+
+await provesAsync({ ...C, id: 'v68813.s5.code.a_paid_brain_without_the_source_switch_is_not_sent_it_by_the_older_card_either', sourceRef: 'qwenConductor.ts paidMaySee(locaiCode)' }, async () => {
+  for (const ability of [true, false]) {
+    reset(); if (ability) turnOn(); choosePaidConductor();
+    let refused: any = null;
+    const w = await watched(() => askSource(paidConductor(), []).catch(e => { refused = e; }));
+    assert.equal(refused?.code, 'withheld', `ability ${ability}`); assert.deepEqual(refused.sources, ['locaiCode']);
+    assert.deepEqual(w.cards, []); assert.equal(w.searched, 0); assert.deepEqual(paidRequests(), []);
+  }
+  /* and through the deep seat, with the paid brain the one he chose */
+  reset(); turnOn(); choosePaidConductor(); script = () => ({ text: 'Fine.' });
+  await watched(() => converse('paid', { say: SOURCE_Q, conductor: true }).catch(() => {}));
+  assert.doesNotMatch(JSON.stringify(paidRequests()), /older card/);
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.with_the_switch_on_the_older_cards_read_names_the_paid_brain_and_marks_the_turn', sourceRef: 'qwenConductor.ts (card label; readFiles locaiCode)' }, async () => {
+  reset(); choosePaidConductor(); setPaidMaySee('locaiCode', true);
+  const routes: Body[] = [];
+  const w = await watched(() => askSource(paidConductor(), routes).catch(() => {}));   // the made-up launcher answers no paid request
+  assert.deepEqual(w.cards.map(c => c.name), ['locai_source_search']);
+  assert.match(w.cards[0]!.label, /then sent to .+ on your own key/); assert.doesNotMatch(w.cards[0]!.label, /\$0|on this Mac$/);
+  assert.match(JSON.stringify(paidRequests()), /older card/);
+  assert.ok(routes.some(r => r.paidSources?.includes('locaiCode')), JSON.stringify(routes));
+  /* on this Mac: the card as it was, and the turn marked the same way */
+  reset(); saveDeepBrain('qwen');
+  const local: Body[] = [];
+  const here = await watched(() => askSource(createQwenConductor({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher }), local));
+  assert.match(here.cards[0]!.label, /on this Mac · read only \/ \$0 model charge$/);
+  assert.deepEqual(local.flatMap(r => r.paidSources ?? []), ['locaiCode']);
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.between_reads_a_cloud_brain_is_offered_locai_code_alone_and_a_dropped_call_is_on_the_record', sourceRef: 'turn/deepTools.ts (locai_code: tools, CODE_ONLY_NOTE, afterCalls)' }, async () => {
+  for (const who of ['pcc', 'paid', 'local'] as const) {
+    reset(); turnOn(); setPaidMaySee('locaiCode', true); choosePaid();
+    script = n => (n ? { text: 'The cap is 25.', tool: 'on_this_mac', call: { request: 'set a five minute timer' } } : { call: SEARCH });
+    const r = await converse(who);
+    const offeredThen = who === 'paid' ? declared(gens[1]!.body) : names(gens[1]!.body.tools);
+    if (who === 'local') { assert.ok(offeredThen.includes('on_this_mac') && offeredThen.includes('locai_code'), 'the Mac keeps its list'); assert.ok(lastText(gens[1]!.body).includes(NOTE_ONLY)); }
+    else { assert.deepEqual(offeredThen.filter(n => n !== 'locai_code'), [], `${who}: ${offeredThen}`); assert.ok(offeredThen.includes('locai_code'), who); }
+    assert.ok(r.routes.some(x => x.afterToolCalls?.includes('on_this_mac')), `${who}: ${JSON.stringify(r.route)}`);
+    assert.equal(gens.length, 2, who); assert.ok(r.out.endsWith('The cap is 25.'), `${who}: ${r.out}`);
+  }
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.a_lead_in_before_a_later_read_does_not_stand_in_for_an_answer', sourceRef: 'turn/deepTools.ts (locai_code: answered, tailChars)' }, async () => {
+  for (const who of ['pcc', 'paid', 'local'] as const) {
+    reset(); turnOn(); setPaidMaySee('locaiCode', true); choosePaid();
+    script = n => [{ call: SEARCH }, { text: 'Let me read those lines.', call: RANGE }][n] ?? {};
+    const r = await converse(who);
+    const want = `Let me read those lines. ${CODE_READ_SAID}`;
+    assert.ok(r.out.endsWith(want), `${who}: ${r.out}`); assert.ok(r.said.endsWith(want), `${who} streamed: ${r.said}`);
+    assert.equal(r.route.host?.kind, 'status', who); assert.equal(r.route.host?.tailChars, CODE_READ_SAID.length + 1, who); assert.ok(!r.route.host?.whole, who);
+  }
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.what_she_said_between_reads_is_not_said_again_and_the_next_ask_is_told_it', sourceRef: 'turn/deepTools.ts (locai_code: told, once, saidThisTurn)' }, async () => {
+  const line = 'It is in src/money.ts at line 2.';
+  for (const who of ['pcc', 'paid', 'local'] as const) {
+    reset(); turnOn(); setPaidMaySee('locaiCode', true); choosePaid();
+    script = n => [{ call: SEARCH }, { text: line, call: RANGE }, { text: `${line} The cap is 25.` }][n] ?? { text: 'UNEXPECTED' };
+    const r = await converse(who);
+    for (const [what, got] of [['returned', r.out], ['streamed', r.said]] as const) { assert.equal(got.split(line).length - 1, 1, `${who} ${what}: ${got}`); assert.ok(got.endsWith(`${line} The cap is 25.`), `${who} ${what}: ${got}`); }
+    if (who === 'local') assert.ok(JSON.stringify(gens[2]!.body).includes(line), 'the third ask is told what she already said');
+  }
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.code.when_nothing_was_looked_at_locais_line_does_not_say_it_looked', sourceRef: 'turn/deepTools.ts (CODE_COULD_NOT_SAID)' }, async () => {
+  const COULD_NOT = "I couldn't read that in my own code.", NOT_FOUND = "I looked in my own code and couldn't find that.";
+  const rows: Array<[string, Record<string, unknown>, string, boolean]> = [['failed', SEARCH, COULD_NOT, true], ['refused-path', { action: 'read_range', path: '.env' }, COULD_NOT, false],
+    ['not-understood', {}, COULD_NOT, false], ['not-found', { action: 'read_range', path: 'src/none.ts' }, NOT_FOUND, false], ['empty', { action: 'search', query: 'quixoticnothing' }, NOT_FOUND, false]];
+  for (const [outcome, call, line, down] of rows) {
+    reset(); turnOn(); repoDown = down; script = n => (n ? {} : { call });
+    const r = await converse('pcc');
+    assert.equal(r.route.deepTool.outcome, outcome); assert.equal(r.out, line, outcome); assert.equal(r.said, line, outcome); assert.equal(r.route.host?.kind, 'status', outcome);
+  }
+});
+
+proves({ ...C, id: 'v68813.s5.code.an_answer_from_her_read_keeps_its_mark_into_the_next_conversation', sourceRef: 'memory/thread.ts carryThread marks; sourcePolicy.ts cloudSafeHistory' }, () => {
+  const now = 1_800_000_000_000, said = 'The made-up cap is twenty-five quibbles.';
+  const turn = (id: string, extra: Record<string, unknown>) => (id.startsWith('u') ? { id, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: now - 7e5, updatedAt: now - 7e5, ...extra }
+    : { id, role: 'assistant', responseId: `r-${id}`, source: 'typed', heardText: '', heardMs: 0, delivery: 'heard', startedAt: now - 6e5, updatedAt: now - 6e5, ...extra }) as unknown as TaiTurnV1;
+  const prior = [turn('u1', { text: 'How does the made-up file work?' }), turn('a1', { generatedText: said, heardText: said, paidSources: ['locaiCode'] })];
+  const carried = carryThread({ sessionId: 's0', mode: 'qwen-apple', endedAt: now - 6e5, turns: prior, restrictionsKnown: true } as never, 'They found the cap: twenty-five quibbles.', now)!.turns;
+  assert.deepEqual(carried.map(t => t.id), ['carried-summary:s0', 'carried:u1', 'carried:a1']);
+  const sent = (may: Record<string, boolean>) => JSON.stringify(cloudSafeHistory(carried, may, { paid: true }).history);
+  assert.match(sent({ memory: true, locaiCode: true }), /twenty-five quibbles/, 'the control: with both on it goes');
+  assert.doesNotMatch(sent({ memory: true }), /quibbles/, 'neither her answer nor the summary of it');
+  assert.ok(cloudSafeHistory(carried, { memory: true }, { paid: true }).history.some(t => t.id === 'carried:u1'), 'his own words still go');
+});
+
+proves({ ...C, id: 'v68813.s5.code.an_answer_from_her_read_is_restricted_in_the_conversation_memory_is_given', sourceRef: 'memory/observer.ts endedTurns' }, () => {
+  const a = (id: string, outcome: string) => ({ id, role: 'assistant', responseId: `r-${id}`, source: 'typed', generatedText: `Made-up answer ${id}.`, heardText: `Made-up answer ${id}.`, heardMs: 0, delivery: 'heard', startedAt: 1, updatedAt: 1,
+    route: { answeredBy: 'qwen', deepTool: { called: ['locai_code'], ran: 'locai_code', outcome } } });
+  const ended = endedSession({ sessionId: 's0', mode: 'qwen-apple', turns: [a('a1', 'read'), a('a2', 'refused-off')] } as never).turns;
+  assert.deepEqual(ended.map(t => [t.id, !!t.restricted]), [['a1', true], ['a2', false]]);
 });
 
 /* ───────── (f) TIA Home: a process with no window (kept last: launcherBase is installed once and stays) ───────── */

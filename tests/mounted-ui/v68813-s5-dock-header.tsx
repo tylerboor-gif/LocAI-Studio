@@ -15,12 +15,24 @@ import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 type R = { left: number; top: number; right: number; bottom: number };
 const domWindow = document.defaultView!;
 /* linkedom names the observed node (the body) as a childList record's target; a browser names the parent the node went into, which the
-   dock reads. This observer hands on the browser's target. */
+   dock reads. This observer hands on the browser's target. A text node's new words are, to linkedom, a childList record of that node
+   "removed" while it stays where it is; a browser gives a characterData record on the text node, and only to an observer that asked
+   for one. This observer does that too. */
 const Lined = (domWindow as unknown as { MutationObserver: typeof MutationObserver }).MutationObserver;
 class BrowserLikeObserver {
   private of: MutationObserver;
-  constructor(callback: MutationCallback) { this.of = new Lined((records, me) => callback(records.map(r => (r.type === 'childList' && r.addedNodes[0]?.parentNode ? { type: r.type, target: r.addedNodes[0].parentNode, addedNodes: r.addedNodes, removedNodes: r.removedNodes } as MutationRecord : r)), me)); }
-  observe(target: Node, options?: MutationObserverInit) { this.of.observe(target, options); }
+  private words = false;
+  constructor(callback: MutationCallback) {
+    this.of = new Lined((records, me) => {
+      const seen = records.flatMap(r => {
+        const changed = r.type === 'childList' && !r.addedNodes.length && r.removedNodes[0]?.nodeType === 3 && r.removedNodes[0].parentNode ? r.removedNodes[0] : null;
+        if (changed) return this.words ? [{ type: 'characterData', target: changed, addedNodes: [], removedNodes: [] } as unknown as MutationRecord] : [];
+        return [r.type === 'childList' && r.addedNodes[0]?.parentNode ? { type: r.type, target: r.addedNodes[0].parentNode, addedNodes: r.addedNodes, removedNodes: r.removedNodes } as MutationRecord : r];
+      });
+      if (seen.length) callback(seen, me);
+    });
+  }
+  observe(target: Node, options?: MutationObserverInit) { this.words = !!options?.characterData; this.of.observe(target, { ...options }); }
   disconnect() { this.of.disconnect(); }
 }
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node, MutationObserver: BrowserLikeObserver });
@@ -164,6 +176,17 @@ await provesAsync({ ...C, id: 'v68813.s5.dock.something_new_in_the_head_moves_he
     await p.change(() => { mk(row, 'button', '', onHer, 'On her'); });
     assert.ok(!overlaps(p.spot(), grow(onHer, 15.5)), `off what arrived: ${JSON.stringify(p.spot())}`); assert.notDeepEqual(p.spot(), own);
     offAll(p.spot(), NAMES);
+  });
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.dock.a_longer_title_written_into_the_head_moves_her_off_it', sourceRef: 'useTaiDock MutationObserver (HEAD_STRIP characterData)' }, async () => {
+  await mounted(c => { pagehead(c); textBelow(c); }, async p => {
+    const own = p.spot(), h1 = p.content.querySelector('h1')!, before = p.placements();
+    // another chat's title: the same element and the same text node, new words, now reaching under where she stands
+    const long = rect(20, own.top + 10, own.left + 60, own.top + 50);
+    await p.change(() => { words.set(h1, long); (h1.firstChild as Text).nodeValue = 'A much longer made-up title'; });
+    assert.ok(p.placements() > before, 'measured again for new words alone');
+    assert.ok(!overlaps(p.spot(), grow(long, 15.5)), `off the longer title: ${JSON.stringify(p.spot())}`); assert.notDeepEqual(p.spot(), own);
   });
 });
 

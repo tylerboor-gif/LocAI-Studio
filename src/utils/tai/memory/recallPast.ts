@@ -9,7 +9,7 @@
 //   · In a conversation replay only what the replay itself kept is searched (the store seals it: memory.mjs search `replay`).
 //   · Nothing found is said as nothing found. For "what did we talk about?" with no topic, the newest conversations.
 import type { MemoryHit, TaiMemory } from '../contracts';
-import { noteEligible, privateSourced } from '../../../../scripts/tai-store/explicit-screen.mjs';
+import { noteEligible, ownSourced, privateSourced, OWN_SOURCE_REF } from '../../../../scripts/tai-store/explicit-screen.mjs';
 import { calendarChangeRequest, calendarReadRequest } from '../senses/calendarRange';
 import { paidMaySee } from '../brains/paidSight';
 import { memorySearch } from './client';
@@ -35,7 +35,8 @@ export const RECALL_READ_SAID = "I found something, but I don't have an answer f
 
 const cut = (s: string, n: number) => { const t = s.replace(/\s+/g, ' ').trim(); if (t.length <= n) return t; const w = t.slice(0, n - 1); return `${w.slice(0, Math.max(w.lastIndexOf(' '), Math.floor(n * 0.6)))}…`; };
 /** May this brain be given this memory? Pure. */
-export const recallAllowed = (m: TaiMemory, lane: RecallLane): boolean => (lane === 'local' ? true : lane === 'pcc' ? !privateSourced(m) : noteEligible(m));
+export const recallAllowed = (m: TaiMemory, lane: RecallLane): boolean => (lane === 'local' ? true : lane === 'pcc' ? !privateSourced(m)
+  : noteEligible(ownSourced(m) && paidMaySee('locaiCode') ? { ...m, sourceRefs: (m.sourceRefs ?? []).filter(r => r !== OWN_SOURCE_REF) } : m));
 /** One found memory as a line of data. Pure. */
 export function recallLine(h: MemoryHit, now?: number): string {
   const m = h.memory, tags = m.labels?.length ? ` (${m.labels.map(l => `#${l}`).join(' ')})` : '', linked = h.linkedTitles?.length ? ` [linked: ${h.linkedTitles.join('; ')}]` : '';

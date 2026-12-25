@@ -7,7 +7,7 @@
 export const PAID_SPEND_KEY = 'locai:tai:paid-spend:v1';
 /** Rows older than this are dropped; at most PAID_SPEND_ROWS are kept. */
 export const PAID_SPEND_DAYS = 30, PAID_SPEND_ROWS = 4000;
-export interface PaidSpendRow { at: number; run: string; conversation: string | null; model: string; usd: number | null; what: 'answer' | 'query' | /** v6.8.8.8 s8 (N3): a "Teach her" lesson */ 'lesson' | /** v6.8.8.10 s4 (B1): a web errand in LocAI Browser */ 'errand' }
+export interface PaidSpendRow { at: number; run: string; conversation: string | null; model: string; usd: number | null; /** v6.8.8.13 s5 (Gate 0): the turn it was for, in this run of LocAI only (the launcher's log keeps none) */ turn?: string; what: 'answer' | 'query' | /** v6.8.8.8 s8 (N3): a "Teach her" lesson */ 'lesson' | /** v6.8.8.10 s4 (B1): a web errand in LocAI Browser */ 'errand' }
 export interface PaidSpend { usd: number; turns: number; unpriced: number }
 export const RUN_STAMP = Date.now().toString(36);
 const spendListeners = new Set<() => void>(); let spendRevision = 0;
@@ -93,9 +93,9 @@ export function paidSpendOfConversation(conversation: string): (PaidSpend & { mo
 }
 export const subscribePaidSpend = (f: () => void) => { spendListeners.add(f); return () => { spendListeners.delete(f); }; };
 export const paidSpendRevision = () => spendRevision;
-export function noteSpend(usd: number | null | undefined, o: { conversation?: string | null; model: string; what: PaidSpendRow['what']; at?: number }): void {
+export function noteSpend(usd: number | null | undefined, o: { conversation?: string | null; model: string; what: PaidSpendRow['what']; at?: number; turn?: string }): void {
   const at = o.at ?? Date.now();
-  const row: PaidSpendRow = { at, run: RUN_STAMP, conversation: o.conversation ?? null, model: o.model, usd: typeof usd === 'number' && Number.isFinite(usd) ? usd : null, what: o.what };
+  const row: PaidSpendRow = { at, run: RUN_STAMP, conversation: o.conversation ?? null, model: o.model, usd: typeof usd === 'number' && Number.isFinite(usd) ? usd : null, what: o.what, ...(o.turn ? { turn: o.turn } : {}) };
   if (launcherRows) void postRow(row);   // F1: kept in the launcher
   else if (movedHere()) { pending.push(row); void syncPaidSpend(); }   // sent when the launcher answers
   else {

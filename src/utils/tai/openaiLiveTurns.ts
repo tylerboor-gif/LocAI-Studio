@@ -77,8 +77,9 @@ export function createLiveTurns(sink: LiveTurnSink, timers: LiveTimers = realTim
     /** A piece of hers. */
     spoke(text: string, start: number, end: number) {
       if (!text || hushed) return;
+      if (hers && over && isNod(over.text) && over.end <= hers.end) over = null;   // said wholly under her words, and she went on, after a pause or not
       if (hers && over && start - hers.end >= TURN_GAP_MS) giveHim();   // she stopped for him; this is her answer
-      if (hers && over && isNod(over.text)) over = null;   // she went on
+      if (hers && over && isNod(over.text) && end > over.start) over = null;   // she went on
       if (!hers) {
         settleHis(); answering = !repliedSince;
         hers = { id: `openai-${++seq}`, text: '', start, end };

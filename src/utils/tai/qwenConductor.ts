@@ -47,7 +47,9 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
        "which|recommend|choose|best … model|worker" or "model … hub|build" started on any turn (with "build|code|coding" for its
        task type). It is asked for where he asks for it, in Decision Lab; a conversation's question about models is answered
        as any question is. */
-    const files = context.document && aboutOpenDocument(text) ? null : fileSearchRequest(text);   // v6.8.8.11 s3 (Gate C): words about the open document look for no file
+    // v6.8.8.13 s5 (Gate A): once her locai_code tool was asked on this turn, his words are not matched again to search his files or LocAI's.
+    const readHerCode = !!context.hostData?.items.some(i => i.id === LOCAI_CODE_ITEM);
+    const files = readHerCode || (context.document && aboutOpenDocument(text)) ? null : fileSearchRequest(text);   // v6.8.8.11 s3 (Gate C): words about the open document look for no file
     if (context.hold && files) await decidedFirst();
     if (files) {
       // v6.8.5.1 (D1): Spotlight, app-directed like the routes above. It runs only on the owner's approval card, only in
@@ -91,9 +93,9 @@ export function createQwenConductor(opts: { getEvidenceContext: () => EvidenceCo
       const source = createLocaiSourceAuthority(text, 'auto', (receipt) => { receipts.push(`${scope} · ${receipt}`); });
       /* v6.8.8.13 s5 (Gate A): a brain that has her locai_code tool on this turn reads LocAI's source itself, by what he means: LocAI does not also
          read it by his words, on a card. Nor once her tool was asked on this turn (its last ask carries no tools, and she has what it gave).
-         A paid brain that may not see LocAI's source is not sent it by this way either: it refuses before any card, as for his files. */
-      if (source.enabled && !offersLocaiCode(context.turnTools?.tools) && !context.hostData?.items.some(i => i.id === LOCAI_CODE_ITEM)) {
-        if (opts.transport === 'paid' && !paidMaySee('locaiCode')) throw Object.assign(new Error('The paid brain may not see LocAI\'s own source code.'), { code: 'withheld', withheld: paidSourceLabel('locaiCode'), sources: ['locaiCode'] });
+         A paid brain that may not see LocAI's source is not sent it by this way either: nothing is read and it answers as any question is
+         answered. (It is not refused, as it is for his files: "LocAI" and "why does" is enough to match here, and few such questions need code.) */
+      if (source.enabled && !offersLocaiCode(context.turnTools?.tools) && !readHerCode && (opts.transport !== 'paid' || paidMaySee('locaiCode'))) {
         if (context.hold) await decidedFirst();   // without a hold, no extra tick before the approval card
         const path = text.match(/\b(?:src|scripts|docs)\/[\w./-]+/)?.[0];
         /* v6.8.8.9 s7 (Q2): the tool by what he named, not by his words ("read|inspect|show", "list"): a path he named is read,

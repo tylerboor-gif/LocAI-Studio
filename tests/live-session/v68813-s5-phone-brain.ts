@@ -19,9 +19,17 @@ import { paidGenerate, paidReadiness, setPaidKeysForTests, resetPaidBrainForTest
 import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { paidBrainId, PCC_ID, CLOUD_PRO_ID } from '../../src/utils/tai/brains/brainList';
 import { deepSeatNow, deepToolsOn, turnArrangement } from '../../src/utils/tai/router/intents';
-import { bindTurnOrigin, resetTurnOriginsForTests } from '../../src/utils/tai/origin/turnOrigin';
+import { bindSignalToTurn, bindTurnOrigin, resetTurnOriginsForTests } from '../../src/utils/tai/origin/turnOrigin';
 import { invalidatePccAccount } from '../../src/utils/tai/brains/pccAccount';
 import { resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
+import { createRemoteRunner } from '../../src/utils/tai/remote/remoteRelay';
+import { paidSpendRows, resetPaidSpendForTests } from '../../src/utils/tai/brains/paidSpend';
+import { currentDeepOffer, resetDeepChoiceForTests } from '../../src/utils/tai/brains/deepChoice';
+import { setPaidQueryAsk, writeQuery } from '../../src/utils/tai/browser/queryWriter';
+import { paidAsk } from '../../src/utils/tai/brains/paidBrain';
+import { runWebErrand } from '../../src/utils/tai/browser/computerUse';
+import { setBrowserUse } from '../../src/utils/tai/browser/browserUsePrefs';
+import { paidOnlyFromPhone, taiSessionPresentation } from '../../src/components/tai/sessionPresentation';
 import { phoneBrain } from '../../scripts/remote/link-rules.mjs';
 import { CLOUD_PREFS_KEY } from '../../scripts/zero-egress.mjs';
 import type { RemoteItem } from '../../src/utils/tai/remote/remoteRelay';
@@ -39,6 +47,16 @@ const levelOf = (id: string) => paidModelOf(id)!.levels[0]!;
 type Claude = { body: any; macChoice: string | null };
 const voice = speechStandIn();
 const launch = { pcc: [] as any[], local: [] as any[], claude: [] as Claude[], outbox: [] as any[], calls: [] as Array<{ name: string; input: unknown }> };
+/** What goes wrong, when a proof asks for it: a provider that refuses, or one that does not answer until it is let go. */
+const trouble: { claudeFails?: boolean; pccFails?: boolean; hold?: (who: 'claude' | 'pcc', nth: number) => Promise<void> | undefined; partial?: { said: string; end: Promise<void> } } = {};
+const sse = (events: unknown[]) => events.map(e => `data: ${JSON.stringify(e)}\n\n`).join('');
+/** Claude that says some of its answer and then says no more until it is let go. */
+const partly = ({ said, end }: { said: string; end: Promise<void> }) => new Response(new ReadableStream<Uint8Array>({ async start(c) {
+  const put = (events: unknown[]) => c.enqueue(new TextEncoder().encode(sse(events)));
+  put([{ type: 'message_start', message: { usage: { input_tokens: 100 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: said } }]);
+  await end;
+  put([{ type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: 5 } }, { type: 'message_stop' }]); c.close();
+} }), { headers: { 'content-type': 'text/event-stream' } });
 const LOCAL_ID = { id: 'mlx-community/Qwen3.5-4B-MLX-4bit', runtime: 'mlx-vlm', runtimeVersion: '0.7.8', configSha256: 'a'.repeat(64), contextTokens: 16384, fixture: false };
 const ndjson = (requestId: string, identity: unknown, text = 'A free made-up answer.') => new Response([{ type: 'started', identity }, { type: 'text', text }, { type: 'completed' }].map(p => JSON.stringify({ requestId, ...p })).join('\n') + '\n', { status: 200 });
 function claude(body: any): Response {
@@ -50,7 +68,13 @@ function claude(body: any): Response {
   return new Response(events.map(e => `data: ${JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
 }
 const launcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
-  if (/\/v1\/messages/.test(String(input))) return claude(JSON.parse(String(init!.body)));
+  if (/\/v1\/messages/.test(String(input))) {
+    const body = JSON.parse(String(init!.body));
+    if (trouble.claudeFails) { launch.claude.push({ body, macChoice: paidChoice()?.model ?? null }); return Response.json({ type: 'error', error: { type: 'invalid_request_error', message: 'made-up refusal' } }, { status: 400 }); }
+    if (trouble.partial) { launch.claude.push({ body, macChoice: paidChoice()?.model ?? null }); return partly(trouble.partial); }
+    await trouble.hold?.('claude', launch.claude.length + 1);
+    return claude(body);
+  }
   const path = String(input).replace(/^\/launcher/, '');
   const spoken = voice.handle(path, init); if (spoken) return spoken;
   if (path === '/tai/local/status') return Response.json({ state: 'ready', configured: { pythonExists: true, modelExists: true, profileKnown: true }, health: { identity: LOCAL_ID } });
@@ -58,7 +82,7 @@ const launcher = (async (input: RequestInfo | URL, init?: RequestInit) => {
   if (path.startsWith('/tai/local/')) return Response.json({ ok: true, remembered: true });
   if (path === '/tai/pcc/status') return Response.json({ state: 'ready', pccCheck: { available: true } });
   if (path === '/tai/pcc/account') return Response.json({ routes: { pcc: {}, 'cloud-pro': {} } });
-  if (path === '/tai/pcc/generate') { const b = JSON.parse(String(init!.body)); launch.pcc.push(b); return ndjson(b.requestId, PCC_IDENTITY); }
+  if (path === '/tai/pcc/generate') { const b = JSON.parse(String(init!.body)); launch.pcc.push(b); await trouble.hold?.('pcc', launch.pcc.length); if (trouble.pccFails) return new Response('{}', { status: 500 }); return ndjson(b.requestId, PCC_IDENTITY); }
   if (path === '/tai/remote/validate') return Response.json({ ok: true });
   if (path === '/tai/remote/outbox') { launch.outbox.push(JSON.parse(String(init!.body))); return Response.json({ ok: true }); }
   return new Response('{}', { status: 404 });
@@ -68,6 +92,7 @@ globalThis.fetch = launcher;
 const fresh = () => {
   localStorage.clear(); resetPaidBrainForTests(); resetPaidChoiceForTests(); resetShortcutPrefsForTests(); resetTurnOriginsForTests(); invalidatePccAccount();
   setPaidKeysForTests(() => 'made-up-key'); setPaidBrainAllowed(true); saveDeepBrain('pcc');
+  resetPaidSpendForTests(); resetDeepChoiceForTests(); for (const k of Object.keys(trouble) as Array<keyof typeof trouble>) delete trouble[k];
   for (const k of ['pcc', 'local', 'claude', 'outbox', 'calls'] as const) launch[k].length = 0;
 };
 const chooseAtMac = (model: string, more: object = {}) => setPaidChoice({ model, level: levelOf(model), maxOutput: 4096, ...more });
@@ -273,6 +298,124 @@ await proof('a_free_pick_of_the_macs_own_brain_changes_nothing_there_and_another
     assert.deepEqual(back, { ok: true, result: { brain: PCC_ID } }); assert.equal(paidChoiceRevision(), 0);
     assert.equal((await mind.handle('brain.pick', { brain: CLOUD_PRO_ID, remote: true })).ok, true); assert.equal(loadDeepBrainChoice(), 'cloud-pro');
   } finally { mind.stop(); }
+});
+
+/* ── the review's findings (v6.8.8.13 s5): each failed before its fix ── */
+const choiceOf = (model: string, more: object = {}) => ({ model, level: levelOf(model), maxOutput: 1536, tools: [] as string[], ...more });
+const phoneTurnBound = (model = PHONE) => bindTurnOrigin('t-phone', { kind: 'remote', deviceId: 'd', deviceName: 'Made-up phone', lookSenses: false, paid: choiceOf(model) });
+const signalOf = (turnId: string) => { const c = new AbortController(); bindSignalToTurn(c.signal, turnId); return c.signal; };
+/** A Claude sender that only notes what it was asked for. */
+const claudeSender = (asked: string[]) => (async (_key: string, _msgs: unknown, opts: { model: string }, onChunk: (s: string) => void, _s: unknown, onDone: (u: unknown) => void) => {
+  asked.push(opts.model); onChunk('A made-up answer.'); onDone({ inputTokens: 10, outputTokens: 5, cost: 0.01 });
+}) as never;
+
+await proof('a_web_errand_and_its_search_line_are_asked_of_the_brain_of_the_turn_that_asked', 'computerUse.ts runWebErrand; paidBrain.ts paidAsk; queryWriter.ts writeQuery', async () => {
+  const SITE = 'https://made-up-harbor.test/';
+  const ops = () => ({ open: async () => ({ url: SITE, title: 'Made-up' }), navigate: async () => ({}), back: async () => ({}), observe: async () => ({ url: SITE, title: 'Made-up', observationId: 'o', elements: [] }), extract: async () => ({ text: '' }), act: async () => ({}), show: async () => ({}), hide: async () => ({}), wait: async () => ({}), scroll: async () => ({}), screenshot: async () => ({}), takeOver: async () => ({}), end: async () => ({}) }) as never;
+  for (const atMac of [null, MAC]) {
+    fresh(); setBrowserUse(true); if (atMac) chooseAtMac(atMac); phoneTurnBound();
+    const asked: string[] = [], errand = (turnId: string) => runWebErrand({ goal: 'made-up opening hours', url: SITE }, { signal: signalOf(turnId) }, { allowed: () => true, ops, activeTab: async () => null, claude: claudeSender(asked) });
+    const mine = await errand('t-phone'); assert.deepEqual([mine.state, mine.model, asked], ['done', PHONE, [PHONE]], `Mac on ${atMac}: ${mine.said}`);
+    const macs = await errand('t-mac');
+    if (atMac) assert.deepEqual([macs.model, asked], [MAC, [PHONE, MAC]]); else { assert.equal(macs.state, 'refused'); assert.deepEqual(asked, [PHONE]); }
+
+    const written: string[] = [], search = (turnId: string) => writeQuery('Which made-up flour?', {}, { chain: ['paid'], signal: signalOf(turnId),
+      asks: { paid: async (prompt, signal) => ({ search: true, query: await paidAsk('made-up system', prompt, signal, { claude: claudeSender(written) }) }), apple: async () => { throw new Error('not on this machine'); } } });
+    const q = await search('t-phone'); assert.deepEqual([q.by, written], ['paid', [PHONE]], `Mac on ${atMac}: ${JSON.stringify(q)}`);
+    await search('t-mac'); assert.deepEqual(written, atMac ? [PHONE, MAC] : [PHONE]);
+  }
+  setPaidQueryAsk(null); setBrowserUse(false);
+});
+
+await proof('a_paid_answer_still_being_written_when_the_phone_is_answered_is_posted_as_of_unknown_cost', 'remoteRelay.ts handle (unfinished), spentSince', async () => {
+  /** The runner over a real conversation, with no time to wait for a reply; `reached` says when the answer is as far as it gets. */
+  const run = async (choice: object | null, setup: () => { reached: Promise<void> | ((c: ReturnType<typeof createTaiController>) => Promise<void>); release: () => void }) => {
+    fresh(); const { reached, release } = setup();
+    const controller = createTaiController({}), starting = { current: false };
+    let done: Promise<void> | undefined;
+    const runner = createRemoteRunner({ session: () => controller.getSnapshot(), fetchImpl: launcher, replyTimeoutMs: -1, submit: async (text: string, origin: RemoteTurnContext) => {
+      const out = await submitTypedTurn(controller, text, { preferredMode: 'qwen-apple' as TaiSessionMode, start: async m => { await controller.start(m, { capture: false }); }, starting, origin });
+      done = out.done; await (typeof reached === 'function' ? reached(controller) : reached); return out;
+    } });
+    try {
+      await controller.start('qwen-apple', { capture: false });
+      await runner.handle({ kind: 'turn', id: 'rt-slow', text: Q[0]!, deviceId: 'dev-made-up', deviceName: 'Made-up phone', lookSenses: false, via: 'link', ...(choice ? { paid: choice } : {}) } as never);
+      assert.equal(launch.outbox.length, 1); const out = launch.outbox[0], rows = paidSpendRows().length;
+      release(); await done; return { out, rows };
+    } finally { runner.stop(); await controller.stop(); }
+  };
+  const gate = () => { let open!: () => void; const p = new Promise<void>(r => { open = r; }); return { p, open }; };
+  /** A provider that does not answer its nth request until it is let go. */
+  const holding = (who: 'claude' | 'pcc', nth: number) => () => { const at = gate(), go = gate(); trouble.hold = (w, n) => (w === who && n === nth ? (at.open(), go.p) : undefined); return { reached: at.p, release: go.open }; };
+
+  const nothing = await run(choiceOf(PHONE), holding('claude', 1));
+  assert.deepEqual([nothing.out.status, nothing.out.spentUsd, nothing.rows], ['failed', null, 0], JSON.stringify(nothing.out));
+
+  const part = await run(choiceOf(PHONE), () => {
+    const end = gate(); trouble.partial = { said: 'A made-up start of an answer. And more of it, ', end: end.p };
+    const said = (c: ReturnType<typeof createTaiController>) => c.getSnapshot().turns.some(t => t.role === 'assistant' && t.generatedText.includes('A made-up start'));
+    return { reached: async c => { for (let i = 0; i < 20_000 && !said(c); i++) await new Promise(r => setImmediate(r)); assert.ok(said(c), 'she is part way through'); }, release: end.open };
+  });
+  assert.deepEqual([part.out.status, part.out.spentUsd], ['answered', null], JSON.stringify(part.out)); assert.match(part.out.reply, /A made-up start/);
+
+  const later = await run(choiceOf(PHONE), () => { launch.calls.push({ name: 'calculate', input: { expression: '12 * 7' } }); return holding('claude', 2)(); });
+  assert.equal(later.rows, 1, 'the first request is booked already'); assert.deepEqual([later.out.status, later.out.spentUsd, later.out.unpriced], ['answered', 0, 2], 'the request that ended at her call, whose cost the stand-in does not settle, and the one still to come: ' + JSON.stringify(later.out));
+
+  const free = await run(null, holding('pcc', 1));
+  assert.equal(free.out.status, 'failed'); assert.equal('spentUsd' in free.out, false, 'a free answer holds nothing back: ' + JSON.stringify(free.out));
+});
+
+await proof('the_offer_after_a_phones_paid_brain_fails_names_the_macs_own_paid_brain_or_none', 'deepSeat.ts whenPccCannot (offer)', async () => {
+  for (const atMac of [null, MAC]) {
+    fresh(); if (atMac) chooseAtMac(atMac);
+    await conversation(async r => {
+      trouble.claudeFails = true; trouble.pccFails = true;
+      const { out } = await r.phone(Q[0]!, choiceOf(PHONE));
+      assert.ok(launch.claude.some(c => c.body.model === PHONE) || !atMac, 'the phone’s brain was asked');
+      const offer = currentDeepOffer(); assert.ok(offer, `she offers him the choice: ${out.reply}`);
+      assert.equal(offer.paid ?? null, atMac ? paidModelOf(MAC)!.label : null, `Mac on ${atMac}`);
+      assert.ok(!out.reply.includes(`ask ${paidModelOf(PHONE)!.label}`), out.reply);
+    });
+  }
+});
+
+await proof('a_web_search_or_fast_price_turned_off_at_the_mac_is_off_for_the_phones_next_message', 'remoteRelay.ts phonesBrain', async () => {
+  const tool = paidToolOffers(paidModelOf(MAC)!).find(t => /web/i.test(t.id))!.id;
+  const choice = choiceOf(MAC, { tools: [tool], fast: true });
+  const searches = (c: Claude) => (c.body.tools ?? []).some((t: { type?: string }) => /^web_search/.test(t.type ?? ''));
+  fresh(); chooseAtMac(MAC, { tools: [tool], fast: true }); assert.equal(paidChoice()?.fast, true, 'this model has a fast price');
+  await conversation(async r => {
+    await r.phone(Q[0]!, choice);
+    assert.deepEqual([searches(launch.claude.at(-1)!), launch.claude.at(-1)!.body.speed], [true, 'fast'], 'on at the Mac: it goes with the phone’s message');
+    chooseAtMac(MAC);
+    await r.phone(Q[1]!, choice);
+    assert.deepEqual([searches(launch.claude.at(-1)!), launch.claude.at(-1)!.body.speed], [false, undefined], 'turned off at the Mac');
+    setPaidChoice(null);
+    const { route } = await r.phone(Q[2]!, choice);
+    assert.equal(route.deepBrain, 'paid', 'the model is still the phone’s'); assert.equal(launch.claude.length, 3);
+    assert.deepEqual([searches(launch.claude.at(-1)!), launch.claude.at(-1)!.body.speed], [false, undefined], 'the Mac back on a free brain');
+  });
+});
+
+await proof('the_line_says_a_phones_messages_go_to_the_paid_brain_when_only_a_phones_did', 'sessionPresentation.ts paidOnlyFromPhone, taiSessionPresentation', async () => {
+  const turns = (...list: Array<[from: string | null, paid: boolean]>) => ({ turns: list.flatMap(([from, paid]) => [{ role: 'user', ...(from ? { from } : {}) }, { role: 'assistant', route: paid ? { paidSpend: {} } : {} }]) }) as never;
+  assert.equal(paidOnlyFromPhone(turns()), false); assert.equal(paidOnlyFromPhone(turns([null, false], ['Made-up phone', false])), false);
+  assert.equal(paidOnlyFromPhone(turns([null, false], ['Made-up phone', true], [null, false])), true);
+  assert.equal(paidOnlyFromPhone(turns(['Made-up phone', true], [null, true])), false, 'the Mac’s own went too');
+  assert.equal(paidOnlyFromPhone(turns(['from trigger Made-up', true])), false, 'a trigger is not a phone');
+  fresh();
+  const controller = createTaiController({}), starting = { current: false };
+  const line = () => taiSessionPresentation({ ...controller.getSnapshot(), state: 'listening', captureActive: true }).privacy;
+  try {
+    await controller.start('qwen-apple', { capture: false });
+    const mac = async (text: string) => { const out = await controller.submitTyped(text); assert.equal(out.outcome, 'accepted'); if (out.outcome === 'accepted') await out.done; };
+    await mac(Q[0]!);
+    const out = await submitTypedTurn(controller, Q[1]!, { preferredMode: 'qwen-apple' as TaiSessionMode, start: async () => {}, starting, origin: { kind: 'remote', deviceId: 'd', deviceName: 'Made-up phone', lookSenses: false, paid: choiceOf(PHONE), approve: async () => ({ approved: false }), validate: async () => {} } as never });
+    await out.done; await mac(Q[2]!);
+    assert.equal(launch.claude.length, 1); assert.match(line(), /audio stays on this Mac · a phone’s messages go to Anthropic \(Claude\)/); assert.doesNotMatch(line(), /deep turns go/);
+    chooseAtMac(MAC); await mac(Q[3]!);
+    assert.equal(launch.claude.length, 2); assert.match(line(), /deep turns go to Anthropic \(Claude\)/); assert.doesNotMatch(line(), /a phone’s messages/);
+  } finally { await controller.stop(); }
 });
 
 fresh();

@@ -42,10 +42,12 @@ export function phoneBrain(raw) {
 /** Does a phone's choice answer its messages now? Not while paid brains are off (they are on the Mac's list only while they are on), nor while
  *  her card on the Mac has no deep brain to change. Nobody has said yet: it counts, and is held for. Pure. */
 export const pickApplies = (brains, pick) => !!pick && (!brains || (brains.fixed !== true && !!brains.list?.some((b) => b.id === pick.id)));
-/** Who answers, as this phone is told: its own choice while it applies; else hers. Pure. */
+/** Who answers, as this phone is told: its own choice while it applies, with only the web search and the fast price that are on at the Mac now
+ *  (remoteRelay.ts sends no more than those); else hers. Pure. */
 export function brainsFor(brains, pick) {
   if (!brains || !pickApplies(brains, pick)) return brains;
-  const { model: _model, ...settings } = pick.choice;
+  const { model: _model, fast, tools, ...rest } = pick.choice, mac = brains.chosen?.paid ? brains.chosen.settings ?? {} : {};
+  const settings = { ...rest, tools: (tools ?? []).filter((t) => mac.tools?.includes(t)), ...(fast && mac.fast ? { fast: true } : {}) };
   return { ...brains, chosen: { id: pick.id, name: pick.name, paid: true, settings, yours: true } };
 }
 

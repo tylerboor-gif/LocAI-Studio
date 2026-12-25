@@ -1,4 +1,4 @@
-import {postureFor,egressWords,type TaiSessionV1} from '../../utils/tai/sessionProtocol';
+import {postureFor,egressWords,hybridPaid,type TaiSessionV1} from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual,escalationLabel} from './taiModel';
 const COPY={rest:'Resting',listening:'Listening',thinking:'Thinking',speaking:'Speaking',interrupted:'Interrupted',error:'Needs attention'} as const;
 /** v6.8.8.10 s3 (0.3): the words between turns that "Loading <model>" takes the place of. */
@@ -7,7 +7,7 @@ export const LOADING_REPLACES:ReadonlySet<string>=new Set([COPY.rest,'Waiting',C
 // v6.8.8.9 s7 (G4): `modelWord` (warmWalk.ts modelPostureWord) takes the place of "Resting" while the local model loads or
 // when it did not, in the same style; its reason is the line's title. Any other word stands.
 /** v6.8.8.13 s5 (Gate 0): only a paired phone's messages were answered by a paid brain in this conversation (it chose one for itself): the Mac's own
- *  deep turns went nowhere, so the line does not say they did. Pure. */
+ *  deep turns went nowhere, so the line does not say they did. With a paid brain chosen here now, his next words go to it, and the line says so. Pure. */
 export function paidOnlyFromPhone(s:Pick<TaiSessionV1,'turns'>):boolean{
  const paid=s.turns.flatMap((t,i)=>t.role==='assistant'&&t.route?.paidSpend?[s.turns.slice(0,i).reverse().find(u=>u.role==='user')]:[]);
  return paid.length>0&&paid.every(u=>u?.role==='user'&&!!u.from&&!u.from.startsWith('from trigger '));
@@ -26,7 +26,7 @@ export function taiSessionPresentation(s:TaiSessionV1,ambientMic?:'hot'|'armed'|
  // v6.8.8.7 s5 (U2): the paid deep brain sends text, not audio: the audio stays on this Mac.
  const audioTo=s.privacy.egress==='google-live'?'Google':s.privacy.egress==='xai-realtime'?'xAI':s.privacy.egress==='openai-live'?'OpenAI':null;
  const destination=runtime.micOn?(audioTo??'Local'):'';
- const privacy=runtime.micOn?`${ambientMic==='hot'&&['listening','rest','transcribing'].includes(runtime.state)?'Ambient microphone on · waiting for your wake phrase':'Microphone on'} · ${audioTo?`audio is sent to ${audioTo}`:`audio stays on this Mac${s.privacy.egress.startsWith('paid-')?` · ${paidOnlyFromPhone(s)?egressWords(s.privacy.egress).replace('deep turns go','a phone’s messages go'):egressWords(s.privacy.egress)}`:''}`}`:s.mode==='fixture'?'Rehearsal · simulated events · no audio':live?s.connectedAt!=null?'Transport connected · microphone off':'Connecting · microphone off':s.mode==='text'?'Typing only · microphone off':'No live session · microphone off';
+ const privacy=runtime.micOn?`${ambientMic==='hot'&&['listening','rest','transcribing'].includes(runtime.state)?'Ambient microphone on · waiting for your wake phrase':'Microphone on'} · ${audioTo?`audio is sent to ${audioTo}`:`audio stays on this Mac${s.privacy.egress.startsWith('paid-')?` · ${!hybridPaid()&&paidOnlyFromPhone(s)?egressWords(s.privacy.egress).replace('deep turns go','a phone’s messages go'):egressWords(s.privacy.egress)}`:''}`}`:s.mode==='fixture'?'Rehearsal · simulated events · no audio':live?s.connectedAt!=null?'Transport connected · microphone off':'Connecting · microphone off':s.mode==='text'?'Typing only · microphone off':'No live session · microphone off';
  return {micOn:runtime.micOn,posture,label,destination,privacy,...(loading?{loading:true,labelTitle:loading.title??loading.word}:{}),description:`${label} · ${runtime.micOn?'Mic on':'Mic off'}${destination?` · ${destination}`:''}. ${privacy}${pending?'. Awaiting microphone permission.':''}${runtime.fixture?'. Simulated session.':''}`};
 }
 export type TaiComposerStatus=ReturnType<typeof taiSessionPresentation>;

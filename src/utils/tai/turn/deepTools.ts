@@ -130,6 +130,10 @@ export const CODE_READ_NOTE = "LocAI read its own source for this turn, just now
 export const CODE_NONE_NOTE = 'LocAI gave you none of its source for this turn; why is below. Tell him so plainly, and never guess what the code says.';
 export const CODE_LAST_NOTE = 'This is the last read of this turn: answer now from what you have, and say what you did not get to read.';
 export const CODE_READ_SAID = "I read that part of my code, but I don't have an answer from it. Ask me again in other words?";
+/** After words of hers: a lead-in or a whole answer, LocAI cannot tell which, and this is true of both. */
+export const CODE_NO_MORE_SAID = "That's as far as I got in my code. Ask me again if you need more.";
+/** To a brain asked once more, whatever its lane: what he has heard. */
+const saidAlready = (told: string) => `You already said to him: "${told.slice(-600)}" Do not say it again; add only what is missing.`;
 export const CODE_NOT_READ_SAID = "I looked in my own code and couldn't find that.";
 /** The launcher did not answer, or the path was refused: nothing was looked at, so nothing is said about what is there. */
 export const CODE_COULD_NOT_SAID = "I couldn't read that in my own code.";
@@ -526,21 +530,28 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const who = { lane, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) };
       /** Her reply as it stands, whoever's ask it came from; a sentence in it is never said a second time, aloud or in the text. */
       let told = words.trim();
-      const once = new Set(before);
+      /** A sentence as a repeat: three words at least, so a list's "2." or a second "Yes." is never taken for one. */
+      const repeated = (x: string) => { const k = repeatKey(x); return k.split(' ').length > 2 ? k : ''; };
+      /** Sentence by sentence, each with the space or line break after it, as the stream cuts them. */
+      const sentences = (t: string): readonly string[] => t.match(/[^]*?[.!?]["”’)]*\s+|[^]+$/g) ?? [];
+      const once = new Set<string>(), keep = (t: string) => { for (const x of sentences(t)) if (repeated(x)) once.add(repeated(x)); };
+      keep(told);
       /** One ask; whether she gave any words at all (words said before count: she has said them). */
       const ask = async (by: TaiResponder, ctx: TaiResponderContext): Promise<boolean> => {
-        let wait = '', begun = false;
-        const out = (x: string) => { if (!x) return; streamOut!(!begun && told && !/^\s/.test(x) ? ` ${x}` : x); begun = true; };
+        let wait = '', begun = false, shown = '';
+        const out = (x: string) => { if (!x) return; streamOut!(!begun && told && !/^\s/.test(x) ? ` ${x}` : x); begun = true; shown += x; };
         const stream = !streamOut ? undefined : !once.size ? out : (t: string) => {
           wait += t;
-          for (let m = /[.!?]["”’)]*\s+/.exec(wait); m; m = /[.!?]["”’)]*\s+/.exec(wait)) { const cut = m.index + m[0].length, x = wait.slice(0, cut); wait = wait.slice(cut); if (!once.has(repeatKey(x))) out(x); }
+          for (let m = /[.!?]["”’)]*\s+/.exec(wait); m; m = /[.!?]["”’)]*\s+/.exec(wait)) { const cut = m.index + m[0].length, x = wait.slice(0, cut); wait = wait.slice(cut); if (!once.has(repeated(x))) out(x); }
         };
-        const got = await by.respond(text, { ...ctx, ...(stream ? { onText: stream } : {}), ...(told ? { saidThisTurn: told.slice(-600) } : {}) }).catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError' || (e as { code?: string })?.code === 'withheld') throw e; return ''; });
-        if (wait && !once.has(repeatKey(wait))) out(wait);
-        const fresh = withoutRepeats(told, got).trim();
-        for (const x of fresh.split(/(?<=[.!?])\s+/)) if (repeatKey(x)) once.add(repeatKey(x));
+        let lost = false;
+        const got = await by.respond(text, { ...ctx, ...(stream ? { onText: stream } : {}), ...(told ? { saidThisTurn: told.slice(-600) } : {}) }).catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError' || (e as { code?: string })?.code === 'withheld') throw e; lost = true; return ''; });
+        if (wait && !once.has(repeated(wait))) out(wait);
+        // an answer that broke off keeps what was shown of it as hers; LocAI's own line comes after it
+        const fresh = (lost ? shown : sentences(got).filter(x => !once.has(repeated(x))).join('')).trim();
+        keep(fresh);
         if (fresh) told = told ? `${told} ${fresh}` : fresh;
-        return !!got.trim();
+        return !lost && !!got.trim();
       };
       let answered = false;
       for (let a: Record<string, unknown> | null = args; a;) {
@@ -561,11 +572,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         const next = asked.find(c => c.name === LOCAI_CODE_TOOL_NAME), more = next ? toolArgs(next.arguments) : null;
         if (more && !did.has(JSON.stringify(more))) { a = more; continue; }
         // She called the same read again, or another tool and said nothing: asked once more for words, with what she has.
-        if (more || (!answered && asked.length)) answered = await ask(seat, { ...ctx, turnTools: undefined, hostRead: `${note} ${CODE_LAST_NOTE} ${READ_AGAIN_LINE}` });
+        if (more || (!answered && asked.length)) answered = await ask(seat, { ...ctx, turnTools: undefined, hostRead: `${note} ${CODE_LAST_NOTE} ${READ_AGAIN_LINE}${told ? ` ${saidAlready(told)}` : ''}` }) || answered;
       }
       if (answered) return told;
       /* The last ask gave no words (what she said before it, "Let me read those lines.", is not an answer): LocAI says so itself, after her words. */
-      const last = reads.at(-1)!, line = reads.some(x => x.outcome === 'read') ? CODE_READ_SAID : last.outcome === 'refused-off' ? CODE_OFF_SAID : last.outcome === 'empty' || last.outcome === 'not-found' ? CODE_NOT_READ_SAID : CODE_COULD_NOT_SAID;
+      const last = reads.at(-1)!, line = reads.some(x => x.outcome === 'read') ? (told ? CODE_NO_MORE_SAID : CODE_READ_SAID) : last.outcome === 'refused-off' ? CODE_OFF_SAID : last.outcome === 'empty' || last.outcome === 'not-found' ? CODE_NOT_READ_SAID : CODE_COULD_NOT_SAID;
       context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(told ? { tailChars: line.length + 1 } : { whole: true }) }, reason: `Her locai_code read came back ${last.outcome} and she gave no answer. LocAI said its own line (C2).` } as TaiTurnRoute);
       streamOut?.(told ? ` ${line}` : line);
       return told ? `${told} ${line}` : line;

@@ -869,6 +869,61 @@ test('TIA Home with no window keeps a phone’s brain the same, and holds for it
   assert.deepEqual([no.ok, no.code], [false, 'spend-cap']); assert.equal(turns.length, 1); assert.equal(R.link.paidNow(), false);
 });
 
+test('Remote access’s own list names a phone’s brain only while it is the one that answers that phone', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } }), line = await phone(R, d);
+  await w.publish('brains', freeMac()); assert.equal((await pickPaid(line)).ok, true);
+  // Paid brain off at the Mac (the list loses it), or a card with no deep brain to change (Grok, Apple alone).
+  for (const gone of [freeMac({ list: [{ id: 'local', name: 'Local' }] }), freeMac({ fixed: true })]) {
+    await w.publish('brains', gone);
+    assert.equal(await brainOf(R, d), undefined, JSON.stringify(gone));
+    const t = await sayTurn(w, line); assert.equal('paid' in t, false, 'and its message carries none'); assert.equal((await answeredBy(R, t.id, {})).code, 200);
+    await w.publish('brains', freeMac());
+    assert.equal(await brainOf(R, d), PICKED.name, 'back with the brain it picks from');
+  }
+});
+
+test('a phone whose line comes back is told its brain again, though it missed nothing numbered', async () => {
+  const R = await rig(), d = await pair(R), w = await windowLine(R, { answers: { 'brain.pick': mindPicks } });
+  let line = await phone(R, d);
+  await w.publish('brains', freeMac()); assert.equal((await pickPaid(line)).ok, true);
+  const comeBack = async () => {
+    await sync(line); const lastSeq = Math.max(...line.got.map((m) => m.seq ?? 0)), epoch = line.welcome.epoch;
+    await line.cut(); return async () => { line = await phone(R, d, { hello: { lastSeq, epoch } }); await sync(line); assert.equal(line.welcome.body.resume, 'delta'); return line.of('brains'); };
+  };
+  // Kept over a broken line: told it is still its own.
+  let told = await (await comeBack())();
+  assert.deepEqual([told.length, told.at(-1)?.body.chosen.id, told.at(-1)?.body.chosen.yours], [1, PICKED.id, true]);
+  // Cleared while it was away (Remote access off and on): told it is the Mac's again.
+  const back = await comeBack();
+  await R.mac('settings', { enabled: false }); await R.mac('settings', { enabled: true });
+  told = await back();
+  assert.deepEqual([told.length, told.at(-1)?.body.chosen.id, told.at(-1)?.body.chosen.paid], [1, 'local', false]);
+});
+
+test('a pick still being answered when Remote access goes off, or the phone’s line ends, is not kept', async () => {
+  let release; const R = await rig(), d = await pair(R);
+  const w = await windowLine(R, { answers: { 'brain.pick': (b) => new Promise((r) => { release = () => r(mindPicks(b)); }) } });
+  await w.publish('brains', freeMac());
+  for (const [what, meanwhile] of [
+    ['off and on again', async () => { await R.mac('settings', { enabled: false }); await R.mac('settings', { enabled: true }); }],
+    ['off', async () => { await R.mac('settings', { enabled: false }); }],
+    ['the line ended', async (line) => { await line.cut(); }],
+  ]) {
+    await R.mac('settings', { enabled: true });
+    const line = await phone(R, d);
+    release = null; line.send('brain.pick', { brain: PICKED.id, settings: {} });
+    await until(() => release, 'her mind is asked');
+    await meanwhile(line);
+    await sync(w); release(); await sync(w);
+    await R.mac('settings', { enabled: true });
+    assert.equal(await brainOf(R, d), undefined, what);
+    const again = await phone(R, d);
+    assert.equal('paid' in await sayTurn(w, again), false, what); assert.equal((await spent(R)).heldUsd, 0, what);
+    const t = w.asked('turn').at(-1).body; assert.equal((await answeredBy(R, t.id, {})).code, 200);
+    await again.cut();
+  }
+});
+
 test('phoneBrain takes a phone’s brain field by field and nothing else; brainsFor shows it only while the Mac lists it', () => {
   assert.deepEqual(phoneBrain({ ...PICKED, extra: 'x', choice: { ...PICKED.choice, apiKey: 'x', fast: 'yes', tools: ['googleSearch', 'a b', 7, '<x>'] } }),
     { ...PICKED, choice: { ...PICKED.choice, tools: ['googleSearch'] } });

@@ -3,18 +3,25 @@
 // host.ts createTaiController, the spend, receipt, card and settings code. STAND-IN: the WebRTC end (a LivePeer; in the host cases
 // the browser's RTCPeerConnection and AudioContext), the launcher and fetch, the turns' timers and the clock. Made-up words and keys.
 // The launcher's broker has its own test: scripts/locai-openai-live-broker.test.mjs. No network, no Mac. $0.
+// Section i is the session's review findings, fixed: the real peer, reaction log, receipt note, spend line and favorites too.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import {
-  openaiLiveSession, openaiLiveSeconds, openaiLiveTimeUsd, openaiLiveActionLine, OPENAI_LIVE_HELPER_LINES,
+  openaiLiveSession, openaiLiveSeconds, openaiLiveTimeUsd, openaiLiveActionLine, openaiLivePieces, OPENAI_LIVE_APPEND_BYTES, OPENAI_LIVE_HELPER_LINES,
 } from '../../scripts/openai-live-wire.mjs';
 import {
   createOpenaiLiveAdapter, launcherLiveSession, launcherLiveStatus, helperUsd, openaiLiveRates, ZERO_EGRESS_STOP, type OpenaiLiveOptions, type OpenLiveSession,
 } from '../../src/utils/tai/openaiLiveAdapter';
-import type { LivePeer } from '../../src/utils/tai/openaiLivePeer';
+import { createLivePeer, type LivePeer } from '../../src/utils/tai/openaiLivePeer';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { TaiConversation } from '../../src/components/tai/TaiConversation';
+import { reactionForEvent } from '../../src/components/tai/TaiCompanion';
+import { testLabFactFor } from '../../src/utils/tai/testLabBridge';
+import { saidByOf } from '../../src/utils/tai/teacher/favorites';
 import { TaiBrokerError } from '../../src/utils/tai/xaiRealtimeAdapter';
 import { TaiSessionController, type TaiPaidConsent } from '../../src/utils/tai/sessionController';
-import { egressWords, type TaiSessionV1, type TaiUserTurnV1, type TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { egressWords, newTaiSession, type TaiSessionV1, type TaiUserTurnV1, type TaiAssistantTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { runRealtimeTool } from '../../src/utils/tai/brains/realtimeTools';
 import type { DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import {
@@ -148,6 +155,11 @@ await provesAsync({ ...C, id: 'v68813.s5.live.the_launcher_ask_sends_the_key_as_
   for (const [status, kind] of [[422, 'broker'], [502, 'transport'], [429, 'upstream'], [502, 'malformed']] as const) {
     const e = await fail(() => Response.json({ kind, error: 'why' }, { status }));
     assert.ok(e instanceof TaiBrokerError); assert.deepEqual([(e as any).kind, e.message], [kind, 'why']);
+    assert.equal((e as any).maybeMade, undefined, 'a refusal says nothing was made');
+  }
+  for (const [said, want] of [[true, true], [false, undefined], ['true', undefined]] as const) {
+    const e = await fail(() => Response.json({ kind: 'transport', error: 'why', maybeMade: said }, { status: 502 }));
+    assert.equal((e as any).maybeMade, want, String(said));
   }
   for (const answer of [() => { throw new TypeError('down'); }, () => new Response('<html>', { status: 502 }), () => Response.json({ kind: 'mystery' }, { status: 500 }), () => Response.json({ kind: 'ok' })]) {
     const e = await fail(answer); assert.ok(e instanceof TaiBrokerError); assert.equal((e as any).kind, 'launcher');
@@ -254,8 +266,10 @@ await provesAsync({ ...C, id: 'v68813.s5.live.stop_mutes_at_once_tells_her_to_st
   if (typed.outcome === 'accepted') await typed.done;
   assert.equal(r.peer.muted, false, 'and after he types');
   const out = r.peer.sent.slice(before);
-  assert.deepEqual(out.map(e => e.type), ['session.thinking.append', 'session.thinking.append', 'session.thinking.append', 'session.instructions.append']);
-  assert.equal(out.slice(0, 3).map(e => String(e.content).replace(/^He typed[^:]*: /, '')).join(''), long);
+  assert.deepEqual(out.map(e => e.type), [...Array(8).fill('session.thinking.append'), 'session.instructions.append']);   // 3200 bytes in pieces of 450
+  assert.equal(out.slice(0, 8).map(e => String(e.content).replace(/^He typed[^:]*: /, '')).join(''), long);
+  const turnId = typed.outcome === 'accepted' ? typed.turnId : '';
+  assert.deepEqual(out.slice(0, 8).map(e => e.event_id), Array.from({ length: 8 }, (_, i) => `typed-${turnId}-${i}`), 'each piece can be named in a refusal');
   r.she('Yes.', 7000, 7300); assert.equal(r.hers().length, 3);
   await r.c.stop();
 });
@@ -439,6 +453,195 @@ proves({ ...C, id: 'v68813.s5.live.grok_and_gemini_still_say_their_own_name_and_
   }
 });
 
+/* ───────────── i. the review's findings ───────────── */
+const gate = () => { let open!: () => void; const wait = new Promise<void>(r => { open = r; }); return { wait, open }; };
+/** A rig whose connection opens only when let: nothing can be sent before that, as with the real channel. */
+const connecting = () => {
+  const r = rig({ connectTimeoutMs: 1000 }), g = gate(), accept = r.peer.accept, send = r.peer.send;
+  let up = false;
+  r.peer.accept = async (a: string) => { await g.wait; up = true; return accept(a); };
+  r.peer.send = (e: Ev) => (up ? send(e) : false);
+  return { r, open: g.open };
+};
+
+await provesAsync({ ...C, id: 'v68813.s5.live.words_typed_while_the_connection_opens_wait_for_it_and_arrive', sourceRef: 'openaiLiveAdapter.ts sendText, connect (opening)' }, async () => {
+  const { r, open } = connecting();
+  const starting = r.c.start('openai-live', { consent: consent() });
+  await settle();
+  const typed = await r.c.submitTyped('Hello there'); assert.equal(typed.outcome, 'accepted');
+  await settle();
+  assert.equal(r.s().error?.reason, undefined, 'no error while it waits');
+  open(); await starting; if (typed.outcome === 'accepted') await typed.done;
+  assert.equal(r.s().state, 'listening'); assert.ok(r.peer.micOn);
+  assert.deepEqual(r.peer.sent.filter(e => e.type === 'session.thinking.append').map(e => e.content), ['He typed: Hello there']);
+  assert.equal(r.peer.types().at(-1), 'session.instructions.append');
+  await r.c.stop();
+});
+await provesAsync({ ...C, id: 'v68813.s5.live.typed_words_that_cannot_be_sent_end_the_session_and_leave_no_microphone_open', sourceRef: 'openaiLiveAdapter.ts sendText, fail' }, async () => {
+  const r = await talk(), send = r.peer.send;
+  r.peer.send = (e: Ev) => (e.type === 'session.thinking.append' ? false : send(e));
+  const typed = await r.c.submitTyped('Lost words'); if (typed.outcome === 'accepted') await typed.done;
+  await settle();
+  assert.equal(r.s().state, 'stopped'); assert.match(r.s().error!.reason, /could not be given your typed words/);
+  assert.ok(r.peer.closed); assert.equal(r.peer.micOn, false); assert.equal(r.closed.length, 1);
+});
+
+const question = async () => {
+  const r = await talk();
+  r.he('Find it', 0, 400); r.she('Should I look up the tides too?', 1000, 5000); r.he('Yes.', 5200, 5500);
+  return r;
+};
+await provesAsync({ ...C, id: 'v68813.s5.live.a_yes_said_just_after_her_question_is_his_turn_when_she_answers_stops_or_ends', sourceRef: 'openaiLiveTurns.ts spoke, hush, end' }, async () => {
+  const r = await question();
+  r.she('High tide is at nine.', 6200, 7000);
+  assert.deepEqual(r.users().map(u => u.text), ['Find it', 'Yes.']);
+  assert.deepEqual(r.hers().map(a => a.generatedText), ['Should I look up the tides too?', 'High tide is at nine.']);
+  await r.c.stop();
+  for (const how of ['interrupt', 'stop'] as const) {
+    const q = await question();
+    if (how === 'interrupt') await q.c.interrupt('stop-control'); else await q.c.stop();
+    assert.deepEqual(q.users().map(u => u.text), ['Find it', 'Yes.'], how);
+    await q.c.stop();
+  }
+  // a nod said while she was still talking is still no turn when the session ends
+  const n = await talk();
+  n.he('Explain it', 0, 400); n.she('First you', 1000, 2000); n.he('mhm', 1800, 1950);
+  await n.c.stop();
+  assert.deepEqual(n.users().map(u => u.text), ['Explain it']);
+});
+
+const answered = async () => {
+  const r = await talk();
+  r.he('What time is it?', 0, 400); r.she('Nine.', 1000, 2000); r.timers.advance(10_000);
+  return r;
+};
+await provesAsync({ ...C, id: 'v68813.s5.live.a_new_question_arriving_after_her_first_words_is_its_own_turn', sourceRef: 'openaiLiveTurns.ts heard (answering)' }, async () => {
+  const r = await answered();
+  r.she('Rain all', 10_600, 11_000);
+  r.he('And the weather', 9000, 9800); r.he(' tomorrow?', 9800, 10_400);
+  assert.deepEqual(r.users().map(u => u.text), ['What time is it?', 'And the weather tomorrow?']);
+  assert.equal(r.users()[1]!.status, 'final');
+  await r.c.stop();
+  // they started together: his words run past her start
+  const t = await answered();
+  t.she('Rain all', 10_600, 11_000); t.he('Call Sam tomorrow', 10_500, 11_500);
+  assert.equal(t.users()[0]!.text, 'What time is it?');
+  t.timers.advance(10_000);
+  assert.deepEqual(t.users().map(u => u.text), ['What time is it?', 'Call Sam tomorrow']);
+  await t.c.stop();
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.live.a_tool_asked_while_her_reply_settles_gets_his_new_sentence', sourceRef: 'openaiLiveTurns.ts settle' }, async () => {
+  for (const [words, start, end, want] of [['Look up the tides for today', 3300, 6300, 'Look up the tides for today'], ['mhm', 2000, 2200, 'Good morning']] as const) {
+    const h = heldTools(), r = await toolTalk(h, ['look_up']);
+    r.he('Good morning', 0, 400); r.she('Morning to you.', 1000, 3000); r.he(words, start, end);
+    r.peer.emit({ type: 'session.delegation.created', delegation: { id: 'del1', target: 'responses' } });
+    call(r, 'c1', 'look_up');
+    const said = r.users().find(u => u.text === want)!;
+    assert.deepEqual([h.calls[0]!.o.text, h.calls[0]!.o.turnId], [want, said.id]);
+    h.calls[0]!.finish(); await r.c.stop();
+  }
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.live.stop_while_the_launcher_is_still_asking_leaves_one_receipt_for_15_seconds', sourceRef: 'openaiLiveAdapter.ts connect (abort, made)' }, async () => {
+  const asked = gate();
+  const r = rig({ open: (_ask, signal) => new Promise((_, reject) => { asked.open(); signal.addEventListener('abort', () => reject(new DOMException('a', 'AbortError'))); }) });
+  const starting = r.c.start('openai-live', { consent: consent() }).catch(() => undefined);
+  await asked.wait;
+  await r.c.stop(); await starting; await settle();
+  assert.equal(r.s().state, 'stopped'); assert.equal(r.closed.length, 1);
+  assert.equal(voiceReceipt(r.closed[0]!.session, r.closed[0]!.connectedAt, r.closed[0]!.consent)!.usd, 0.0125);
+  // Stop before anything was asked: nothing is owed
+  const early = rig(), offering = gate(), offer = gate(), real = early.peer.offer;
+  early.peer.offer = async () => { offering.open(); await offer.wait; return real(); };
+  const second = early.c.start('openai-live', { consent: consent() }).catch(() => undefined);
+  await offering.wait;
+  const stopping = early.c.stop(); offer.open(); await stopping; await second; await settle();
+  assert.deepEqual([early.asks.length, early.closed.length], [0, 0]);
+});
+await provesAsync({ ...C, id: 'v68813.s5.live.an_answer_that_says_a_session_may_exist_leaves_a_receipt', sourceRef: 'openaiLiveAdapter.ts launcherLiveSession, connect (maybeMade)' }, async () => {
+  for (const [kind, maybeMade, receipts] of [['transport', true, 1], ['malformed', true, 1], ['transport', false, 0]] as const) {
+    const r = rig({ open: launcherLiveSession(() => 'k', (async () => Response.json({ kind, error: 'why', ...(maybeMade ? { maybeMade } : {}) }, { status: 502 })) as typeof fetch) });
+    await r.start(); await settle();
+    assert.equal(r.s().error?.reason, 'why'); assert.equal(r.closed.length, receipts, `${kind} ${maybeMade}`);
+    if (receipts) assert.equal(voiceReceipt(r.closed[0]!.session, r.closed[0]!.connectedAt, r.closed[0]!.consent)!.usd, 0.0125);
+  }
+});
+
+await provesAsync({ ...C, id: 'v68813.s5.live.a_granted_microphone_that_cannot_be_joined_is_stopped', sourceRef: 'openaiLivePeer.ts microphoneOn' }, async () => {
+  const g = globalThis as any, before = { AudioContext: g.AudioContext, RTCPeerConnection: g.RTCPeerConnection };
+  const resumes: Array<{ reject: (e: Error) => void }> = [];
+  g.AudioContext = class { state = 'suspended'; createMediaStreamDestination() { return { stream: { getAudioTracks: () => [{}], getTracks: () => [] } }; } resume() { return new Promise<void>((_, reject) => { resumes.push({ reject }); }); } close() { return Promise.resolve(); } };
+  g.RTCPeerConnection = class { localDescription = { sdp: SDP }; addTrack() {} createDataChannel() { return { readyState: 'connecting', close() {} }; } async createOffer() { return {}; } async setLocalDescription() {} close() {} };
+  try {
+    for (const how of ['resume-rejects', 'stopped'] as const) {
+      let stopped = 0; resumes.length = 0;
+      const track = { onended: null, stop: () => { stopped++; } }, stream = { getTracks: () => [track], getAudioTracks: () => [track] };
+      Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: async () => stream } });
+      const peer = createLivePeer('oai-events'), stop = new AbortController();
+      await peer.offer();
+      const answer = peer.microphoneOn({ signal: stop.signal });
+      await settle(); assert.equal(resumes.length, 2, 'granted, and waiting for the sound device'); assert.equal(stopped, 0);
+      if (how === 'stopped') stop.abort(); else resumes[1]!.reject(new Error('no sound device'));
+      assert.equal(await answer, 'unavailable', how);
+      assert.equal(stopped, 1, how);
+      peer.close();
+    }
+  } finally { Object.assign(g, before); delete (navigator as any).mediaDevices; }
+});
+
+proves({ ...C, id: 'v68813.s5.live.typed_text_is_cut_into_pieces_of_450_bytes_at_most_and_nothing_is_lost', sourceRef: 'openai-live-wire.mjs openaiLivePieces' }, () => {
+  assert.equal(OPENAI_LIVE_APPEND_BYTES, 450);
+  const bytes = (x: string) => new TextEncoder().encode(x).length;
+  const texts = ['The quick brown fox jumps over the lazy dog. '.repeat(60), 'id,name,value\n1042,made-up,0.5531\n'.repeat(80), '今日は潮の時間を調べてください。'.repeat(60), '🌊🐚👩‍👩‍👧 '.repeat(90), `${'a'.repeat(449)}🌊`];
+  for (const text of texts) {
+    const parts = openaiLivePieces(text);
+    assert.equal(parts.join(''), text);
+    for (const part of parts) assert.ok(bytes(part) <= 450 && part.length > 0 && !/^[\udc00-\udfff]|[\ud800-\udbff]$/.test(part), `${bytes(part)} bytes of ${text.slice(0, 12)}`);
+    assert.ok(parts.length <= Math.ceil(bytes(text) / 420), 'pieces are filled');
+  }
+  assert.deepEqual(openaiLivePieces(''), []);
+});
+await provesAsync({ ...C, id: 'v68813.s5.live.what_a_refused_command_lost_is_said', sourceRef: 'openaiLiveAdapter.ts onEvent error' }, async () => {
+  const r = await talk(), before = r.peer.sent.length;
+  r.peer.emit({ type: 'error', error: { type: 'invalid_request_error', client_event_id: 'typed-t1-0', message: 'too long' } });
+  const told = r.peer.sent.slice(before);
+  assert.deepEqual(told.map(e => e.type), ['session.instructions.append']); assert.match(String(told[0]!.content), /typed did not reach you/);
+  r.peer.emit({ type: 'error', error: { type: 'invalid_request_error', client_event_id: 'answer-c7', message: 'too big' } });
+  const words = r.peer.sent.slice(before + 1);
+  assert.deepEqual(words.map(e => e.type), ['response.item.create', 'response.create']);
+  assert.deepEqual(words[0]!.item, { type: 'function_call_output', call_id: 'c7', output: 'LocAI has the result but could not hand it to you. Say so.' });
+  r.peer.emit({ type: 'error', error: { type: 'invalid_request_error', client_event_id: String(words[0]!.event_id) } });
+  assert.equal(r.peer.sent.length, before + 3, 'a refusal of those words asks nothing again');
+  assert.equal(r.s().state, 'listening'); assert.equal(r.adapter().unexpected.length, 3);
+  await r.c.stop();
+});
+
+proves({ ...C, id: 'v68813.s5.live.the_reaction_log_names_the_company_that_got_his_voice', sourceRef: 'TaiCompanion.tsx reactionForEvent, voiceLabel; testLabBridge.ts testLabFactFor' }, () => {
+  for (const [mode, source, want] of [['openai-live', 'openai-transcribed', 'GPT Live: transcribed by OpenAI'], ['gemini-live-paid', 'gemini-transcribed', 'Gemini Live: transcribed by Google'],
+    ['gemini-live-free', 'gemini-transcribed', 'Gemini Live: transcribed by Google'], ['xai-realtime', 'xai-transcribed', 'Grok voice: transcribed by xAI']] as const) {
+    const facts = testLabFactFor({ type: 'user.final', epoch: 1, at: 1, turnId: 'u1', text: 'hello there', source } as never, { sessionId: 's', mode, state: 'listening' } as never, { state: 'listening' });
+    assert.equal(facts.length, 1);
+    assert.equal(reactionForEvent(facts[0]!)!.cause, `${want} “hello there”`);
+  }
+});
+proves({ ...C, id: 'v68813.s5.live.the_spend_line_and_the_receipt_note_say_what_the_total_holds', sourceRef: 'TaiConversation.tsx [data-tai-spend]; voiceReceipt.ts' }, () => {
+  const session = (mode: 'openai-live' | 'xai-realtime', kind: string) => { const s = newTaiSession({ sessionId: 's1', mode, at: 1 });
+    return { ...s, state: 'listening' as const, spend: { ...s.spend, kind: kind as never, estimateUsd: 0.04, elapsedMs: 40_000, capMs: 120_000, ratePerMinuteUsd: 0.05, toolsEnabled: [] } }; };
+  const line = (s: TaiSessionV1) => /<p class="tai-spend"[^>]*>(.*?)<\/p>/.exec(renderToStaticMarkup(createElement(TaiConversation, { session: s, transports: [], preferredMode: s.mode, voices: {}, voiceIds: {}, composer: null,
+    onSelectMode: () => {}, onVoice: () => {}, onLoadVoices: () => {}, onStart: () => {}, onStop: () => {}, onInterrupt: () => {} })))?.[1] ?? '';
+  const gpt = line(session('openai-live', 'openai-live-minute')), grok = line(session('xai-realtime', 'xai-realtime-minute'));
+  assert.match(gpt, /so far \(session time, 15 seconds at least, and its tool model’s tokens; an estimate, not an invoice\)/); assert.ok(!/base/.test(gpt), gpt);
+  assert.match(grok, /base \(derived from elapsed time, not an invoice\)/);
+  const note = (s: TaiSessionV1) => String(voiceReceipt(s, 1, consent())!.note);
+  assert.ok(note(session('openai-live', 'openai-live-minute')).startsWith('Derived charge: session time, 15 seconds at least, and its tool model\'s tokens; not settled provider usage or invoice. '));
+  assert.ok(note(session('xai-realtime', 'xai-realtime-minute')).startsWith('Derived base charge; not settled provider usage or invoice. '));
+});
+proves({ ...C, id: 'v68813.s5.live.a_starred_gpt_live_reply_is_kept_as_realtime', sourceRef: 'teacher/favorites.ts saidByOf' }, () => {
+  for (const mode of ['openai-live', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']) assert.equal(saidByOf(undefined, mode), 'realtime', mode);
+  assert.equal(saidByOf(undefined, 'qwen-text'), 'other');
+});
+
 /* ───────────── f. Zero-egress and the switches ───────────── */
 const asked: Array<{ url: string; body: string }> = [];
 globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -484,6 +687,20 @@ await provesAsync({ ...C, id: 'v68813.s5.live.the_saved_eagerness_reaches_the_as
   assert.ok(!webrtc.sent.some(e => e.type === 'session.close'), 'nothing more is sent');
   saveCloudPrefs({ zeroEgress: false }); restoreSectionDefaults('openaiLive');
   assert.equal(DEFAULT_VALUES.openaiLive.speechEagerness, 'medium');
+});
+await provesAsync({ ...C, id: 'v68813.s5.live.zero_egress_while_the_microphone_prompt_is_open_cuts_with_no_goodbye', sourceRef: 'host.ts openai-live factory (cloudBlocked); openaiLiveAdapter.ts stop' }, async () => {
+  saveCloudPrefs({ zeroEgress: false }); saveRealtimePrefs({ voices: true });
+  const prompt = gate();
+  Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: { getUserMedia: () => { prompt.open(); return new Promise(() => {}); } } });
+  try {
+    const c = createTaiController({}); webrtc.sent.length = 0;
+    const starting = c.start('openai-live', { consent: consent() }).catch(() => undefined);
+    await prompt.wait;
+    const closedBefore = webrtc.closed;
+    saveCloudPrefs({ zeroEgress: true }); await settle(); await c.stop(); await starting;
+    assert.equal(webrtc.closed, closedBefore + 1);
+    assert.deepEqual(webrtc.sent.filter(e => e.type === 'session.close'), []);
+  } finally { delete (navigator as any).mediaDevices; saveCloudPrefs({ zeroEgress: false }); }
 });
 await provesAsync({ ...C, id: 'v68813.s5.live.end_cloud_voice_on_zero_egress_ends_this_voice_with_its_reason', sourceRef: 'host.ts endCloudVoiceOnZeroEgress' }, async () => {
   saveCloudPrefs({ zeroEgress: false });

@@ -265,7 +265,7 @@ try {
     setPaidMaySee('spotlight', true);
     const stop = new AbortController();
     const going = conductor.respond('Find my Nashville session file', { turnIndex: 2, signal: stop.signal } as TaiResponderContext).then(() => null, (e: unknown) => e as Error);
-    const card = await nextApproval(); assert.match(card.providerLabel, /read only/, 'the approval card is raised, as for any file search');
+    const card = await nextApproval(); assert.equal(card.providerLabel, `TIA · read on this Mac, then sent to Gemini 4 Hydrogen on your own key`, 'the approval card is raised, and says where the read goes');   // v6.8.8.13 s5: a paid turn's card names the paid brain
     stop.abort(); settleApproval(card.id, { approved: false, args: {} });
     const e2 = await going;
     assert.ok(e2 && (e2 as { code?: string }).code !== 'withheld', 'not refused as withheld once allowed (it was stopped at the card)');
