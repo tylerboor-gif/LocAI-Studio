@@ -1,6 +1,6 @@
 # v6.8.8.13 session 5: a phone's own paid brain, TIA reads LocAI's code, GPT-6.3 Astra, GPT Live, five page fixes (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). CI run [51703629585](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51703629585) on `ae899992` was red on 5 test files, all fixed. The fix's run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f` is still running. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). CI run [51703629585](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51703629585) on `ae899992` was red on 5 test files, all fixed. The fix's run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f`: green. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
