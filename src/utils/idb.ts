@@ -16,6 +16,7 @@ let dbPromise: Promise<IDBDatabase | null> | null = null;
 
 function openDb(): Promise<IDBDatabase | null> {
   if (dbPromise) return dbPromise;
+  if (typeof indexedDB === 'undefined') return Promise.resolve(null);   // v6.8.8.13 s3: TIA Home is not a page; what she keeps is the launcher's (tai/macStore.ts)
   dbPromise = new Promise(resolve => {
     try {
       const req = indexedDB.open(DB_NAME, DB_VERSION);
@@ -201,16 +202,17 @@ export async function idbReadKeysAndPrefix(keys: readonly string[], prefix: stri
   });
 }
 
-/** Related metadata flags change together; observers never see a half-write. */
-export async function idbAtomicUpdate(keys: string[], update: (values: Record<string, IdbValue | undefined>) => Record<string, IdbValue | null>): Promise<void> {
+/** Related metadata flags change together; observers never see a half-write. `dropPrefixes`: every key under these goes
+ *  in the same transaction, before the writes. */
+export async function idbAtomicUpdate(keys: string[], update: (values: Record<string, IdbValue | undefined>) => Record<string, IdbValue | null>, dropPrefixes: readonly string[] = []): Promise<void> {
   const db = await openDb(); if (!db) throw new Error('Archive storage is unavailable.');
   return new Promise((resolve,reject) => {
     const done=hubStartupSample('atomicWrite');
     const tx=db.transaction(STORE,'readwrite'), store=tx.objectStore(STORE);
     const values:Record<string,IdbValue|undefined>={};let remaining=keys.length;
-    tx.oncomplete=()=>{done();if(keys.some(isArchiveKey))notifyArchiveChanged();resolve();};
+    tx.oncomplete=()=>{done();if(keys.some(isArchiveKey)||dropPrefixes.some(isArchiveKey))notifyArchiveChanged();resolve();};
     tx.onerror=()=>reject(tx.error);tx.onabort=()=>reject(tx.error??new Error('Archive update aborted.'));
-    for(const key of keys){const req=store.get(key);req.onsuccess=()=>{values[key]=req.result;if(--remaining===0){try{for(const[k,v]of Object.entries(update(values))){if(v===null)store.delete(k);else store.put(v,k);}}catch(e){tx.abort();reject(e);}}};}
+    for(const key of keys){const req=store.get(key);req.onsuccess=()=>{values[key]=req.result;if(--remaining===0){try{const writes=update(values);for(const p of dropPrefixes)store.delete(IDBKeyRange.bound(p,p+'\uffff',false,true));for(const[k,v]of Object.entries(writes)){if(v===null)store.delete(k);else store.put(v,k);}}catch(e){tx.abort();reject(e);}}};}
   });
 }
 

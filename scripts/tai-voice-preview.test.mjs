@@ -18,6 +18,8 @@ import { join } from 'node:path';
 import { createVoicePreviews, wavOf, zeroEgressWhy, XAI_TTS_URL, GEMINI_TTS_URL, MAX_CLIPS, MAX_BYTES, MAX_AUDIO_BYTES } from './tai-voice-preview.mjs';
 import { previewText, previewVoice, previewUsd, previewIdentity, GEMINI_TTS_PRICE_CHANGE_AT, XAI_TTS_USD_PER_CHAR, XAI_REALTIME_VOICES, PREVIEW_TEXT_MAX } from './tai-voice-preview-rules.mjs';
 import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
+import { createVaultService } from './locai-vault-service.mjs';
+import { vaultMark } from './tai-native/vault-mark.mjs';
 import { GEMINI_LIVE_VOICES } from './gemini-live-wire.mjs';
 
 const NOW = Date.UTC(2026, 5, 1, 12);   // a made-up fixed time, before Google's price change
@@ -389,4 +391,24 @@ test('the launcher wires it: /tai/voices/* goes to it, its own saved settings bl
   }
   assert.equal(p.calls.length, 1);
   assert.equal(existsSync(join(root, '.locai', 'tai', 'voices')), false, 'fixture mode keeps clips in a temp folder');
+});
+
+/* v6.8.8.13 session 3: a key in LocAI Vault. The real service's `wrap` over the stand-in LocAI Vault, with no provider server behind it. */
+test('through LocAI Vault: a call that never left books no spend and says so; one that may have left keeps its row', async () => {
+  const root = join(import.meta.dirname, '..');
+  for (const [name, egress, words] of [['no key saved', async () => null, /No key is saved for this provider\. Nothing was charged\./], ['Zero-egress', async () => 'Zero-egress is on.', /Zero-egress.*Nothing was charged\./s]]) {
+    const vault = createVaultService({ selfRoot: root, envValue: (k) => (k === 'LOCAI_VAULT_FIXTURE' ? '1' : undefined), platform: 'linux', egress, guardRequest, readBoundedJson });
+    try {
+      for (const [provider, way] of [['xai', ask], ['gemini', gem]]) {
+        const s = service({ p: { calls: [], fetchImpl: vault.wrap(async () => assert.fail('a marked request is never sent as it is')) } });
+        const e = await refusal(way(s, { apiKey: vaultMark(provider) }), 'UNREACHABLE', 502);
+        assert.match(e.message, words, `${name} ${provider}`);
+        assert.deepEqual(s.list().spend, [], `${name} ${provider}`);
+      }
+    } finally { vault.shutdown(); }
+  }
+  const vault = createVaultService({ selfRoot: root, envValue: () => undefined, platform: 'linux', guardRequest, readBoundedJson, client: { proxy: async () => { throw Object.assign(new Error('x'), { code: 'broker-exited' }); }, stop: async () => {} } });
+  const s = service({ p: { calls: [], fetchImpl: vault.wrap(async () => assert.fail('sent as it is')) } });
+  assert.match((await refusal(ask(s, { apiKey: vaultMark('xai') }), 'UNREACHABLE', 502)).message, /may still have charged/);
+  assert.deepEqual(s.list().spend.map((r) => r.unsure), ['unknown']);
 });

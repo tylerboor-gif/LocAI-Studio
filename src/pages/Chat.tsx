@@ -8,6 +8,10 @@ import {normalSurfacePriceGate} from '../utils/normalSurfacePricing';
 import {activeAlibabaProfile} from '../utils/providerConnections';
 import { ConversationEvidence } from '../components/ConversationEvidence';
 import { combineBillingReceipts } from '../utils/billingReceipt';
+import { takeInterruptedUsage } from '../utils/inferenceBroker';
+import { usageSpendTruth } from '../utils/hubSpendTruth';
+import { hostedToolOptions, lastRequestTools, type ToolSwitches } from '../utils/modelRequestOptions';
+import type { UsageReceipt } from '../utils/requestTrace';
 import { createLocaiSourceAuthority, SOURCE_TOOL_NAMES, type LocaiSourceAuthority } from '../utils/locaiSourceAuthority';
 import { useRecoveredState, isRecoveryFiles } from '../hooks/useRecoveredState';
 import { isExplicitTicketRequest, LOCAI_TICKET_INSTRUCTION } from '../utils/handoffEnvelope';
@@ -97,7 +101,8 @@ import { resolveInteractCapabilities, imageIntakeVerdict } from '../utils/intera
 import { codingToolSchemas, runCodingTool, conversationIdFromScope } from '../utils/interactCodingTools';
 import { ConversationImagePanel } from '../components/ConversationImagePanel';
 import { recordImage, type ImageGenerationToolConfig } from '../utils/interactImaging';
-import { subscribeConversations, getConversations } from '../utils/conversationStore';
+import { subscribeConversations, getConversations, archivedView, closeArchivedView } from '../utils/conversationStore';
+import { ArchivedConversation } from '../components/ArchivedConversation';
 import { peekDiagnosisTurn, clearDiagnosisTurn, diagnosisSendOverlay } from '../utils/diagnosisTurn';
 import { prepareDiagnosisInputs } from '../utils/diagnosisAttachmentLoad';
 import { appendImagesToUserMessage } from '../utils/diagnosisAttachments';
@@ -240,11 +245,28 @@ interface Props {
    `chatSystemFor` resolves: your own system prompt if you wrote one, otherwise
    this provider's default, edited or shipped. */
 
+/** The page every chat surface mounts. While an archived conversation is being read, its reader stands in place of the live
+ *  chat, which stays mounted but off screen (`reading`): an answer still arriving there is not lost, and nothing can be sent. */
+export function ChatPage(props: Props) {
+  React.useSyncExternalStore(subscribeConversations, getConversations, getConversations);
+  const archived = archivedView(props.sessionKey);
+  /* A picture or a research draft handed to this page goes to the live chat's composer, so show that. */
+  const handedIn = !!props.injectedImage || props.qualificationInsertion?.targetPage === props.sessionKey;
+  useEffect(() => { if (handedIn) closeArchivedView(props.sessionKey); }, [handedIn, props.sessionKey]);
+  return <>
+    {archived && <ArchivedConversation conversation={archived} />}
+    <LiveChatPage {...props} reading={!!archived} />
+  </>;
+}
+
+/** What the model hears when it edits a file here ("Edit files" is on): a chat holds no project files, and nothing was changed. */
+const NO_FILES_TO_EDIT = 'Nothing was changed: this chat has no project files to edit. Show the edit in your reply, or say that file edits work in Projects with its Producer switch on.';
+
 // v4.3.2: custom tool calls. The model may PROPOSE an action; the user runs it.
 // Held in a ref alongside state because the stream callback closes over the
 // render in which it was created, and a ref is the only thing it can read that
 // stays current.
-export function ChatPage({ qualificationInsertion,onQualificationInserted,sessionKey, apiKey, config, messages, setMessages, onSpend, onSavePrompt, input, setInput, apiBase, costPer1M, modelCatalog, introTips, onGenerated, onRunAppTool, providerLabel, savedPrompts: _savedPrompts, onLoadSchema, injectedImage, onInjectedImageConsumed, mcpServers, sendFn, tabPrompts, streams = true, transportNote, provider, scopeKey }: Props) {
+function LiveChatPage({ reading, qualificationInsertion,onQualificationInserted,sessionKey, apiKey, config, messages, setMessages, onSpend, onSavePrompt, input, setInput, apiBase, costPer1M, modelCatalog, introTips, onGenerated, onRunAppTool, providerLabel, savedPrompts: _savedPrompts, onLoadSchema, injectedImage, onInjectedImageConsumed, mcpServers, sendFn, tabPrompts, streams = true, transportNote, provider, scopeKey }: Props & { reading: boolean }) {
   // v5.1.0 — see `sendFn` on Props. Defaults to the OpenAI-dialect transport.
   const send = sendFn ?? sendChatMessage;
   /* Per-conversation, not per-surface. See Props.scopeKey. */
@@ -535,6 +557,30 @@ export function ChatPage({ qualificationInsertion,onQualificationInserted,sessio
     '/openai': 'gpt',
   };
   const speaker: Speaker = provider ?? SPEAKER_BY_BASE[apiBase ?? ''] ?? 'xai';
+  /* v6.8.8.13 s2 (Gate B): every tool switch this page's settings show for this model, read from the list they are drawn from. */
+  const hostedToolsOf = (model: string) => {
+    const diagnosis = diagnosisResolvedRef.current;
+    const tools = hostedToolOptions(registryKeyFor(speaker), model, (diagnosis ? { ...config, webSearch: !!diagnosis.webSearch, codeInterpreter: !!diagnosis.codeInterpreter } : config) as ToolSwitches, 'interact');
+    // Where the composer has its own image control, that control decides: its Off is off, whatever the settings say.
+    return imagingExposed.generation && conversationId ? { ...tools, imageGeneration: !!imageTool } : tools;
+  };
+  /* Claude needs a cap on every request and there is no control for one here, so the contract picks it from the effort
+     (modelContract.ts `claudeChatCap`); the number saved with an older chat was a default nobody chose. */
+  const capFor = registryKeyFor(speaker) === 'anthropic' ? undefined : config.maxTokens;
+  /* v6.8.8.13 s2 (C2): a turn that was stopped, or dropped, after its request had left. What is known of its cost is booked like
+     any turn's; the rest is unresolved, on the message and in the ledger, instead of $0.00. */
+  const turnWriter = useRef(setMessages);
+  const bookInterrupted = (messageId: string, receipt: UsageReceipt | undefined) => {
+    if (!receipt) return;
+    const known = usageSpendTruth(receipt).knownUsd;
+    turnWriter.current(prev => prev.map(m => m.id !== messageId ? m : {
+      ...m, receipt: combineBillingReceipts([m.receipt, receipt].filter((r): r is UsageReceipt => !!r)),
+      inputTokens: (m.inputTokens ?? 0) + (receipt.inputTokens ?? 0), outputTokens: (m.outputTokens ?? 0) + (receipt.outputTokens ?? 0),
+      cost: (m.cost ?? 0) + known, costEstimated: true,
+    }));
+    onSpend(known, { taskId: messageId, taskClass: 'interact-turn', receipt });
+    chargeTurn(known);
+  };
   /* v6.6.6.9 WS-E1 — once a ticket-requested reply SETTLES, the host (not the
      model) creates an owner-review draft from its block. Effect, runs once/message. */
   useEffect(() => {
@@ -711,6 +757,9 @@ interface PendingBatch {
      *  the continuation's `appTools`. */
     round = 0,
   ) {
+    /* v6.8.8.13 s2: this turn's own conversation. The page's `setMessages` follows the chat on screen, and a tool round can end
+       after he has switched to another one: its answer was then written there. */
+    const setMessages = turnWriter.current;
     // v5.0.5 — one clock per turn, started before the request goes out, so the
     // figure reported is the whole round trip rather than the tail of it.
     const turnStartedAt = performance.now();
@@ -906,7 +955,7 @@ interface PendingBatch {
           // v5.2.7.1 — undefined means ON. See the note on ChatConfig.memory.
           memory: diagnosisResolvedRef.current ? diagnosisResolvedRef.current.memory : config.memory !== false,
           parallelTools: config.parallelTools,
-          maxToolRounds: diagnosisResolvedRef.current ? diagnosisResolvedRef.current.toolRounds : config.toolRounds,
+          maxToolRounds: diagnosisResolvedRef.current?.toolRounds ?? config.toolRounds ?? DEFAULT_TOOL_ROUNDS,
           onMcpDebug: ({ phase, detail }) => logWork({
             kind: 'hosted', provider: speaker, model: config.model, tool: 'mcp',
             title: phase === 'tools' ? `Tools sent with this request — ${detail}`
@@ -922,17 +971,10 @@ interface PendingBatch {
             continuationModel,
             config.temperature,
           ),
-          maxTokens: config.maxTokens,
+          maxTokens: capFor,
           // v4.7 — already filtered for this provider by mcpForRequest upstream.
           mcpServers,
-          webSearch: diagnosisResolvedRef.current ? !!diagnosisResolvedRef.current.webSearch : config.webSearch,
-          imageGeneration: config.imageGeneration,
-          codeInterpreter: diagnosisResolvedRef.current ? !!diagnosisResolvedRef.current.codeInterpreter : config.codeInterpreter,
-          xSearch: config.xSearch, fileSearch: config.fileSearch, vectorStoreIds: config.vectorStoreIds, attachmentSearch: config.attachmentSearch, attachmentFileIds: config.attachmentFileIds,
-          computerUse: config.computerUse,
-          browserUse: config.browserUse,
-          urlContext: config.urlContext,
-          webSearchPro: config.webSearchPro,
+          webSearch: false, ...(round + 1 >= maxRounds ? lastRequestTools(registryKeyFor(speaker), hostedToolsOf(continuationModel)) : hostedToolsOf(continuationModel)),
           reasoningEffort: config.reasoningEffort,
           supportsReasoning: effortFor(providerOf(speaker), continuationModel).levels.length > 0,
           apiBase,
@@ -1025,6 +1067,7 @@ interface PendingBatch {
               return;
             }
             if (SOURCE_TOOL_NAMES.has(name) && cargs) { void (async()=>{const output=await sourceAuthorityRef.current?.run(name,cargs)??'LocAI Source not authorized';await runProposal(cid,cargs,{callId:cid,name,args:cargs,status:'running'} as ToolProposal,output,round+1);})();return; }
+            if (name === 'apply_patch') { void runProposal(cid, cargs ?? {}, { callId: cid, name, args: cargs ?? {}, status: 'running' } as ToolProposal, NO_FILES_TO_EDIT, round + 1); return; }
             if (name === 'memory' && cargs) {
               void (async () => {
                 const output = await runClientTool({
@@ -1147,6 +1190,7 @@ interface PendingBatch {
       setIsStreaming(false);
       setActiveTurn(undefined);
       // v5.3.0 — a stop or a ceiling already wrote its own sentence above.
+      bookInterrupted(contId, takeInterruptedUsage(e));
       if (hopAbort.signal.aborted) { noteSettled('aborted'); return; }
       noteSettled('error', e instanceof Error ? e.message : String(e));
       setMessages(prev => prev.map(m => m.id === contId
@@ -1171,7 +1215,7 @@ interface PendingBatch {
   // was Grok or GPT. Kimi made it wrong. Derived from apiBase rather than a new
   // prop so no call site has to change.
   // v4.3.8 — the speaker identity now comes from SPEAKER_META, the same
-  // registry the Roundtable panes and the Compare chip read (handoff 3.2:
+  // registry the Roundtable's bubbles and chips read (handoff 3.2:
   // "the tab chip and the response panes must read the same source"). The old
   // avatarLetter was 'K' for Kimi and 'G' for everything else, so Grok wore
   // GPT's initial. Nothing here hardcodes a colour.
@@ -1257,7 +1301,7 @@ interface PendingBatch {
        is arriving is the thing you want to be looking at. */
     const justSent = Date.now() - sentAtRef.current < 1200;
     bottomRef.current?.scrollIntoView({ behavior: justSent ? 'auto' : 'smooth' });
-  }, [messages]);
+  }, [messages, reading]);
 
   // Auto-resize textarea
   useEffect(() => {
@@ -1285,6 +1329,7 @@ interface PendingBatch {
   }
 
   async function handleSend() {
+    if (reading) return;   // an archived chat is on screen; this one's composer is not
     const priceGate=normalSurfacePriceGate(providerOf(speaker),config.model,'text',speaker==='alibaba'?activeAlibabaProfile()?.region:undefined);
     if(!priceGate.ok){setAttachNote(priceGate.detail);return;}
     // v5.0.5 — one clock per turn, started before the request goes out, so the
@@ -1371,6 +1416,7 @@ interface PendingBatch {
       timestamp: Date.now(),
     };
 
+    turnWriter.current = setMessages;
     setMessages(prev => [...prev, userMsg, assistantMsg]);
     setInput('');
     setImageDataUri('');
@@ -1433,7 +1479,8 @@ interface PendingBatch {
           // v5.2.7.1 — undefined means ON. See the note on ChatConfig.memory.
           memory: resolved ? resolved.memory : config.memory !== false,
           parallelTools: config.parallelTools,
-          maxToolRounds: resolved ? resolved.toolRounds : config.toolRounds,
+          maxToolRounds: resolved?.toolRounds ?? config.toolRounds ?? DEFAULT_TOOL_ROUNDS,   // the number the settings show
+          lastMessageChanges: !!outgoingBlock,
           onMcpDebug: ({ phase, detail }) => logWork({
             kind: 'hosted', provider: speaker, model: config.model, tool: 'mcp',
             title: phase === 'tools' ? `Tools sent with this request — ${detail}`
@@ -1449,17 +1496,10 @@ interface PendingBatch {
             diagnosisResolvedRef.current?.model || config.model,
             config.temperature,
           ),
-          maxTokens: config.maxTokens,
+          maxTokens: capFor,
           // v4.7 — already filtered for this provider by mcpForRequest upstream.
           mcpServers,
-          webSearch: resolved ? !!resolved.webSearch : config.webSearch,
-          imageGeneration: config.imageGeneration,
-          codeInterpreter: resolved ? !!resolved.codeInterpreter : config.codeInterpreter,
-          xSearch: config.xSearch, fileSearch: config.fileSearch, vectorStoreIds: config.vectorStoreIds, attachmentSearch: config.attachmentSearch, attachmentFileIds: config.attachmentFileIds,
-          computerUse: config.computerUse,
-          browserUse: config.browserUse,
-          urlContext: config.urlContext,
-          webSearchPro: config.webSearchPro,
+          webSearch: false, ...hostedToolsOf(dispatchModel),
           reasoningEffort: config.reasoningEffort,
           // v6.7 — local turn identity for transports that keep provider continuation state (Gemini Interactions).
           conversationKey: scope, turnIds: wire.ids, newTurnId: assistantId, newUserText: userMsg.content,
@@ -1572,6 +1612,7 @@ interface PendingBatch {
             }
 
             if (SOURCE_TOOL_NAMES.has(name) && args) { void (async()=>{const output=await sourceAuthorityRef.current?.run(name,args)??'LocAI Source not authorized';await runProposal(callId,args,{callId,name,args,status:'running'} as ToolProposal,output);})();return; }
+            if (name === 'apply_patch') { void runProposal(callId, args ?? {}, { callId, name, args: args ?? {}, status: 'running' } as ToolProposal, NO_FILES_TO_EDIT); return; }
             if (name === 'memory' && args) {
               void (async () => {
                 const output = await runClientTool({
@@ -1726,6 +1767,8 @@ interface PendingBatch {
       }
       sealBatch(cid => { if (!stoppedRef.current) void continueAfterBatch(cid, 0); });
     } catch (e) {
+      const left = takeInterruptedUsage(e);
+      bookInterrupted(assistantId, left);
       noteSettled(
         e instanceof Error && e.name === 'AbortError' ? 'aborted' : 'error',
         e instanceof Error ? e.message : undefined,
@@ -1749,7 +1792,7 @@ interface PendingBatch {
       setImagePartial(null);
       setMessages(prev => prev.map(m =>
         m.id === assistantId
-          ? { ...m, isStreaming: false, isSearching: false, content: m.content || `⚠ ${errText}`, failure: structuredConversationFailure(e) }
+          ? { ...m, isStreaming: false, isSearching: false, content: m.content || `⚠ ${errText}`, failure: structuredConversationFailure(e, e instanceof Error && e.name === 'AbortError' ? { sentToProvider: !!left || !!m.receipt } : {}) }
           : m
       ));
     } finally {
@@ -1797,7 +1840,7 @@ interface PendingBatch {
   const isEmpty = messages.length === 0;
 
   return (
-    <div ref={pageHostRef} style={{ display: 'flex', flexDirection: 'column', minHeight: '100%', paddingBottom: 140 }}>
+    <div ref={pageHostRef} style={{ display: reading ? 'none' : 'flex', flexDirection: 'column', minHeight: '100%', paddingBottom: 140 }}>
 
       {/* Empty state */}
       {isEmpty && (
@@ -2331,6 +2374,7 @@ interface PendingBatch {
             {imagingExposed.generation && conversationId && (
               <span className="composer-utility" data-composer-utility="image">
                 <ConversationImagePanel conversationId={conversationId} exposed={imagingExposed}
+                  railOn={!!config.imageGeneration}
                   onConfigure={(tool, refs) => { setImageTool(tool); setImageRefs(refs); }} />
               </span>
             )}
@@ -2364,8 +2408,7 @@ interface PendingBatch {
                    it does in Studio. Edit, delete, versions and send-to-tab
                    were generative-tab-only because this composer rendered its
                    own list; one capability with two implementations is how the
-                   poorer one survives unnoticed. Compare inherits this by
-                   using the same context — the lesson carried forward. */
+                   poorer one survives unnoticed. */
                 content={shelf}
                 /* v5.2.7 — the chip counted `chatPrompts` (starters plus this
                    tab's prompts) while the drawer showed the shared library's

@@ -172,11 +172,8 @@ export function activityOffsets(turn: string, entries: WorkLogEntry[] = getWorkL
  * ⚠️ v5.3.2 — A SPACE IS NOT ALWAYS ONE PROVIDER.
  *
  * `provider?: string` was written when only chat pages had a work log, and one
- * page really was one provider. Compare is FIVE, and it stamps each row with the
- * pane that produced it — so `CompareAccount` asking for `provider="xai"`
- * filtered five providers' rows down to one space that happens to be named
- * there, and the panel read "Nothing yet" on a page full of activity. The
- * Roundtable has the same shape and nobody had looked yet.
+ * page really was one provider. The Roundtable seats several, and each row is
+ * stamped with the seat that produced it, so its panels pass the whole list.
  *
  * A string still works and means what it always meant.
  */

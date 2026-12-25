@@ -44,6 +44,7 @@
 import { guardRequest, readBoundedJson } from '../locai-local-services.mjs';
 import { execFile, execFileSync } from 'node:child_process';
 import { createNativeSupervisor, NativeError, APP_NAMES, BACKGROUND_APPS } from './supervisor.mjs';
+import { REMOTE_OPERATIONS } from './remote-ears.mjs';
 import { readFileSync, writeFileSync, readdirSync, statSync, lstatSync, rmSync, mkdirSync, mkdtempSync } from 'node:fs';
 import { gzipSync, gunzipSync } from 'node:zlib';
 import { tmpdir } from 'node:os';
@@ -53,6 +54,7 @@ import { createConsentLedger, smokeDirFor } from './consent.mjs';
 import { buildNative, freshness, currentPlatformStamp, APPS, outDirFor, bundlePath } from './build.mjs';
 import { openPracticeChrome, isPracticeUrl } from './practice-chrome.mjs';
 import { createCaptureShield, isScreenCapture } from './capture-shield.mjs';
+import { ZERO_EGRESS_CODE, sendsOut } from '../zero-egress.mjs';
 import { checkBrowserUrl } from './browser-policy.mjs';
 import { createBrowserShow } from './browser-show.mjs';
 import { createBrowserWeb, DEFAULT_ENGINE_ORDER, ENGINES } from './browser-web.mjs';
@@ -134,7 +136,7 @@ export async function lookReadyFor(brain, { qwenReady, pccStatus } = {}) {
   return { ...(await qwenReady()), brain: 'qwen' };
 }
 
-export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null } = {}) {
+export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null, egress = () => null } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const mode = fixture ? 'fixture' : 'native';
   const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, browserLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1', ...supervisorOptions });
@@ -212,8 +214,10 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
   }
 
   /** Single gate for browser-originated calls. M1: known apps and modules from the live manifest only. */
-  function policy(app, module) {
+  function policy(app, module, op) {
     if (!APP_NAMES.includes(app)) return 'Unknown native app.';
+    // v6.8.8.13 s1 (A5, D56): what comes in by these is heard as him, so a page may never ask for them. No phone is paired before v6.8.8.14.
+    if (module === 'voice' && REMOTE_OPERATIONS.includes(op)) return 'Only a paired phone may take her ears, through the launcher.';
     const manifest = supervisor.status().apps[app]?.manifest;
     if (manifest && !manifest.some(m => m.id === module)) return `${app} has no module ${module}.`;
     return null;
@@ -487,6 +491,7 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
     if (url.pathname === '/tai/native/web/search' || url.pathname === '/tai/native/web/fetch' || url.pathname === '/tai/native/web/doc') {
       browserIdle.touch();
       if (url.pathname === '/tai/native/web/doc') { const d = web.getDoc(body?.docId); json(d ? 200 : 404, d ? { doc: d } : { error: 'That page is no longer in memory (30 minutes).', code: 'doc-expired' }); return true; }
+      const stays = egress(); if (stays) { json(403, { error: stays, code: ZERO_EGRESS_CODE }); return true; }   // v6.8.8.13 s1 (Gate 0.3)
       const allowed = consent.authorize('browser', 'open', {}, null);
       if (!allowed.ok) { json(403, { error: allowed.error, code: allowed.code }); return true; }
       allowed.consume();
@@ -542,12 +547,14 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         res.on('close', () => { void supervisor.exchangeDir().then(dir => { if (dirname(pic) === resolve(dir)) rmSync(pic, { force: true }); }).catch(() => undefined); });
       }
       if (app === 'browser') browserIdle.touch();
-      const refused = policy(app, module);
+      const refused = policy(app, module, op);
       if (refused) { json(403, { error: refused, code: 'policy' }); return true; }
       // A look capture leaves LocAI Senses only through /tai/native/look, which hands it straight to Qwen.
       if (module === 'imageSource' && op === 'look') { json(403, { error: 'A look is taken only through Test Lab → Look.', code: 'policy' }); return true; }
       // v6.8.8.1 Gate A: a scan's inputs leave LocAI Senses only through /tai/native/shape/scan, which deletes them.
       if (module === 'objectLift' && op === 'scanInputs') { json(403, { error: 'A scan is started only through the scan route.', code: 'policy' }); return true; }
+      const stays = sendsOut(module, op, body?.args) ? egress() : null;   // v6.8.8.13 s1 (Gate 0.3)
+      if (stays) { json(403, { error: stays, code: ZERO_EGRESS_CODE }); return true; }
       // v6.8.7.1 D2: LocAI Browser's address rules, checked here first so a refused address never reaches the app.
       if (app === 'browser' && (op === 'open' || op === 'navigate')) {
         const c = checkBrowserUrl(body?.args?.url, { allowLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1' });

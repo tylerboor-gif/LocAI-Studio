@@ -15,12 +15,14 @@ import { settleGeminiTokens, SEARCH_USD_PER_QUERY } from './geminiSettlement';
 import { resolveGeminiGeneration, type Effort, type GeminiThinkingLevel } from './modelCapabilities';
 import { runGeminiInteraction } from './geminiInteractions';
 import { recordRawCatalog } from './modelDiscovery';   // v6.6.6.5 Gate C — raw discovery before curation
+import { vaultKeyFor } from './vaultClient';
 import { GEMINI_PROXY_PREFIX } from './geminiTransport';   // v6.7 — one proxy prefix, one authority
 
 export const GEMINI_KEY_STORAGE = 'grok-studio-gemini-key';
 export const GEMINI_SPEND_KEY = 'grok-studio-gemini-spend';
 
 export function getGeminiKey(): string | null {
+  const kept = vaultKeyFor('gemini'); if (kept) return kept;   // v6.8.8.13 s3 (Gate B2): the Keychain's, by its mark
   try { return localStorage.getItem(GEMINI_KEY_STORAGE); } catch { return null; }
 }
 export function setGeminiKey(key: string): void {

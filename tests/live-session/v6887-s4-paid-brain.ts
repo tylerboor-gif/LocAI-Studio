@@ -5,7 +5,7 @@
 // network, no provider call. $0.
 // Proves: P1 the card is right after Qwen + Apple, choosing it sets the choice, another card clears it, cardForMode follows, the
 // choice is never stored; P2 the rail's accent is Gemini's or Claude's while it is chosen and returns; P4 the line-up in its order
-// and the two defaults (a provider pill picks Hydrogen or Sonnet 5.5); P6 Zero-egress and the paid sources agree both ways;
+// and the two defaults (a provider pill picks Hydrogen or, since v6.8.8.13 s2, Sonnet 5.6); P6 Zero-egress and the paid sources agree both ways;
 // P7 the tool toggles come from the record, all off, a tool not offered is refused, the engines get the flags, the receipt
 // carries what was on and used; P8 her turn tools reach the engine as client tools, its first call is a `tool` stream event and
 // the deep seat runs it with the paid responder as the seat; P9 a conversation a paid model answered in has its dollars (never
@@ -95,9 +95,9 @@ proves({ ...C, id: 'v6887.s4.p4.the_lineup_is_in_ty_s_order_and_each_provider_pi
   const lineup = paidModels().filter(m => PAID_LINEUP.includes(m.id));   // v6.8.8.12 s1 (A4): a model wired in later is listed too
   assert.deepEqual(lineup.map(m => m.label), ['Gemini 4 Argon', 'Gemini 4 Carbon', 'Gemini 4 Hydrogen', 'Gemini 4 Neon', 'Claude Sonnet 5.5', 'Claude Opus 5.5', 'Claude Haiku 5.5', 'Claude Fable 5.2'], 'in order');
   assert.deepEqual(lineup.map(m => m.id), [...PAID_LINEUP]);
-  assert.deepEqual({ ...PAID_DEFAULT_OF }, { gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-5' });
+  assert.deepEqual({ ...PAID_DEFAULT_OF }, { gemini: 'gemini-4-hydrogen', anthropic: 'claude-sonnet-5-6' });   // v6.8.8.13 s2 (Ty's ruling, rule 19): was Sonnet 5.5
   const g = draftFor('gemini'), a = draftFor('anthropic');
-  assert.equal(g.model, 'gemini-4-hydrogen'); assert.equal(a.model, 'claude-sonnet-5-5', 'switching provider to Claude picks Sonnet 5.5');
+  assert.equal(g.model, 'gemini-4-hydrogen'); assert.equal(a.model, 'claude-sonnet-5-6', 'switching provider to Claude picks Sonnet 5.6');
   // v6.8.8.7 s5 (U5, rule 19): each provider's pill starts at the lowest level its record allows, for a spoken answer (was: its record's default)
   assert.equal(g.level, 'low'); assert.equal(a.level, 'low', 'each at the lowest level its own record allows'); assert.equal(g.level, spokenLevel(paidModelOf(g.model)!)); assert.equal(a.level, spokenLevel(paidModelOf(a.model)!)); assert.notEqual(g.level, paidModelOf(g.model)!.defaultLevel, 'no longer the record\'s default (high)');
   assert.deepEqual([g.tools, a.tools], [[], []], 'no tool on by a new pick');
@@ -107,6 +107,16 @@ proves({ ...C, id: 'v6887.s4.p4.the_lineup_is_in_ty_s_order_and_each_provider_pi
   // another model's pill brings that model's own levels
   const opus = paidModelOf('claude-opus-5-5')!; assert.equal(opus.defaultLevel, 'medium'); assert.ok(opus.levels.includes('max'));
   for (const m of paidModels()) assert.ok(m.levels.includes(m.defaultLevel), `${m.id}: its default is among its levels`);
+});
+
+// v6.8.8.13 s2: the default moved to Sonnet 5.6; a model he chose himself stays chosen.
+proves({ ...C, id: 'v68813.s2.paid.a_model_he_chose_is_kept_when_the_claude_default_moves', sourceRef: 'brains/paidChoice.ts selectPaidCard, paidDraft' }, () => {
+  clean();
+  choosePaidModel({ ...draftFor('anthropic'), model: 'claude-sonnet-5-5' });
+  assert.equal(paidChoice()?.model, 'claude-sonnet-5-5'); selectPaidCard(false);
+  assert.equal(paidChoice(), null); assert.equal(paidDraft().model, 'claude-sonnet-5-5', 'the card would start from it');
+  selectPaidCard(true); assert.equal(paidChoice()?.model, 'claude-sonnet-5-5');
+  clean();
 });
 
 /* ── P6: Zero-egress and the paid sources agree, both ways ── */

@@ -24,17 +24,18 @@
 // capabilities that are model-callable, read-class, ready, switched on, auto-approved and while "Let TIA decide" is on —
 // whatever the model names.
 import { clearNeed, emitNeed } from '../../needsTy';
-import type { TaiCapability } from '../contracts';
+import type { ApprovalAnswer, TaiCapability } from '../contracts';
 import { resolveTaiCapabilities, loadCapabilityInputs, navigatorAvailable, OWN_CHOICE_CARD_IDS, type CapabilitySnapshot, type ResolverInputs } from './resolve';
 import { declaredCapability, HUB_CAPABILITY_ID } from './declared';
 import { missingLimit } from '../controls/limits';
 import { loadShortcutPrefs } from '../shortcutPrefs';
 import { loadCloudPrefs, cloudBlockedReason } from '../cloudPrefs';
-import { policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './policy';
+import { leavesMac, policyNeedsAsk, SPEND_REFUSAL, policyEffect, recordsActivity } from './policy';
 import { setConsentChangeListener } from '../nativeClient';
 import { LOOK_SENSE_IDS } from '../remote/remoteContext';
 import { setActionState, type TaiActionState } from './actionState';
 import { whileWorking } from '../hands/events';
+import { approvalsCanBeAsked, NO_WINDOW_TO_ASK } from '../../toolApproval';
 import { resolveOrigin, nonLocalInFlight, originLabel, type TurnOrigin } from '../origin/turnOrigin';
 import { ActionIntentError, DuplicateActionError, beginAction, existingActionSentence, findAction, finishAction, isUncertainError, paramsDigest, type ActionRecord } from './actionRecords';
 import { actionClaimTransport, claimAsRecord, claimSentence } from './actionClaims';
@@ -44,12 +45,15 @@ export type RequestedBy = 'owner-intent' | 'apple-tool-call' | 'conductor' | 'sy
 /** v6.8.6.6 Gate 2a: `uncertain` — the action was attempted and its effect cannot be confirmed (a timeout, a cancel mid-run). */
 export type DispatchStatus = 'ran' | 'failed' | 'refused' | 'declined' | 'duplicate' | 'cancelled' | 'uncertain';
 
-export interface ExecContext { capability: TaiCapability; request: DispatchRequest; signal?: AbortSignal }
+export interface ExecContext { capability: TaiCapability; request: DispatchRequest; signal?: AbortSignal;
+  /** v6.8.8.13 s2 (Gate 0.2): why nothing may leave this Mac on this run (Zero-egress, or an automation he keeps on this Mac),
+   *  or null. For an ability that can do part of its work here (a song from his own library, never looked up). */
+  stays: string | null }
 /** What a binding returns. `evidence` is what verification and the Activity Ledger may read (bounded, no secrets). */
 export interface ExecResult<T = unknown> { value: T; evidence?: Record<string, unknown> }
 export type Executor<T = unknown> = (args: Record<string, unknown>, ctx: ExecContext) => Promise<ExecResult<T>>;
 
-export interface ApprovalAnswer { approved: boolean; args?: Record<string, unknown>; by?: string; validate?: () => Promise<void> }
+export type { ApprovalAnswer };
 export interface DispatchRequest {
   id: string;
   args?: Record<string, unknown>;
@@ -220,7 +224,14 @@ let seq = 0;
 const briefArgs = (args: Record<string, unknown>) => Object.entries(args).filter(([k]) => !['body', 'text', 'notes'].includes(k)).map(([k, v]) => `${k}: ${String(typeof v === 'object' ? JSON.stringify(v) : v).replace(/\s+/g, ' ').slice(0, 80)}`).join(' · ').slice(0, 300);
 const newActivityId = (at: number) => `act-${at.toString(36)}-${(seq++).toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
 
-function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolean): string | null {
+/** v6.8.8.13 s2 (Gate 0.2): why nothing may leave this Mac on a run from this origin, or null: Zero-egress (or cloud settings
+ *  that cannot be read), then an automation he did not allow to. Read as it is asked, so a change applies at once. */
+function staysReason(origin: TurnOrigin): string | null {
+  return cloudBlockedReason(loadCloudPrefs())
+    ?? (origin.kind === 'trigger' && !origin.allowCloud ? `“${origin.name}” is set to keep everything on this Mac (its switch “May use things that leave this Mac” is off).` : null);
+}
+
+function refusalFor(c: TaiCapability, req: DispatchRequest, origin: TurnOrigin, letTaiDecide: boolean, args = req.args): string | null {
   if (!c.enabled) return `${c.title} is switched off in Abilities.`;
   // v6.8.6.3 Gate D: senses that look at the Mac are off for remote turns unless the owner turned them on for remote use.
   if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on "Let remote requests look at this Mac" in Native capabilities → Remote access.`;
@@ -233,13 +244,12 @@ function refusalFor(c: TaiCapability, req: DispatchRequest, letTaiDecide: boolea
     const missing = missingLimit();
     if (missing) return missing;
   }
-  // v6.8.6.3 Gate A (A04): Zero-egress refuses everything whose residency is not this Mac; unreadable cloud settings
-  // refuse every cloud lane. Checked here, at the one execution point, whatever asked.
-  if (c.residency !== 'this-mac' || c.method === 'cloud-lane') {
-    const prefs = loadCloudPrefs();
-    if (prefs.zeroEgress) return `${c.title} can’t run: Zero-egress is on, so nothing leaves this Mac.`;
-    if (c.method === 'cloud-lane' && prefs.unreadable) return `${c.title} can’t run: ${cloudBlockedReason(prefs)}`;
-  }
+  // v6.8.6.3 Gate A (A04): Zero-egress refuses everything whose residency is not this Mac. Checked here, at the one execution
+  // point, whatever asked. v6.8.8.13 s1: settings that cannot be read refuse the same (they refused cloud lanes only), and so
+  // does an ability that runs on this Mac and sends something out (`egress`: a page opened in his browser, his own shortcut that sends).
+  // v6.8.8.13 s2 (Gate 0.2): an automation he did not allow to use things that leave this Mac is held by the same rule, here.
+  const why = leavesMac(c, args) ? staysReason(origin) : null;
+  if (why) return `${c.title} can’t run: ${why}`;
   if (req.requestedBy === 'apple-tool-call') {
     if (req.exec || req.readinessCheckedByBinding || req.beforeExecute) return 'A model cannot supply an implementation or skip readiness.';
     if (!letTaiDecide) return 'Let TIA decide is off: TIA acts only on your explicit requests.';
@@ -259,7 +269,8 @@ const READ_WORK: Readonly<Record<string, string>> = Object.freeze({
   'sense.mail.read': 'Reading Mail', 'sense.mail.message': 'Reading Mail', 'sense.reminders.read': 'Reading Reminders',
   'sense.contacts.read': 'Reading Contacts', 'sense.calendar.read': 'Reading the calendar',
   // v6.8.8.11 s2 (Gate C): the first of these may wait on macOS's question, so she shows what she is doing
-  'sense.desktop.finder': 'Reading your Finder selection', 'sense.desktop.browser': 'Reading your browser tab' });
+  'sense.desktop.finder': 'Reading your Finder selection', 'sense.desktop.browser': 'Reading your browser tab',
+  'locai.code.read': 'Reading LocAI’s own code' });
 let readSeq = 0;
 export async function dispatchCapability<T = unknown>(request: DispatchRequest): Promise<DispatchOutcome<T>> {
   const t0 = performance.now(), at = Date.now(), activityId = newActivityId(at);
@@ -310,13 +321,13 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   let snap = !native ? localSnapshot() : fromCache ? localSnapshot() : await dispatchSnapshot(req.id);
   refreshAfter = fromCache;   // after the run, never competing with it
   let c = snap.entries.find(e => e.id === req.id) ?? null;
-  if (fromCache && (!c || refusalFor(c, req, snap.letTaiDecide) || policyNeedsAsk(c.approval.policy))) {
+  if (fromCache && (!c || refusalFor(c, req, origin, snap.letTaiDecide) || policyNeedsAsk(c.approval.policy))) {
     snap = await dispatchSnapshot(req.id); c = snap.entries.find(e => e.id === req.id) ?? null;
   }
   if (!c) return done('refused', `TIA has no capability called ${req.id}.`, null);
   if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c);
   // 2–3 readiness, switches, requester rules, refused policies
-  const refused = refusalFor(c, req, snap.letTaiDecide);
+  const refused = refusalFor(c, req, origin, snap.letTaiDecide);
   if (refused) return done('refused', refused, c);
   // v6.8.6.6 Gate 2a: a consequential action has one stable id. One that was already attempted (completed, failed, or
   // uncertain) is never executed again under that id, and is not even asked about again: TIA reads its record.
@@ -335,10 +346,9 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
   // its own single-use confirmation and is not ambiguous).
   if (!resolved.bound && nonLocalInFlight() > 0 && (LOOK_SENSE_IDS.has(c.id) || ((policyNeedsAsk(c.approval.policy) || req.callerAlwaysAsks === true) && !confirmationPending(req.confirmation, c.id))))
     return done('refused', `${c.title} didn’t run: a remote or scheduled request is in progress and LocAI couldn’t tell which conversation asked. Ask again in a moment.`, c);
-  // Stage 3 Gate G: an unattended trigger never runs anything that needs approval, and never anything cloud-bound unless
-  // the owner allowed it for that trigger (zero-egress by default). The trigger runner files a pending approval instead.
+  // Stage 3 Gate G: an unattended trigger never runs anything that needs approval (the trigger runner files a pending approval
+  // instead), and nothing that leaves this Mac unless the owner allowed it for that trigger (refusalFor, above).
   if (trigger) {
-    if (c.residency !== 'this-mac' || c.method === 'cloud-lane') { if (!trigger.allowCloud) return done('refused', `${c.title} can’t run from trigger ${trigger.name}: triggers keep everything on this Mac unless you allow otherwise for that trigger.`, c); }
     if (LOOK_SENSE_IDS.has(c.id) || c.id.startsWith('mic.') || c.id === 'scribe.start') return done('refused', `${c.title} never runs unattended (no microphone, screen or camera from a trigger).`, c);
   }
   // 3. approval
@@ -388,7 +398,10 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       const by = (answer.by?.startsWith('owner on ') ? answer.by : `owner on ${remote.deviceName}`).slice(0, 80);
       if (!answer.approved) return done('declined', `You declined ${c.title}.`, c, {}, { policy: c.approval.policy, by: answer.by === 'no answer' ? 'no answer (remote)' : by, at: Date.now() });
       approvalValidate = answer.validate;
-      approval = { policy: c.approval.policy, by, at: Date.now() };
+      if (answer.atMac && answer.args) Object.assign(args, answer.args);
+      approval = { policy: c.approval.policy, by: answer.atMac ? 'owner' : by, at: Date.now() };
+    } else if (!approvalsCanBeAsked()) {   // v6.8.8.13 s3 (Gate A2): TIA Home
+      return done('refused', `${c.title} needs your yes, and ${NO_WINDOW_TO_ASK}`, c);
     } else if (req.approve) {
       const w = performance.now();
       let answer: ApprovalAnswer;
@@ -417,7 +430,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
       const snap2 = await snapshotFor(req.id);
       const c2 = snap2.entries.find(e => e.id === req.id) ?? null;
       if (!c2) return done('refused', `TIA has no capability called ${req.id}.`, c, {}, approval);
-      const refused2 = refusalFor(c2, req, snap2.letTaiDecide);
+      const refused2 = refusalFor(c2, req, origin, snap2.letTaiDecide, args);
       if (refused2) return done('refused', refused2, c2, {}, approval);
       if (!mustAsk && policyNeedsAsk(c2.approval.policy)) return done('refused', `${c2.title} now needs your confirmation first.`, c2, {}, approval);
       c = c2;
@@ -432,11 +445,15 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     // Corrective TAI02/03/04: authority may expire or be revoked during ANY awaited work, including duplicate checks.
     if (confirmationExpiry != null && Date.now() >= confirmationExpiry) return done('refused', 'That confirmation expired while waiting. Review the action again.', c, {}, approval);
     try {
-      if (origin.kind !== 'local') await origin.validate?.(c);
+      if (origin.kind !== 'local') await origin.validate?.(c, args);
       await approvalValidate?.();
       await req.beforeExecute?.();
     } catch (e) { return done('refused', String((e as Error)?.message ?? e).slice(0, 300), c, {}, approval); }
     if (req.signal?.aborted) return done('cancelled', 'Cancelled.', c, {}, approval);
+    // v6.8.8.13 s2 (Gate 0.2): what leaves this Mac is looked at once more with the arguments as they will run: he may have
+    // edited the address on the card, or turned Zero-egress on while the card was up.
+    const stays = staysReason(origin);
+    if (stays && leavesMac(c, args)) return done('refused', `${c.title} can’t run: ${stays}`, c, {}, approval);
     // 6. execute through the binding. A recordable action is journaled first (A03): if LocAI stops mid-action, the
     //    journal still knows it started, and recovery records it as interrupted (never re-runs it).
     // v6.8.6.6 Gate 2a: the intent first, durably — what was approved, the exact parameters, by whom, and when the attempt
@@ -482,7 +499,7 @@ export async function dispatchCapability<T = unknown>(request: DispatchRequest):
     const unrecorded = (r: { outcomeRecorded?: boolean }, text: string) => r.outcomeRecorded === false ? `${text} I couldn't record the outcome, so it shows as uncertain in TIA Activity.` : text;
     try {
       const capability = c, caption = READ_WORK[c.id] && (request.args as { firstGrant?: unknown } | undefined)?.firstGrant === true ? 'Asking macOS for permission' : READ_WORK[c.id];   // v6.8.8.11 s2: his Test permission reads nothing
-      const run = () => exec(args, { capability, request: req, signal: req.signal });
+      const run = () => exec(args, { capability, request: req, signal: req.signal, stays });
       const result = await (caption ? whileWorking(`read:${c.id}:${++readSeq}`, caption, run) : run()) as ExecResult<T>;
       execMs = performance.now() - e0;
       const o = outcome('completed', null);

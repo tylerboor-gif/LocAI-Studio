@@ -380,7 +380,7 @@ function InterruptionPolicyCard({ session, live, onChange }: { session: TaiSessi
   const confirmed = session.interruptionPolicy;
   return <section className="ttune-card ttune-policy" aria-labelledby="ttune-policy-title" data-ttune-interruption={policy}>
     <div className="ttune-card-head"><h3 id="ttune-policy-title">Talking over TIA</h3>
-      <p>Local voice options only. Grok and Gemini Live keep their own turn-taking.</p></div>
+      <p>Local voice options only. Grok, Gemini Live and GPT Live keep their own turn-taking.</p></div>
     <div className="locai-pill-group" role="radiogroup" aria-label="Talking over TIA">
       {(['conversational', 'immediate'] as const).map(p => <button key={p} type="button" role="radio" aria-checked={policy === p} data-ttune-policy={p} className={`locai-pill${policy === p ? ' on' : ''}`} onClick={() => choose(p)}>{p === 'conversational' ? 'Conversational' : 'Immediate cutoff'}</button>)}
     </div>

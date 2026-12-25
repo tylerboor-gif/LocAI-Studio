@@ -89,14 +89,13 @@ await provesAsync({ ...C, id: 'v68811.s5.ga.ui.the_inspector_says_who_follows_th
   });
 });
 
-await provesAsync({ ...C, id: 'v68811.s5.ga.ui.close_after_the_reply_puts_it_away_for_that_reply_only', sourceRef: 'TaiDelivery.tsx putAway' }, async () => {
+await provesAsync({ ...C, id: 'v68813.s3.ga.ui.close_closes_only_the_card_and_the_pill_stays_until_the_next_reply', sourceRef: 'TaiDelivery.tsx ThoughtInspector onClose (v6.8.8.13 s3; no putAway)' }, async () => {
   await delivery(async render => {
     await render(th()); await click(pill(), 'open'); await click(q('[data-tai-thought-close]'), 'Close while she thinks');
     assert.equal(drawer(), null); assert.ok(pill(), 'still thinking: the pill stays');
     await render(th({ active: false })); await click(pill(), 'open'); await click(q('[data-tai-thought-close]'), 'Close after');
-    assert.equal(drawer(), null); assert.equal(pill(), null, 'put away'); assert.equal(openNodeState('thought').count, 0);
-    await render(th({ active: false })); assert.equal(pill(), null, 'and stays so for this reply');
-    await render(th({ turnId: 'r2', text: 'A new question.' })); assert.equal(pill()!.textContent, 'Thinking…', 'a new reply shows again'); assert.equal(drawer(), null);
+    assert.equal(drawer(), null); assert.equal(pill()!.textContent, 'Thought', 'the pill stays'); assert.equal(openNodeState('thought').count, 1);
+    await render(th({ turnId: 'r2', text: 'A new question.' })); assert.equal(pill()!.textContent, 'Thinking…', 'a new reply replaces it'); assert.equal(drawer(), null);
   });
 });
 

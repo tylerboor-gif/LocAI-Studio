@@ -12,7 +12,7 @@ export function HubSessionChip({ tint }: { tint?: string }) {
   return (
     <>
       <button ref={chip} type="button" className="hub-session-chip" data-hub-session-chip aria-haspopup="dialog" aria-expanded={open} title={`${hubSpendWords(spend)}. Since LocAI opened.`} onClick={() => setOpen(true)}>
-        Hub session: <strong style={{ color: tint }} data-session-spend="hub">{hubUsd(spend.total)}</strong>
+        <span className="bar-word">Hub session: </span><strong style={{ color: tint }} data-session-spend="hub">{hubUsd(spend.total)}</strong>
       </button>
       {open && onShell(
         <Popover title="Hub session" label="What the Hub has spent this session" meta={hubUsd(spend.total)} onClose={close} className="hub-session-popover" data-hub-session-parts>

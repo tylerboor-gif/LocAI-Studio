@@ -56,7 +56,7 @@ async function run() {
   for (const part of [0, 0.2, 0.45, 0.7, 1]) {
     main.scrollTop = Math.round(max * part);
     await frame();
-    const bar = $('.nm-selectbar')!.getBoundingClientRect(), box = main.getBoundingClientRect(), cards = $$('.nm-grid > article').map(c => c.getBoundingClientRect());
+    const bar = $('.nm-selectbar')!.getBoundingClientRect(), box = main.getBoundingClientRect(), cards = $$('.nm-grid > article').map(c => c.getBoundingClientRect()).filter(c => c.width > 0);   // v6.8.8.13 s5 (C5): a card in the closed "Wired in recently" fold has no box
     const covering = [0.1, 0.5, 0.9].every(x => !!document.elementFromPoint(bar.left + bar.width * x, bar.top + 3)?.closest('.nm-selectbar'));
     const left = Math.min(...cards.map(c => c.left)), right = Math.max(...cards.map(c => c.right));
     at.push({

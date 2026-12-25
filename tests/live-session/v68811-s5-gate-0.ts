@@ -167,7 +167,7 @@ proves({ ...C, id: 'v68811.s5.g0.locais_own_tab_and_an_empty_tab_are_said_for_wh
   const tab = (url: string) => desktopDataText('browser_tab', { browser: 'Safari', url, title: 'A title' }, [], here);
   for (const host of ['localhost', '127.0.0.1', '[::1]']) {
     assert.equal(isLocAIPage(`http://${host}:5173/tai`, here), true, host);
-    const said = tab(`http://${host}:5173/tai`); assert.ok(said.includes(`tab is LocAI itself (${host}:5173)`), said); assert.ok(!said.includes('Title:'), said);
+    const said = tab(`http://${host}:5173/tai`); assert.ok(said.includes('tab is LocAI itself, the page he is talking to you in; only the window in front is read in Safari.'), said); assert.ok(!said.includes('Title:') && !said.includes(host), said);
   }
   for (const url of ['http://localhost:3000/', 'http://127.0.0.1:8080/x', 'https://example.com:5173/', 'not an address']) assert.equal(isLocAIPage(url, here), false, url);
   assert.ok(!tab('http://localhost:3000/').includes('LocAI itself'));

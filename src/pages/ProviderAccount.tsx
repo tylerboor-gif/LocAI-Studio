@@ -152,7 +152,7 @@ export function ProviderAccountPage({ provider, connection, spaceLabel, onOpenCo
         </AccountSection>)},
 {id:'connection-diagnostics',title:'Connection Diagnostics',defaultSpan:12,node:(<AccountSection title="Connection diagnostics" summary="Local state only · no network probe"><AccountDiagnostics summary="Connection, adapter and pricing evidence">
           <dl className="connection-resolved">
-            <div><dt>credential</dt><dd>{connection?.credentialPresent ? 'saved in this browser' : 'not saved'}</dd></div>
+            <div><dt>credential</dt><dd>{connection?.source === 'vault' ? connection.keychain : connection?.credentialPresent ? 'saved in this browser' : 'not saved'}</dd></div>
             <div><dt>readiness</dt><dd>{connection?.connected ? 'ready' : connection?.credentialPresent ? 'configuration incomplete' : 'locked'}</dd></div>
             <div><dt>request base</dt><dd>{requestBase}</dd></div>
             {provider === 'alibaba' && Object.entries(describeAlibabaResolution(connection?.configValues ?? {})).map(([k, v]) => (

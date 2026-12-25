@@ -9,7 +9,7 @@
 // This launcher is deliberately NOT a port of that. It starts the UI and
 // nothing else, because that is the whole Windows story today:
 //
-//   * All four cloud spaces (xAI, GPT, Gemini, Kimi), Compare, Roundtable,
+//   * All four cloud spaces (xAI, GPT, Gemini, Kimi), Roundtable,
 //     Projects, the Gallery and the archive work exactly as they do on macOS.
 //     They are browser features; the operating system underneath is irrelevant.
 //   * Forge and unComfy are LOCAL backends. They run on Windows perfectly well,

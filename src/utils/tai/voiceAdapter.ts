@@ -33,7 +33,7 @@ export interface TaiAdapterCapabilities {
 }
 
 export interface TaiAdapterDisclosure {
-  egress: 'none' | 'xai-realtime' | 'google-live';   // audio; v6.8.8.7 s5 (U2): the paid deep brain's text is the session's (sessionController)
+  egress: 'none' | 'xai-realtime' | 'google-live' | 'openai-live';   // audio; v6.8.8.7 s5 (U2): the paid deep brain's text is the session's (sessionController)
   costClass?: 'local-zero' | 'paid' | 'conditional-free' | 'unknown';
   provider?: string;
   profileId?: string;
@@ -91,5 +91,9 @@ export interface TaiVoiceAdapter {
   interrupt(responseId: string | null): Promise<void>;
   /** Ends capture, playback and the transport. Always safe to call twice. */
   stop(reason: string): Promise<void>;
+  /** v6.8.8.13 s5 (B2): what the session has cost so far, for a provider whose bill is more than one rate times the time (GPT
+   *  Live: a first 15 seconds, standby, its tool model's tokens, which are `toolChargesUsd` and inside the estimate). Absent:
+   *  rate × elapsed. */
+  meter?(elapsedMs: number): { estimateUsd: number; toolChargesUsd: number | null } | null;
   dispose(): void;
 }

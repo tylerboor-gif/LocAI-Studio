@@ -175,8 +175,7 @@
 /* ── Hover tints the Welcome field + aurora, not the rest of the app ───────
    data-wl-hover is written by WelcomeLauncher and observed by SurfaceField
    so the lattice recolours. Scoped under data-welcome so a stale attribute
-   cannot tint Chat. Compare gets the same five-well aurora as the Compare
-   space itself. */
+   cannot tint Chat. */
 .app-shell[data-welcome="on"][data-wl-hover="xai"] {
   --bd-tint: #5E6AD2; --bd-cursor: #5E6AD2;
   --bd-a1: #5E6AD2; --bd-a2: #6366f1; --bd-a3: #8b5cf6;
@@ -204,27 +203,6 @@
 .app-shell[data-welcome="on"][data-wl-hover="comfy"] {
   --bd-tint: #a855f7; --bd-cursor: #a855f7;
   --bd-a1: #a855f7; --bd-a2: #8b5cf6; --bd-a3: #d946ef;
-}
-.app-shell[data-welcome="on"][data-wl-hover="compare"] {
-  --bd-tint: #6366f1;
-  --bd-cursor: #8b5cf6;
-  --bd-a1: #5E6AD2;
-  --bd-a2: #10a37f;
-  --bd-a3: #4285f4;
-  --bd-strength: 30%;
-}
-.app-shell[data-welcome="on"][data-wl-hover="compare"] .app-backdrop-aurora i {
-  background:
-    radial-gradient(32% 30% at 22% 28%,
-      color-mix(in srgb, #5E6AD2 var(--bd-strength), transparent), transparent 68%),
-    radial-gradient(30% 28% at 72% 26%,
-      color-mix(in srgb, #10a37f var(--bd-strength), transparent), transparent 68%),
-    radial-gradient(30% 30% at 30% 78%,
-      color-mix(in srgb, #4285f4 var(--bd-strength), transparent), transparent 68%),
-    radial-gradient(28% 26% at 80% 76%,
-      color-mix(in srgb, #ff6b5e calc(var(--bd-strength) * 0.9), transparent), transparent 70%),
-    radial-gradient(28% 26% at 50% 52%,
-      color-mix(in srgb, #a8482a var(--bd-strength), transparent), transparent 68%);
 }
 
 /* Demote the cursor lamp on Welcome so the lattice is the motion you see. */

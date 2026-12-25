@@ -22,13 +22,14 @@ import {
   conversationById, createConversation, patchConversation, renameConversation,
   archiveConversation, unarchiveConversation, deleteConversation, setActiveConversation,
   activeConversationId, ensureActiveConversation, migrateLegacySurface, setConversationMode,
-  flushConversations, conversationScope, foldCodeSurface, surfaceIsFolded, surfaceRedirect,
+  flushConversations, conversationScope, foldCodeSurface, surfaceIsFolded, homeSurface, archivedFor, closeArchivedView,
   type InteractConversation, type ConversationMode,
 } from '../utils/conversationStore';
 
 export interface InteractConversationSession extends ChatSession {
   /** Live siblings for this surface, newest first. */
   conversations: InteractConversation[];
+  /** This surface's archived conversations, the most recently archived first. */
   archived: InteractConversation[];
   active: InteractConversation | null;
   ready: boolean;
@@ -36,7 +37,9 @@ export interface InteractConversationSession extends ChatSession {
   newConversation: (opts?: { mode?: ConversationMode; title?: string }) => string;
   selectConversation: (id: string) => void;
   rename: (id: string, title: string) => void;
+  /** Archiving the active one lands on the newest live sibling, or on a fresh conversation. */
   archive: (id: string) => void;
+  /** Back to the live list, and selected. */
   unarchive: (id: string) => void;
   /** Destructive; the caller must pass an explicit confirmation. */
   remove: (id: string, confirmed: boolean) => { ok: boolean; error?: string };
@@ -59,7 +62,7 @@ export function useInteractConversation(
   const [ready, setReady] = useState(false);
   /* One subscription to the store; React re-renders when any conversation
      changes, including from another surface writing a handoff into ours. */
-  useSyncExternalStore(subscribeConversations, getConversations, getConversations);
+  const snapshot = useSyncExternalStore(subscribeConversations, getConversations, getConversations);
 
   useEffect(() => {
     let live = true;
@@ -75,46 +78,55 @@ export function useInteractConversation(
       if (surfaceKey === 'chat' || surfaceKey.endsWith('-chat')) {
         await foldCodeSurface(surfaceKey, provider);
       }
-      if (!live) return;
-      /* §19 — a folded Code surface must not get an active conversation of its
-         own; that is how the parallel surface would come back. */
-      if (!surfaceIsFolded(surfaceKey)) {
-        ensureActiveConversation(surfaceKey, provider, { config: defaults as unknown as Record<string, unknown> });
-      }
-      setReady(true);
+      if (live) setReady(true);
     })();
     return () => { live = false; };
-    // `defaults` is a fresh literal each render in App; it is only read when a
-    // conversation is first created, so it must not re-run this effect.
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [surfaceKey, provider]);
 
   /* A folded surface reads through to where its conversations actually live, so
-     an old route renders the real thing instead of an empty parallel surface. */
-  const effectiveSurface = surfaceRedirect(surfaceKey) ?? surfaceKey;
+     an old route renders the real thing instead of an empty parallel surface.
+     It can fold after the first render, so every action below follows it. */
+  const effectiveSurface = homeSurface(surfaceKey);
   const activeId = activeConversationId(effectiveSurface);
   const active = activeId ? conversationById(activeId) : null;
-  const conversations = conversationsFor(effectiveSurface);
-  const archived = useMemo(
-    () => conversationsFor(effectiveSurface, { includeArchived: true }).filter(c => c.archived),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [effectiveSurface, activeId, conversations.length],
-  );
 
+  /* A loaded surface always has a conversation to write in: at first, and again
+     after its last live one is archived or deleted. §19 — a folded Code surface
+     must not get one of its own; that is how the parallel surface would come back. */
+  useEffect(() => {
+    if (!ready || activeId || surfaceIsFolded(surfaceKey)) return;
+    ensureActiveConversation(surfaceKey, provider, { config: defaults as unknown as Record<string, unknown> });
+    // `defaults` is a fresh literal each render in App; it is only read when a
+    // conversation is first created, so it must not re-run this effect.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, activeId, surfaceKey, provider]);
+
+  const conversations = conversationsFor(effectiveSurface);
+  /* Every change to any conversation is a new snapshot, so a rename, a restore
+     and an archive that leave the counts as they were are all seen. */
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  const archived = useMemo(() => archivedFor(effectiveSurface), [effectiveSurface, snapshot]);
+
+  /* Bound to the conversation on screen when it was handed out, not to whichever
+     is active when it runs: an answer still arriving keeps going into the
+     conversation it was asked in, also after that one is archived or left. */
   const setMessages = useCallback<ChatSession['setMessages']>(next => {
-    const id = activeConversationId(effectiveSurface);
-    if (!id) return;
-    patchConversation(id, c => ({
+    if (!activeId) return;
+    patchConversation(activeId, c => ({
       messages: typeof next === 'function'
         ? (next as (prev: ChatMessage[]) => ChatMessage[])(c.messages)
         : next,
     }));
-  }, [surfaceKey]);
+  }, [activeId]);
 
+  /* Text put in the draft while an archived conversation is being read came from
+     somewhere else (its composer is not on screen): show the chat it landed in. */
   const setInput = useCallback((v: string) => {
     const id = activeConversationId(effectiveSurface);
-    if (id) patchConversation(id, { input: v });
-  }, [surfaceKey]);
+    if (!id) return;
+    closeArchivedView(effectiveSurface);
+    patchConversation(id, { input: v });
+  }, [effectiveSurface]);
 
   const setConfig = useCallback<ChatSession['setConfig']>(next => {
     const id = activeConversationId(effectiveSurface);
@@ -125,12 +137,12 @@ export function useInteractConversation(
         : next as unknown as Record<string, unknown>,
     }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [surfaceKey]);
+  }, [effectiveSurface]);
 
   const patchConfig = useCallback((patch: Partial<ChatConfig>) => {
     const id = activeConversationId(effectiveSurface);
     if (id) patchConversation(id, c => ({ config: { ...c.config, ...patch } }));
-  }, [surfaceKey]);
+  }, [effectiveSurface]);
 
   /* The old `resetConversation` emptied the one session in place. With durable
      siblings that would destroy history, so it starts a new conversation
@@ -143,19 +155,19 @@ export function useInteractConversation(
     });
     return created.id;
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [surfaceKey, provider]);
+  }, [effectiveSurface, provider]);
 
   const selectConversation = useCallback((id: string) => {
     setActiveConversation(effectiveSurface, id);
     /* Switching is a reload-sensitive boundary: checkpoint now rather than
        trusting the debounce to survive whatever the owner does next. */
     void flushConversations();
-  }, [surfaceKey]);
+  }, [effectiveSurface]);
 
   const setMode = useCallback((mode: ConversationMode) => {
     const id = activeConversationId(effectiveSurface);
     if (id) setConversationMode(id, mode);
-  }, [surfaceKey]);
+  }, [effectiveSurface]);
 
   return {
     messages: active?.messages ?? [],

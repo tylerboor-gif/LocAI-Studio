@@ -77,9 +77,10 @@ proves({ ...C, id: 'v6888.s1.d1.with_an_errand_open_one_line_says_it_waits_in_to
 });
 
 proves({ ...C, id: 'v6888.s1.d1.the_waiting_line_carries_the_restrictions_of_the_turns_it_stands_for', sourceRef: 'memory/thread.ts carryThread (restrictedSources)' }, () => {
-  const turns = [...EARLIER, u('p1', REQUEST, { restrictedSources: ['calendar'] }), a('p2', ERRAND_LINE, errandRoute)];
-  const line = carryThread(prior(turns), null, NOW, true)!.turns.find(t => t.id === 'carried-errand:conv-A') as unknown as { restrictedSources?: string[] };
-  assert.ok(line.restrictedSources?.includes('calendar'), 'a restricted request marks its line'); 
+  const turns = [...EARLIER, u('p1', REQUEST, { restrictedSources: ['mail'], paidSources: ['calendar'] }), a('p2', ERRAND_LINE, errandRoute)];
+  const line = carryThread(prior(turns), null, NOW, true)!.turns.find(t => t.id === 'carried-errand:conv-A') as unknown as { restrictedSources?: string[]; paidSources?: string[] };
+  assert.ok(line.restrictedSources?.includes('mail'), 'a restricted request marks its line');
+  assert.ok(line.paidSources?.includes('calendar'), 'and what only a paid brain is held from goes along as that (v6.8.8.13 s5)');
   assert.equal('restrictedSources' in (carryThread(prior([...EARLIER, ...ERRAND_PAIR]), null, NOW, true)!.turns.find(t => t.id === 'carried-errand:conv-A') as object), false, 'unrestricted: no mark');
 });
 

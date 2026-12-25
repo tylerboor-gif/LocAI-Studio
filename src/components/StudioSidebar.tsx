@@ -26,7 +26,7 @@ import { NavRow } from './NavRow';
 
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import type { SpaceId } from '../spaces';
-import { navFor, TIA_NAV, type CompareMode } from '../nav';
+import { navFor, TIA_NAV } from '../nav';
 import {
   ConversationNavSiblings, isConversationSurface,
   activeConversationCountForProvider,
@@ -42,20 +42,19 @@ import { resolveExpandedProvider, providerSurfacesFor } from '../utils/providerS
 interface Props {
   space: SpaceId;
   page: string;
-  compareMode: CompareMode;
-  onNavigate: (page: string, compareMode?: CompareMode) => void;
+  onNavigate: (page: string) => void;
   /** Backend reachability, so an offline machine says so in the nav. */
   offline?: { forge: boolean; comfy: boolean };
   destination?: GlobalDestinationId;
   providerConnected?: Partial<Record<CloudProviderId, boolean>>;
-  onProviderNavigate?: (provider: CloudProviderId, page: string, compareMode?: CompareMode) => void;
+  onProviderNavigate?: (provider: CloudProviderId, page: string) => void;
   onLockedProvider?: (provider: CloudProviderId) => void;
   /** v6.4.3 (§10) — select a provider and land on its remembered child. */
   onProviderSelect?: (provider: CloudProviderId, pages: string[]) => void;
 }
 
 export function StudioSidebar({
-  space, page, compareMode, onNavigate, offline, destination,
+  space, page, onNavigate, offline, destination,
   providerConnected = {}, onProviderNavigate, onLockedProvider, onProviderSelect,
 }: Props) {
   const workspaceNav=useWorkspaceNavigation(page==='projects'?'projects':page==='roundtable'?'roundtable':undefined);
@@ -179,15 +178,13 @@ export function StudioSidebar({
             /* v6.6.5.3 — Interact geometry is provider → current conversation
                → + New Chat. The generic Chat row is the redundant page label. */
             if (destination === 'interact' && isConversationSurface(item.page)) return null;
-            const active = item.compareMode
-              ? page === 'compare' && compareMode === item.compareMode
-              : page === item.page;
+            const active = page === item.page;
             const isOffline =
               (item.page === 'forge-backend' && offline?.forge) ||
               (item.page === 'comfy-backend' && offline?.comfy);
             return (
               <NavRow
-                key={item.page + (item.compareMode ?? '')}
+                key={item.page}
                 className={`nav-item ${active ? 'active' : ''}`}
                 aria-current={active ? 'page' : undefined}
                 onClick={e => {
@@ -196,8 +193,8 @@ export function StudioSidebar({
                   // to move outward from the control you chose.
                   rippleFromEvent(e, 'nav', 1);
                   if (group.provider && (group.locked || item.page.startsWith('connect:'))) onLockedProvider?.(group.provider);
-                  else if (group.provider) onProviderNavigate?.(group.provider, item.page, item.compareMode);
-                  else onNavigate(item.page, item.compareMode);
+                  else if (group.provider) onProviderNavigate?.(group.provider, item.page);
+                  else onNavigate(item.page);
                 }}
                 title={item.hint}
               >

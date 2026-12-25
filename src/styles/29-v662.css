@@ -9,15 +9,10 @@
    Fill pages: the page owns its scroll panes. Scroll pages: main-content
    scrolls once, with a small tail. */
 .app-shell[data-ui="studio"][data-page="hub"] .main-content,
-.app-shell[data-ui="studio"][data-page="hub-queue"] .main-content,
-.app-shell[data-ui="studio"][data-page="compare-projects"] .main-content {
+.app-shell[data-ui="studio"][data-page="hub-queue"] .main-content {
   overflow: hidden;
   min-height: 0;
 }
-/* v6.8.7.5 Gate 0 (F1) — the 12px tail is kept for Compare Projects only. On the Hub pages it out-ranked the fill rule
-   (53-v682: padding-bottom 0) and left the Hub 12px short of the window. Compare Projects is not a fill page, so without
-   this line it would fall back to the 168px composer reserve. */
-.app-shell[data-ui="studio"][data-page="compare-projects"] .main-content { padding-bottom: 12px; }
 .app-shell[data-page="hub"] .main-content > .studio-pagehead,
 .app-shell[data-page="hub-queue"] .main-content > .studio-pagehead { flex: none; }
 /* v6.8.3.3 #3 D-01 — the Hub's height is lost HERE, not inside .hub. A browser
@@ -299,11 +294,7 @@
 .hub-cardstat .v { color: var(--text); font-weight: 600; }
 
 /* ── v6.6.3 — topbar Ticket pill (§3.1) + intake sheet (§3.2) ───────────────
-   The anchor shrink-wraps Quick Ask; the trigger is absolutely positioned off
-   its left edge, so it never takes layout space and never moves Quick Ask. */
-.topbar-quick-anchor { position: relative; display: flex; align-items: center; }
-.topbar-ticket-anchor { position: absolute; right: calc(100% + 10px); top: 50%; transform: translateY(-50%); white-space: nowrap; }
-.topbar-ticket-fallback { display: flex; align-items: center; margin-left: 8px; }
+   Where the pill sits in the bar is 03-studio-chrome.css. */
 .ticket-pill {
   display: inline-flex; align-items: center; gap: 5px; height: 26px; padding: 0 10px;
   border-radius: 999px; font-size: 11.5px; cursor: pointer; color: var(--text-dim);
@@ -312,10 +303,6 @@
   backdrop-filter: blur(8px);
 }
 .ticket-pill:hover, .ticket-pill:focus-visible { color: var(--text); border-color: color-mix(in srgb, var(--accent) 55%, transparent); outline: none; }
-@media (max-width: 1280px) { .ticket-pill-label { display: none; } .ticket-pill { padding: 0 8px; } }
-/* Below 1100px Quick Ask returns to flow (20-v643); nothing is centred to
-   protect, so the trigger joins the flow instead of overlapping the chips. */
-@media (max-width: 1100px) { .topbar-ticket-anchor { position: static; transform: none; margin-right: 6px; } }
 .ticket-toast {
   position: fixed; right: 18px; bottom: 18px; z-index: 1300; max-width: 380px;
   padding: 10px 14px; border-radius: 12px; font-size: 12.5px; color: var(--text);

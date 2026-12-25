@@ -4,11 +4,11 @@
 // when its sourceHash is the app's current one. A temp copy of the native sources, a stand-in toolchain (no Swift), no clock. $0.
 import { test, after } from 'node:test';
 import assert from 'node:assert/strict';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { buildNative, bundlePath, freshness, keptCompileChecks, COMPILE_CHECK_KEYS, platformStampOf, sourceHash } from './build.mjs';
+import { APPS, buildNative, bundlePath, freshness, keptCompileChecks, COMPILE_CHECK_KEYS, nativeDirFor, platformStampOf, sourceHash } from './build.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const tmps = [];
@@ -104,4 +104,51 @@ test('buildNative: killed between the move and the stamp, then the sources rever
   const again = await buildNative({ selfRoot: root, run: tc.run, platform: 'darwin', apps: ['senses'] });
   assert.equal(again.apps.senses.built, true); assert.equal(again.apps.senses.skipped, undefined, 'it was compiled again, not skipped');
   assert.equal(fresh(), 'fresh');
+});
+
+// v6.8.8.13 session 1 (A1): LocAI Vault is built again only when its own sources change (`ownSourcesOnly`), because macOS ties a
+// saved key to the exact build of a self-signed app.
+test('the vault bundle: BrokerCore and every Swift file in Vault/, and no other app\'s', () => {
+  const dir = nativeDirFor(ROOT), sources = APPS.vault.sources(dir);
+  assert.deepEqual(sources, ['Shared/BrokerCore.swift', ...readdirSync(join(dir, 'Vault')).filter((f) => f.endsWith('.swift')).sort().map((f) => `Vault/${f}`)]);
+  for (const f of ['main.swift', 'VaultKeychain.swift', 'VaultModule.swift', 'VaultNet.swift', 'VaultRules.swift']) assert.ok(sources.includes(`Vault/${f}`), f);
+  assert.deepEqual(Object.keys(APPS).filter((a) => APPS[a].ownSourcesOnly), ['vault']);
+  assert.ok(Object.keys(APPS).filter((a) => a !== 'vault').every((a) => !APPS[a].sources(dir).some((f) => f.startsWith('Vault/'))));
+});
+
+test('another macOS build, SDK or compiler, or a change to build.mjs, makes the other apps stale and LocAI Vault not', async () => {
+  const root = fakeRoot(), tc = fakeToolchain(), others = Object.keys(APPS).filter((a) => a !== 'vault');
+  const first = await buildNative({ selfRoot: root, run: tc.run, platform: 'darwin' });
+  assert.equal(first.apps.vault.built, true);
+  const now = platformStampOf(first.toolchain);
+  for (const app of Object.keys(APPS)) assert.equal(freshness(root, app, now), 'fresh', app);
+  for (const key of ['macOSBuild', 'sdkVersion', 'swiftVersion']) {
+    const moved = { ...now, [key]: 'made-up-other' };
+    for (const app of others) assert.equal(freshness(root, app, moved), 'stale', `${key}: ${app}`);
+    assert.equal(freshness(root, 'vault', moved), 'fresh', `${key}: vault`);
+  }
+  for (const file of ['build.mjs', 'build.sh']) {
+    const path = join(nativeDirFor(root), file);
+    writeFileSync(path, readFileSync(path, 'utf8') + (file.endsWith('.sh') ? '\n# made-up edit\n' : '\n// made-up edit\n'));
+    for (const app of others) assert.equal(freshness(root, app, now), 'stale', `${file}: ${app}`);
+    assert.equal(freshness(root, 'vault', now), 'fresh', `${file}: vault`);
+  }
+  const before = tc.calls.length;
+  const again = await buildNative({ selfRoot: root, run: tc.run, platform: 'darwin', apps: ['vault'] });
+  assert.equal(again.apps.vault.skipped, true);
+  assert.ok(!tc.calls.slice(before).some((c) => (c.cmd === 'swiftc' && c.args[0] === '-O') || (c.cmd === 'codesign' && c.args[0] === '--force')), 'not compiled and not signed again');
+});
+
+test('a change to a Vault source, a new one, its Info.plist or BrokerCore.swift makes LocAI Vault stale', async () => {
+  const root = fakeRoot(), tc = fakeToolchain();
+  const first = await buildNative({ selfRoot: root, run: tc.run, platform: 'darwin', apps: ['vault'] });
+  const now = platformStampOf(first.toolchain);
+  assert.equal(freshness(root, 'vault', now), 'fresh');
+  for (const file of ['Vault/VaultRules.swift', 'Vault/VaultModule.swift', 'Vault/MadeUpNew.swift', 'Vault/Info.plist', 'Shared/BrokerCore.swift']) {
+    const path = join(nativeDirFor(root), file), had = existsSync(path) ? readFileSync(path, 'utf8') : null;
+    writeFileSync(path, `${had ?? ''}\n${file.endsWith('.plist') ? '<!-- made-up -->' : '// made-up edit'}\n`);
+    assert.equal(freshness(root, 'vault', now), 'stale', file);
+    if (had === null) rmSync(path); else writeFileSync(path, had);
+    assert.equal(freshness(root, 'vault', now), 'fresh', `${file} put back`);
+  }
 });

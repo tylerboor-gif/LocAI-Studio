@@ -64,7 +64,7 @@ proves({ ...C, id: 'v68812.s2a.gemini_priority_is_1_8x_the_dated_rate', sourceRe
 });
 
 proves({ ...C, id: 'v68812.s2a.unsupported_ids_are_not_offered_and_have_no_fast_rate', sourceRef: 'fastMode.fastModeOf, admittedSpeed, fastModeRequest; canonicalTextRates' }, () => {
-  for (const [p, m] of [['anthropic', 'claude-opus-5-6'], ['anthropic', 'claude-haiku-5-5'], ['anthropic', 'claude-sonnet-5-5'], ['openai', 'gpt-6.1-terra'], ['openai', 'gpt-6.3-astra'],
+  for (const [p, m] of [['anthropic', 'claude-opus-5-6'], ['anthropic', 'claude-haiku-5-5'], ['anthropic', 'claude-sonnet-5-5'], ['openai', 'gpt-6.1-terra'], ['openai', 'gpt-6.9-astra'],
     ['gemini', 'gemini-4-argon'], ['xai', 'grok-4.20'], ['kimi', 'kimi-k3'], ['deepseek', 'deepseek-v4-pro'], ['zai', 'glm-5.3'], ['alibaba', 'qwen3.8-flash']] as const) {
     const a = fastModeOf(p, m); assert.equal(a.offered, false, m); assert.ok(!a.offered && a.reason.length > 0, `${m} says why`);
     assert.equal(admittedSpeed(p, m, 'fast'), undefined, m); assert.equal(fastModeRequest(p, m, 'fast'), null, m);

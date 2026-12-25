@@ -17,15 +17,17 @@
 //     pictures; one past that is sent as a line asking her to read the page (refs) instead. The kickoff asked for the newest
 //     two kept in a rolling history; that would edit earlier messages, and Claude's thinking is bound to the conversation
 //     as sent (an edited prefix can be refused), so the bound is on what is sent, never on what was (RESUME, a question).
-//   · Spend: each request through the inference broker (the request trace and its receipt) and noted on the paid spend
-//     ledger as an errand (the top-bar chip), with the model.
+//   · Spend: metered, never limited (paidBudget): each request through the inference broker (the request trace and its receipt) and
+//     noted on the paid spend ledger as an errand (the top-bar chip, the Global Ledger), with the model, also when it is stopped.
 // What comes back is a short summary for her to say, the run's record (steps, provider, where it stopped), never page data.
+import { turnOfSignal } from '../origin/turnOrigin';   // v6.8.8.13 s5 (Gate 0)
 import { dispatchCapability } from '../capabilities/dispatch';
 import { nativeInvoke, browserEndTask } from '../nativeClient';
 import { newBrowserTaskId } from './browserTask';
 import { browserUseAllowed, BROWSER_USE_OFF_LINE } from './browserUsePrefs';
 import { createComputerUseDriver, httpsUrl, KEEP_SCREENSHOTS, MAX_COMPUTER_USE_STEPS, type BrowserOps, type DriverResult, type Pause, type Observation } from './computerUseDriver';
-import { paidReadiness, paidKeyFor, paidBudget } from '../brains/paidBrain';
+import { paidReadiness, paidKeyFor, paidBudget, endedEarly, loadGeminiKeyTier, paidModels, type PaidModel } from '../brains/paidBrain';
+import { claudeChatCap } from '../../modelContract';
 import { noteSpend } from '../brains/paidSpend';
 import { sendClaudeMessage } from '../../anthropic';
 import { geminiTurn } from '../../geminiTurn';
@@ -107,6 +109,12 @@ export function geminiAction(name: string, a: Record<string, unknown>): Paramete
     default: return { kind: name };
   }
 }
+/* v6.8.8.13 s3 (Gate 0.2). Cause: a Gemini model whose record has no computer use (Hydrogen, the one the card starts on, and Carbon) was
+   sent the errand anyway; geminiTurn.ts leaves out a tool a model does not have, so the model had no page to work and could still
+   answer as if it had. Such a model is not sent an errand: she says which can do it. Pure. */
+export const worksPages = (m: Pick<PaidModel, 'provider' | 'hostedTools'>): boolean => m.provider !== 'gemini' || m.hostedTools.includes('computerUse');
+export const cannotWorkPagesLine = (m: Pick<PaidModel, 'label'>, models: readonly PaidModel[] = paidModels()): string =>
+  `${m.label} can't work a web page. ${models.filter(x => x.provider === 'gemini' && worksPages(x)).map(x => x.label).join(' or ')} can, and so can Claude. Choose one on the Apple + Paid Cloud card and ask me again.`;
 const sayPause = (p: Pause, site: string) => p.state === 'commit'
   ? `I stopped on ${site} before "${p.control ?? 'the final button'}": that one needs your yes, so it's yours to press. My window is open on the page.`
   : p.state === 'payment' ? `I stopped on ${site} at payment; that step is yours. My window is open on the page.`
@@ -116,12 +124,13 @@ const sayPause = (p: Pause, site: string) => p.state === 'commit'
 /** One web errand. Never throws for a refusal or a stop; an abort is thrown. */
 export async function runWebErrand(req: WebErrandRequest, ctx: { signal?: AbortSignal; sessionId?: string; conversation?: string } = {}, deps: WebErrandDeps = {}): Promise<WebErrandRun> {
   if (!(deps.allowed ?? browserUseAllowed)()) return { ok: false, said: BROWSER_USE_OFF_LINE, state: 'refused', steps: 0 };
-  const ready = paidReadiness();
+  const ready = paidReadiness({ signal: ctx.signal });   // v6.8.8.13 s5 (Gate 0): the paid brain of the turn that asked: a phone's own, or the Mac's
   if (!ready.ready) return { ok: false, said: `Browser computer use runs on the paid brain, and ${ready.reason}`, state: 'refused', steps: 0 };
   const m = ready.model, goal = String(req.goal ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
   if (!goal) return { ok: false, said: 'What should I do on the site?', state: 'refused', steps: 0 };
   const start = httpsUrl(req.url) ?? await (deps.activeTab ?? activeTabUrl)(ctx.signal).catch(() => null);   // v6.8.8.11 s2 (Gate C): Stop ends it while macOS is asking
   if (!start) return { ok: false, said: NO_SITE_LINE, state: 'refused', steps: 0 };
+  if (!worksPages(m)) return { ok: false, said: cannotWorkPagesLine(m), state: 'refused', steps: 0, provider: m.provider, model: m.id };
   const taskId = newBrowserTaskId(), ops = (deps.ops ?? browserOpsFor)(taskId, ctx.signal), driver = createComputerUseDriver(ops);
   const site = (() => { try { return new URL(start).host; } catch { return 'the site'; } })();
   let shots = 0, usd: number | null = 0, said = '';
@@ -134,7 +143,7 @@ export async function runWebErrand(req: WebErrandRequest, ctx: { signal?: AbortS
     if (m.provider === 'anthropic') {
       const got: { cost: number | null } = { cost: null };
       await (deps.claude ?? sendClaudeMessage)(paidKeyFor('anthropic'), [{ role: 'user', content: `Do this errand in LocAI Browser: ${goal}` }], {
-        model: m.id, systemPrompt: errandSystem(goal, start), maxTokens: 8000, temperature: 1, thinkingMode: 'adaptive', trace, browserUse: true, browserConfigs: BROWSER_TOOLSET_CONFIGS, maxToolRounds: MAX_COMPUTER_USE_STEPS,
+        model: m.id, systemPrompt: errandSystem(goal, start), maxTokens: claudeChatCap(m.id, undefined), temperature: 1, thinkingMode: 'adaptive', trace, browserUse: true, browserConfigs: BROWSER_TOOLSET_CONFIGS, maxToolRounds: MAX_COMPUTER_USE_STEPS,
         onToolset: async calls => {
           const out: Array<{ content: string | Array<Record<string, unknown>>; isError?: boolean }> = [];
           let halted = false;
@@ -149,7 +158,7 @@ export async function runWebErrand(req: WebErrandRequest, ctx: { signal?: AbortS
         } }, d => { said += d; }, () => undefined, u => { got.cost = u.missing ? null : u.cost; }, ctx.signal);
       usd = got.cost;
     } else {
-      const r = await (deps.gemini ?? geminiTurn)({ key: paidKeyFor('gemini'), model: m.id, contents: [{ role: 'user', parts: [{ text: `Do this errand in LocAI Browser: ${goal}` }] }], systemInstruction: errandSystem(goal, start), computerUse: true, maxToolRounds: MAX_COMPUTER_USE_STEPS, signal: ctx.signal, identity: { singleShot: true }, trace,
+      const r = await (deps.gemini ?? geminiTurn)({ key: paidKeyFor('gemini'), model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: `Do this errand in LocAI Browser: ${goal}` }] }], systemInstruction: errandSystem(goal, start), computerUse: true, maxToolRounds: MAX_COMPUTER_USE_STEPS, signal: ctx.signal, identity: { singleShot: true }, trace,
         onComputerUse: async (name, args) => {
           if (driver.paused) return { text: 'Not executed: the run stopped for Ty.' };
           const a = geminiAction(name, args);
@@ -161,12 +170,14 @@ export async function runWebErrand(req: WebErrandRequest, ctx: { signal?: AbortS
       said = r.text ?? ''; usd = r.costUsd ?? null;
     }
   } catch (e) {
+    /* v6.8.8.13 s3 (Gate 0.2): what the errand cost before it ended, Stop included; not the $0 it was booked at. */
+    const early = endedEarly(trace.actionId); usd = early ? early.usd : usd;
+    if (early) noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand', turn: turnOfSignal(ctx.signal) });
     if ((e as Error)?.name === 'AbortError') throw e;
-    noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand' });
     if (driver.paused) return { ok: true, said: sayPause(driver.paused, site), state: 'paused', pause: driver.paused, steps: driver.steps, url: driver.url, provider: m.provider, model: m.id, usd, taskId };
     return { ok: false, said: `The errand on ${site} stopped: ${String((e as Error)?.message ?? e).slice(0, 160)}. Nothing past it was done.`, state: 'failed', steps: driver.steps, url: driver.url, provider: m.provider, model: m.id, usd, taskId };
   }
-  noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand' });
+  noteSpend(usd, { conversation: ctx.conversation ?? null, model: m.id, what: 'errand', turn: turnOfSignal(ctx.signal) });
   if (driver.paused) return { ok: true, said: sayPause(driver.paused, site), state: 'paused', pause: driver.paused, steps: driver.steps, url: driver.url, provider: m.provider, model: m.id, usd, taskId };
   void browserEndTask(taskId).catch(() => undefined);
   const words = said.replace(/\s+/g, ' ').trim().slice(0, 900);

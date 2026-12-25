@@ -50,6 +50,13 @@ export const SERVICE_PRICES: readonly ServicePrice[] = [
      Billed per session minute (server VAD bills elapsed session time, silence included); enabled tools are billed
      separately at their own rows. Re-verify at the paid owner gate; this is not a promise prices cannot change. */
   { ...row('xai','xai.voice.speech_to_speech','Grok Voice speech-to-speech','runtime','session minute',.08,'Session elapsed time with server VAD; tool calls billed separately; 120-minute max session; not an account entitlement proof.'), effectiveDate:'2026-10-10', source:'https://docs.x.ai/developers/models/speech-to-speech (owner-supplied rate screen 2026-10-10)' },
+  /* v6.8.8.13 s5 (Gate B2): GPT Live 1.2, billed per second of session time at a rate per minute, 15 seconds at least; its
+     tool model's tokens are billed on their own. Rates as Ty gave them from OpenAI's model page, read 2026-12-24. */
+  ...([
+    ['openai.live.audio','GPT Live 1.2 · active audio',.05,'Session time from the moment it is made, silence included; 15 seconds at least.'],
+    ['openai.live.video','GPT Live 1.2 · active audio and video',.07,'Only while live video is shared. LocAI shares none: a look is one photo in a tool result.'],
+    ['openai.live.standby','GPT Live 1.2 · standby',.02,'While OpenAI has paused the session.'],
+  ] as const).map(([id,label,usd,note]) => ({ ...row('openai',id,label,'runtime','session minute',usd,note), effectiveDate:'2026-12-18', verifiedAt:'2026-12-24', source:'https://developers.openai.com/api/docs/models/gpt-live-1.2 (owner-supplied, read 2026-12-24)' })),
 ];
 export function servicePrice(id: string): ServicePrice | undefined { return SERVICE_PRICES.find(r => r.id === id); }
 export function serviceCost(id: string, quantity: number): number | null {

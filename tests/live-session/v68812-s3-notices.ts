@@ -76,8 +76,9 @@ await provesAsync({ ...C, id: 'v68812.s3.notices.jobs_waiting_at_the_first_read_
   const reading = __reloadJobsForTests();
   assert.equal(jobsReady(), false);
   const stopHub = watchHubNeeds(0), stopNotices = watchNeedsForNotices(host(), { afterMs: 0 });
-  await turns();
-  assert.deepEqual(activeNeeds(), [], 'nothing is said before the jobs are read');
+  /* v6.8.8.13 s2: looked at on every turn until the read ends, however long that is. A fixed 20 turns raced it: on a busy Mac the jobs
+     were already read by then, and the needs listed as they should be. */
+  while (!jobsReady()) { assert.deepEqual(activeNeeds(), [], 'nothing is said before the jobs are read'); await new Promise(r => setImmediate(r)); }
   await reading;
   for (let i = 0; i < 20 && !activeNeeds().length; i++) await new Promise(r => setTimeout(r, 2));
   await turns();

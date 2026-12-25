@@ -12,7 +12,7 @@ import { OVERVIEW_MASTERS } from '../../src/components/TaiControls';
 import { CONTROL_MASTERS, masterOf } from '../../src/utils/tai/capabilities/controls';
 import { DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared';
 import { inTopList, ledgerOf, TOP_LIST_LEDGERS } from '../../src/components/TaiCapabilityRow';
-import { placeNow } from '../../src/utils/tai/senses/desktopBridge';
+import { desktopRefusedText } from '../../src/utils/tai/senses/desktopBridge';
 import { topicsOf, shownMemories, isGhost, testEraLine, forgetLine, MEMORY_VIEWS } from '../../src/components/TaiMemoryPanel';
 import { briefingBudget } from '../../src/components/TaiBriefingCard';
 import { BRIEFING_MAX_CHARS, type BriefingCard } from '../../src/utils/tai/memory/briefingCard';
@@ -78,17 +78,19 @@ proves({ ...C, id: 'v68811.s5.c.the_briefing_budget_is_measured_on_what_a_deep_b
   assert.equal(b.words, `About ${Math.round(b.chars / 4)} of ${BRIEFING_MAX_CHARS / 4} tokens, the same on every turn of a conversation`);
 });
 
-proves({ ...C, id: 'v68811.s5.c.no_line_points_at_a_page_that_is_gone', sourceRef: 'src/** (words the app shows or says); senses/desktopBridge.ts placeNow' }, () => {
+proves({ ...C, id: 'v68811.s5.c.no_line_points_at_a_page_that_is_gone', sourceRef: 'src/** (words the app shows or says); Senses/DesktopBridgeModule.swift' }, () => {
   const gone = /Abilities › This Mac|Abilities › Controls|Brains & Hub|Settings › This Mac|TIA › This Mac|TAI › This Mac|Check-up › Health/;
   const found: string[] = [];
   const walk = (d: string) => { for (const e of readdirSync(d, { withFileTypes: true })) { const p = join(d, e.name);
     if (e.isDirectory()) walk(p); else if (/\.(tsx?|mjs|jsx?)$/.test(e.name) && e.name !== 'Releases.tsx') {
       const code = readFileSync(p, 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').split('\n').map(l => l.replace(/(^|[\s;,{}()])\/\/.*$/, '$1'));
-      code.forEach((l, i) => { if (gone.test(l) && !l.includes('export const placeNow')) found.push(`${p}:${i + 1}: ${l.trim().slice(0, 120)}`); });
+      code.forEach((l, i) => { if (gone.test(l)) found.push(`${p}:${i + 1}: ${l.trim().slice(0, 120)}`); });
     } } };
   walk('src');
   assert.deepEqual(found, []);
-  assert.equal(placeNow('Allow it in Abilities › This Mac, then ask again.'), 'Allow it in Abilities › Permissions & Sources, then ask again.', 'the Mac app\'s old name is said as today\'s');
+  // v6.8.8.13 s1: LocAI Senses' own sentence says today's name, so the page passes it on as said.
+  assert.doesNotMatch(readFileSync('scripts/tai-native/Senses/DesktopBridgeModule.swift', 'utf8'), gone);
+  assert.ok(desktopRefusedText('finder', 'Press Test permission in Abilities › Permissions & Sources.').endsWith('Press Test permission in Abilities › Permissions & Sources.'));
 });
 
 proves({ ...C, id: 'v68811.s5.c.the_page_is_system_and_remote', sourceRef: 'hostBridge.ts, TaiTuningWorkspace.tsx' }, () => {

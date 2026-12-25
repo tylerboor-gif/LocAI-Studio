@@ -56,7 +56,7 @@ const BROWSER_USE: ControlSwitch = { id: 'browser:computer-use', label: 'Browser
 const sight = (x: typeof PAID_SEEABLE[number]): ControlSwitch => ({ id: `see:${x.source}`, label: x.label, byDefault: false, on: () => (loadPaidSight() as Record<string, boolean>)[x.source] === true, set: on => { setPaidMaySee(x.source, on); } });
 
 export const CONTROL_MASTERS: readonly ControlMaster[] = Object.freeze([
-  { id: 'zero-egress', title: 'Zero-egress', inverted: true, says: 'Nothing she does leaves this Mac. Switching it on turns off every way out, listed here. Switch it off and the ones that were on come back.', changes: 'Permissions & Sources, and the brain cards in her side rail.',
+  { id: 'zero-egress', title: 'Zero-egress', inverted: true, says: 'No cloud or paid model is asked anywhere in LocAI, and nothing she does leaves this Mac. Switching it on turns off every way out, listed here. Switch it off and the ones that were on come back.', changes: 'Permissions & Sources, and the brain cards in her side rail.',
     switches: [cloudPref('appleCloud', 'Apple private cloud', true), cloudPref('autoEscalate', 'Cloud Pro', false), cloudPref('macgptShare', 'MacGPT', false),
       PAID_BRAIN,
       cap('web.search', 'Web search and pages', true, 'browser-read'), cap('retrieval.weather', 'Weather'), REALTIME_VOICES, REALTIME_TOOLS, BROWSER_USE] },

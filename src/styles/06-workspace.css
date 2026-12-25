@@ -1,15 +1,6 @@
 /* ════════════════════════════════════════════════════════════════════════════
-   v4.3.8 — ROUNDTABLE FITS THE PAGE, AND THE SIZE PREVIEW IS A REAL PREVIEW
+   v4.3.8 — THE SIZE PREVIEW IS A REAL PREVIEW
    ══════════════════════════════════════════════════════════════════════════ */
-
-/* The Roundtable mount is a flex item of .main-content (a flex column) and the
-   workspace inside it scrolls its own transcript. Previously the workspace
-   asked for `calc(100vh - 52px - 56px)`, which did not count the StudioPageHeader
-   above it, .main-content's padding, or its 20px gap — it overshot by ~99px and
-   the page rule's `overflow: hidden` clipped exactly the band the composer sits
-   in. Height now comes from the flex parent. Page-scoped: the base
-   .main-content rule is untouched. */
-.app-shell[data-page="compare-projects"] .main-content > .studio-pagehead { flex: none; }
 
 /* Live output-size rect on a mask/source canvas. Replaces a full-canvas
    `inset: 0` flash that ignored the {w,h} the settings panel dispatches. */

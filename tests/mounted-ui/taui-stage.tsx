@@ -176,10 +176,18 @@ await provesAsync({ claim: ["v6831.tai.readiness_truthful", "v6831.tai.launcher_
   assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "ready");
   assert.equal(startBlocked(composerStart().props), false, "the actual composer Start becomes available after readiness recovers");
   // Leaving Test Lab forgets readiness; it is re-checked on return, never assumed.
+  // v6.8.8.13 Gate Z.0.3 (rule 19): it really is, by itself, with no click (it stayed "unchecked", which read as "Unavailable").
   active = false; await act(async () => r.update(el())); await settle(20);
+  launcher = () => Promise.reject(new TypeError("Failed to fetch"));   // the launcher went away meanwhile
   active = true; await act(async () => r.update(el())); await settle(40);
   await openMoreBrains();
-  assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "unchecked");
+  assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "launcher-offline", "the earlier Ready is not assumed");
+  assert.equal(startBlocked(composerStart().props), true);
+  active = false; await act(async () => r.update(el())); await settle(20);
+  launcher = async () => new Response(JSON.stringify({ built: true, state: "stopped", freshness: "fresh" }), { status: 200 });
+  active = true; await act(async () => r.update(el())); await settle(40);
+  await openMoreBrains();
+  assert.equal(one("data-tai-transport", "apple-local").props["data-tai-readiness"], "ready", "checked again on return");
   assert.equal(foreign, 0);
   await act(async () => r.unmount()); mounted = false;
   } finally {

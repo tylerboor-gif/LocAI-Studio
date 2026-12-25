@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createTriggers } from '../../scripts/tai-store/triggers.mjs';
-import { setTriggersTransportForTests, runTriggerNow, nextTriggerRun, postTriggerOutcome } from '../../src/utils/tai/triggers/client';
+import { setTriggersTransportForTests, saveTrigger, runTriggerNow, nextTriggerRun, postTriggerOutcome } from '../../src/utils/tai/triggers/client';
 import { TaiTriggersPanel, TaiTriggerSaid } from '../../src/components/TaiTriggersPanel';
 import { TaiSayingNow } from '../../src/components/TaiSayingNow';
 import { sayAloud, resetSayForTests } from '../../src/utils/tai/triggers/sayAloud';
@@ -160,6 +160,28 @@ await provesAsync({ ...C, id: 'v6883.c.editor_copies_the_standing_quiet_hours_wh
     } finally { await act(async () => r.unmount()); h.remove(); }
   }
   setStandingTransportForTests(null);
+});
+
+// v6.8.8.13 s2 (Gate 0.2): an ability that leaves this Mac would be refused at every run without the permission.
+await provesAsync({ ...C, id: 'v68813.s2.gate02.the_builder_asks_before_saving_a_page_that_leaves_this_mac', sourceRef: 'TaiTriggersPanel missingParts → policy.ts leavesMac' }, async () => {
+  for (const [name, url, asks] of [['Open the news', 'https://news.example/', true], ['Open my page', 'http://localhost:5173/', false]] as const) {
+    await saveTrigger({ name, kind: 'external', action: { kind: 'capability', capabilityId: 'mac.browser.open', args: { url } }, allowEgress: false });
+    const id = store.view().triggers.find((t: any) => t.name === name)!.id;
+    const h = document.createElement('div'); document.body.append(h); const r = createRoot(h);
+    try {
+      await act(async () => { r.render(<TaiTriggersPanel />); await settle(); await settle(); });
+      await click(h.querySelector(`[data-trigger="${id}"]`));
+      await click(button('Edit', h));
+      const f = h.querySelector('[data-trigger-form]')!, line = () => f.querySelector('[data-trigger-missing]')!.textContent ?? '';
+      const saveButton = () => f.querySelector('[data-trigger-save]') as HTMLButtonElement;
+      assert.equal(saveButton().disabled, asks, name);
+      if (asks) {
+        assert.match(line(), /your permission for this to leave this Mac \(under If\)/);
+        await click(f.querySelector('[role="switch"][aria-label="May use things that leave this Mac"]'));
+        assert.equal(saveButton().disabled, false, 'with the permission it saves');
+      } else assert.match(line(), /^Ready to save/);
+    } finally { await act(async () => r.unmount()); h.remove(); }
+  }
 });
 
 setTriggersTransportForTests(null);

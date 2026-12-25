@@ -25,6 +25,7 @@
 // (scripts/tai-native/apple-decide-kinds.mjs), and every tool declaration keeps Apple's tool limits
 // (scripts/tai-native/apple-tool-limits.mjs).
 import { PERSONA_RECORD } from '../personaRecord';
+import { subscribeTaiPrefs, taiPrefGet, taiPrefSet } from '../prefsStore';
 import { nameFold } from '../../../../scripts/tai-native/music-library.mjs';
 import { timesOf, draftCalendarEvent } from '../senses/calendarDraft';
 import { draftReminder, COUNT_WORDS } from '../senses/reminderDraft';
@@ -59,9 +60,9 @@ export const ALL_READ_KINDS: readonly ReadKind[] = Object.freeze(['open_app', 'm
 const KINDS_KEY = 'locai.tai.commandReadKinds', OLD_SWITCH_KEY = 'locai.tai.commandReadOnThisMac';
 const storedKinds = (): ReadKind[] => {
   try {
-    const raw = globalThis.localStorage?.getItem(KINDS_KEY);
+    const raw = taiPrefGet(KINDS_KEY);
     if (raw != null) { const v = JSON.parse(raw); if (Array.isArray(v)) return ALL_READ_KINDS.filter(k => v.includes(k)); }
-    if (globalThis.localStorage?.getItem(OLD_SWITCH_KEY) === 'off') return [];
+    if (taiPrefGet(OLD_SWITCH_KEY) === 'off') return [];
   } catch { /* nothing kept: the live kinds */ }
   return [...LIVE_COMMAND_KINDS];
 };
@@ -74,11 +75,13 @@ export function setCommandKind(kind: ReadKind, onThisMac: boolean): void {
   if (!ALL_READ_KINDS.includes(kind)) return;
   kindsOn = ALL_READ_KINDS.filter(k => (k === kind ? onThisMac : kindsOn.includes(k)));
   kindsRevision++;
-  try { globalThis.localStorage?.setItem(KINDS_KEY, JSON.stringify(kindsOn)); } catch { /* not kept: it holds for this run */ }
+  try { taiPrefSet(KINDS_KEY, JSON.stringify(kindsOn)); } catch { /* not kept: it holds for this run */ }
   for (const f of [...kindListeners]) { try { f(); } catch { /* a reader never breaks the pill */ } }
 }
 export const subscribeCommandKinds = (f: () => void) => { kindListeners.add(f); return () => { kindListeners.delete(f); }; };
 export const commandKindsRevision = () => kindsRevision;
+// v6.8.8.13 s3 (Gate A1): read again once the Mac's copy is there (this module is read before it is), and when a window changes it.
+subscribeTaiPrefs((key, elsewhere) => { if (key === '*' || (elsewhere && (key === KINDS_KEY || key === OLD_SWITCH_KEY))) { kindsOn = storedKinds(); kindsRevision++; for (const f of [...kindListeners]) { try { f(); } catch { /* a reader never breaks it */ } } } });
 export function resetCommandKindsForTests(kinds: readonly ReadKind[] = LIVE_COMMAND_KINDS): void { kindsOn = [...kinds]; kindsRevision++; }
 /* s9 (Y3): a play is read on this Mac only with his Music library read (Abilities › "Use my Music library's names"; macOS
    allowed it). Without it the play pill holds his choice, and the read leaves plays to the deep brain. */

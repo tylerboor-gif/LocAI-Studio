@@ -2,9 +2,18 @@
 // the strings in the JSON array file named by argument 1 and prints {"clip": [...], "url": [...], "line": [...]} for the test to
 // compare with scripts/tai-native/desktop-bridge.mjs. Foundation only. v6.8.8.11 s2 (Gate C): the file may instead hold
 // {"budget": [{app, confirmed, firstGrant}], "after": [{app, confirmed, answered, errorNumber}]}: prints the same two lists answered.
+// v6.8.8.13 s1 (A2): or {"own": [address], "pages": [lines], "ports": [port]}: for each port, desktopIsOwnTab of each and desktopNextPage of each ({url, title} or null).
 import Foundation
 let data = try! Data(contentsOf: URL(fileURLWithPath: CommandLine.arguments[1]))
 let read = try! JSONSerialization.jsonObject(with: data)
+if let cases = read as? [String: [String]], let own = cases["own"] {
+    let byPort = (cases["ports"] ?? [""]).map { port -> [String: Any] in
+        let pages = (cases["pages"] ?? []).map { l -> Any in desktopNextPage(l, port: port).map { ["url": $0.url, "title": $0.title] as [String: String] } ?? NSNull() }
+        return ["own": own.map { desktopIsOwnTab($0, port: port) }, "pages": pages]
+    }
+    print(String(data: try! JSONSerialization.data(withJSONObject: byPort, options: [.sortedKeys]), encoding: .utf8)!)
+    exit(0)
+}
 if let cases = read as? [String: [[String: Any]]] {
     let budget = (cases["budget"] ?? []).map { c -> [String: Any] in
         let b = desktopReadBudget(c["app"] as! String, confirmed: c["confirmed"] as! [String], firstGrant: c["firstGrant"] as! Bool)

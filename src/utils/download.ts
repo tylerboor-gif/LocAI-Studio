@@ -122,6 +122,18 @@ export function downloadDataUri(dataUri: string, filename: string, meta?: Embedd
 
 
 
+/** A saved text as a Markdown file. It is text, so none of the picture handling above applies to it. */
+export function downloadMarkdown(text: string, filename: string): void {
+  const url = URL.createObjectURL(new Blob([text], { type: 'text/markdown;charset=utf-8' }));
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${filename}.md`;
+  document.body.appendChild(a);
+  a.click();
+  document.body.removeChild(a);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
 /** v6.3 — save a result set as individual files without browser download races.
  * Chromium exposes File System Access behind a user gesture; when unavailable we
  * return false and the caller offers the existing ZIP fallback. No permission is

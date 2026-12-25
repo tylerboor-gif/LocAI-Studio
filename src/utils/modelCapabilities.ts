@@ -240,7 +240,7 @@ export interface GeminiGeneration {
 
 /**
  * THE Gemini generation-config gate. Every Gemini wire (Interactions and generateContent) and every
- * surface (Interact, Projects, Roundtable, Hub, Compare, creative) routes through this, so no page
+ * surface (Interact, Projects, Roundtable, Hub, creative) routes through this, so no page
  * can invent a setting a model does not take.
  *  · a thinking level is sent ONLY if the owner chose it AND Google lists it for this exact model —
  *    otherwise the provider default applies (the owner's old temperature is never turned into a level);
@@ -620,24 +620,6 @@ export function thinkingFor(provider: Provider, model: string): ThinkingPolicy {
 export function resolveTemperature(provider: Provider, model: string, wanted: number): number {
   const p = temperatureFor(provider, model);
   return p.supported ? wanted : (p.fixed ?? wanted);
-}
-
-/**
- * Which providers in a set will actually honour a shared temperature control.
- * Compare uses this to say so on the slider rather than claiming "only xAI
- * uses this", which stopped being true once the value was routed properly.
- */
-export function temperatureAudience(
-  entries: Array<{ provider: Provider; model: string; label: string }>,
-): { honours: string[]; ignores: Array<{ label: string; reason: string }> } {
-  const honours: string[] = [];
-  const ignores: Array<{ label: string; reason: string }> = [];
-  for (const e of entries) {
-    const p = temperatureFor(e.provider, e.model);
-    if (p.supported) honours.push(e.label);
-    else ignores.push({ label: e.label, reason: p.reason ?? 'fixed by the model' });
-  }
-  return { honours, ignores };
 }
 
 /** Surface-independent resolution; workflow token budgets remain with callers. */

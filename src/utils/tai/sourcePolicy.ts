@@ -31,7 +31,8 @@ export const PAID_SEEABLE: ReadonlyArray<{ source: PaidSeeable; label: string }>
   { source: 'shelf', label: 'your Shelf documents' }, { source: 'hands', label: 'what Hands is doing' }, { source: 'desk', label: 'your desk and screen descriptions' },
   { source: 'look', label: 'pictures and looks' }, { source: 'errand', label: 'your errands' }, { source: 'memory', label: 'her memory of you' },
   /* v6.8.8.9 s3 (D3.4): a document's text (the parts of a file he has open with her); off by default, as every switch here */ { source: 'documents', label: 'your documents' },
-  /* v6.8.8.10 s2 (Gate A): what the Desktop Bridge read (Finder selection, the tab in front, the clipboard); off by default */ { source: 'desktop', label: 'what you have open (Finder, the tab in front, the clipboard)' }]);
+  /* v6.8.8.10 s2 (Gate A): what the Desktop Bridge read (Finder selection, the tab in front, the clipboard); off by default */ { source: 'desktop', label: 'what you have open (Finder, the tab in front, the clipboard)' },
+  /* v6.8.8.13 s5 (Gate A): what her locai_code tool read of LocAI's own files; off by default */ { source: 'locaiCode', label: "LocAI's own source code" }]);
 export const paidSourceLabel = (s: PaidSeeable) => PAID_SEEABLE.find(x => x.source === s)?.label ?? s;
 
 /** The restrictions a turn carries by itself (what the host read for it). With `paid`, also its paid-brain sources, and a
@@ -54,7 +55,9 @@ export function effectiveRestrictions(history: readonly TaiTurnV1[], o: { paid?:
     // v6.8.8.7 s5 (F1): for the paid lane, a reply the paid brain itself wrote was packed through this same policy, so it
     // was sent nothing withheld and inherits nothing; what it saw was already the paid brain's to see.
     const paidWrote = !!o.paid && t.role === 'assistant' && t.route?.deepBrain === 'paid';
-    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' && !paidWrote ? [...seen] : [];
+    // v6.8.8.13 s5: a carried turn's marks were worked out in its own conversation (memory/thread.ts), lineage included; the carried summary before it
+    // stands for the whole of that conversation and says nothing about this one turn.
+    const lineage = t.role === 'assistant' && t.route?.answeredBy !== 'cloud' && !paidWrote && !t.id.startsWith('carried') ? [...seen] : [];
     const all = [...new Set([...own, ...lineage])];
     out.set(t.id, all);
     for (const r of own) seen.add(r);
@@ -63,6 +66,14 @@ export function effectiveRestrictions(history: readonly TaiTurnV1[], o: { paid?:
   return out;
 }
 
+/** v6.8.8.13 s5: the marks a turn takes with it into another conversation, or a summary takes from the turns it stands for. Cause: only the five private
+ *  sources went along, so an answer made from what a paid brain may not see (LocAI's source, what he had open, his calendar) lost its mark there, and
+ *  the paid brain was sent it. `memory` is not one of them: a carried turn and a summary count as her memory of him by what they are. Pure. */
+export function sourceMarks(sources: readonly PaidSeeable[], paid: readonly PaidSeeable[] = []): { restrictedSources?: TaiRestrictedSource[]; paidSources?: TaiPaidSource[] } {
+  const five = (x: PaidSeeable): x is TaiRestrictedSource => (RESTRICTED_SOURCES as readonly string[]).includes(x);
+  const own = sources.filter(five), more = paid.filter((x): x is TaiPaidSource => !five(x) && x !== 'memory');
+  return { ...(own.length ? { restrictedSources: own } : {}), ...(more.length ? { paidSources: more } : {}) };
+}
 /** Sources whose content may go off-device. Empty by default: a private source needs its own permission. */
 export type SourceCloudPermissions = Partial<Record<PaidSeeable, boolean>>;
 

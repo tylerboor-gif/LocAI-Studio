@@ -20,6 +20,7 @@ import { markdownToReaderText } from '../browser/textForm';
 import { beginWork, endWork, publishExecution, settleExecution } from '../hands/events';
 import { PRICE_SOURCES } from '../../pricingProvenance';
 import { heavyIdleAllowed, idleCheck } from '../standing/client';
+import { cloudBlockedReason } from '../cloudPrefs';
 import type { BeatReason } from '../standing/heartbeat';
 import { listGitHubIssues, listRecentCommits } from '../../githubClient';
 import { directModelDocUrls, docHosts, learnAndIntegrate, onSites, packetFor, pendingDiscoveries, providerSites, updatePacketFact, type DiscoveredModel } from '../../modelDiscovery';
@@ -49,6 +50,7 @@ export const appleAsk: LocalAsk = async (q, signal) => {
 // ── clean-up ──────────────────────────────────────────────────────────────────────────────────────────────────────────
 export const liveCleanupReads: CleanupReads = {
   async issues() {
+    const why = cloudBlockedReason(); if (why) throw new Error(why);   // v6.8.8.13 s1 (Gate 0.3): GitHub is asked, by her
     const list = await listGitHubIssues('open');
     return list.filter(i => i.state === 'open').map(i => ({ number: i.number, title: i.title, body: i.body ?? '', url: i.url, createdAt: i.createdAt, updatedAt: i.updatedAt, labels: i.labels.map(l => l.name), milestone: i.milestone?.title ?? null, isIndex: i.isIndex }));
   },
@@ -61,6 +63,7 @@ export const liveCleanupReads: CleanupReads = {
 
 /** The heartbeat's hook (standing/live.ts): a timer beat may run the clean-up look, under downtime.ts's rules. */
 export async function cleanupOnBeat(reason: BeatReason): Promise<DowntimeOutcome> {
+  if (cloudBlockedReason()) return { ran: false, why: 'zero-egress' };   // v6.8.8.13 s1 (Gate 0.3): the look starts with GitHub's issues
   return cleanupInDowntime(reason, {
     now: () => Date.now(),
     idleAllowed: now => heavyIdleAllowed(now, 'apple'),

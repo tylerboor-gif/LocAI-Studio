@@ -1,0 +1,116 @@
+// ── link/protocol.ts (v6.8.8.13 session 4, Gate A1) — TIA Link's messages as TypeScript ──
+//
+// The contract is contracts/tia-link/schema.json; every message is checked by its one reader (scripts/remote/tia-link-protocol.mjs), here as
+// in the launcher. These types say the same thing to the compiler. `EventBodies` and `IntentBodies` name exactly the contract's messages:
+// tests/live-session/v68813-s4-desktop-link.ts holds the two lists equal.
+import { LINK, readEvent, readIntent, type ClientEnvelope, type HomeEnvelope } from '../../../../scripts/remote/tia-link-protocol.mjs';
+import type { Need } from '../../needsTy';
+import type { ReviewCard } from '../../hubReviewCard';
+
+export { LINK, EVENTS, INTENTS, PAIR_WORDS, canonicalJson, commonVersion, parseMessage, proofText, approveText, approvalRecord, pairText, wordsOf, readBody, readEvent, readIntent } from '../../../../scripts/remote/tia-link-protocol.mjs';
+export type { ClientEnvelope, HomeEnvelope, ApprovalFields } from '../../../../scripts/remote/tia-link-protocol.mjs';
+
+/** Where her mind was when it happened. */
+export type Where = 'window' | 'home';
+export type TabCapability = 'generate' | 'interact' | 'roundtable' | 'gallery' | 'hub-review';
+export type AckCode = 'mac-only-loosen' | 'unknown-control' | 'mac-only' | 'spend-cap' | 'zero-egress' | 'tab-not-awake' | 'tia-not-available' | 'busy' | 'not-in-this-build' | 'not-that-reply' | 'already-settled' | 'gone' | 'stale' | 'bad-signature' | 'bad-challenge' | 'interrupted' | 'invalid' | 'not-found' | 'rate' | 'refused' | 'failed';
+type Fields = Record<string, unknown>;
+
+export interface LinkTurn { id: string; role: 'user' | 'assistant'; text: string; at: number; where: Where; sessionId?: string | null; responseId?: string; from?: string; done?: boolean; cancelled?: boolean; label?: string; spentUsd?: number | null }
+export interface LinkApproval { requestId: string; capabilityId: string; arguments: Fields; terms?: Fields | null; page?: Fields | null; control?: Fields | null; shown: string; tier: 'ordinary' | 'send' | 'delete' | 'spend' | 'unknown'; macOnly: boolean; at: number; expiresAt: number; from?: string; needId?: string }
+export interface ChromeStatus { awake: boolean; capabilities: TabCapability[]; at?: number; why?: string }
+export interface Floor { holder: 'mac' | 'phone'; device?: string }
+export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
+export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean }> }
+export interface LinkControls { zeroEgress: boolean; switches: Array<{ id: string; label: string; on: boolean; group?: string }> }
+export interface LinkToday { items: Array<{ id: string; kind: string; line: string; at?: number }> }
+
+export interface EventBodies {
+  challenge: { nonce: string; expiresAt: number };
+  welcome: { protocol: number; home: { version: string; epoch: string }; features: string[]; resume: 'delta' | 'snapshot'; device?: string; pingEveryMs?: number; pongWithinMs?: number };
+  upgrade: { who: 'client' | 'home'; losing: string[]; min?: number; max?: number };
+  snapshot: { turns: LinkTurn[]; needs: Need[]; approvals: LinkApproval[]; notices?: LinkNotice[]; chrome: ChromeStatus; floor: Floor; composer?: string | null; state: Fields };
+  visual: { state: string; activity?: string | null };
+  'turn.user': { turnId: string; sessionId?: string | null; text: string; source?: string; from?: string; where: Where; startedAt?: number };
+  'response.started': { responseId: string; turnId?: string; sessionId?: string | null; where: Where; startedAt?: number };
+  'response.delta': { responseId: string; text: string; replace?: boolean };
+  'response.thought': { responseId: string; text: string; replace?: boolean };
+  'response.route': { responseId: string; label: string; onThisMac?: boolean; brain?: string; model?: string };
+  'response.sentence': { responseId: string; index: number; text: string };
+  'response.completed': { responseId: string; text: string; spentUsd?: number | null };
+  'response.cancelled': { responseId: string; reason?: string; text?: string };
+  floor: Floor;
+  'approval.asked': LinkApproval;
+  'approval.settled': { requestId: string; outcome: 'approved' | 'declined' | 'expired' | 'gone'; by?: string };
+  today: LinkToday;
+  errand: { errands: Array<{ id: string; line: string; state?: string }> };
+  memory: { count: number; changedAt?: number | null };
+  sleep: { at: number | null; changes?: Fields[] };
+  brains: LinkBrains;
+  controls: LinkControls;
+  notice: LinkNotice;
+  needs: { needs: Need[] };
+  'needs.cleared': { ids: string[] };
+  composer: { contract: string; schema: string } & Fields;
+  review: { cards: ReviewCard[] };
+  'make.progress': { makeId: string; line?: string; percent?: number };
+  'make.done': { makeId: string; ok: boolean; line?: string; spentUsd?: number | null };
+  'voice.go': { sampleRate: number; channels: number; maxChunkBytes: number; timeoutMs: number; input?: string };
+  'voice.busy': { owner: string; input: string; why?: string; code?: string };
+  'voice.ack': { seq: number };
+  'chrome.status': ChromeStatus;
+  ack: { id: string; ok: boolean; code?: AckCode | string; reason?: string; result?: Fields; again?: boolean };
+  ping: Record<never, never>;
+  pong: Record<never, never>;
+  /** This Mac's own window only. */
+  'tab.request': { requestId: string; kind: string; body: Fields; /** not begun after this */ until?: number };
+  'tab.pref': { key: string; value: string | null };
+}
+export interface IntentBodies {
+  hello: { protocol: { min: number; max: number }; app: { name: string; version: string }; device: string; tz: string; lastSeq: number | null; epoch: string | null; composer?: string | null; window?: { id: string; mind: boolean; visible: boolean; capabilities: TabCapability[] } };
+  proof: { signature: string };
+  say: { text: string };
+  heard: { responseId: string; ms: number; chars?: number };
+  stop: { responseId?: string; say?: string };
+  'floor.take': Record<never, never>;
+  look: { source: 'screen' | 'camera' | 'desk' };
+  'approval.challenge': { requestId: string };
+  approve: { requestId: string; digest: string; signature: string; challenge: string };
+  decline: { requestId: string };
+  'brain.pick': { brain: string; settings?: Fields };
+  'control.set': { control: string; value: boolean | number | string };
+  'memory.edit': { memoryId: string; text: string };
+  'memory.remove': { memoryId: string };
+  'sleep.undo': { changeId: string };
+  'errand.close': { errandId: string };
+  'voice.token': { provider: string };
+  'voice.tool': { name: string; arguments: Fields };
+  'voice.start': { sampleRate: number; channels: number };
+  'voice.sound': { seq: number; pcm: string };
+  'voice.end': Record<never, never>;
+  'voice.keepalive': Record<never, never>;
+  handover: { to: 'mac' | 'phone' };
+  make: { contract: string; request: Fields };
+  ask: { surface: 'interact' | 'roundtable'; contract: string; request: Fields };
+  'file.find': { query: string; limit?: number };
+  'file.open': { fileId?: string; run?: { jobId: string; artifactId: string; revision: number; contentHash: string } };
+  verdict: { jobId: string; artifactId: string; revision: number; contentHash: string; action: 'accept' | 'revise' | 'reject'; note?: string };
+  ping: Record<never, never>;
+  pong: Record<never, never>;
+  'tab.publish': { type: string; body: Fields };
+  'tab.ack': { requestId: string };
+  'tab.result': { requestId: string; ok: boolean; code?: string; reason?: string; result?: Fields };
+  'tab.visible': { visible: boolean; mind?: boolean };
+}
+export type EventType = keyof EventBodies;
+export type IntentType = keyof IntentBodies;
+export type LinkEvent = { [T in EventType]: { v: 1; seq: number; epoch: string; type: T; at: number; body: EventBodies[T] } }[EventType];
+/** What her mind may say (contract `x-link.published`). */
+export type Publish = <T extends EventType>(type: T, body: EventBodies[T] & Fields) => void;
+/** What came of something Home asked her mind to do. */
+export interface MindAnswer { ok: boolean; code?: AckCode; reason?: string; result?: Fields }
+
+export const eventOf = (m: unknown): LinkEvent | null => { const r = readEvent(m); return r.ok ? r.message as unknown as LinkEvent : null; };
+export const intentOf = (m: unknown): ClientEnvelope | null => { const r = readIntent(m); return r.ok ? r.message : null; };
+export const envelopeOf = <T extends IntentType>(id: string, type: T, body: IntentBodies[T], at: number, tz: string): ClientEnvelope => ({ v: LINK.version, id, type, at, tz, body: body as unknown as Fields });
+export type { HomeEnvelope as RawEvent };

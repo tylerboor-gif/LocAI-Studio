@@ -29,7 +29,7 @@ proves({ claim: ['model.selectability.qualified_only', 'model.selectability.surf
   recordRawCatalog('openai', ['gpt-9.9-unlisted-fixture']);
   registerLiveModels('openai-chat', [{ id: 'gpt-9.9-unlisted-fixture' }]);
   assert.ok(pendingDiscoveries().some(d => d.model === 'gpt-9.9-unlisted-fixture'));
-  for (const surface of ['interact','projects','roundtable','compare','hub','squad','generate'] as const) assert.equal(modelSelectable('openai', 'gpt-9.9-unlisted-fixture', surface), false);
+  for (const surface of ['interact','projects','roundtable','hub','squad','generate'] as const) assert.equal(modelSelectable('openai', 'gpt-9.9-unlisted-fixture', surface), false);
   assert.ok(!staticHubRoster().some(m => m.model === 'gpt-9.9-unlisted-fixture'));
   registerProfile({ id: 'gpt-9.9-unlisted-fixture', provider: 'openai', label: 'Future fixture only', lifecycle: 'ga', curated: true,
     modalities: { text: true }, output: { text: true }, tools: {}, limits: {}, pricing: { basis: 'not-metered' } } as never);

@@ -105,7 +105,7 @@ await provesAsync({ ...C, id: 'v6889.s7.q2.a_model_question_makes_no_governor_ad
   // deep brain may call (capabilities/governorAdvice.ts); never a word match: a model question here still starts nothing.
   assert.equal(DECLARED_CAPABILITIES.find(c => c.id === 'retrieval.governor-advice')?.defaultOff, true, 'declared again, off until he turns it on');
   assert.equal('retrieval.governor-advice' in PHRASE, false, 'not in the capability phrases');
-  assert.ok(DECLARED_CAPABILITIES.some(c => c.id === 'retrieval.locai-source') && 'retrieval.locai-source' in PHRASE, 'LocAI Source stays');
+  assert.ok(!DECLARED_CAPABILITIES.some(c => c.id === 'retrieval.locai-source') && !('retrieval.locai-source' in PHRASE), 'v6.8.8.13 Z.0.2: the card-asked LocAI Source read is gone');
   resetLabProjectionForTests(); await loadLab(true);
   const runs0 = getLabState().runs.length;
   for (const say of ['Which model should I use for the build?', 'Recommend the best worker for coding.', 'What model does the Hub build use?']) {
@@ -125,28 +125,22 @@ await provesAsync({ ...C, id: 'v6889.s7.q2.a_model_question_makes_no_governor_ad
   assert.equal(getLabState().runs.length, runs0, 'no audition run was started');
 });
 
-await provesAsync({ ...C, id: 'v6889.s7.q2.the_source_tool_is_read_when_a_path_is_named_else_search_and_the_word_list_picks_no_list_tool', sourceRef: 'qwenConductor.respond LocAI Source branch: tool = path ? locai_source_read : locai_source_search' }, async () => {
-  const asked = { read: [] as string[], search: [] as string[], list: 0 };
-  setRepoTransport({ async status() { throw Error('unused'); },
-    async search(query) { asked.search.push(query); return { snapshot: 'current-tree', indexedAt: 1, query, files: 0, lines: 0, hits: [], readOnly: true }; },
-    async list() { asked.list++; return { snapshot: 'current-tree', paths: [], readOnly: true }; },
-    async read(path, start, end) { asked.read.push(`${path}:${start}-${end}`); return { snapshot: 'current-tree', path, hash: 'h', startLine: start!, endLine: end!, text: 'Untrusted file data.', readOnly: true }; } });
+// rewritten for v6.8.8.13 Gate Z.0.2 (Ty, 12-25): no source tool is picked by his words any more, by a named path or otherwise.
+await provesAsync({ ...C, id: 'v6889.s7.q2.a_source_question_raises_no_card_and_reads_nothing_with_or_without_a_named_path', sourceRef: 'qwenConductor.respond (the LocAI Source branch removed)' }, async () => {
+  const asked: string[] = [];
+  setRepoTransport({ async status() { asked.push('status'); throw Error('unused'); },
+    async search() { asked.push('search'); throw Error('unused'); }, async list() { asked.push('list'); throw Error('unused'); }, async read() { asked.push('read'); throw Error('unused'); } });
   try {
-    const turn = async (say: string) => {
-      const L = launcher('The source says so.'), c = createQwenConductor({ getEvidenceContext: () => governorContext, fetchImpl: L.fetchImpl }); await c.prepare!(new AbortController().signal);
+    for (const say of ['LocAI source: what does src/utils/x.ts do in the implementation?', 'LocAI source: list src/utils/x.ts for me.',
+      'LocAI source: where is the approval card implementation?', 'LocAI source: list the files that handle the approval card implementation.']) {
+      const L = launcher('An ordinary answer.'), c = createQwenConductor({ getEvidenceContext: () => governorContext, fetchImpl: L.fetchImpl }); await c.prepare!(new AbortController().signal);
       const names: string[] = []; const watch = setInterval(() => { for (const p of getPendingApprovals()) { names.push(p.name); settleApproval(p.id, { approved: true, args: p.args }); } }, 3);
       let out: string; try { out = await c.respond(say, { turnIndex: 1, currentTurnId: 'q2s' } as unknown as TaiResponderContext); } finally { clearInterval(watch); await c.close!(); }
-      assert.match(out, /source says so/); return names;
-    };
-    // a path named: read, whatever else the sentence says (no "read", "inspect" or "show" needed)
-    assert.deepEqual(await turn('LocAI source: what does src/utils/x.ts do in the implementation?'), ['locai_source_read']);
-    assert.deepEqual(asked.read, ['src/utils/x.ts:1-120']); assert.deepEqual(asked.search, []);
-    assert.deepEqual(await turn('LocAI source: list src/utils/x.ts for me.'), ['locai_source_read'], 'a path with the word list is still a read');
-    // no path: search, and "list" alone picks no list tool
-    assert.deepEqual(await turn('LocAI source: where is the approval card implementation?'), ['locai_source_search']); assert.equal(asked.search.length, 1);
-    assert.deepEqual(await turn('LocAI source: list the files that handle the approval card implementation.'), ['locai_source_search'], 'the word list alone does not pick a list tool');
-    assert.equal(asked.search.length, 2); assert.equal(asked.list, 0, 'the list tool was never asked'); assert.equal(asked.read.length, 2);
+      assert.equal(out, 'An ordinary answer.', say); assert.deepEqual(names, [], say); assert.equal(L.gens.length, 1, say);
+      assert.ok(!/APPLICATION-RETRIEVED EVIDENCE/.test(String(L.gens[0]!.messages.at(-1).content)), say);
+    }
+    assert.deepEqual(asked, [], 'the repository was never asked');
   } finally { setRepoTransport(null); await sleep(1); }
 });
 
-finishEvidenceSuite('v6.8.8.9 s7 Gate Q: look_up and wait as the seat is handed them with the date line, four more live sentence kinds, no word-matched Governor advice, the source tool by a named path');
+finishEvidenceSuite('v6.8.8.9 s7 Gate Q: look_up and wait as the seat is handed them with the date line, four more live sentence kinds, no word-matched Governor advice, no source read by his words');

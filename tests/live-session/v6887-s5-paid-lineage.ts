@@ -10,6 +10,7 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { effectiveRestrictions, cloudSafeHistory } from '../../src/utils/tai/sourcePolicy';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { carryThread } from '../../src/utils/tai/memory/thread';
 import { proves, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -66,6 +67,20 @@ proves({ ...C, id: 'v6887.s5.f1.without_paid_nothing_changes_a_paid_reply_still_
   assert.deepEqual(cloudSafeHistory(apple, {}, { paid: true }).withheld.map(w => w.id), ['m1', 'a1'], 'a reply the paid brain did not write inherits for the paid lane too');
   const cloud = [h[0]!, h[1]!, h[2]!, reply('c1', 'The cloud answered.', { answeredBy: 'cloud', deepBrain: 'paid' })];
   assert.deepEqual(effectiveRestrictions(cloud).get('c1'), [], 'a cloud reply inherited nothing before, and still does not');
+});
+
+/* v6.8.8.13 s5: a carried turn's marks were worked out in its own conversation; the carried summary's union does not fall on it again. */
+proves({ ...C, id: 'v68813.s5.carried.her_own_paid_reply_is_not_dropped_for_a_read_elsewhere_in_that_conversation', sourceRef: 'sourcePolicy.ts effectiveRestrictions (no lineage for a carried turn); memory/thread.ts carryThread' }, () => {
+  const now = 1_800_000_000_000;
+  const said = (id: string, text: string, route: Record<string, unknown>) => reply(id, text, route, { generatedText: text, heardText: text, delivery: 'heard', startedAt: now, updatedAt: now });
+  const asked = (id: string, text: string) => user(id, text, { startedAt: now, updatedAt: now });
+  const prior = [asked('u1', 'What is on my calendar?'), { ...said('a1', 'A made-up rehearsal at four.', { answeredBy: 'qwen', deepBrain: 'pcc' }), paidSources: ['calendar'] } as TaiTurnV1,
+    asked('u2', 'Give me a name for the new song.'), said('a2', 'Call it Glass Harbor.', PAID), asked('u3', 'And the second one?'), said('a3', 'Call it Low Tide.', PAID)];
+  const carried = carryThread({ sessionId: 's0', mode: 'qwen-apple', endedAt: now, turns: prior, restrictionsKnown: true } as never, 'They looked at the calendar and named a song.', now + 1000)!.turns;
+  assert.equal(carried[0]!.id, 'carried-summary:s0');
+  const safe = cloudSafeHistory(carried, { memory: true }, { paid: true }), kept = ids(safe.history), words = JSON.stringify(safe.history);
+  assert.ok(kept.includes('carried:a3'), `her last reply goes: ${kept}`); assert.match(words, /Low Tide/);
+  assert.ok(!kept.includes('carried-summary:s0'), 'the summary of the whole conversation stays out'); assert.doesNotMatch(words, /rehearsal|looked at the calendar/);
 });
 
 finishEvidenceSuite('v6887-s5-paid-lineage');

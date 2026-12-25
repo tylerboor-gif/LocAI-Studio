@@ -18,34 +18,24 @@
 
 import type { SpaceId } from '../spaces';
 import { spaceForPage } from '../spaces';
-import type { CompareMode } from '../nav';
 
-/** The exact tab key a prompt saves under. Stored verbatim in SavedPrompt.mode. */
+/** The exact tab key a prompt saves under: the page id. Stored verbatim in SavedPrompt.mode. */
 export type PromptScopeKey = string;
 
 export type ScopeBreadth = 'page' | 'space' | 'all';
 
 /**
- * The key for the tab currently open. This is the single definition that
- * replaces the repeated ternary; App passes its page + compareMode and gets
- * back the same strings v3.3.2 already writes.
- */
-export function promptScopeKey(page: string, compareMode?: CompareMode): PromptScopeKey {
-  if (page === 'compare') return `compare-${compareMode ?? 't2i'}`;
-  return page;
-}
-
-/**
- * Which space a scope key belongs to. Compare keys carry a sub-mode suffix, so
- * they are matched before the generic prefix rules; local and provider pages
- * defer to spaceForPage, which is already the one authority on prefixes.
+ * Which space a scope key belongs to. Prompts saved in the retired Compare
+ * space carry a sub-mode suffix (`compare-chat`, `compare-t2i`) and sit with the
+ * Roundtable that replaced it; every other page defers to spaceForPage, which is
+ * already the one authority on prefixes.
  *
  * xAI is the only space whose pages carry no prefix ('chat', 'text-to-image'),
  * so it is the fallthrough — but only after every other space has been ruled
  * out by name, never as a silent default for an unknown string.
  */
 export function spaceForScope(key: PromptScopeKey): SpaceId | null {
-  if (key === 'compare' || key.startsWith('compare-')) return 'compare';
+  if (key === 'compare' || key.startsWith('compare-')) return 'roundtable';
   const byPrefix = spaceForPage(key);
   if (byPrefix) return byPrefix;
   if (XAI_SCOPES.has(key)) return 'xai';
@@ -118,11 +108,16 @@ const SCOPE_LABELS: Record<string, string> = {
   'alibaba-image-edit': 'Alibaba · Image → Image',
   'alibaba-video': 'Alibaba · Wan Video',
   'kimi-chat': 'Kimi · Chat',
-  'compare-chat': 'Compare · Side by side',
-  'compare-t2i': 'Compare · Text → Image',
-  'compare-i2i': 'Compare · Image → Image',
-  'compare-t2v': 'Compare · Text → Video',
-  'compare-i2v': 'Compare · Image → Video',
+  'roundtable': 'Roundtable',
+  'compare-projects': 'Roundtable',   // the name its pictures have always been stored under
+  // The retired Compare space: its saved prompts and pictures keep saying where they were made.
+  'compare': 'Compare (retired)',
+  'compare-video': 'Compare (retired) · Video',
+  'compare-chat': 'Compare (retired) · Side by side',
+  'compare-t2i': 'Compare (retired) · Text → Image',
+  'compare-i2i': 'Compare (retired) · Image → Image',
+  'compare-t2v': 'Compare (retired) · Text → Video',
+  'compare-i2v': 'Compare (retired) · Image → Video',
   'forge-txt2img': 'Forge · Text → Image',
   'forge-img2img': 'Forge · Image → Image',
   'forge-inpaint': 'Forge · Inpaint',

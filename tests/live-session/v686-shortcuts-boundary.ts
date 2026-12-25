@@ -32,13 +32,13 @@ const reaches = (from: string, target: string): string[] | null => {
 
 const SHORTCUTS = join('src', 'utils', 'tai', 'senses', 'shortcuts.ts');
 /** Agent surfaces: Hub (workers, build crews, mission control), Roundtable, the agent tool loop and tool registries. */
-const AGENT = (f: string) => /(^|\/)(hub[^/]*|Hub[^/]*|roundtable[^/]*|Roundtable[^/]*|[^/]*BuildCrew[^/]*|toolLoop\.ts|tools?\.ts|toolRegistry[^/]*|agentTools?[^/]*)$/.test(f.replace(/\\/g, '/'))
+const AGENT = (f: string) => /(^|\/)(hub[^/]*|Hub[^/]*|roundtable[^/]*|Roundtable[^/]*|[^/]*BuildCrew[^/]*|toolBridge\.ts|tools?\.ts|toolRegistry[^/]*|agentTools?[^/]*)$/.test(f.replace(/\\/g, '/'))
   || /\/(hub|roundtable)\//i.test(f.replace(/\\/g, '/'));
 
 proves({ claim: ['v686.tai_only_boundary'], id: 'v686.boundary.adapter_exists_and_agent_surfaces_exist', evidence: 'source-static', sourceRef: 'src import graph' }, () => {
   assert.ok(text.has(SHORTCUTS), 'the adapter is where this test looks');
   assert.ok(files.filter(AGENT).length >= 10, 'the agent surfaces are actually matched (guards against a vacuous pass)');
-  assert.ok(files.some(f => f.endsWith('toolLoop.ts')));
+  assert.ok(files.some(f => f.endsWith('toolBridge.ts')));
 });
 
 proves({ claim: ['v686.tai_only_boundary'], id: 'v686.boundary.no_agent_surface_reaches_shortcuts', evidence: 'source-static', sourceRef: 'src import graph: every Hub/Roundtable/build-crew/tool-loop file, transitively' }, () => {

@@ -405,7 +405,6 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/exact-models/v6885-s4-gate-p.tsx', // v6.8.8.5 session 4 Gate P: a Fast, long-context or batch price row is its own mode (rateAsOf and the integration check read standard rows only); Opus 5.5 Fast + Batch refused, grok-4.7 Batch 1.6/4.8; a derived figure says "derived from token counts"; the price-change table shows each row's mode; $0
   'tests/exact-models/v6885-s4-gate-g.ts', // v6.8.8.5 session 4 Gate G: image and video models through the same intake: modelClassFrom (record, then Google's supportedGenerationMethods, then the name; Anthropic is chat), Lite's record exports what it did before and its allowed fields are the record's, a made-up video model written once in a bundled COPY of the generative record file shows up on the intake (kind, price, wire fields, Mark ready, only the gaps the record cannot cover), Lite is Wired in with essentials id, price, kind, a Veo-style id names the fields Veo sends, the brief names the generative record and never a chat record; $0
   'tests/hub-execution/v6885-s4-gate-g-rehearsal.ts', // v6.8.8.5 session 4 Gate G rehearsal: one job integrates one chat model and one video model: discovery from Google's facts, the two-model integrationJob brief carries each model's own instruction (chat record file; generativeModelContracts.ts), each model's acceptance lines, requiredChecksFor names both; $0
-  'tests/mounted-ui/v6885-s4-compare-video-clock.tsx', // v6.8.8.5 session 4 Gate G: Compare video's elapsed clock follows fake timers (0, 3, 7, 17 s) while a finished pane's <video> keeps the same node and props object (not re-rendered), with a typing control that does re-render it; $0
   'tests/exact-models/v6885-s4-gate-n.ts', // v6.8.8.5 session 4 Gate N: the Hub's Gemini 4 Neon job merged into one-record-per-model: no integration gap and no grandfather entry; $3 in / $15 out from Vercel dated 2026-12-02 (Unknown before, no cache rate, two price-log rows); roster line, badge, thinking row, temperature sentence, output cap, request-shape entry and curated profile all read the record; fixed dates, $0
   'tests/provider-wire/v6886-gpt-6-2-sol.ts', // v6.8.8.6 wire-in gpt-6.2-sol (OpenAI): its own record (1,050,000 / 128,000, effort low-max default medium, no temperature, ten built-in tools), $2 / $10 / $0.10 cached with dated sources, a price-log row per rate, the Responses request shape per effort level, named in OPENAI_CHAT_FALLBACK, selectable on all six surfaces, zero integration gaps and not grandfathered; fixed dates, $0
   'tests/provider-wire/v6886-gpt-6-2-astra.ts', // v6.8.8.6 wire-in gpt-6.2-astra (OpenAI): its own record (1,050,000 / 128,000, effort low-max default medium, no temperature, ten built-in tools, fine-tuning not supported), $8 / $40 / $0.40 cached from its own model page dated 2026-12-04, a price-log row per rate citing that page, the Responses request shape per effort level, named in OPENAI_CHAT_FALLBACK, selectable on all six surfaces, zero integration gaps and not grandfathered; fixed dates, $0
@@ -1044,6 +1043,88 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/provider-wire/v68812-z0-grok-hub-seat.ts',
   // v6.8.8.12 Gate Z.0.2 (3, 5): one model is one writing task; an unknown cost is not a spend ceiling; another model on a blocked seat keeps the plan
   'tests/hub-execution/v68812-z0-recovery.tsx',
+  // v6.8.8.13 s1 Gate 0.2: no page LocAI serves or builds runs a script from another machine; the typefaces are LocAI's own
+  'tests/storage-integrity/v68813-no-external-scripts.ts',
+  // v6.8.8.13 s1 Gate 0.3: Zero-egress at the page's one door, provider calls, model lists, her abilities, both copies of the setting (the launcher's half: scripts/zero-egress.test.mjs)
+  'tests/provider-wire/v68813-zero-egress.ts',
+  // v6.8.8.13 s1 A4 (Swift sim): a silent microphone or her own recent words never stop her; his words and a voice past the gate still do; Swift and the twin answer alike
+  'tests/live-session/v68813-s1-self-echo.ts',
+  // v6.8.8.13 s1 A4 (fixture twin, no Swift): the same two refusals through the page, under both interruption settings
+  'tests/live-session/v68813-s1-self-echo-twin.ts',
+  // v6.8.8.13 s1 A2, A3: the page's side over the stand-in: the page behind LocAI's own, macOS's media question on his line, the media page deadlines
+  'tests/live-session/v68813-s1-desktop-media.ts',
+  // v6.8.8.13 s1 A1 (Swift sim): LocAI Vault's rules equal in Swift and JS; the shipped program and its stand-in keep a key and send it only to its provider
+  'tests/live-session/v68813-s1-vault-sim.ts',
+  // v6.8.8.13 s1 A5 (Swift sim): one pair of ears (D56): the voice-input simulation's D56 rows and parity with remote-ears.mjs (the stand-in: scripts/tai-native/native-operations.test.mjs)
+  'tests/live-session/v68813-s1-one-pair-of-ears.ts',
+  // v6.8.8.13 s2 Gate 0.2: an automation that must stay on this Mac, or Zero-egress, opens no outside page or search; an address edited on its card is checked again
+  'tests/live-session/v68813-s2-automation-web-pages.ts',
+  // v6.8.8.13 s2 Gate A: Compare is retired; every way in opens the Roundtable, whose stored conversations are untouched
+  'tests/mounted-ui/v68813-s2-compare-retired.tsx',
+  // v6.8.8.13 s2 Gate B: every switch and effort level a surface shows reaches the provider's request body, read from the registry
+  'tests/surface-parity/v68813-s2-visible-switches-sent.ts',
+  // v6.8.8.13 s2 Gate B: the composer's image control starts at Off, and no picture tool is sent until he picks one
+  'tests/mounted-ui/v68813-s2-image-off.tsx',
+  // v6.8.8.13 s2 C1: what he deletes or wipes in the Gallery stays gone after a reload; saved notes download and open whole
+  'tests/storage-integrity/v68813-s2-gallery-deletes-stay.tsx',
+  'tests/mounted-ui/v68813-s2-gallery-notes-ui.tsx',
+  // v6.8.8.13 s2 C2: a request stopped after it left is settled and booked once, never as $0.00 (the wire; then Interact, Roundtable, Projects)
+  'tests/provider-wire/v68813-s2-stop-is-booked-wire.ts',
+  'tests/provider-wire/v68813-s2-stop-is-booked.tsx',
+  // v6.8.8.13 s2 C3: Claude's output cap follows effort and fits a strict budget; the cut is said; the prompt cache is on and its turns are priced whole
+  'tests/provider-wire/v68813-s2-claude-chats.ts',
+  // v6.8.8.13 s2 C2, C3: a reply that broke off is not a finished one; running totals; the last round, a page read, a pause and a card for Claude; a seat its budget cut short
+  'tests/provider-wire/v68813-s2-broken-replies.tsx',
+  // v6.8.8.13 s2 Gate B: OpenAI's computer, file edits, shell, skills and tool search, asked and answered in OpenAI's own shapes; what a dollar ceiling takes out is said
+  'tests/provider-wire/v68813-s2-openai-tool-answers.ts',
+  // v6.8.8.13 s2 C4: archived chats are listed, read without being written to, restored and deleted
+  'tests/mounted-ui/v68813-s2-archived-chats.tsx',
+  // v6.8.8.13 s2 C5: nothing in the top bar covers anything, 1100 to 1920 px (real Chrome); the Hub box's words go to the hand set-up; Log out removes every key and nothing else
+  'tests/mounted-ui/v68813-s2-topbar-layout.tsx',
+  'tests/mounted-ui/v68813-s2-by-hand-carries-text.tsx',
+  'tests/mounted-ui/v68813-s2-logout-clears-keys.tsx',
+  // v6.8.8.13 s3 Gate 0.2 (wire): TIA's web errand really sends Claude's browser toolset, and Run code its code tool; a Gemini model without computer use is not sent an errand
+  'tests/live-session/v68813-s3-tia-web-errand-tools.ts',
+  // v6.8.8.13 s3 Gate 0.2: every paid call of TIA's is booked once, stopped or broken off too, on the chip and in the Global Ledger
+  'tests/live-session/v68813-s3-tia-spend-tracked.ts',
+  // v6.8.8.13 s3 Gate 0.3, 0.4: Close on Thought closes the card only; a tab read's record says why in codes, never an address or a title
+  'tests/mounted-ui/v68813-s3-thought-close.tsx',
+  'tests/live-session/v68813-s3-desktop-why.ts',
+  // v6.8.8.13 s3 A1: findings, minutes and five choices copied to the Mac once and verified; two writers lose nothing (TIA Home itself: scripts/tai-home/*.test.mjs)
+  'tests/storage-integrity/v68813-s3-mac-stores.ts',
+  // v6.8.8.13 s3 A2: with no window: the launcher's address, Zero-egress at that door, a card nobody can answer, a Project that is not there; the card and a window's claim
+  'tests/live-session/v68813-s3-no-window.ts',
+  'tests/mounted-ui/v68813-s3-home-card.tsx',
+  // v6.8.8.13 s3 Gate B: his keys into the Mac's Keychain, each browser copy removed only once confirmed; calls through LocAI Vault, streamed, stopped and booked as before (the launcher's half: scripts/locai-vault-service.test.mjs)
+  'tests/storage-integrity/v68813-s3-vault-migration.ts',
+  'tests/provider-wire/v68813-s3-vault-door.ts',
+  'tests/mounted-ui/v68813-s3-vault-keys-ui.tsx',
+  // v6.8.8.13 s4 Gate 0.1 (wire, money): a conversation with TIA on a paid Claude model is cached from its second turn; one-shot asks are not
+  'tests/provider-wire/v68813-s4-paid-tia-cache.ts',
+  // v6.8.8.13 s4 B1: the composer contract is LocAI's own registries, whole and hashed; a model added there is in it by itself
+  'tests/live-session/v68813-s4-composer-contract.ts',
+  // v6.8.8.13 s4 B2, C1, C2: LocAI's window on TIA Link against the real launcher and TIA Home: handoff, needs, approvals, one reply's Stop, the sleeping tab (the server's own: scripts/remote/tia-link.test.mjs)
+  'tests/live-session/v68813-s4-desktop-link.ts',
+  // v6.8.8.13 s4 C2: System & Remote's link status, three words and daily limit; what was said while LocAI was closed
+  'tests/mounted-ui/v68813-s4-link-panel.tsx',
+  // v6.8.8.13 s5 Gate 0 (money): a phone's own paid brain answers the phone's messages only; this Mac's choice is never changed by it (the launcher's half: scripts/remote/tia-link.test.mjs)
+  'tests/live-session/v68813-s5-phone-brain.ts',
+  // v6.8.8.13 s5 Gate A (privacy): locai_code reads LocAI's own source, read only, off by default; a cloud brain has it only with "LocAI's own source code" on
+  'tests/live-session/v68813-s5-locai-code.ts',
+  // v6.8.8.13 s5 B1 (wire, money): GPT-6.3 Astra's request shape: no temperature, no Pro mode, Fast and never Ultrafast, long-context price
+  'tests/provider-wire/v68813-gpt-6-3-astra.ts',
+  // v6.8.8.13 s5 B2 (wire, money, egress): GPT Live 1.2: its session made by the launcher, eagerness, tools, per-minute cost, Zero-egress (the broker's own: scripts/locai-openai-live-broker.test.mjs)
+  'tests/provider-wire/v68813-s5-gpt-live.ts',
+  // v6.8.8.13 s5 Gate C: System & Remote's two columns, the More brains fold, the stage header without its title, Mini-TIA in a page header's open space, New models without what is wired in
+  'tests/mounted-ui/v68813-s5-ui-polish.tsx',
+  'tests/mounted-ui/v68813-s5-dock-header.tsx',
+  // v6.8.8.13 Gate Z.0.1: what was said while LocAI was closed is a neuron: Close keeps it lit, Got it puts it out, nothing in the transcript; its own place and colour on her network
+  'tests/mounted-ui/v68813-z0-away-neuron.tsx',
+  'tests/live-session/v68813-z0-away-scene.ts',
+  // v6.8.8.13 Gate Z.0.2: one ability reads LocAI's source, and the older one's id is refused
+  'tests/mounted-ui/v68813-z0-one-source-ability.tsx',
+  // v6.8.8.13 Gate Z.0.3: a cloud voice he picked is checked by itself: picked during a conversation, already picked at start, back on the page, its key named later
+  'tests/mounted-ui/v68813-z0-gpt-live-first-pick.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1115,7 +1196,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.12';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z: the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.13';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1223,6 +1304,7 @@ export const RETIRED_CLAIMS: readonly RetiredClaim[] = [
   { claim: 'v6833.ollama.stale_seat_never_dispatched', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
   { claim: 'v6833.ollama.text_capability_required', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: 'Feature removed: Ollama was taken out in v6.8.7.2 Gate 0 (no local Ollama worker, seat or install list is left to prove).' },
   { claim: 'governor.evidence', file: 'tests/provider-wire/governor-decisions.ts', retiredIn: '6.8.7.3', authorization: "Ty, 2026-11-14 (v6.8.7.3 Owner Checkpoint B, RESUME question 2): yes, mark the five old Ollama claims retired", reason: "Feature removed: this file's one governor.evidence check was Ollama's text readiness (v6.8.7.2 Gate 0). tests/storage-integrity/governor-evidence.ts still makes the claim." },
+  { claim: 'gemini.surface.compare_preserved', retiredIn: '6.8.8.13', authorization: "Ty, 2026-12-24 (v6.8.8.13 session 2 kickoff, 0.2 and Gate A): the Compare space is permanently retired", reason: 'Feature removed: the Compare space and its Gemini sender are gone (v6.8.8.13 session 2, Gate A). Gemini on the Roundtable, Interact, Projects and the Hub keeps its own claims.' },
 ];
 export const isRetiredClaim = (claim: string, file?: string) => RETIRED_CLAIMS.some(r => r.claim === claim && (!r.file || r.file === file?.replace(/\\/g, '/')));
 export const isRetiredTest = (path: string) => RETIRED_TESTS.some(r => r.file === path.replace(/\\/g, '/'));
@@ -1262,6 +1344,9 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v6888-s9a-b11-voice.ts',   // v6.8.8.8 s9A B11: the barge-in simulation's B11a and B11b rows
   'tests/live-session/v6881-shape-math.ts',   // v6.8.8.8 s10Z (Z3): compiles Shape/ShapeMath.swift with spawnSync(swiftc); NOT RUN without a toolchain, so it was missing here
   'tests/live-session/v68810-s2-gate-a-swift.ts',   // v6.8.8.10 s2 Gate A: Senses/DesktopBridgeRules.swift equals desktop-bridge.mjs (swiftc)
+  'tests/live-session/v68813-s1-self-echo.ts',   // v6.8.8.13 s1 A4: the barge-in simulation's SE rows
+  'tests/live-session/v68813-s1-vault-sim.ts',   // v6.8.8.13 s1 A1: compiles LocAI Vault's Swift (vault-sim.mjs)
+  'tests/live-session/v68813-s1-one-pair-of-ears.ts',   // v6.8.8.13 s1 A5: the voice-input simulation's D56 rows
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 
@@ -1300,6 +1385,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.13',
+    note: 'v6.8.8.13: the close (Gate Z). TIA Home (her mind with no window open), LocAI Vault (provider keys in the Keychain), TIA Link for the window, TIA Home and a paired phone, a phone\'s own paid brain, locai_code, GPT-6.3 Astra, GPT Live 1.2, Zero-egress for all of LocAI, Compare retired. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.12',
     note: 'v6.8.8.12: the close (Gate Z). The New job page, Squad as a party, the Decision check with Gemini Decision 2 beside GPT-6 Luna, fast mode per exact model, a new model\'s own pages read whole, Test Bench GitHub Actions with a live monitor, Claude Opus 5.6 and Sonnet 5.6, and five Hub cost and recovery fixes. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

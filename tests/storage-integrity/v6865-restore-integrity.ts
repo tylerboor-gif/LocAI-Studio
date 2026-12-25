@@ -7,8 +7,9 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createZip } from '../../src/utils/zip';
-import { inspectArchivePart, readZipDetailed, restoreArchiveFiles, type RestoreWriter } from '../../src/utils/archiveExport';
-import { idbGet } from '../../src/utils/idb';
+import { inspectArchivePart, planExport, readZipDetailed, restoreArchiveFiles, type RestoreWriter } from '../../src/utils/archiveExport';
+import { idbGet, idbPut } from '../../src/utils/idb';
+import { GALLERY_FILING_KEY, HISTORY_KEY, removeGalleryItems } from '../../src/utils/galleryRecords';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const enc = new TextEncoder();
@@ -117,6 +118,28 @@ await provesAsync({ claim: 'v6865.restore_integrity', id: 'v6865.g2.b04_complete
   const old = createZip([{ name: 'manifest.json', data: j({ format: 'locai-archive', mode: 'full', part: 1, parts: 1 }) }, { name: 'records.json', data: j([]) }]);
   const s = await restoreArchiveFiles([{ name: 'old.zip', blob: old }], [], { writer: recorder().writer });
   assert.equal(s.absent.length, 4);
+});
+
+/* v6.8.8.13 Gate C1: a delete stays deleted, except when the owner restores a backup that holds the item. */
+await provesAsync({ claim: 'v6865.restore_integrity', id: 'v6865.g2.a_restore_brings_a_deleted_item_back_and_reopens_the_old_list', evidence: 'production-behavior', sourceRef: 'restoreInspectedPart settings and records; planExport appState' }, async () => {
+  const rec = { id: 'undo1', prompt: 'deleted then restored' };
+  await idbPut(`meta:${rec.id}`, JSON.stringify(rec));
+  await removeGalleryItems([rec.id]);
+  assert.ok(!await idbGet(`meta:${rec.id}`));
+  await idbPut(GALLERY_FILING_KEY, JSON.stringify({ legacyFiled: true, removed: [rec.id] }));
+  const list = JSON.stringify([rec]);
+  const zip = createZip([
+    { name: 'manifest.json', data: j({ format: 'locai-archive', formatVersion: 1, mode: 'full', setId: 'set-undo', part: 1, parts: 1 }) },
+    { name: 'records.json', data: j([rec]) }, { name: 'appstate.json', data: j([]) }, { name: 'settings.json', data: j([{ key: HISTORY_KEY, value: list }]) },
+    { name: 'collections.json', data: j([]) }, { name: 'chatprojects.json', data: j([]) },
+  ]);
+  const s = await restoreArchiveFiles([{ name: 'undo.zip', blob: zip }]);
+  assert.deepEqual(s.failed, []);
+  assert.ok(await idbGet(`meta:${rec.id}`), 'the backup holds it, so it is back');
+  assert.equal(localStorage.getItem(HISTORY_KEY), list);
+  assert.deepEqual(JSON.parse(await idbGet(GALLERY_FILING_KEY) as string), { legacyFiled: false, removed: [rec.id] }, 'the restored list is filed at the next start, without what was deleted here');
+  const plan = await planExport();
+  assert.ok(!plan.appState.some(r => r.key === GALLERY_FILING_KEY), 'what one browser deleted never travels in a backup');
 });
 
 finishEvidenceSuite('v6.8.6.5 Gate 2 — restore integrity B01–B04 (synthetic backups)');

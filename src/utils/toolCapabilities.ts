@@ -158,10 +158,11 @@ export const TOOL_CAPABILITIES: Record<ProviderKey, ToolSpec[]> = {
         + 'Closer to the code interpreter than to Computer use.',
     },
     {
-      id: 'skills', wire: 'skills', execution: 'server',
+      id: 'skills', wire: 'shell', execution: 'server',
       glyph: '◆', label: 'Skills',
       blurb: 'Lets it load reusable instruction bundles you keep on your OpenAI account.',
-      detail: 'Configured on OpenAI\'s side. Nothing is sent from this app; the model asks for a skill by name.',
+      detail: 'Needs the IDs of skills on your OpenAI account. They run in a container on OpenAI\'s side.',
+      requiresConfig: 'skillIds',
     },
   ],
 
@@ -199,21 +200,21 @@ export const TOOL_CAPABILITIES: Record<ProviderKey, ToolSpec[]> = {
     {
       id: 'webSearch', canonicalId: 'kimi.search', provider: 'kimi', wire: 'moonshot_search', execution: 'client', adapter: 'moonshot-rest', endpoint: '/tools/search',
       glyph: '🌐', label: 'Search Basic', blurb: 'Search the Web when authorized; billed only with results.', detail: 'Moonshot standalone Search Basic. Default search service; fees and outcomes appear in receipts.',
-      permission: 'webSearch', supportedModels: ['kimi-k3','kimi-k2.7-code','kimi-k2.7-code-highspeed','kimi-k2.6'], surfaces: ['interact','compare','roundtable','hub'], lifecycle: 'active', availability: 'documented',
+      permission: 'webSearch', supportedModels: ['kimi-k3','kimi-k2.7-code','kimi-k2.7-code-highspeed','kimi-k2.6'], surfaces: ['interact','roundtable','hub'], lifecycle: 'active', availability: 'documented',
       constraints: { maxCalls: 8, timeoutSeconds: 30, maxResults: 20, maxResponseBytes: 2000000 },
       parameters: { type: 'object', properties: { text_query: {type:'string',minLength:1}, limit: {type:'integer',minimum:1,maximum:20}, timeout_seconds: {type:'integer',minimum:1,maximum:60}, include_content: {type:'boolean'} }, required: ['text_query'], additionalProperties: false },
     },
     {
       id: 'webSearchPro', canonicalId: 'kimi.search_pro', provider: 'kimi', wire: 'moonshot_search_pro', execution: 'client', adapter: 'moonshot-rest', endpoint: '/tools/search_pro',
       glyph: '🔎', label: 'Search Pro', blurb: 'Opt in to site and date filters with richer results.', detail: 'Explicit Pro authorization required. Billed separately using the canonical service price.',
-      permission: 'webSearchPro', supportedModels: ['kimi-k3','kimi-k2.7-code','kimi-k2.7-code-highspeed','kimi-k2.6'], surfaces: ['interact','compare','roundtable','hub'], lifecycle: 'active', availability: 'documented',
+      permission: 'webSearchPro', supportedModels: ['kimi-k3','kimi-k2.7-code','kimi-k2.7-code-highspeed','kimi-k2.6'], surfaces: ['interact','roundtable','hub'], lifecycle: 'active', availability: 'documented',
       constraints: { maxCalls: 8, timeoutSeconds: 30, maxResults: 20, maxSites: 5, maxResponseBytes: 2000000 },
       parameters: { type: 'object', properties: { text_query: {type:'string',minLength:1}, limit: {type:'integer',minimum:1,maximum:20}, timeout_seconds: {type:'integer',minimum:1,maximum:60}, sites: {type:'array',maxItems:5,items:{type:'string'}}, time_window: {type:'object',properties:{start:{type:'string'},end:{type:'string'}},additionalProperties:false} }, required: ['text_query'], additionalProperties: false },
     },
     {
       id: 'urlContext', canonicalId: 'kimi.fetch', provider: 'kimi', wire: 'moonshot_fetch', execution: 'client', adapter: 'moonshot-rest', endpoint: '/tools/fetch',
       glyph: '🔗', label: 'URL Fetch', blurb: 'Opt in to reading a specific Web page.', detail: 'Explicit URL authorization required. Only public HTTP/HTTPS pages; nonblank Markdown is billable.',
-      permission: 'urlContext', supportedModels: ['kimi-k3','kimi-k2.7-code','kimi-k2.7-code-highspeed','kimi-k2.6'], surfaces: ['interact','compare','roundtable','hub'], lifecycle: 'active', availability: 'documented',
+      permission: 'urlContext', supportedModels: ['kimi-k3','kimi-k2.7-code','kimi-k2.7-code-highspeed','kimi-k2.6'], surfaces: ['interact','roundtable','hub'], lifecycle: 'active', availability: 'documented',
       constraints: { maxCalls: 8, timeoutSeconds: 30, maxResponseBytes: 2000000 },
       parameters: { type: 'object', properties: { url: {type:'string',format:'uri'} }, required: ['url'], additionalProperties: false },
     },

@@ -11,7 +11,7 @@ import { FALLBACK_IMAGE, FALLBACK_VIDEO } from '../../src/utils/gemini';
 import { uploadGeminiVideo } from '../../src/utils/geminiInteractions';
 import { chooseFileRoute, prepareGeminiFile, listEgressReceipts, clearFileSession, GEMINI_FILE_LIMITS, LOCAI_FILE_ROUTING } from '../../src/utils/geminiFiles';
 import { validateVeo, veoAllowedDurations, OMNI_RESOLUTIONS, buildOmniRequest, omniLineage } from '../../src/utils/generativeCapabilities';
-import { runCompareGemini } from '../../src/utils/compareGemini';
+import { geminiTurn } from '../../src/utils/geminiTurn';
 import { geminiImageCapabilities } from '../../src/utils/generativeCapabilities';
 import { searchSuggestionsOf } from '../../src/utils/geminiInteractionsEngine';
 import { geminiImage } from '../../src/utils/gemini';
@@ -217,20 +217,20 @@ await provesAsync({ claim: ['gemini.image.search_grounding', 'gemini.image.video
   } finally { g.restore(); }
 });
 
-/* ── Compare keeps Gemini as a participant through the shared resolver (plan §8.5) ── */
-await provesAsync({ claim: 'gemini.surface.compare_preserved', id: 'v67.compare.gemini_participant_through_the_shared_resolver', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'utils/compareGemini.runCompareGemini (called by pages/Compare) → geminiTurn' }, async () => {
+/* ── A one-shot text turn goes through the shared resolver (plan §8.5) ── */
+await provesAsync({ claim: 'gemini.transport.interactions_default', id: 'v67.turn.one_shot_text_goes_through_the_shared_resolver', evidence: ['production-callsite', 'production-behavior'], sourceRef: 'utils/geminiTurn (one call for every Gemini surface)' }, async () => {
   const g = google({ id: 'v1_c', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: 'Gemini says hello.' }] }], usage: { total_input_tokens: 20, total_output_tokens: 5 } });
   try {
-    const out = await runCompareGemini({ key: 'k', model: 'gemini-3.8-flash', prompt: 'compare me', systemPrompt: ' be terse ', xaiTemp: 0.9, tools: { webSearch: true, codeInterpreter: false, urlContext: false }, trace: { actionId: 'act-compare-v67', surface: 'compare-chat', kind: 'initial' } });
+    const out = await geminiTurn({ key: 'k', model: 'gemini-3.8-flash', contents: [{ role: 'user', parts: [{ text: 'answer once' }] }], systemInstruction: 'be terse', temperature: 0.9, googleSearch: true, identity: { singleShot: true }, trace: { actionId: 'act-oneshot-v67', surface: 'quickask', kind: 'initial' } } as never);
     const post = g.calls.find(c => c.url.includes('/interactions'))!;
     assert.equal(post.url, '/gemini/v1/interactions', 'the same Interactions authority as every surface');
     assert.equal(post.body.system_instruction, 'be terse'); assert.deepEqual(post.body.tools, [{ type: 'google_search' }]);
-    assert.equal(post.body.generation_config?.temperature, undefined, 'Compare’s shared temperature is gated for a model that removed it');
+    assert.equal(post.body.generation_config?.temperature, undefined, 'a temperature is gated for a model that removed it');
     assert.equal(post.body.temperature, undefined);
-    assert.equal(post.body.store, false); assert.equal(post.body.input.at(-1).content[0].text, 'compare me');
-    assert.equal(out.text, 'Gemini says hello.'); assert.equal(typeof out.costUsd, 'number', 'and the reply carries an exact settled cost for Compare’s column');
-    const row = getRequestTrace().find(t => t.actionId === 'act-compare-v67')!;
-    assert.equal(row.surface, 'compare-chat'); assert.equal(row.transport?.label, 'Interactions · v1 · local state');
+    assert.equal(post.body.store, false); assert.equal(post.body.input.at(-1).content[0].text, 'answer once');
+    assert.equal(out.text, 'Gemini says hello.'); assert.equal(typeof out.costUsd, 'number', 'and the reply carries an exact settled cost');
+    const row = getRequestTrace().find(t => t.actionId === 'act-oneshot-v67')!;
+    assert.equal(row.surface, 'quickask'); assert.equal(row.transport?.label, 'Interactions · v1 · local state');
   } finally { g.restore(); }
 });
 
@@ -268,4 +268,4 @@ proves({ claim: 'gemini.image.search_grounding', id: 'v67.image.suggestions_read
   assert.deepEqual(searchSuggestionsOf({ type: 'google_search_result', result: [] }), [], 'absent stays absent — nothing invented');
 });
 
-finishEvidenceSuite('v6.7 closure — Files service, Omni controls + lineage, Veo durations, Image search + video input, Compare');
+finishEvidenceSuite('v6.7 closure — Files service, Omni controls + lineage, Veo durations, Image search + video input, one-shot turns');

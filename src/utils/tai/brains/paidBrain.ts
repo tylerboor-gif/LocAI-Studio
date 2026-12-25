@@ -9,10 +9,13 @@
 //     of LocAI forgets it, and choosing it changes nothing about the private cloud or its consent.
 //   · The page makes the calls, with the keys Ty keeps in Accounts (Gemini, Claude); the launcher holds no key. Gemini's
 //     tier is his word, one setting he can see in Accounts › Gemini (GEMINI_KEY_TIER_KEY).
-//   · Money: every call goes through the inference broker (both engines send through it) with an advisory budget: always
-//     metered, never refused. The turn records its model, tokens and cost; the chip on TIA's tab shows the session's spend.
+//   · Money (Ty, 24 December): metered, never limited. Every call goes through the inference broker (both engines send through it)
+//     with no dollar ceiling (paidBudget): nothing is refused, shortened or sent without its tools for its price. A call that was
+//     stopped or broke off is booked too. The turn records its model, tokens and cost; the chip shows the session's spend and
+//     Hub › Global Ledger has every row.
 //   · Her prompt is the private cloud's own (qwenResponder.ts transport `paid`): persona, memory pack, turns, working line,
 //     what LocAI read; L2 decides what of it the paid brain may see.
+import { turnOfSignal } from '../origin/turnOrigin';   // v6.8.8.13 s5 (Gate 0)
 import { takePicture, pictureFacts, type CloudPicture } from '../senses/cloudPicture';   // v6.8.8.10 s3 (Gate C2)
 import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
 import { paidCardStandingNote } from './paidBrainPrefs';   // v6.8.8.10 s5 (Z0.2)
@@ -28,7 +31,7 @@ import { plainDeeds, type DeepMessage } from '../turn/deepHistory';
 import { THOUGHT_MAX_CHARS } from '../sessionProtocol';   // v6.8.8.10 s1 (A3)
 
 export * from './paidChoice';
-import { paidModelOf, paidToolOffers, paidChoice, providerName, notePaidChoiceChanged, resetPaidChoiceForTests, type PaidProvider, type PaidModel } from './paidChoice';
+import { paidModelOf, paidToolOffers, paidChoiceFor, providerName, notePaidChoiceChanged, resetPaidChoiceForTests, type PaidProvider, type PaidModel, type PaidChoice, type TurnRef } from './paidChoice';
 /* ── keys and Gemini's tier (L1.4): the page holds them; the launcher never does ── */
 export const GEMINI_KEY_TIER_KEY = 'locai:gemini:key-tier:v1';
 /** His word that his Gemini key is on the paid tier ('paid'), else 'unknown' (never guessed). */
@@ -40,9 +43,11 @@ export const paidKeyFor = (p: PaidProvider): string => keyOf(p);
 export function setPaidKeysForTests(f: ((p: PaidProvider) => string) | null): void { keyOf = f ?? ((p) => { try { return (storedAuxiliaryCredentials()[p === 'gemini' ? 'gemini' : 'anthropic'] ?? '').trim(); } catch { return ''; } }); }
 
 export type PaidReady = { ready: true; model: PaidModel } | { ready: false; why: 'not-chosen' | 'no-key' | /** s5 Z0.2: his Paid brain switch is off, or Zero-egress is on */ 'switch-off'; reason: string };
-/** May the paid brain answer now? Chosen, and its key is in Accounts. Reading sends nothing. */
-export function paidReadiness(): PaidReady {
-  const c = paidChoice(), m = c ? paidModelOf(c.model) : undefined;
+/** May the paid brain answer now? Chosen, and its key is in Accounts. Reading sends nothing. `turn`: for that turn (a phone's own choice). */
+export const paidReadiness = (turn?: TurnRef): PaidReady => paidReadinessOf(paidChoiceFor(turn));
+/** The same, of a choice nobody holds yet. */
+export function paidReadinessOf(c: PaidChoice | null): PaidReady {
+  const m = c ? paidModelOf(c.model) : undefined;
   if (!c || !m) return { ready: false, why: 'not-chosen', reason: 'No paid brain is chosen.' };
   { const off = paidCardStandingNote(); if (off) return { ready: false, why: 'switch-off', reason: off }; }   // s5 Z0.2: the card may be chosen; answering waits on his switch
   if (!keyOf(m.provider)) return { ready: false, why: 'no-key', reason: `${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}.` };
@@ -51,8 +56,11 @@ export function paidReadiness(): PaidReady {
 
 export * from './paidSpend';
 import { noteSpend, RUN_STAMP, resetPaidSpendForTests } from './paidSpend';
-/** One advisory budget for this run of LocAI: always metered, never refused (inferenceBroker.ts BudgetRef.mode). */
-export const paidBudget = (): BudgetRef => ({ id: `tia-paid:${RUN_STAMP}`, ceilingUsd: 1, mode: 'advisory' });
+/** v6.8.8.13 s3 (Gate 0.2; Ty, 24 December): what Mac TIA spends is counted and never limited. One record for this run of LocAI, with
+ *  no dollar ceiling (0 is none). Cause of a web errand without its browser tool: this said `ceilingUsd: 1` and nothing about hosted
+ *  tools, and the broker takes a tool whose price has no upper limit out of any request whose budget does not allow it (§15.3), so
+ *  Claude's browser, computer and code tools never left. What a tool costs beyond its tokens is booked as unknown, never as $0. */
+export const paidBudget = (id = `tia-paid:${RUN_STAMP}`): BudgetRef => ({ id, ceilingUsd: 0, mode: 'advisory', allowUnresolvedHostedTools: true });
 
 /* ── the call: the deep seat's request in, the deep seat's stream out (qwenResponder.ts transport `paid`) ── */
 export interface PaidIdentity { id: string; configSha256: string; runtime: 'provider'; runtimeVersion: string; fixture: false; contextTokens: number }
@@ -82,7 +90,7 @@ export function claudeTurns(messages: readonly Message[]): ClaudeTurn[] {
   return out;
 }
 /** What one paid turn cost and used, for the turn's record (L1.4; P7: the hosted tools it had on and what they did). */
-export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; outputTokens: number | null; costUsd: number | null; streamed: boolean; /** v6.8.8.10 s3 (Gate C2): the frame sent with the turn: counts and hash, never bytes */ image?: { mimeType: string; bytes: number; width: number; height: number; sha256: string };
+export interface PaidReceipt { provider: PaidProvider; model: string; inputTokens: number | null; /** v6.8.8.13 s4: how many of them Claude read from its prompt cache */ cachedTokens?: number; outputTokens: number | null; costUsd: number | null; streamed: boolean; /** v6.8.8.10 s3 (Gate C2): the frame sent with the turn: counts and hash, never bytes */ image?: { mimeType: string; bytes: number; width: number; height: number; sha256: string };
   /** P7: his hosted tools on for this turn, the uses the provider reported, and their share of the cost when it is known. */
   tools?: { on: string[]; used: Array<{ tool: string; count: number }>; usd: number | null } }
 export interface PaidEngines { gemini?: typeof geminiTurn; claude?: typeof sendClaudeMessage }
@@ -90,6 +98,16 @@ export interface PaidEngines { gemini?: typeof geminiTurn; claude?: typeof sendC
 export type PaidTurnTool = { type: 'function'; function: { name: string; description: string; parameters: unknown } };
 const refusal = (status: number, code: string, error: string) => new Response(JSON.stringify({ error, code }), { status, headers: { 'Content-Type': 'application/json' } });
 const claudeEffort = (level: string): Effort => (level === 'xhigh' ? 'extra' : level) as Effort;
+/** v6.8.8.13 s4 (Gate 0.1): a conversation with her on Claude is cached as any chat with Claude is (anthropic.ts `cacheConversation`; Hub ›
+ *  Global Ledger › Optimization "Off" turns it off). Cause: this door never said that a turn belongs to a conversation, so her system
+ *  message and everything said before were paid in full on every turn. His newest message carries the turn's own note (the time, what
+ *  LocAI read), which the next request leaves out, so the cache is marked before it. The tools come first in Claude's prompt, so an ask
+ *  with other tools (her answer after a tool carries none) is a start of its own. No conversation (a lesson, `paidAsk`,
+ *  `paidRead`): one request, nothing to read again, not marked. Pure. */
+export function claudeCacheOf(body: { conversation?: string; spendAs?: 'lesson' }, model: string, tools: ReadonlyArray<{ name: string }>): { cacheConversation?: true; cacheIdentity?: string; lastMessageChanges?: true } {
+  if (!body.conversation || body.spendAs === 'lesson') return {};
+  return { cacheConversation: true, cacheIdentity: `tia:${body.conversation}:${model}:${tools.map(t => t.name).join(',')}`, lastMessageChanges: true };
+}
 /** P8: what the paid turn cost when it ended at her tool call: the settled rows the broker traced for this turn. */
 /** v6.8.8.7 s5 (U2): a turn that ended at her tool call: its tokens, from the broker's settled rows (as its cost is). */
 function tracedTokens(actionId: string): { inputTokens: number | null; outputTokens: number | null } {
@@ -102,6 +120,15 @@ function tracedUsd(actionId: string): number | null {
   if (!rows.length || rows.some(r => r.usage!.usd == null || !['actual', 'derived'].includes(r.usage!.confidence))) return null;
   return rows.reduce((n, r) => n + (r.usage!.usd ?? 0), 0);
 }
+/** v6.8.8.13 s3 (Gate 0.2): what a paid call that ended early (Stop, a broken line) is known to have cost, or null when nothing that is
+ *  billed left this Mac: refused before it was sent, or answered with an HTTP error. `usd` null: it was sent, and its cost is not
+ *  known. Cause: such a call was on no row at all, and a web errand that broke off was a row of $0. */
+export function endedEarly(actionId: string): { usd: number | null } | null {
+  const sent = getRequestTrace().filter(r => r.actionId === actionId && !(r.status === 'failed' && /^HTTP /.test(r.error ?? '')) && !/no provider request sent/.test(r.usage?.source ?? ''));
+  if (!sent.length) return null;
+  const known = sent.every(r => r.usage?.usd != null && ['actual', 'derived'].includes(r.usage.confidence));
+  return { usd: known ? sent.reduce((n, r) => n + r.usage!.usd!, 0) : null };
+}
 /** s7 (O2): the calls of the paid answer's first batch LocAI takes (Apple's tool limit, scripts/tai-native/apple-tool-limits.mjs, is four too). */
 export const MAX_PAID_CALLS = 4;
 /** A marker the engines throw when LocAI ends the paid turn at her tool call. */
@@ -112,9 +139,9 @@ class StoppedForTool extends Error { constructor() { super('stopped for her tool
  *  batch the model calls ends its turn, as the private cloud's does: each call is sent as a `tool` event, in the model's
  *  order (s7, O2), and LocAI runs them after the stream (turn/deepTools.ts through the deep seat), never inside the engine. */
 export async function paidGenerate(body: { requestId: string; messages: Message[]; conversation?: string; tools?: readonly PaidTurnTool[]; /** v6.8.8.8 s8 (N3): a lesson he started, not a conversation */ spendAs?: 'lesson' }, signal?: AbortSignal, engines: PaidEngines = {}, onReceipt?: (r: PaidReceipt) => void): Promise<Response> {
-  const ready = paidReadiness();
+  const c = paidChoiceFor({ signal })!, ready = paidReadinessOf(c);   // v6.8.8.13 s5 (Gate 0): the brain of the turn this request belongs to
   if (!ready.ready) return refusal(503, ready.why, ready.reason);
-  const m = ready.model, c = paidChoice()!, key = keyOf(m.provider);
+  const m = ready.model, key = keyOf(m.provider);
   const system = body.messages[0]?.role === 'system' ? body.messages[0].content : '';
   /* v6.8.8.8 s4 (X1): her earlier calls go to Claude as its own tool_use and tool_result blocks. Gemini replays only the steps
      it signed itself (geminiInteractionsEngine.ts: steps are never rebuilt from text), so it reads each as the plain line. */
@@ -156,6 +183,8 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
         own.abort(); throw new StoppedForTool();
       };
       const used = new Map<string, number>(), use = (t: string, n = 1) => used.set(t, (used.get(t) ?? 0) + n);
+      let booked = false;   // one row a call, whatever ends it; a lesson's cost is a lesson row (N3)
+      const book = (usd: number | null) => { if (booked) return; booked = true; noteSpend(usd, { conversation: body.spendAs === 'lesson' ? null : body.conversation ?? null, model: m.id, what: body.spendAs === 'lesson' ? 'lesson' : 'answer', turn: turnOfSignal(signal) }); };
       try {
         let receipt: PaidReceipt;
         try {
@@ -171,14 +200,14 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
             receipt = { provider: 'gemini', model: m.id, inputTokens: r.usage?.inputTokens ?? null, outputTokens: r.usage?.outputTokens ?? null, costUsd: r.costUsd ?? null, streamed: r.streamed,
               ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: typeof possible === 'number' ? possible : used.size ? null : 0 } } : {}) };
           } else {
-            type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean };
+            type ClaudeUsage = { inputTokens: number; outputTokens: number; cost: number; estimated?: boolean; missing?: boolean; receipt?: { cachedInputTokens?: number } };
             const got: { usage: ClaudeUsage | null } = { usage: null };
-            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', ...(c.fast ? { speed: 'fast' as const } : {}), trace, onThinking,
+            await (engines.claude ?? sendClaudeMessage)(key, withClaudePicture(claudeTurns(rest), picture), { model: m.id, systemPrompt: system, maxTokens: c.maxOutput, temperature: 1, effort: claudeEffort(c.level), thinkingMode: 'adaptive', ...(c.fast ? { speed: 'fast' as const } : {}), trace, onThinking, ...claudeCacheOf(body, m.id, fns),
               ...Object.fromEntries(hosted.map(t => [t, true])), ...(fns.length ? { clientTools: fns, onClientTool: (n: string, a: Record<string, unknown>) => onCall(n, a), maxToolRounds: 2 } : {}),
               onToolEvent: (ev: { tool: string; title?: string }) => { if (ev.tool !== 'function_call') use(ev.tool === 'web_search' ? 'webSearch' : ev.tool === 'code_interpreter' ? 'codeInterpreter' : ev.tool); } },
               onChunk, () => undefined, (u) => { got.usage = u; }, own.signal);
             const u = got.usage;
-            receipt = { provider: 'anthropic', model: m.id, inputTokens: u?.inputTokens ?? null, outputTokens: u?.outputTokens ?? null, costUsd: u && !u.missing ? u.cost : null, streamed: true,
+            receipt = { provider: 'anthropic', model: m.id, inputTokens: u?.inputTokens ?? null, ...(typeof u?.receipt?.cachedInputTokens === 'number' ? { cachedTokens: u.receipt.cachedInputTokens } : {}), outputTokens: u?.outputTokens ?? null, costUsd: u && !u.missing ? u.cost : null, streamed: true,
               ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.has('webSearch') ? serviceCost('anthropic.web_search', used.get('webSearch')!) ?? null : used.size ? null : 0 } } : {}) };
           }
         } catch (e) {
@@ -187,8 +216,9 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
           receipt = { provider: m.provider, model: m.id, ...tracedTokens(trace.actionId), costUsd: tracedUsd(trace.actionId), streamed: true, ...(hosted.length ? { tools: { on: hosted, used: [...used].map(([tool, count]) => ({ tool, count })), usd: used.size ? null : 0 } } : {}) };
         }
         if (picture) receipt = { ...receipt, image: pictureFacts(picture) };   // C2: counts and hash only
+        book(receipt.costUsd);   // before Stop is looked at: what was answered was billed
         if (signal?.aborted) { send({ type: 'cancelled' }); ctl.close(); return; }
-        noteSpend(receipt.costUsd, { conversation: body.spendAs === 'lesson' ? null : body.conversation ?? null, model: m.id, what: body.spendAs === 'lesson' ? 'lesson' : 'answer' }); onReceipt?.(receipt);   // N3: a lesson's cost is a lesson row
+        onReceipt?.(receipt);
         if (!text.trim() && !called) { send({ type: 'error', code: 'empty', message: `${m.label} answered with nothing LocAI can say.` }); ctl.close(); return; }
         const ms = Date.now() - t0;
         /* v6.8.8.9 s2 (F4): the turn's receipt carries the fields every seat's does (its prompt and output tokens at the top,
@@ -196,6 +226,7 @@ export async function paidGenerate(body: { requestId: string; messages: Message[
         send({ type: 'metrics', firstVisibleTextMs: first ?? ms, completionMs: ms, ...(Number.isFinite(receipt.inputTokens) ? { promptTokens: receipt.inputTokens } : {}), ...(Number.isFinite(receipt.outputTokens) ? { outputTokens: receipt.outputTokens } : {}), paid: receipt });
         send({ type: 'completed', metrics: { finishReason: called ? 'tool_calls' : 'stop' } });
       } catch (e) {
+        const early = endedEarly(trace.actionId); if (early) book(early.usd);
         if (signal?.aborted) send({ type: 'cancelled' });
         else send({ type: 'error', code: 'provider-error', message: `${m.label} did not answer: ${String((e as Error)?.message ?? e).slice(0, 200)}` });
       } finally { signal?.removeEventListener('abort', onStop); if (handed && picture) void handed.discard().catch(() => undefined); }   // C2: the slot goes once sent
@@ -223,9 +254,9 @@ export function resetPaidBrainForTests(): void { resetPaidChoiceForTests(); rese
 export async function paidRead(m: PaidModel, system: string, prompt: string, o: { signal?: AbortSignal; search?: boolean; maxTokens?: number; contextRef?: string; onSpend?: (usd: number | null, provider: PaidProvider) => void; engines?: PaidEngines }): Promise<string> {
   const key = keyOf(m.provider);
   if (!key) throw new Error(`${m.label} needs a ${providerName(m.provider)} key in Accounts › ${providerName(m.provider)}`);
-  const at = Date.now(), actionId = newActionId('new-model-facts'), trace = { actionId, surface: 'new-models', kind: 'initial' as const,     /* Google does not say in its reply whether a search was free under his quota, so the broker leaves such a tool out unless it is
-       asked for outright. It is asked for here only for the one reading whose page LocAI could not open, and counted at its full price. */
-    budget: { id: `new-model-facts:${RUN_STAMP}`, ceilingUsd: 1, mode: 'advisory' as const, ...(o.search ? { allowUnresolvedHostedTools: true } : {}) } };
+  const at = Date.now(), actionId = newActionId('new-model-facts'), trace = { actionId, surface: 'new-models', kind: 'initial' as const,     /* Google does not say in its reply whether a search was free under his quota. One is asked for here only for the one reading whose
+       page LocAI could not open, and counted at its full price. No dollar ceiling, as for TIA's own calls (paidBudget). */
+    budget: paidBudget(`new-model-facts:${RUN_STAMP}`) };
   const level = m.levels.includes('low') ? 'low' : m.defaultLevel, maxTokens = Math.min(o.maxTokens ?? 8000, m.maxOutput);
   let text = '', usd: number | null = null, sent = false, tokens: { inputTokens?: number; outputTokens?: number } = {};
   try {
@@ -250,18 +281,20 @@ export async function paidRead(m: PaidModel, system: string, prompt: string, o: 
 /** F6/L1: a short one-text ask of the paid brain (the query writer's one line), metered like any paid turn. Throws when it
  *  cannot answer; the caller hands on to the next writer. */
 export async function paidAsk(system: string, prompt: string, signal: AbortSignal, engines: PaidEngines = {}, conversation?: string): Promise<string> {
-  const ready = paidReadiness();
+  const ready = paidReadiness({ signal });   // v6.8.8.13 s5 (Gate 0): the paid brain of the turn this is asked for
   if (!ready.ready) throw new Error(ready.reason);
   const m = ready.model, key = keyOf(m.provider), trace = { actionId: newActionId('tia-paid-query'), surface: 'tia-query-writer', kind: 'initial' as const, budget: paidBudget() };
   const low = m.levels.includes('low') ? 'low' : m.defaultLevel;
+  const book = (usd: number | null) => noteSpend(usd, { conversation: conversation ?? null, model: m.id, what: 'query', turn: turnOfSignal(signal) });
+  const early = (e: unknown): never => { const had = endedEarly(trace.actionId); if (had) book(had.usd); throw e; };   // v6.8.8.13 s3 (Gate 0.2)
   if (m.provider === 'gemini') {
-    const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: 1024, signal, identity: { singleShot: true }, trace });
-    noteSpend(r.costUsd ?? null, { conversation: conversation ?? null, model: m.id, what: 'query' });
+    const r = await (engines.gemini ?? geminiTurn)({ key, model: m.id, credentialTier: loadGeminiKeyTier(), contents: [{ role: 'user', parts: [{ text: prompt }] }], systemInstruction: system, thinkingLevel: low as never, maxOutputTokens: 1024, signal, identity: { singleShot: true }, trace }).catch(early);
+    book(r.costUsd ?? null);
     return r.text;
   }
   let text = '', cost: number | null = null;
   await (engines.claude ?? sendClaudeMessage)(key, [{ role: 'user', content: prompt }], { model: m.id, systemPrompt: system, maxTokens: 1024, temperature: 0, effort: claudeEffort(low), thinkingMode: 'adaptive', trace },
-    t => { text += t; }, () => undefined, u => { cost = u.missing ? null : u.cost; }, signal);
-  noteSpend(cost, { conversation: conversation ?? null, model: m.id, what: 'query' });
+    t => { text += t; }, () => undefined, u => { cost = u.missing ? null : u.cost; }, signal).catch(early);
+  book(cost);
   return text;
 }

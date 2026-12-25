@@ -8,6 +8,7 @@
 // A5: what she is told (HEARD_CLIP_LINE). A6: the clip sits in the turn's own message, after her stable start.
 // A7: the switch, off by default, per local model.
 import { seatedLocalModel, type LocalModelProfile } from './localModels';
+import { taiPrefGet, taiPrefSet } from './prefsStore';
 
 /** A4: under this least confidence the words look unsure. Provisional until his `hear-me` numbers set it (GATE_S8.md). */
 export const HEARD_UNSURE_BELOW = 0.5;
@@ -16,13 +17,13 @@ export const HEARD_CLIP_LINE = 'The recording of him saying this is attached. Hi
 
 /* A7: his switch, per local model, off by default. */
 const keyOf = (k: string) => `locai:tai:local-listens:${k}:v1`;
-const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+// v6.8.8.13 s3 (Gate A1): through prefsStore.ts, so TIA Home reads the choice he made in a window (localStorage was the browser's alone).
 const listeners = new Set<(on: boolean) => void>();
 export const listensLabel = (p: Pick<LocalModelProfile, 'label'> = seatedLocalModel()) => `${p.label} listens when the words look unsure`;
 export const listensLine = 'When the transcriber is unsure of your words, she is given the recording of that turn as well. It stays on this Mac and is dropped when her reply ends.';
-export function localListensOn(key: string = seatedLocalModel().key): boolean { try { return store()?.getItem(keyOf(key)) === 'on'; } catch { return false; } }
+export function localListensOn(key: string = seatedLocalModel().key): boolean { try { return taiPrefGet(keyOf(key)) === 'on'; } catch { return false; } }
 export function setLocalListens(on: boolean, key: string = seatedLocalModel().key): void {
-  try { if (on) store()?.setItem(keyOf(key), 'on'); else store()?.removeItem(keyOf(key)); } catch { /* refused: stays off */ }
+  try { taiPrefSet(keyOf(key), on ? 'on' : null); } catch { /* refused: stays off */ }
   for (const l of [...listeners]) { try { l(on); } catch { /* a reader never breaks it */ } }
   void pushListens(on);
 }

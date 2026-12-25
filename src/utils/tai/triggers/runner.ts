@@ -2,7 +2,8 @@
 // The launcher keeps the schedule and the records (scripts/tai-store/triggers.mjs); TAI's dispatcher, consents and
 // capabilities live in this LocAI window, so a due run is long-polled from the launcher and executed here, one at a time,
 // as its own turn with origin `trigger:<id>` bound to that turn alone (origin/turnOrigin.ts). The dispatcher then:
-//   · keeps everything on this Mac unless the owner allowed egress for that trigger (zero egress by default);
+//   · keeps everything on this Mac unless the owner allowed egress for that trigger (zero egress by default): no cloud, and
+//     no web page opened, in LocAI Browser or his own (capabilities/policy.ts leavesMac);
 //   · refuses microphones, screen and camera for triggers; spend is impossible;
 //   · never approves unattended: a read the owner pre-approved for this trigger (exact arguments) may run; anything else
 //     that needs approval (send, delete, a create set to Ask) is filed here as a pending approval in TAI Activity.
@@ -15,6 +16,7 @@ import { triggerNeed } from '../standing/needs';
 import { pollHoldMs, whileOpen } from '../../launcherPool';
 import { dispatchCapability, currentCapabilitySnapshot, type ApprovalAnswer } from '../capabilities/dispatch';
 import { actionStatesFor } from '../capabilities/actionState';
+import { leavesMac } from '../capabilities/policy';
 import { bindTurnOrigin, closeTurnOrigin, type TurnOrigin } from '../origin/turnOrigin';
 import { approvalSummary } from '../origin/approvalSummary';
 import type { CalendarEvent } from '../senses/calendar';
@@ -56,7 +58,7 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
     pendingFiled++;
     return { approved: false, by: 'unattended (trigger): pending approval filed' };
   };
-  const origin: TurnOrigin = { kind: 'trigger', triggerId: trigger.id, name: trigger.name, allowCloud: trigger.allowEgress === true, approve: approve as never, validate: async c => { await api.validateTriggerRun(run.id, !!c && (c.residency !== 'this-mac' || c.method === 'cloud-lane')); } };
+  const origin: TurnOrigin = { kind: 'trigger', triggerId: trigger.id, name: trigger.name, allowCloud: trigger.allowEgress === true, approve: approve as never, validate: async (c, args) => { await api.validateTriggerRun(run.id, !!c && leavesMac(c, args)); } };
   bindTurnOrigin(turnId, origin);
   const actions = () => actionStatesFor(turnId).map(a => ({ capabilityId: a.capabilityId, title: a.title, state: a.state, ...(a.detail ? { detail: a.detail } : {}) }));
   try {
@@ -97,7 +99,12 @@ export async function executeTriggerRun(run: api.TriggerRun, trigger: api.TaiTri
     } else {
       const { capabilityId, args } = trigger.action;
       const r = await dispatch<unknown>({ id: capabilityId, args, requestedBy: 'system', turnId, why: `Trigger ${trigger.name}` });
-      if (r.status === 'ran') { const v = r.result?.value; text = typeof v === 'string' ? v.slice(0, 4000) : `${r.capability?.title ?? capabilityId} ran.`; headline = `${trigger.name}: ${r.capability?.title ?? capabilityId} ran.`; summary = headline; }
+      if (r.status === 'ran' && r.result?.evidence?.played === false) {
+        // It ran and nothing plays: said as that, never as done. With nothing allowed to leave this Mac, it looked in his library only.
+        const v = r.result.value as { notLookedUp?: boolean; searched?: boolean } | null;
+        status = 'failed'; summary = v?.notLookedUp ? 'It didn’t start from your Music library, and nothing was looked up online.' : v?.searched ? 'It didn’t start playing, so the app’s search was opened instead.' : 'It didn’t start playing.';
+        headline = `${trigger.name}: ${summary}`; text = headline;
+      } else if (r.status === 'ran') { const v = r.result?.value; text = typeof v === 'string' ? v.slice(0, 4000) : `${r.capability?.title ?? capabilityId} ran.`; headline = `${trigger.name}: ${r.capability?.title ?? capabilityId} ran.`; summary = headline; }
       else if (r.status === 'declined' && pendingFiled) { status = 'waiting-approval'; summary = `${r.capability?.title ?? capabilityId} is waiting for your approval in TIA Activity.`; headline = summary; text = summary; }
       else { status = r.status === 'failed' ? 'failed' : 'refused'; summary = r.reason; headline = `${trigger.name}: not done. ${r.reason}`.slice(0, 280); text = headline; }
     }

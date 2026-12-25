@@ -455,7 +455,7 @@ try {
   provesStatic({ claim: 'v688.gate_a.analyst', id: 'v688.a.no_paid_or_cloud_path_from_analyst', sourceRef: 'src/utils/tai/analyst/** imports' }, () => {
     const dir = join(process.cwd(), 'src/utils/tai/analyst');
     const CORE = new Set(['finding.ts', 'store.ts', 'verify.ts', 'cleanup.ts', 'packet.ts', 'wholeRead.ts', 'lookInto.ts', 'downtime.ts', 'runs.ts']);
-    const ALLOWED_CORE = /^(?:\.\/[a-zA-Z]+|\.\.\/browser\/webTables|\.\.\/\.\.\/modelDiscovery|\.\.\/\.\.\/researchFindings|\.\.\/\.\.\/idb|\.\.\/standing\/heartbeat|\.\.\/dateWords|\.\.\/\.\.\/modelNames)$/;   // v6.8.8.8 s7 Gate S: dateWords is pure (the one way she says a date); v6.8.8.12 s1: modelNames too (it imports nothing)
+    const ALLOWED_CORE = /^(?:\.\/[a-zA-Z]+|\.\.\/browser\/webTables|\.\.\/\.\.\/modelDiscovery|\.\.\/\.\.\/researchFindings|\.\.\/\.\.\/idb|\.\.\/macStore|\.\.\/standing\/heartbeat|\.\.\/dateWords|\.\.\/\.\.\/modelNames)$/;   // v6.8.8.8 s7 Gate S: dateWords is pure (the one way she says a date); v6.8.8.12 s1: modelNames too (it imports nothing); v6.8.8.13 s3 (rule 19): macStore, the launcher's store on this Mac where her findings are kept now
     const FORBIDDEN = /brains\/|\/router\/|cloud|geminiLive|xaiRealtime|qwenResponder|hubCommands|controls\/taiHub|providers?\b|requestUsage|openai|anthropic|deepAsk/i;
     const DEEP = ['../cloudPrefs', '../localModels', '../brains/deepSeat', '../brains/deepChoice', '../brains/localSeat', '../brains/localTurns', '../brains/pccAccount', '../scribe/minutesBrains', '../browser/queryWriter', './runs', './verify'];
     for (const file of readdirSync(dir).filter(f => f.endsWith('.ts'))) {
@@ -465,7 +465,7 @@ try {
       const typesOnly = new Set([...src.matchAll(/^import type [^;]*?from\s+'([^']+)'/gm)].map(m => m[1]));
       if (file === 'deepAsk.ts') { assert.deepEqual(specs.filter(s => !DEEP.includes(s)), [], 'the deep ask reaches its brains and nothing else'); continue; }
       for (const s of specs) {
-        if (!(file === 'live.ts' && (s === './deepAsk' || s === '../brains/paidBrain'))) assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}: no paid or cloud path from the analyst`);
+        if (!(file === 'live.ts' && (s === './deepAsk' || s === '../brains/paidBrain' || s === '../cloudPrefs' /* v6.8.8.13 s1: the Zero-egress reading, which only refuses */))) assert.ok(!FORBIDDEN.test(s), `${file} imports ${s}: no paid or cloud path from the analyst`);
         if (CORE.has(file) && !typesOnly.has(s)) assert.ok(ALLOWED_CORE.test(s), `${file} imports ${s}: the runner's core takes its model and reads as injected deps`);
       }
     }

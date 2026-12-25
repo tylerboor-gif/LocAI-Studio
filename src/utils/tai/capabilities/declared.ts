@@ -205,8 +205,11 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
   /* v6.8.8.8 s3 (Gate C2): play something he names, in Music from his library (Music's own scripting), else Music's search
      for it; Spotify: its search. She never says it is playing unless it is. (C3): a page or a search in his browser, http
      or https only. (C4, Ty 12-09: "I don't know if I need that for turning on a song or googling something"): opening an
-     app, media control, playing something named and a page or a search run On her own by default; a pill he set stands. */
-  { id: 'mac.media.play', title: 'Play something you name', description: 'Plays a song, album, artist or playlist you name from your Music library; if it is not there, or in Spotify, she opens the app\u2019s search for it and says so.', method: 'native-sense',
+     app, media control, playing something named and a page or a search run On her own by default; a pill he set stands.
+     v6.8.8.13 s1 (Gate 0.3): a page or a search in his browser sends his words out from there (`egress`), so with Zero-egress on it
+     does not run (dispatch.ts); it was declared as sending nothing. A play runs from his Music library and looks nothing up then
+     (mac/commands.ts). */
+  { id: 'mac.media.play', title: 'Play something you name', description: 'Plays a song, album, artist or playlist you name from your Music library; if it is not there, or in Spotify, she opens the app\u2019s search for it and says so. With Zero-egress on, your library only.', method: 'native-sense',
     binding: { app: 'senses', module: 'media', op: 'play', handler: 'mac.media.play' },
     inputs: { type: 'object', fields: [{ name: 'app', kind: 'enum', required: true, description: 'Which app.', choices: ['music', 'spotify'] }, { name: 'what', kind: 'string', required: true, description: 'What you named, as you said it.', maxChars: 120 }, { name: 'kind', kind: 'enum', required: true, description: 'What it is.', choices: ['artist', 'album', 'song', 'playlist', 'unsure'] }] },
     outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
@@ -214,7 +217,7 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
   { id: 'mac.browser.open', title: 'Open a page or a search', description: 'Opens a web page or a search in your default browser, or the one you name, when you ask. Web addresses only; she does not read the page back.', method: 'native-sense',
     binding: { app: 'senses', module: 'apps', op: 'openURL', handler: 'mac.browser.open' },
     inputs: { type: 'object', fields: [{ name: 'url', kind: 'string', required: true, description: 'The http or https address to open.', maxChars: 2000 }, { name: 'browser', kind: 'string', required: false, description: 'The browser you named.', maxChars: 80 }] },
-    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
+    outputs: { type: 'text', maxChars: 200 }, effect: 'create', residency: 'this-mac', egress: 'The address, or your search words, go to that site in your browser.', cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'native', app: 'senses', module: 'apps' }, consentFrom: { kind: 'none-needed' }, defaultChoice: 'free', switchFrom: 'capability' },
   /* v6.8.8.7 s4 (Gate C1): his timers, held by the launcher; LocAI's own (configure: free, no Activity row). */
   { id: 'timer.set', title: 'Set a timer', description: 'Sets a timer when you ask (up to five at once); at zero she rings and says so, and a notification shows if LocAI is closed.', method: 'host-rule',
@@ -248,10 +251,12 @@ export const DECLARED_CAPABILITIES: readonly DeclaredCapability[] = Object.freez
     binding: { handler: 'retrieval.weather' }, inputs: { type: 'object', fields: [{ name: 'latitude', kind: 'number', required: true, description: 'Latitude.' }, { name: 'longitude', kind: 'number', required: true, description: 'Longitude.' }] }, outputs: { type: 'text', maxChars: 1500 },
     effect: 'read', residency: 'network-service', egress: 'The coordinates you approve go to the weather service; nothing else from this conversation.', cost: { basis: 'free', ref: 'freeWeather.ts WEATHER_DISCLOSURE' }, modelCallable: false, verification: null, provenance: code,
     readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the weather approval card' }, switchFrom: 'capability' },
-  { id: 'retrieval.locai-source', title: 'Read LocAI’s own source', description: 'Searches, lists or reads LocAI’s source code on this Mac, read only.', method: 'conductor-retrieval',
-    binding: { handler: 'retrieval.locai-source' }, inputs: { type: 'object', fields: [{ name: 'tool', kind: 'enum', required: true, description: 'search, list or read', choices: ['locai_source_search', 'locai_source_list', 'locai_source_read'] }] }, outputs: { type: 'text', maxChars: 20000 },
+  /* v6.8.8.13 s5 (Gate A): her `locai_code` tool (senses/locaiCode.ts). Off until he turns it on. The one way she reads LocAI's source:
+     the older read by a match of his words, on a card every time, is gone (Gate Z.0.2; Ty, 12-25). */
+  { id: 'locai.code.read', title: "Read LocAI's source code", description: 'When you ask how LocAI works inside, she searches and reads its own source files on this Mac. Read only; never a secret, a hidden file or a package.', method: 'host-rule',
+    binding: { handler: 'locai.code.read' }, inputs: { type: 'object', fields: [{ name: 'action', kind: 'enum', required: true, description: 'search, outline or read_range', choices: ['search', 'outline', 'read_range'] }, { name: 'query', kind: 'string', required: false, description: 'A symbol or keywords.', maxChars: 160 }, { name: 'path', kind: 'string', required: false, description: 'A source file.', maxChars: 240 }, { name: 'from', kind: 'number', required: false, description: 'First line.' }, { name: 'to', kind: 'number', required: false, description: 'Last line.' }] }, outputs: { type: 'text', maxChars: 6000 },
     effect: 'read', residency: 'this-mac', egress: null, cost: { basis: 'free' }, modelCallable: false, verification: null, provenance: code,
-    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'card', card: 'the source-inspection approval card' }, switchFrom: 'capability' },
+    readinessFrom: { kind: 'always' }, consentFrom: { kind: 'none-needed' }, switchFrom: 'capability', /** off until he turns it on */ defaultOff: true },
   // v6.8.8.9 s7 (Q2): 'retrieval.governor-advice' left the conversation (it started on a word match); Decision Lab keeps the Governor.
   // v6.8.8.9 s9 (S9, Ty 12-18): it returns as a tool the deep brain may call (capabilities/governorAdvice.ts), never a word match,
   // behind its switch under Brains & Hub, off until he turns it on, with its evidence card as before.

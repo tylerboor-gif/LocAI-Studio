@@ -8,7 +8,7 @@
 //   · "Supplied" means supplied, not "relied on": a citation can point only at supplied text; whether the text supports
 //     a claim is a different question this record does not answer.
 //   · Coverage is phased: TAI (local and cloud), Chat and Projects itemize what they supplied; Hub steps and Roundtable
-//     seats get the broker-level record (sources by kind and size, not itemized). Legacy Compare is unsupported.
+//     seats get the broker-level record (sources by kind and size, not itemized).
 import { idbGetAll, idbPut, idbDelete, idbKeys } from '../idb';
 import { sha256Hex } from './sourceIdentity';
 
@@ -74,7 +74,6 @@ export const MODEL_SAW_COVERAGE: Readonly<Record<string, string>> = Object.freez
   Projects: 'itemized: every Project source, full / truncated / omitted / listed, with hashes',
   'Hub steps': 'kinds: sources by kind and size (not itemized yet)',
   'Roundtable seats': 'kinds: sources by kind and size (not itemized yet)',
-  'Legacy Compare': 'not supported',
 });
 
 const PREFIX = 'model-saw:';

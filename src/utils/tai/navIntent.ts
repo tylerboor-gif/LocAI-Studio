@@ -21,8 +21,8 @@ const NAMES: Record<GlobalDestinationId, string[]> = {
   generate: ['generate', 'generation', 'image generation', 'video generation'],
   interact: ['interact', 'chat', 'chats'],
   projects: ['projects', 'project', 'my projects'],
-  compare: ['compare', 'comparison', 'comparisons'],
-  roundtable: ['roundtable', 'round table', 'roundtables'],
+  // Compare is retired; asking for it by name opens the Roundtable that replaced it.
+  roundtable: ['roundtable', 'round table', 'roundtables', 'compare', 'comparison', 'comparisons'],
   hub: ['hub', 'the hub', 'mission control'],
   gallery: ['gallery', 'the gallery', 'my gallery', 'assets'],
   accounts: ['accounts', 'account', 'connections', 'settings'],

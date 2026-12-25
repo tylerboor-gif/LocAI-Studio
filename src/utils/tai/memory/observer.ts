@@ -26,11 +26,16 @@ export const SPOKEN_TURN_SETTLE_MS = 6000;
 
 export const LEARNING_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 
-type EndedTurn = EndedSession['turns'][number];
+type EndedTurn = EndedSession['turns'][number] & { /** her words came from LocAI's source: replaced as they are sent (`asKept`) */ fromCode?: true };
+/** v6.8.8.13 s5 (Gate A): an answer made from LocAI's own source is not kept word for word: the source is read live, a saved line of it goes stale, and
+ *  a brain that may not see the source would be told it from memory. What is kept is that he asked, and that she answered from it.
+ *  Put in last: her real words are what an echo of them, and a reply with no words at all, are told by. */
+export const CODE_ANSWER_KEPT = "Answered him from LocAI's own source code, read at that moment. It can be read again.";
+const asKept = ({ fromCode, ...t }: EndedTurn): EndedSession['turns'][number] => (fromCode ? { ...t, text: CODE_ANSWER_KEPT } : t);
 /** Each turn's delivered words, and whether a private source touched it (every turn, echoes included). */
 function endedTurns(s: TaiSessionV1): EndedTurn[] {
   const eff = effectiveRestrictions(s.turns);
-  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...((eff.get(t.id) ?? []).length || (t.role === 'assistant' && t.route?.desktopRead?.ok) /* v6.8.8.10 s2 (Gate A): what he copied or has open is data, never his statement */ ? { restricted: true } : {}), ...(unsure ? { unsure } : {}), ...(t.role === 'user' && keptInTurn(t.id) ? { kept: true as const } : {}) }; }).filter(t => t.text);
+  return s.turns.map(t => { const unsure = unsureOf(t); return { id: t.id, role: t.role, text: deliveredText(t).slice(0, 4000), ...(t.role === 'assistant' && t.paidSources?.includes('locaiCode') ? { fromCode: true as const } : {}), ...((eff.get(t.id) ?? []).length || (t.role === 'assistant' && t.route?.desktopRead?.ok) /* v6.8.8.10 s2 (Gate A): what he copied or has open is data, never his statement */ ? { restricted: true } : {}), ...(unsure ? { unsure } : {}), ...(t.role === 'user' && keptInTurn(t.id) ? { kept: true as const } : {}) }; }).filter(t => t.text);
 }
 /** v6.8.8.4 B1: why the voice layer was unsure of a turn of Ty's, from the turn's own record (appleSpeechAdapter sets it
  *  on voiceTiming); such a turn is not noticed on the Mac (noticer.mjs). Never from its words. */
@@ -53,7 +58,7 @@ export function echoTurnIds(turns: ReadonlyArray<Pick<EndedTurn, 'id' | 'role' |
 /** v6.8.8.9 s2 (C4): the replies of a session whose action was not done (rollingSummary.ts actionNotDone), by id. */
 export const notDoneIds = (s: TaiSessionV1): Set<string> => new Set(s.turns.filter(t => t.role === 'assistant' && actionNotDone(t.route)).map(t => t.id));
 export function endedSession(s: TaiSessionV1, turns: EndedTurn[] = endedTurns(s), leftOut: ReadonlySet<string> = leftOutOf(s, turns)): EndedSession {
-  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), ...(s.replay ? { replay: true as const } : {}), turns: turns.filter(t => !leftOut.has(t.id)) };   // S1: the noticer skips a replay by its mark
+  return { sessionId: s.sessionId, mode: s.mode, startedAt: s.startedAt ?? Date.now(), ...(s.replay ? { replay: true as const } : {}), turns: turns.filter(t => !leftOut.has(t.id)).map(asKept) };   // S1: the noticer skips a replay by its mark
 }
 
 export interface MemoryObserverDeps { learn?: typeof learnFromTurn; used?: typeof memoryUsed; correct?: typeof memoryCorrect; ended?: typeof memorySessionEnded; active?: typeof memorySessionActive;
@@ -99,7 +104,7 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
         // Decision J (Checkpoint A): the rolling summary made during the conversation is what gets saved, when it may be.
         const all = endedTurns(s), echo = echoTurnIds(all), leftOut = leftOutOf(s, all);   // C4: a not-done exchange is left out of the summary too
         echoStats.ended += echo.size;
-        const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all, undefined, leftOut);
+        const closed = endedSession(s, all, leftOut), rolling = summaryToSave(takeRollingSummary(), all.map(t => (t.fromCode ? { ...t, restricted: true } : t)), undefined, leftOut);   // nor a summary made over such an answer
         const session: EndedSession = rolling ? { ...closed, summary: rolling } : closed;
         /* v6.8.8.8 s1 (B1): no handover note is written from a conversation of the replay (its session's mark). The
            noticer is still told it ended: the launcher's replay window skips it and counts the skip. */

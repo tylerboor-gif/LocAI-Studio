@@ -98,7 +98,7 @@ proves({ ...C, id: ID('the_hybrids_name_and_a_sessions_own_name_follow_the_paid_
 proves({ ...C, id: ID('PAID_EGRESS_and_egressWords_say_where_deep_turns_go'), sourceRef: 'sessionProtocol.ts PAID_EGRESS, egressWords' }, () => {
   assert.deepEqual({ ...PAID_EGRESS }, { gemini: 'paid-gemini', anthropic: 'paid-anthropic' }); assert.equal(Object.isFrozen(PAID_EGRESS), true);
   assert.equal(egressWords('paid-gemini'), 'deep turns go to Google (Gemini)'); assert.equal(egressWords('paid-anthropic'), 'deep turns go to Anthropic (Claude)');
-  assert.equal(egressWords('google-live'), 'audio goes to Google'); assert.equal(egressWords('xai-realtime'), 'audio goes to xAI'); assert.equal(egressWords('none'), 'nothing leaves this Mac');
+  assert.equal(egressWords('google-live'), 'audio goes to Google'); assert.equal(egressWords('xai-realtime'), 'audio goes to xAI'); assert.equal(egressWords('openai-live'), 'audio goes to OpenAI'); assert.equal(egressWords('none'), 'nothing leaves this Mac');
   for (const e of ['paid-gemini', 'paid-anthropic'] as const) assert.doesNotMatch(egressWords(e), /xAI|audio/, 'a paid turn is never said to send audio or to xAI');
 });
 
@@ -162,10 +162,11 @@ proves({ ...C, id: ID('the_presentation_says_audio_stays_on_this_mac_for_paid_eg
   }
   assert.equal(taiSessionPresentation(live('google-live')).destination, 'Google'); assert.match(taiSessionPresentation(live('google-live')).privacy, /audio is sent to Google/);
   assert.equal(taiSessionPresentation(live('xai-realtime')).destination, 'xAI'); assert.match(taiSessionPresentation(live('xai-realtime')).privacy, /audio is sent to xAI/, 'real xAI audio still says so');
+  assert.equal(taiSessionPresentation(live('openai-live')).destination, 'OpenAI'); assert.match(taiSessionPresentation(live('openai-live')).privacy, /audio is sent to OpenAI/, 'v6.8.8.13 s5 (B2): GPT Live audio says so');
   assert.equal(taiSessionPresentation({ ...live('paid-gemini'), captureActive: false }).privacy.startsWith('Microphone on'), false, 'mic off: no microphone line');
-  // the dock's own line (TaiCompanion): a destination is named only for the two audio routes
+  // the dock's own line (TaiCompanion): a destination is named only for the three audio routes (v6.8.8.13 s5, rule 19: GPT Live)
   const src = readFileSync('src/components/tai/TaiCompanion.tsx', 'utf8'), at = src.indexOf('● Mic on${'), expr = src.slice(at, src.indexOf(": runtime.fixture", at));
-  assert.ok(at > 0, 'the dock\'s mic line is there'); assert.match(expr, /egress === 'google-live' \? ' · Google' : conversation\.session\.privacy\.egress === 'xai-realtime' \? ' · xAI' : ''/, 'Google for google-live, xAI for xai-realtime, nothing else');
+  assert.ok(at > 0, 'the dock\'s mic line is there'); assert.match(expr, /egress === 'google-live' \? ' · Google' : conversation\.session\.privacy\.egress === 'xai-realtime' \? ' · xAI' : conversation\.session\.privacy\.egress === 'openai-live' \? ' · OpenAI' : ''/, 'Google for google-live, xAI for xai-realtime, OpenAI for openai-live, nothing else');
   assert.doesNotMatch(expr, /paid-/, 'a paid hybrid\'s mic line names no destination');
 });
 

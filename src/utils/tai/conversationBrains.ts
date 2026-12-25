@@ -9,7 +9,7 @@ type TurnLike = { role?: string; source?: string; route?: { answeredBy?: string;
 /* v6.8.8.8 s7B (F7): who read a turn LocAI did. The label lives in brains/deepBrainNames.ts (v6.8.8.8 s9 Y1: the session
    protocol reads it, and that chain may import only the pure names module); it is re-exported here for the Turns tab. */
 export { whoReadLabel };
-const BY_SOURCE: Readonly<Record<string, string>> = { 'gemini-live': 'Gemini Live', 'xai-realtime': 'Grok Realtime', macgpt: 'MacGPT', 'apple-intelligence': 'Apple on device', get 'qwen-local'() { return seatedName(); } };
+const BY_SOURCE: Readonly<Record<string, string>> = { 'gemini-live': 'Gemini Live', 'xai-realtime': 'Grok Realtime', 'openai-live': 'GPT Live', macgpt: 'MacGPT', 'apple-intelligence': 'Apple on device', get 'qwen-local'() { return seatedName(); } };
 
 /** The brain that answered one reply, as a short label; null when the turn does not say (a user turn, a rehearsal line). */
 export function brainOfTurn(t: TurnLike): string | null {

@@ -1,15 +1,26 @@
 // v6.8.8.6 session 2 (Gate A8) — Today shows how a loop ended, why it is on the list, and what changed since Ty last opened it.
 // The real TaiToday on a fake launcher (the real merge of loops by id; the time Ty last opened Today kept as `todaySeenAt`).
-// Timestamps are relative to the clock the page reads, never to a calendar date. $0, no model, no network.
+// The page reads the test's own clock, a fixed local afternoon that moves forward, so "today" and the hours before it are
+// the same at any time of day this runs. $0, no model, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createRoot } from 'react-dom/client';
 import { act } from 'react';
-import { TaiToday } from '../../src/components/TaiToday';
-import { setStandingTransportForTests, type OpenLoop, type StandingState } from '../../src/utils/tai/standing/client';
-import { loopWhy } from '../../src/utils/tai/standing/board';
-import { mergeLoops } from '../../scripts/tai-standing/state.mjs';
+import type { OpenLoop, StandingState } from '../../src/utils/tai/standing/client';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
+
+// The test's clock, set before any app module is loaded (hence the imports below): 15:00 local on one constant day.
+const RealDate = Date, startedAt = performance.now();
+const START = new RealDate(2026, 5, 17, 15, 0, 0, 0).getTime();
+const testNow = () => START + Math.floor(performance.now() - startedAt);
+globalThis.Date = class extends RealDate {
+  constructor(...a: unknown[]) { if (a.length) super(...(a as [number])); else super(testNow()); }
+  static now() { return testNow(); }
+} as DateConstructor;
+const { TaiToday } = await import('../../src/components/TaiToday');
+const { setStandingTransportForTests } = await import('../../src/utils/tai/standing/client');
+const { loopWhy } = await import('../../src/utils/tai/standing/board');
+const { mergeLoops } = await import('../../scripts/tai-standing/state.mjs');
 
 const domWindow = document.defaultView!;
 Object.assign(globalThis, { HTMLElement: domWindow.HTMLElement, Element: domWindow.Element, Node: domWindow.Node });

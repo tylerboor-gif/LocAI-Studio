@@ -28,7 +28,7 @@ await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs
 /* ── one model, one writing task ── */
 const seen = Date.parse('2026-12-20T12:00:00Z');
 const opus = { provider: 'anthropic', model: 'claude-opus-9-9', firstSeenAt: seen, label: 'Claude Opus 9.9' };
-const astra = { provider: 'openai', model: 'gpt-6.3-astra', firstSeenAt: seen, label: 'GPT-6.3 Astra' };
+const astra = { provider: 'openai', model: 'gpt-6.9-astra', firstSeenAt: seen, label: 'GPT-6.9 Astra' };
 const briefOf = (r: ReturnType<typeof integrationJob>) => r.files![0].text!;
 
 proves({ claim, id: ID('i1.one_model_is_asked_and_briefed_as_one_writing_task'), evidence: 'production-behavior', sourceRef: 'modelIntake.integrationJob + integrationBrief' }, () => {

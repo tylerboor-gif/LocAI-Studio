@@ -15,7 +15,7 @@ import type { ProviderKey } from '../types';
 import { exactContractFor } from '../data/exactModelContracts';
 import { geminiExact } from '../data/geminiArgonContract';
 
-export type ContractSurface = 'interact' | 'projects' | 'roundtable' | 'hub' | 'squad' | 'compare';
+export type ContractSurface = 'interact' | 'projects' | 'roundtable' | 'hub' | 'squad';
 export type OutputCapMode = 'required' | 'optional' | 'provider-managed' | 'unsupported';
 export type ThinkingMode = 'adaptive' | 'budget' | 'off';
 
@@ -70,6 +70,18 @@ export function outputCapFor(provider: Provider, model: string): OutputCapPolicy
     return { mode: 'optional', wireName: 'max_tokens', nativeDefault: 'omit' };
   }
   return { mode: 'optional', wireName: 'max_tokens', nativeDefault: 'omit' };
+}
+
+/* v6.8.8.13 s2 (C3): the output cap a Claude chat sends when nobody chose one. Claude needs a cap on every request, and its
+   thinking counts toward it, so one 8,192 for every effort cut answers off mid-sentence once thinking had used 5,000 or 6,000.
+   Anthropic's guidance for the 5.6 models: more room as effort rises. A cap is a limit, not a price: only what is written is billed. */
+const CLAUDE_CHAT_CAP = { standard: 16_384, high: 32_768, deepest: 64_000 } as const;
+const CHAT_SURFACES: ReadonlySet<ContractSurface> = new Set(['interact', 'projects', 'roundtable']);
+export function claudeChatCap(model: string, effort: Effort | undefined, thinkingMode?: ThinkingMode): number {
+  const wanted = thinkingMode === 'off' ? CLAUDE_CHAT_CAP.standard
+    : effort === 'extra' || effort === 'max' ? CLAUDE_CHAT_CAP.deepest
+      : effort === 'high' ? CLAUDE_CHAT_CAP.high : CLAUDE_CHAT_CAP.standard;
+  return Math.min(wanted, exactContractFor('anthropic', model)?.maxOutput ?? CLAUDE_CHAT_CAP.deepest);
 }
 
 export function resolveOutputTokens(
@@ -148,7 +160,10 @@ export function resolveModelContract(input: {
     thinkingMode: thinkingMode === 'off' ? 'off' : thinkingMode === 'adaptive' ? 'adaptive' : undefined,
   });
 
-  let output = resolveOutputTokens(provider, model, requested.maxTokens, requested.surfaceAllowance);
+  const chose = typeof requested.maxTokens === 'number' && requested.maxTokens > 0;
+  let output = provider === 'anthropic' && !chose && surface && CHAT_SURFACES.has(surface)
+    ? { send: claudeChatCap(model, cfg.effort, thinkingMode), omitted: false, derivedFrom: 'effort-aware' }
+    : resolveOutputTokens(provider, model, requested.maxTokens, requested.surfaceAllowance);
   let thinkingBudget = 0;
   if (thinking.style === 'budget' && thinkingMode !== 'off') {
     const raw = (cfg.effort && cfg.effort !== 'none')

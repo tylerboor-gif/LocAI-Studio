@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { desktopClipboardRefusal, desktopWebUrl, desktopLine, desktopReadBudget, desktopConfirmedAfter, DESKTOP_BROWSERS, DESKTOP_FINDER_ID } from '../../scripts/tai-native/desktop-bridge.mjs';
+import { desktopClipboardRefusal, desktopWebUrl, desktopLine, desktopReadBudget, desktopConfirmedAfter, desktopIsOwnTab, desktopNextPage, DESKTOP_BROWSERS, DESKTOP_FINDER_ID } from '../../scripts/tai-native/desktop-bridge.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 const INPUTS = ['4111 1111 1111 1111', '482913', '1234', '123', '123456789', 'your code is 482913', 'Verification: 5521', 'sk-proj-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwx',
@@ -16,6 +16,14 @@ const INPUTS = ['4111 1111 1111 1111', '482913', '1234', '123', '123456789', 'yo
   'password: hunter2x', 'Secret = abcd1234', 'The meeting moved to Thursday at three.', 'the task-runner', 'meeting at 1530 in room 12', '', '   ', 'skeleton-key-of-the-tower',
   `The postal code is 12345. ${'Plain words here. '.repeat(10)}`, 'https://example.com/a?b=1', '  HTTP://example.com  ', 'file:///Users/x/a.txt', 'chrome://settings', 'javascript:alert(1)',
   'data:text/html,hi', 'https://a b.com', `https://${'a'.repeat(2000)}`, `a\n\tb   c${'x'.repeat(400)}`, 'tab\tseparated\nlines'];
+// v6.8.8.13 s1 (A2): LocAI's own page, and the page behind it
+const PORTS = ['', '5173', '3000', 'x.*'];
+const ADDRESSES = ['http://localhost', 'http://localhost/', 'http://localhost:5173/tai', 'https://localhost:8443', 'http://127.0.0.1', 'http://127.0.0.1:8081/a?b=1', 'http://[::1]', 'http://[::1]:5173/x', 'HTTP://LOCALHOST:5173/', 'https://127.0.0.1#a',
+  '  http://localhost?q=1  ', 'http://localhost.evil.com', 'http://127.0.0.1.evil.com', 'http://evil.com/localhost', 'http://localhost@evil.com', 'http://localhost:abc/', 'http://127.0.0.10/', 'ftp://localhost/', 'chrome://settings', 'about:blank',
+  '', '   ', 'https://example.com/?u=http://localhost'];
+const LOCAI = 'http://localhost:5173/\tLocAI Studio', REAL = 'https://example.com/tides\tTide\ttimes\tfor the week';
+const PAGES = ['', '\n\n', LOCAI, `${LOCAI}\nhttp://127.0.0.1:8081/\tLocAI`, `${REAL}\n${LOCAI}`, `${LOCAI}\n${REAL}\nhttps://example.org/\tSecond`, `${LOCAI}\nchrome://newtab/\tNew Tab\nabout:blank\t\n\t\n${REAL}`,
+  'chrome://settings\tSettings', 'https://example.com', `http://localhost.evil.com/\tNot LocAI\n${REAL}`, '  https://example.com/x  \t  Spaced   title  ', `https://example.com/\t${'x'.repeat(400)}`];
 const C = { claim: undefined as never };
 const opts = { ...C, id: 'v68810.s2.gate_a.swift_desktop_rules_equal_the_js', evidence: 'artifact' as const, sourceRef: 'Senses/DesktopBridgeRules.swift desktopClipboardRefusal / desktopWebUrl / desktopLine vs desktop-bridge.mjs (tests/support/desktop-bridge-rules/main.swift)' };
 const tool = findSwiftc();
@@ -46,6 +54,15 @@ else {
       const grant = JSON.parse(r2.stdout) as { budget: unknown[]; after: string[][] };
       budget.forEach((c, i) => assert.deepEqual(grant.budget[i], desktopReadBudget(c.app, c.confirmed, c.firstGrant), `budget ${JSON.stringify(c)}`));
       after.forEach((c, i) => assert.deepEqual(grant.after[i], desktopConfirmedAfter(c.confirmed, c.app, c), `after ${JSON.stringify(c)}`));
+      writeFileSync(cases, JSON.stringify({ own: ADDRESSES, pages: PAGES, ports: PORTS }));
+      const r3 = spawnSync(exe, [cases], { encoding: 'utf8', timeout: 60000 });
+      assert.equal(r3.status, 0, r3.stderr);
+      const byPort = JSON.parse(r3.stdout) as Array<{ own: boolean[]; pages: unknown[] }>;
+      PORTS.forEach((port, n) => {
+        ADDRESSES.forEach((u, i) => assert.equal(byPort[n]!.own[i], desktopIsOwnTab(u, port), `own tab ${JSON.stringify(u)} on port "${port}"`));
+        PAGES.forEach((l, i) => assert.deepEqual(byPort[n]!.pages[i], desktopNextPage(l, port), `next page of ${JSON.stringify(l).slice(0, 80)} on port "${port}"`));
+      });
+      assert.equal(desktopIsOwnTab('http://localhost:3000/', '5173'), false, 'another page of his own on this Mac is a page like any other'); assert.equal(desktopIsOwnTab('http://localhost:3000/'), true, 'with no port said, any');
     });
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }

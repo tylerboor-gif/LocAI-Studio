@@ -62,14 +62,14 @@ await provesAsync({ claim: 'estimate.spend_policy_propagates', id: 'v6668.gem.bu
 await provesAsync({ claim: 'estimate.spend_policy_propagates', id: 'v6668.gem.network_still_retries', evidence: 'wire-request', sourceRef: 'geminiGenerate bounded network retry' }, async () => {
   calls = []; mode = 'network';
   let err: unknown;
-  try { await run('gemini-3.7-flash', false, undefined, 'compare'); } catch (e) { err = e; }
+  try { await run('gemini-3.7-flash', false, undefined, 'interact'); } catch (e) { err = e; }
   mode = 'ok';
   assert.ok(calls.length > 1, `a genuine network failure still exercises the bounded retry (${calls.length} attempts)`);
   assert.ok(calls.length <= 10, 'bounded');
   assert.match(String((err as Error)?.message), /could not be reached/, 'and is reported as a transport failure');
 });
 
-await provesAsync({claim:'hub.recovery.bounded_attempts',id:'resume.gemini_hub_no_hidden_retries',evidence:['production-callsite','wire-request','production-behavior'],sourceRef:'actual geminiGenerate Hub trace → exactly one native fetch per scheduler attempt; normal Compare retry remains'},async()=>{
+await provesAsync({claim:'hub.recovery.bounded_attempts',id:'resume.gemini_hub_no_hidden_retries',evidence:['production-callsite','wire-request','production-behavior'],sourceRef:'actual geminiGenerate Hub trace → exactly one native fetch per scheduler attempt; a normal Interact request still retries'},async()=>{
  calls=[];mode='network';try{await assert.rejects(run('gemini-3.7-flash',false),/could not be reached/);assert.equal(calls.length,1);assert.ok(calls[0].includes('gemini-3.7-flash'),'previous overload mark cannot replace the approved Hub model');}finally{mode='ok';}
 });
 

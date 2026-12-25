@@ -8,8 +8,9 @@
 // endpoints are prohibited whatever their method. Reads, including long-poll waits, change nothing.
 export interface LauncherCall { method: string; path: string }
 
-/** Local, non-sending writes the app makes on its own while TAI keeps a voice ready (ids and state words only). */
-export const BENIGN_LAUNCHER_WRITES: readonly string[] = ['/tai/pocket/trace', '/tai/pocket/settings'];
+/** Local, non-sending writes the app makes on its own: while TAI keeps a voice ready (ids and state words only), and v6.8.8.13 s4 as this
+ *  window asks for the ticket of its own line to the launcher (TIA Link, loopback only; nothing of his is in it). */
+export const BENIGN_LAUNCHER_WRITES: readonly string[] = ['/tai/pocket/trace', '/tai/pocket/settings', '/tai/link/ticket'];
 
 /** Provider or spend endpoints — never allowed here, whatever the method. */
 const PROVIDER = /^\/(?:providers?|proxy|openai|anthropic|xai|gemini|alibaba|spend)\b/i;

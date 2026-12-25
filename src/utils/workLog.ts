@@ -139,43 +139,6 @@ export function summarise(args: Record<string, unknown>, limit = 160): string {
 let activeTurn: string | undefined;
 export function setActiveTurn(id: string | undefined): void { activeTurn = id; }
 
-/**
- * ⚠️ v5.3.0 — ONE CURSOR PER STREAM.
- *
- * `activeTurn` and `activeLen` are module singletons, which assumes one writer
- * at a time. Compare has FIVE streams in flight and therefore opted out of
- * reporting length entirely — which is why every Compare row records at_len 0
- * and the disclosure strip cannot place a row against the text. Roundtable gets
- * away with it only because its seats are sequential. The Hub's parallel
- * sub-agents have exactly Compare's shape.
- *
- * A cursor is a handle, not a global. `logWork` reads the cursor it is given and
- * falls back to the module default when it is not — which is what keeps every
- * single-stream caller (Chat, Roundtable, Projects) working unchanged. The two
- * functions above keep their current meaning and drive that default.
- */
-export interface TurnCursor {
-  readonly id: string;
-  /** Report how far this stream's reply has grown. See `at_len`. */
-  setLen(n: number): void;
-  /** This stream is finished; later rows must not staple themselves to it. */
-  end(): void;
-}
-
-export function openTurn(id: string): TurnCursor {
-  let len = 0;
-  let live = true;
-  return {
-    id,
-    setLen(n) { if (live) len = n; },
-    end() { live = false; },
-    // Read by `logWork` below. Not on the public shape: callers report, the
-    // log reads.
-    get _len() { return len; },
-    get _live() { return live; },
-  } as TurnCursor & { _len: number; _live: boolean };
-}
-
 /** The length of the reply currently being streamed. See `at_len`. */
 let activeLen = 0;
 export function setActiveLen(n: number): void { activeLen = n; }
@@ -187,24 +150,10 @@ export function logWork(
   e: Omit<WorkLogEntry, 'id' | 'at'> & {
     id?: string;
     at?: number;
-    /** v5.3.0 — the stream this row belongs to. Omit for single-stream
-     *  surfaces, which keep using the module cursor. */
-    cursor?: TurnCursor;
   },
 ): string {
   const id = e.id ?? `wl-${Date.now().toString(36)}-${(seq++).toString(36)}`;
-  /* v5.3.0 — the given cursor wins; the module cursor is the fallback. A cursor
-     that has ended still names its turn (the row belongs to it) but stops
-     advancing, so a tool that resolves late cannot claim a position in a reply
-     that has since grown. */
-  const cur = e.cursor as (TurnCursor & { _len: number }) | undefined;
-  const { cursor: _drop, ...rest } = e;
-  void _drop;
-  const entry: WorkLogEntry = {
-    turn: cur ? cur.id : activeTurn,
-    at_len: cur ? cur._len : activeLen,
-    ...rest, id, at: e.at ?? Date.now(),
-  };
+  const entry: WorkLogEntry = { turn: activeTurn, at_len: activeLen, ...e, id, at: e.at ?? Date.now() };
   entries = [entry, ...entries].slice(0, MAX_ENTRIES);
   notify();
   return id;

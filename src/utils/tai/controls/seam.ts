@@ -56,3 +56,16 @@ export interface HubVoice { say(text: string): Promise<boolean>; conversation():
 let voice: HubVoice | null = null;
 export function setHubVoice(v: HubVoice | null): () => void { voice = v; return () => { if (voice === v) voice = null; }; }
 export const hubVoice = (): HubVoice | null => voice;
+
+/** v6.8.8.13 s4 (Gate B2): what TIA Link asks of the Hub's own page: its result cards, his answer to one, and a finished page to look at.
+ *  Registered with the rest (hostApp.ts); without the Hub's engine there is none. */
+export interface HubLinkDesk {
+  cards(): import('../../hubReviewCard').ReviewCard[]; subscribe(f: () => void): () => void;
+  verdict(a: { jobId: string; artifactId: string; revision: number; contentHash: string; action: string; note?: string; remote?: boolean }): Promise<{ ok: boolean; code?: string; reason?: string }>;
+  open(a: { jobId: string; artifactId: string; revision: number; contentHash: string }): Promise<{ html: string; title: string } | { reason: string }>;
+}
+let desk: HubLinkDesk | null = null;
+const deskListeners = new Set<() => void>();
+export function setHubLinkDesk(d: HubLinkDesk | null): () => void { desk = d; for (const f of [...deskListeners]) f(); return () => { if (desk === d) { desk = null; for (const f of [...deskListeners]) f(); } }; }
+export const hubLinkDesk = (): HubLinkDesk | null => desk;
+export const subscribeHubLinkDesk = (f: () => void) => { deskListeners.add(f); return () => { deskListeners.delete(f); }; };

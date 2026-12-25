@@ -10,7 +10,7 @@ import { exactContractFor, contractsMissingFrom } from './data/exactModelContrac
  * screenshot Ty sent back. `scripts/check-version.mjs` now fails the build if
  * they disagree, because "remember to update both" is not a mechanism.
  */
-export const APP_VERSION = '6.8.8.12';
+export const APP_VERSION = '6.8.8.13';
 
 /** Forge and unComfy are both local image generation, so they share one saved-
  *  prompt shelf rather than four separate ones. Legacy prompts saved under
@@ -63,6 +63,8 @@ export interface HistoryEntry {
   timestamp: number;
   /** Gallery organization override; original generation timestamp stays immutable. */
   displayTimestamp?: number;
+  /** On the Recent list only: the Gallery has no record of this entry yet, so the list may be its only copy. */
+  archivePending?: true;
   /* ⚠️ v5.1.7.3 — OPTIONAL, because the archive does not guarantee it.
    * It was declared required while records written before the field existed
    * simply lack it, so every reader was compiled against a promise the spine
@@ -109,10 +111,9 @@ export interface HistoryEntry {
    *  referenceCollectionId (a voice can be picked directly on Text → Video /
    *  Image → Video without any reference selected — build plan D19). */
   voiceIds?: string[];
-  /** v3.11: one Compare run — the clips or images produced from a single prompt
-   *  across providers share this, so a run can be reassembled from the archive
-   *  the way a seed lab grid can. MUST also be added to offloadEntry's meta
-   *  whitelist and to the smoke test's round-trip fields. */
+  /** One run of the retired Compare space: the clips or images made from a single
+   *  prompt across providers share this. Nothing writes it now; it stays so those
+   *  pictures keep their grouping in the Gallery, an export and an import. */
   compareId?: string;
   /** Which provider's pane this came from */
   compareRole?: string;

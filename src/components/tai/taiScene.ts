@@ -42,13 +42,16 @@ export function __resetChangesPlaceForTests(towards: [number, number, number] | 
  *  resting colour; it was #7fe3ff). Nearest of her own colours: the Generate cluster #ff66b8 and scribing's rose #f094d1. */
 export const OPEN_COLOR: Readonly<Record<OpenNodeKind, readonly [number, number, number]>> = { ideas: [1, 0.78, 0.42], changes: [1, 0x4f / 255, 0xa3 / 255] };
 /** v6.8.8.11 s2 (Gate A): every marked neuron's colour, the background work's included. */
-const NODE_COLOR: Readonly<Record<NodeKind, readonly [number, number, number]>> = { ...OPEN_COLOR, ...BACKGROUND_COLOR, thought: [0.72, 0.52, 1] };
+const NODE_COLOR: Readonly<Record<NodeKind, readonly [number, number, number]>> = { ...OPEN_COLOR, ...BACKGROUND_COLOR, thought: [0.72, 0.52, 1],
+  /* v6.8.8.13 Gate Z.0.1: what was said while LocAI was closed: lime, the one part of the wheel no other neuron, look or lobe has. */ away: [0.52, 0.9, 0.08] };
 /* v6.8.8.11 s5 (Gate A, Ty 12-22): her thinking. Its neuron is violet; while thinking arrives, light runs home to it along a few
    real pathways of the network, cyan far out and violet at the neuron. Reduced motion: the pathways are lit and nothing runs. */
 const THOUGHT_NEAR: readonly [number, number, number] = [0.5, 0.08, 1], THOUGHT_FAR: readonly [number, number, number] = [0.02, 0.62, 1];
 /** Where she turns the Thought neuron as thinking begins (towards him, up and to the side, clear of her core), and for how long. */
 const THOUGHT_FACE: readonly [number, number, number] = [0.66, 0.34, 0.67], THOUGHT_FACE_S = 1.8;
 const THOUGHT_CLUSTER: TaiClusterId = 'interact', THOUGHT_REACH = 5, THOUGHT_PATHS = 4, THOUGHT_PULSE_EVERY_S = 0.3;
+/** v6.8.8.13 Gate Z.0.1: the lobe on her left that faces him at rest (the Roundtable's, tried first, sits behind her). */
+const AWAY_CLUSTER: TaiClusterId = 'projects';
 
 export interface TaiHover { cluster: string; role: string; x: number; y: number }
 export interface TaiStats { frames: number; firstFrame: boolean; focus: string | null; volatility: number; reducedMotion: boolean; fps: number; quality: TaiQuality; energy: number; arcs: number; pulses: number; bloom: boolean; nodes: number }
@@ -138,7 +141,7 @@ export class TaiScene {
   private idle = 0; private mx = -999; private my = -999; private hovered = -1; private lastHover = -2; private pointerIntent = false;
   /** v6.8.8.2 U3: the real neuron that stands for her ideas (upper right); v6.8.8.6 V2: and the one for changes (placed at
    *  random, never near it). Each with the change it last signalled. */
-  private openIdx: Record<NodeKind, number> = { ideas: -1, changes: -1, dreaming: -1, 'checkup-running': -1, 'handover-note': -1, thought: -1 }; private openRev: Record<NodeKind, number> = { ideas: 0, changes: 0, dreaming: 0, 'checkup-running': 0, 'handover-note': 0, thought: 0 };
+  private openIdx: Record<NodeKind, number> = { ideas: -1, changes: -1, dreaming: -1, 'checkup-running': -1, 'handover-note': -1, away: -1, thought: -1 }; private openRev: Record<NodeKind, number> = { ideas: 0, changes: 0, dreaming: 0, 'checkup-running': 0, 'handover-note': 0, away: 0, thought: 0 };
   private acc = 0; private arcAcc = 0; private misAcc = 0; private time = 0;
   private frames = 0; private broken = false; private disposed = false;
   private raf = 0; private last = 0; /** when a frame was last drawn (under reduced motion most are not) */ private lastDrawn = 0; private active = false; private dirty = true;
@@ -210,6 +213,7 @@ export class TaiScene {
     const taken = [this.openIdx.ideas, this.openIdx.changes];
     for (const k of WORK_NODE_KINDS) taken.push(this.openIdx[k] = pickBackgroundNode(g, clusterIndex(BACKGROUND_CLUSTER[k]), taken));
     this.openIdx.thought = pickBackgroundNode(g, clusterIndex(THOUGHT_CLUSTER), taken); this.layThoughtPaths(g);
+    this.openIdx.away = pickBackgroundNode(g, clusterIndex(AWAY_CLUSTER), [...taken, this.openIdx.thought]);   // Gate Z.0.1: last, so it moves none of the others
     this.noteHome = this.openIdx['handover-note'] >= 0 ? hopDistances(g, this.openIdx['handover-note']) : null;
     this.dpos = new Float32Array(g.pos); this.calm = new Float32Array(g.pos); this.marked = new Uint8Array(N); this.hl = new Float32Array(N); this.fl = new Float32Array(N);
     this.high = new Float32Array(N); this.lift = new Float32Array(N); this.depth = new Float32Array(N); this.sx = new Float32Array(N); this.sy = new Float32Array(N);

@@ -73,6 +73,8 @@ import { approvalScopeFor, providerName, registryKeyFor } from '../utils/provide
 import { SPACE_TINT } from '../spaces';
 import { ApprovalHost } from './ApprovalHost';
 import { snapToolFlags } from '../utils/railFor';
+import { takeInterruptedUsage } from '../utils/inferenceBroker';
+import { usageSpendTruth } from '../utils/hubSpendTruth';
 import { DEFAULT_TOOL_ROUNDS, type ToolId } from '../utils/toolCapabilities';
 import { TurnBudgetSection } from './TurnBudgetSection';
 import { WorkLogPanel } from './WorkLogPanel';
@@ -156,6 +158,8 @@ export interface SendArgs {
    *  falls back to exactly what it used to hardcode. */
   temperature?: number;
   maxTokens?: number;
+  /** v6.8.8.13 s2 (C3): the contract chose `maxTokens`, not the owner; under a strict ceiling it may shrink to fit. */
+  capIsDefault?: boolean;
   /** Content is a string, or an OpenAI-style parts array when a turn carries an
    *  image. Every provider behind makeOpenAiCompatSender accepts both. */
   messages: Array<{
@@ -204,6 +208,9 @@ export interface SendArgs {
   imageGeneration?: boolean;
   googleSearch?: boolean;
   codeExecution?: boolean;
+  /* v6.8.8.13 s2 (Gate B): the rest of the registry's switches. The workspace has spread them all since v5.5.0.2; the senders
+     read them through modelRequestOptions.ts `hostedToolOptions`, never by a list of their own. */
+  browserUse?: boolean; applyPatch?: boolean; hostedShell?: boolean; skills?: boolean; skillIds?: string; fileSearchStore?: string;
 }
 
 interface Props {
@@ -706,6 +713,31 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
     stoppedRef.current = false;   // v5.3.2.1 — a new turn is not a stopped one
     abortRef.current = controller;
     let acc = '';
+    // Boxed, not a bare `let`: the write happens inside bookUsage, which TypeScript's flow analysis cannot see, so a bare local
+    // would be narrowed to `null` at the read site below.
+    const turnUsage: { u: { inputTokens: number; outputTokens: number; cost: number; receipt?: import('../utils/requestTrace').UsageReceipt } | null } = { u: null };
+    const bookUsage = (u: NonNullable<typeof turnUsage.u>) => {
+      // v6.2 — a visible Project turn may contain multiple paid provider
+      // requests (file/tool continuations). The global/session ledgers are
+      // updated per request below; the assistant message must show the SAME
+      // aggregate truth instead of overwriting itself with the final hop.
+      turnUsage.u = turnUsage.u
+        ? {
+          inputTokens: turnUsage.u.inputTokens + u.inputTokens,
+          outputTokens: turnUsage.u.outputTokens + u.outputTokens,
+          cost: turnUsage.u.cost + u.cost,
+          receipt: combineBillingReceipts([turnUsage.u.receipt,u.receipt].filter((r): r is import('../utils/requestTrace').UsageReceipt=>!!r)),
+        }
+        : { ...u };
+      /* v6.4 (D) — the Project's durable ledger, written through the store's
+         functional updater: a turn with several paid hops used to read one
+         stale `project.spend` per hop and keep only the last. The ledger row
+         carries the Project and the model that actually ran. */
+      onSpend?.(u.cost, { projectId: project.id, model: turnModel, taskId: turnId, taskClass: 'project-turn', receipt: u.receipt });
+      setProjects(prev => prev.map(p => p.id === project.id
+        ? { ...addProjectSpend(p, turnProvider, turnModel, u.cost), updatedAt: Date.now() } : p));
+    };
+    const usageOnMessage = () => (turnUsage.u ? { inputTokens: turnUsage.u.inputTokens, outputTokens: turnUsage.u.outputTokens, cost: turnUsage.u.cost, receipt:turnUsage.u.receipt } : {});
     try {
       /* v5.5.1 — the hosted patch tool is a write; the builder switch governs it
          like the function-shaped writers. Folded into the flags before the spread
@@ -741,11 +773,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
       setActiveTurn(turnId);
       setActiveLen(0);
       setLiveTurn(turnId);
-      // Boxed, not a bare `let`: the write happens inside the onUsage callback,
-      // which TypeScript's flow analysis cannot see, so a bare local would be
-      // narrowed to `null` at the read site below.
       let completedWarning='';
-      const turnUsage: { u: { inputTokens: number; outputTokens: number; cost: number; receipt?: import('../utils/requestTrace').UsageReceipt } | null } = { u: null };
       /* Appended to the system prompt rather than injected as a message: it is
          context about the project, not a turn anyone took, and a fake turn in
          the transcript would be indistinguishable from something the user said. */
@@ -784,7 +812,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
         // v6.7 — stable local identity: earlier ASSISTANT messages are identified by their committed `turnId`; this turn commits as `turnId`.
         identity: { conversationKey: chat.id, turnIds: wireSlice.map(m => (m.role === 'assistant' ? (m as { turnId?: string }).turnId : undefined)), newTurnId: turnId },
         temperature,
-        maxTokens,
+        maxTokens, capIsDefault: true,
         // v5.3.2.2 — see the note on SendArgs.
         reasoningEffort: effort,
         thinkingMode,
@@ -945,29 +973,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
           generatedImages.push(uri);
           setStreamingImages(prev => [...prev, uri]);
         },
-        onUsage: (u) => {
-          // v6.2 — a visible Project turn may contain multiple paid provider
-          // requests (file/tool continuations). The global/session ledgers are
-          // updated per request below; the assistant message must show the SAME
-          // aggregate truth instead of overwriting itself with the final hop.
-          turnUsage.u = turnUsage.u
-            ? {
-              inputTokens: turnUsage.u.inputTokens + u.inputTokens,
-              outputTokens: turnUsage.u.outputTokens + u.outputTokens,
-              cost: turnUsage.u.cost + u.cost,
-              receipt: combineBillingReceipts([turnUsage.u.receipt,u.receipt].filter((r): r is import('../utils/requestTrace').UsageReceipt=>!!r)),
-            }
-            : { ...u };
-          {
-            /* v6.4 (D) — the Project's durable ledger, written through the store's
-               functional updater: a turn with several paid hops used to read one
-               stale `project.spend` per hop and keep only the last. The ledger row
-               carries the Project and the model that actually ran. */
-            onSpend?.(u.cost, { projectId: project.id, model: turnModel, taskId: turnId, taskClass: 'project-turn', receipt: u.receipt });
-            setProjects(prev => prev.map(p => p.id === project.id
-              ? { ...addProjectSpend(p, turnProvider, turnModel, u.cost), updatedAt: Date.now() } : p));
-          }
-        },
+        onUsage: bookUsage,
         signal: controller.signal,
         /* ⚠️ v5.5.0.2 — SPREAD, NEVER ENUMERATE. THE THIRD TIME THIS BIT US.
            Seven flags were typed out here and `applyPatch`, `toolSearch`,
@@ -996,7 +1002,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
         // v5.0.7 — the figures live ON the message now, like Chat. A single
         // "last N in / N out" header line was one turn of truth for a whole
         // transcript.
-        ...(turnUsage.u ? { inputTokens: turnUsage.u.inputTokens, outputTokens: turnUsage.u.outputTokens, cost: turnUsage.u.cost, receipt:turnUsage.u.receipt } : {}),
+        ...usageOnMessage(),
         ...(completedWarning?{deliveryWarning:completedWarning}:{}),
         elapsedMs: Math.round(performance.now() - turnStartedAt),
         ...(generatedImages.length ? { generatedImages: [...generatedImages] } : {}),
@@ -1011,7 +1017,10 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
       // A partial answer is kept rather than discarded — losing a long streamed
       // reply to a network blip is worse than showing it was cut short.
       if (renderTimer !== null) { window.clearTimeout(renderTimer); renderTimer = null; }
-      commitAssistant(acc ? `${acc}\n\n_[interrupted]_` : '', { failure: structuredConversationFailure(e), participation: { status: 'failed' } });
+      /* v6.8.8.13 s2 (C2): stopped, or dropped, after it had left: what is known of its cost is booked and shown like any turn's. */
+      const ended = takeInterruptedUsage(e);
+      if (ended) bookUsage({ inputTokens: ended.inputTokens ?? 0, outputTokens: ended.outputTokens ?? 0, cost: usageSpendTruth(ended).knownUsd, receipt: ended });
+      commitAssistant(acc ? `${acc}\n\n_[interrupted]_` : '', { failure: structuredConversationFailure(e, /abort/i.test(msg) ? { sentToProvider: !!turnUsage.u } : {}), participation: { status: 'failed' }, ...usageOnMessage() });
       const executionIds = getExecutions().filter(ex => ex.taskId === turnId).map(ex => ex.id);
       if (executionIds.length) bridgeOutcome({ surface: 'projects', executionIds, status: /abort/i.test(msg) ? 'abandoned' : 'failed', projectId: project.id, conversationId: chat.id, taskId: turnId, failureClass: msg.slice(0, 120) });
     } finally {
@@ -1956,6 +1965,7 @@ export function ProjectWorkspace({ provider, accent, models, onSend, onRunAppToo
             enabled={{
               ...(project.tools ?? {}),
               codeInterpreter: !!(project.tools?.codeInterpreter || project.tools?.codeExecution),
+              webSearch: !!(project.tools?.webSearch || project.tools?.googleSearch),
             } as Partial<Record<ToolId, boolean>>}
             configured={project.tools}
             onConfigure={(field,value,toggle)=>patchProject(project.id,{tools:{...project.tools,[field]:value,...(toggle?{[toggle.id]:toggle.enabled}:{})}})}

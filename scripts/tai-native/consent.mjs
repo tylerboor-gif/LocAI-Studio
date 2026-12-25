@@ -236,6 +236,7 @@ export function capabilityFor(module, op, args = {}, { smokeDir = null } = {}) {
     // what they do not have was refused above.
     case 'apps': case 'media': return null;
     case 'desktopBridge': return DESKTOP_CONSENT_OF[op] ?? { refuse: `desktopBridge has no governed operation ${String(op).slice(0, 20)}.` };   // v6.8.8.10 s2 (Gate A)
+    case 'vault': return { refuse: 'LocAI Vault answers the launcher only, never a page.' };   // v6.8.8.13 s1 (A1): vault-client.mjs
     case 'files': return op === 'saveMarkdown' ? 'save-folder' : { refuse: `files has no governed operation ${op}.` };   // v6.8.8.2 E3
     case 'documents': return op === 'write' ? 'documents-write' : { refuse: `documents has no governed operation ${op}.` };   // v6.8.8.9 s3 (D1.5)
     case 'spotlight': {

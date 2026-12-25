@@ -7,6 +7,9 @@
 //
 // Honest limit: any process running as the owner can also reach the socket; the boundary is the user account.
 //
+// v6.8.8.13 session 1 (A1): LocAI Vault speaks the same frames over the pipes its launcher started it with (`runPiped`), so there is
+// no socket for another process to reach. Its launcher sends the launch token as the first frame, never on a command line.
+//
 // No top-level statements here (only main.swift may have them). Foundation + Darwin only.
 
 import Foundation
@@ -114,18 +117,22 @@ func brokerConnectUnix(_ path: String) -> Int32? {
 
 /// One connection: a serial write queue and one blocking reader thread that splits frames on "\n".
 final class BrokerConnection: @unchecked Sendable {
+    /// Read from and written to: one socket, or the two ends of a pair of pipes (LocAI Vault).
     let fd: Int32
+    let writeFd: Int32
+    let maxFrame: Int
     private let writeQueue = DispatchQueue(label: "locai.broker.write")
     private var closed = false
 
-    init(fd: Int32) { self.fd = fd }
+    init(fd: Int32) { self.fd = fd; self.writeFd = fd; self.maxFrame = BROKER_MAX_FRAME }
+    init(readFd: Int32, writeFd: Int32, maxFrame: Int) { self.fd = readFd; self.writeFd = writeFd; self.maxFrame = maxFrame }
 
     func send(_ obj: [String: Any]) {
         guard JSONSerialization.isValidJSONObject(obj),
               var data = try? JSONSerialization.data(withJSONObject: obj, options: [.sortedKeys]) else {
             brokerLog("dropped a frame that is not valid JSON"); return
         }
-        if data.count >= BROKER_MAX_FRAME {
+        if data.count >= maxFrame {
             // Never exceed the frame cap: replace an oversize frame with a typed error for the same call.
             var err: [String: Any] = ["t": "error", "code": "frame-too-large", "message": "Result exceeded the 1 MiB frame cap; use the exchange directory."]
             if let id = obj["id"] { err["id"] = id }
@@ -140,7 +147,7 @@ final class BrokerConnection: @unchecked Sendable {
                 guard let base = raw.baseAddress else { return }
                 var off = 0
                 while off < raw.count {
-                    let n = Darwin.write(fd, base + off, raw.count - off)
+                    let n = Darwin.write(writeFd, base + off, raw.count - off)
                     if n <= 0 { if errno == EINTR { continue }; closed = true; return }
                     off += n
                 }
@@ -154,18 +161,20 @@ final class BrokerConnection: @unchecked Sendable {
     /// v6.8.8.9 s6 (0.1): `onPing` runs on the reader thread itself (never the main queue), so an app whose main thread is
     /// busy starting audio still answers the launcher's heartbeat. Every other frame goes to the main queue as before.
     func startReading(onPing: (([String: Any]) -> Void)? = nil, onFrame: @escaping ([String: Any]) -> Void, onClose: @escaping () -> Void) {
-        let fd = self.fd
+        let fd = self.fd, maxFrame = self.maxFrame
         let thread = Thread {
             var pending = Data()
+            var searched = 0   // bytes of `pending` already known to hold no "\n", so a long frame is searched once, not at every read
             var buf = [UInt8](repeating: 0, count: 65536)
             readLoop: while true {
                 let n = buf.withUnsafeMutableBytes { Darwin.read(fd, $0.baseAddress, 65536) }
                 if n < 0 && errno == EINTR { continue }
                 if n <= 0 { break }
                 pending.append(contentsOf: buf[0..<n])
-                while let nl = pending.firstIndex(of: 0x0A) {
+                while let nl = pending[(pending.startIndex + searched)...].firstIndex(of: 0x0A) {
                     let line = pending.subdata(in: pending.startIndex..<nl)
                     pending.removeSubrange(pending.startIndex...nl)
+                    searched = 0
                     if line.isEmpty { continue }
                     if var obj = (try? JSONSerialization.jsonObject(with: line)) as? [String: Any] {
                         if let onPing = onPing, (obj["t"] as? String) == "ping" { onPing(obj); continue }
@@ -175,7 +184,8 @@ final class BrokerConnection: @unchecked Sendable {
                         DispatchQueue.main.async { onFrame(obj) }
                     }
                 }
-                if pending.count > BROKER_MAX_FRAME { brokerLog("inbound frame over 1 MiB; closing"); break readLoop }
+                searched = pending.count
+                if pending.count > maxFrame { brokerLog("inbound frame over \(maxFrame >> 20) MiB; closing"); break readLoop }
             }
             DispatchQueue.main.async { onClose() }
         }
@@ -319,11 +329,29 @@ final class BrokerRuntime: @unchecked Sendable {
             brokerLog("token file unreadable; exiting"); exit(2)
         }
         guard let fd = brokerConnectUnix(args.socket) else { brokerLog("cannot connect to \(args.socket); exiting"); exit(3) }
-        let conn = BrokerConnection(fd: fd)
-        connection = conn
+        serve(BrokerConnection(fd: fd), token: token)
+    }
+
+    /// v6.8.8.13 s1 (A1): serve over standard input and output, for an app its launcher starts as a child (LocAI Vault). The frames
+    /// go out on a copy of standard output, and anything that prints goes to standard error, so nothing can be written between
+    /// two frames. The first frame in must be the launch token; the app says hello only after it.
+    func runPiped(maxFrame: Int) -> Never {
+        signal(SIGPIPE, SIG_IGN)
+        let out = dup(STDOUT_FILENO)
+        guard out >= 0, dup2(STDERR_FILENO, STDOUT_FILENO) >= 0 else { brokerLog("no pipe to answer on; exiting"); exit(3) }
+        serve(BrokerConnection(readFd: STDIN_FILENO, writeFd: out, maxFrame: maxFrame), token: nil)
+        dispatchMain()
+    }
+    /// Piped only: the launch token has not come yet, so nothing else is answered.
+    private var awaitingToken = false
+    private func hello(_ conn: BrokerConnection, token: String) {
         conn.send(["t": "hello", "protocol": BROKER_PROTOCOL, "app": app, "token": token, "pid": Int(getpid()),
                    "build": ["id": BROKER_BUILD_ID, "bundle": Bundle.main.bundleIdentifier ?? "unbundled"],
                    "os": ["version": brokerOSVersion(), "build": brokerOSBuild()]])
+    }
+    private func serve(_ conn: BrokerConnection, token: String?) {
+        connection = conn
+        if let token { hello(conn, token: token) } else { awaitingToken = true }
         /* v6.8.8.9 s6 (0.1). Cause (Ty's conversation of 12-18: LocAI Voice ended as `heartbeat` 3.5 s after he began to speak):
            the ping was answered on the main queue, and LocAI Voice's main thread is busy for seconds starting audio, so a busy
            app was read as a dead one. The ping is answered here, on the reader thread, and its pong carries how long since the
@@ -354,6 +382,12 @@ final class BrokerRuntime: @unchecked Sendable {
     private var mainTick: DispatchSourceTimer?
 
     private func handle(_ f: [String: Any]) {
+        if awaitingToken {
+            guard f["t"] as? String == "auth", let token = f["token"] as? String, token.utf8.count >= 32, let conn = connection else { terminate("no-token"); return }
+            awaitingToken = false
+            hello(conn, token: token)
+            return
+        }
         switch f["t"] as? String ?? "" {
         case "welcome":
             guard (f["protocol"] as? String) == BROKER_PROTOCOL else { terminate("version-mismatch"); return }

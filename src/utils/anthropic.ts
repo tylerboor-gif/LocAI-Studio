@@ -11,10 +11,12 @@ import {
 import { canonicalTextRates, exactRates, exactCostUsd } from './exactPricing';
 import { fastModeRequest } from './fastMode';
 import { exactContractFor, contractPriceTable, contractsMissingFrom } from '../data/exactModelContracts';
-import { boundedTextRequestUsd } from './billingEnvelope';
+import { boundedTextRequestUsd, textAdmissionEnvelope } from './billingEnvelope';
 import { fetchWithGatewayRetry, proxyDropFinal } from './retryGateway';
 import { readWithWatchdog } from './streamWatchdog';
-import { inferenceFetch, settleInferenceResponse, estimateTextRequestUsd, type BudgetInput } from './inferenceBroker';
+import { outputLimitNotice } from './outputLimit';
+import { withheldToolNotice } from './modelRequestOptions';
+import { inferenceFetch, settleInferenceResponse, estimateTextRequestUsd, carryInterruptedUsage, budgetSnapshot, withheldTools, type BudgetInput } from './inferenceBroker';
 import { chatContextManifest, newActionId, type ContextManifestItem, type RequestKind } from './requestTrace';
 import { rateOrNull } from './pricing';
 import { recordRawCatalog } from './modelDiscovery';   // v6.6.6.5 Gate C — raw discovery before curation
@@ -410,8 +412,56 @@ export function claudeCost(
   return { cost, estimated: !sawCacheFields };
 }
 
+/* v6.8.8.13 s2 (C3): what a conversation's next request will start with again. A cache write costs 1.25× and pays only if the next
+   request begins the same way. A chat's window drops its oldest turn once it is full, and a project's instructions can change with
+   each message; from then on every request would be written to the cache and never read. So the start of each conversation's last
+   request is kept (as a digest of its length and ends), and only what stayed the same is marked. A first request is marked.
+   v6.8.8.13 s4 (0.1): `first` is null when the only message carries text for its own turn (`lastMessageChanges`): the next request
+   holds it without that text, so it says nothing about whether the window has moved. Cause: TIA's first message carries her turn's
+   note, so her second request always looked like a window that had moved, and its history was not marked. */
+const CONVERSATION_START = new Map<string, { system: string; first: string | null }>();
+const digestOf = (v: unknown): string => { const t = JSON.stringify(v ?? null); return t.length > 400 ? `${t.length}:${t.slice(0, 200)}${t.slice(-200)}` : t; };
+function startsTheSame(identity: string | undefined, system: unknown, first: unknown): { system: boolean; history: boolean } {
+  if (!identity) return { system: true, history: true };
+  const before = CONVERSATION_START.get(identity), now = { system: digestOf(system), first: first === null ? null : digestOf(first) };
+  CONVERSATION_START.delete(identity); CONVERSATION_START.set(identity, now);
+  if (CONVERSATION_START.size > 200) CONVERSATION_START.delete(CONVERSATION_START.keys().next().value!);
+  const same = !before || before.system === now.system;
+  return { system: same, history: same && (!before || before.first === null || before.first === now.first) };
+}
+
+/* v6.8.8.13 s2 (C3): a strict budget holds what a request could cost at its cap, so the larger default caps would have had a seat
+   or a turn refused that used to run. A cap nobody chose gives way first. It grows past 8,192 (what every chat sent before) only
+   while the request holds at most a quarter of what is left, so a continuation, a tool's next round and the seats still to speak
+   keep their room. Below 8,192 the broker's refusal stands, and it is about the money, not the cap. */
+const LEAST_DEFAULT_CAP = 8192;
+/** How often one turn is resumed after Anthropic pauses it. */
+const MAX_PAUSES = 5;
+function fittedCap(model: string, body: Record<string, unknown>, budget: BudgetInput | undefined): number {
+  const cap = Number(body.max_tokens), thinking = (body.thinking as { budget_tokens?: number } | undefined)?.budget_tokens ?? 0;
+  const least = Math.max(LEAST_DEFAULT_CAP, thinking + 1024);
+  const strict = (Array.isArray(budget) ? budget : budget ? [budget] : []).filter(b => b.mode !== 'advisory' && b.ceilingUsd > 0);
+  if (!strict.length || cap <= least) return cap;
+  const room = Math.min(...strict.map(b => budgetSnapshot(b).remainingUsd)) / 4;
+  const at = (max_tokens: number) => { const a = textAdmissionEnvelope('anthropic', model, { ...body, max_tokens }); return a.kind === 'bounded' ? a.baseUsd : null; };
+  const whole = at(cap), small = at(least);
+  if (whole == null || small == null || whole <= room) return cap;
+  return small >= room ? least : Math.floor(least + (cap - least) * (room - small) / (whole - small));
+}
+
 export interface ClaudeOptions {
+  /** The conversation this request belongs to (never prompt text): lets its history be cached while it grows. */
   cacheIdentity?: string;
+  /** v6.8.8.13 s2 (C3): a conversation he keeps talking in (Interact, Projects, a Roundtable seat). Its prompt cache is on unless
+   *  the optimizer is Off. Cause: it was on only under "Apply", which nobody finds, so each turn resent the whole chat at full price. */
+  cacheConversation?: boolean;
+  /** v6.8.8.13 s2 (C3): nobody chose this cap, so under a strict budget it may shrink to what is left (fittedCap). */
+  capIsDefault?: boolean;
+  /** The newest message carries text for this turn only (an attached file, a source block): the next request will not hold it, so
+   *  the history is marked before it. */
+  lastMessageChanges?: boolean;
+  /** Say in the reply that it stopped at the output cap. Off for a caller that continues a cut reply itself (Hub, Roundtable). */
+  announceOutputLimit?: boolean;
   model: string;
   systemPrompt: string;
   /** Required by the API. The caller always supplies one; there is no default
@@ -518,7 +568,7 @@ export interface ClaudeOptions {
   /** v5.2.2 — one call per tool round, for the work log. Never the transcript. */
   onRound?: (info: { round: number; tools: string[] }) => void;
   /** v6.5.1 — length/stop reason, when Anthropic reports one. */
-  onFinishReason?: (reason: string) => void;
+  onFinishReason?: (reason: string, /** the output cap that was sent */ cap?: number) => void;
   /** v6.2 — shared request observability/budget gate. */
   trace?: {
     actionId?: string; parentId?: string; surface?: string; kind?: RequestKind;
@@ -532,6 +582,7 @@ interface CurBlock {
   raw?: Record<string, unknown>;
   type: string;
   text: string;
+  citations?: unknown[];
   json: string;
   thinking: string;
   signature: string;
@@ -703,19 +754,23 @@ export async function sendClaudeMessage(
    */
   const convo: Array<Record<string, unknown>> = converted.map(m => ({ ...m }));
   const maxRounds = Math.max(1, opts.maxToolRounds ?? 6);
+  /** Everything Claude read, cached or not. */
   let inputTokens = 0;
   /* v6.8.8.12 s2A (A2): what ran, as Anthropic's `usage.speed` says it; until it does, what was sent. A turn that ran at
      standard speed is never billed as fast. */
   let reportedSpeed: string | undefined;
   const ranFast = (): 'fast' | undefined => (claudeFastModeRequest(opts.model, opts.speed) && (reportedSpeed ?? 'fast') === 'fast' ? 'fast' : undefined);
   let outputTokens = 0;
-  let cacheReadTokens = 0;
-  let cacheCreationTokens = 0;
-  let sawCacheFields = false;
+  let turnCost = 0, turnEstimated = false, turnUnknown = false;
   let sawText = false;
   let webSearchRequests = 0;
-  let lastStopReason = '';
+  let lastStopReason = '', lastCap = opts.maxTokens;
+  /** The request being read, and what it is known to have cost so far (settled here if the turn ends inside it). */
+  const reading: { now: { res: Response; soFar: () => UsageReceipt } | null } = { now: null };
+  let pauses = 0, container: string | undefined;
+  const steady = startsTheSame(opts.cacheConversation ? opts.cacheIdentity : undefined, system, opts.lastMessageChanges && converted.length === 1 ? null : converted[0] ?? null);
 
+  try {
   for (let round = 0; round < maxRounds; round++) {
     const lastRound = round === maxRounds - 1;
     let roundInputTokens = 0;
@@ -735,6 +790,7 @@ export async function sendClaudeMessage(
       stream: true,
     };
     if (system) body.system = system;
+    if (container) body.container = container;   // what the turn's code run left there is still there
 
     /* Incumbent client tools are withheld on the last round to encourage prose;
        Haiku preserves definitions and enforces the execution cap locally. Anthropic
@@ -743,7 +799,11 @@ export async function sendClaudeMessage(
     const roundTools = [...tools];
     // Haiku binds replayed thinking to the preceding tools. Keep that prefix
     // immutable even on the capped round; its local execution guard is below.
-    if (opts.clientTools?.length && (!lastRound || verifiedAdaptiveDefault)) {
+    /* v6.8.8.13 s2 (Gate B): so do Opus 5.6, Sonnet 5.6 and Fable 5.2, which refuse a request that replays signed thinking under a
+       changed tool list; a turn that used all its rounds ended in that refusal, after every round was paid for. The tools stay on
+       the last round for every model, and `tool_choice: none` is what makes it write. Only a turn of one round withholds them. */
+    const writeNow = lastRound && round > 0 && !verifiedAdaptiveDefault;
+    if (opts.clientTools?.length && (!lastRound || round > 0 || verifiedAdaptiveDefault)) {
       for (const t of opts.clientTools) {
         roundTools.push({ name: t.name, description: t.description, input_schema: t.parameters, ...(opts.toolSearch ? {defer_loading:true} : {}) });
       }
@@ -772,7 +832,8 @@ export async function sendClaudeMessage(
     /* Parallel tool use is the API's default. `tool_choice` is only sent to
        TURN IT OFF — sending `{type:'auto'}` otherwise would be a no-op that
        looks like a setting. */
-    if (opts.disableParallelToolUse && roundTools.length) {
+    if (writeNow && (roundTools.length || opts.mcpServers?.length)) body.tool_choice = { type: 'none' };
+    else if (opts.disableParallelToolUse && roundTools.length) {
       body.tool_choice = { type: 'auto', disable_parallel_tool_use: true };
     }
     // §13.6(4): a model that rejects a forced tool_choice is only ever sent `auto` — enforced at the last moment, whichever path set it.
@@ -897,15 +958,21 @@ export async function sendClaudeMessage(
        Second cause, same evidence: the Lead was claude-sonnet-5, which is priced from the table with no exact cache rates,
        so the planner answered "rates are not published" and marked nothing even under "apply". On the Hub surface it is
        given the multiples this file already settles that model's cache usage with. */
-    const cacheMode = getEconomicsOptimization() !== 'off' && opts.trace?.surface === 'hub' && (round > 0 || roundTools.length > 0) ? 'apply' as const : getEconomicsOptimization();
-    const cachePlan = planAnthropicCache({ model: opts.model, body, mode: cacheMode, ...(cacheMode === 'apply' && opts.trace?.surface === 'hub' && opts.model in CLAUDE_PRICING ? { settlement: { readMultiple: claudeCacheReadMultiplier(opts.model), writeMultiple: CLAUDE_CACHE_WRITE_5M_MULTIPLIER } } : {}), expectedReuses: round > 0 || roundTools.length > 0 || convo.length >= 3 ? 1 : 0, fast: opts.speed === 'fast' });
-    const wireBody = cachePlan.body;
+    /* v6.8.8.13 s2 (C3): and so is a chat. Its next message resends all of it, so the write (1.25× input) is paid back by the
+       first follow-up within five minutes (0.1× or less). */
+    const optimizer = getEconomicsOptimization(), chat = !!opts.cacheConversation && opts.trace?.surface !== 'hub';
+    const onByDefault = optimizer !== 'off' && (chat || (opts.trace?.surface === 'hub' && (round > 0 || roundTools.length > 0)));
+    const cachePlan = planAnthropicCache({ model: opts.model, body, mode: onByDefault ? 'apply' : optimizer,
+      ...(onByDefault && opts.model in CLAUDE_PRICING ? { settlement: { readMultiple: claudeCacheReadMultiplier(opts.model), writeMultiple: CLAUDE_CACHE_WRITE_5M_MULTIPLIER } } : {}),
+      expectedReuses: round > 0 || (chat ? steady.system : roundTools.length > 0 || convo.length >= 3) ? 1 : 0, history: round > 0 || !chat ? 'newest' : !steady.history ? 'none' : opts.lastMessageChanges ? 'before-newest' : 'newest', fast: opts.speed === 'fast' });
+    if (opts.capIsDefault) { const cap = fittedCap(opts.model, cachePlan.body, opts.trace?.budget); if (cap !== body.max_tokens) { body.max_tokens = cap; cachePlan.body = { ...cachePlan.body, max_tokens: cap }; } }
+    const wireBody = cachePlan.body, sentCap = Number(wireBody.max_tokens);
     let attempt = 0;
     const endpoint = `${ANTHROPIC_API_BASE}/v1/messages`;
     const fastRate = fast ? canonicalTextRates('anthropic', opts.model, 0, { fast: true })?.rates : null;
     const rate: [number, number] | null = fastRate ? [fastRate.input, fastRate.output] : rateOrNull('anthropic', opts.model);
     const textEstimate = verifiedAdaptiveDefault ? boundedTextRequestUsd('anthropic', opts.model, wireBody) : estimateTextRequestUsd({
-      inputChars: JSON.stringify(wireBody).length, maxOutputTokens: opts.maxTokens, rate,
+      inputChars: JSON.stringify(wireBody).length, maxOutputTokens: sentCap, rate,
     });
     // Anthropic web search is billed in addition to tokens. max_uses gives us a
     // real upper bound, so include it in hard-ceiling reservations rather than
@@ -918,7 +985,7 @@ export async function sendClaudeMessage(
         return inferenceFetch({
           actionId: opts.trace!.actionId!, parentId: opts.trace?.parentId,
           surface: opts.trace?.surface ?? 'anthropic', provider: 'anthropic', model: opts.model, endpoint,
-          kind: attempt > 1 ? 'retry' : (round > 0 ? 'tool-continuation' : (opts.trace?.kind ?? 'initial')),
+          kind: attempt > 1 ? 'retry' : (round > 0 || pauses > 0 ? 'tool-continuation' : (opts.trace?.kind ?? 'initial')),
           attempt, budget: opts.trace?.budget, estimatedCostUsd: estimate,
           requestedTranscriptMode: opts.trace?.requestedTranscriptMode, finalMessageCount: convo.length,
           context: chatContextManifest({
@@ -962,11 +1029,27 @@ export async function sendClaudeMessage(
       throw new Error(msg);
     }
 
+    const leftOut = round === 0 ? withheldToolNotice('anthropic', withheldTools(res), opts) : undefined;
+    if (leftOut) opts.onToolEvent?.({ id: `withheld-${opts.trace!.actionId}`, tool: 'function_call', title: leftOut, status: 'unavailable' });
     const reader = res.body.getReader();
     const decoder = new TextDecoder();
     let buffer = '';
     let searching = false;
     let stopReason = '';
+    let streamedChars = 0, ended = false, streamError = '';
+    /* Ended inside this request: Claude counts the input at the start and the output only at the end. What it counted is priced;
+       the rest is named as unresolved, with an estimate from what had arrived, never called free. */
+    reading.now = { res, soFar: () => {
+      const input = roundInputTokens + roundCacheRead + roundCacheCreation;
+      const priced = (out: number) => claudeCost(opts.model, input, out, roundSawCacheFields ? { cacheRead: roundCacheRead, cacheCreation: roundCacheCreation - roundCacheCreation1h, cacheCreation1h: roundCacheCreation1h, speed: ranFast() } : { speed: ranFast() });
+      const tokens = { ...(roundInputObserved ? { inputTokens: input, cachedInputTokens: roundCacheRead, cacheWriteTokens: roundCacheCreation - roundCacheCreation1h, cacheWrite1hTokens: roundCacheCreation1h } : {}), ...(roundOutputObserved ? { outputTokens: roundOutput } : {}) };
+      const whole = roundInputObserved && roundOutputObserved && !opts.webSearch && !opts.codeInterpreter ? priced(roundOutput) : null;
+      if (whole && !whole.unknown) return { ...tokens, usd: whole.cost, confidence: 'derived', source: 'Stopped after Claude had reported its usage × verified LocAI rate' };
+      const known = roundInputObserved ? priced(roundOutputObserved ? roundOutput : 0) : null, likely = roundInputObserved ? priced(roundOutputObserved ? roundOutput : Math.ceil(streamedChars / 4)) : null;
+      return { ...tokens, confidence: 'unknown', ...(likely && !likely.unknown ? { estimatedUsd: likely.cost } : {}),
+        source: known ? 'Stopped before Claude reported the whole turn: what it had counted is priced, the rest is unresolved' : 'Stopped before Claude reported any usage: unresolved',
+        billing: { pricingConfidence: 'unknown', reconciliationStatus: 'partial', ...(known && !known.unknown ? { knownSubtotalUsd: known.cost, modelUsd: known.cost } : {}) } };
+    } };
     /** Assistant blocks for this round, rebuilt so they can be echoed back. */
     const blocks: Array<Record<string, unknown>> = [];
     /* ── v5.2.2 · ONE CURSOR, NOT THREE ACCUMULATORS ───────────────────────
@@ -992,13 +1075,13 @@ export async function sendClaudeMessage(
       if (!c) return;
       acc.cur = null;
       if (c.type === 'text') {
-        if (c.text) blocks.push({ type: 'text', text: c.text });
+        if (c.text) blocks.push({ type: 'text', text: c.text, ...(c.citations?.length ? { citations: c.citations } : {}) });
       } else if (c.type === 'tool_use') {
         let input: unknown = {};
         if (c.json) { try { input = JSON.parse(c.json); } catch { input = {}; } }
         blocks.push({ type: 'tool_use', id: c.id, name: c.name, input, ...(c.toolset ? { toolset_name: c.toolset } : {}) });
-      } else if (verifiedAdaptiveDefault && c.raw) {
-        if(c.type==='server_tool_use'&&c.json)c.raw.input=JSON.parse(c.json);
+      } else if (c.raw) {
+        if (c.type.endsWith('tool_use') && c.json) { try { c.raw.input = JSON.parse(c.json); } catch { /* cut off inside its arguments */ } }
         blocks.push(c.raw);
       } else if (c.type === 'thinking') {
         /* ⚠️ THE SIGNATURE IS THE POINT. Anthropic signs each thinking block
@@ -1059,6 +1142,7 @@ export async function sendClaudeMessage(
 
         switch (evt.type) {
           case 'message_start':
+            container = (evt.message as { container?: { id?: string } | null } | undefined)?.container?.id ?? container;
             const haikuSplit = evt.message?.usage?.cache_creation;
             const haikuCreationReported = evt.message?.usage?.cache_creation_input_tokens ?? (verifiedAdaptiveDefault ? (haikuSplit?.ephemeral_5m_input_tokens ?? 0) + (haikuSplit?.ephemeral_1h_input_tokens ?? 0) : 0);
             reportedSpeed = evt.message?.usage?.speed ?? reportedSpeed;
@@ -1066,7 +1150,6 @@ export async function sendClaudeMessage(
             // every round is a separate billed request, and reporting only the
             // last would under-count a tool-using turn.
             roundInputTokens += evt.message?.usage?.input_tokens ?? 0;
-            inputTokens += evt.message?.usage?.input_tokens ?? 0;
             roundInputObserved = Number.isInteger(evt.message?.usage?.input_tokens) && (evt.message!.usage!.input_tokens! >= 0);
             if (verifiedAdaptiveDefault) {
               const split = evt.message?.usage?.cache_creation;
@@ -1082,12 +1165,9 @@ export async function sendClaudeMessage(
             }
             if (typeof evt.message?.usage?.cache_read_input_tokens === 'number'
               || typeof evt.message?.usage?.cache_creation_input_tokens === 'number' || (verifiedAdaptiveDefault && !!haikuSplit)) {
-              sawCacheFields = true;
               roundSawCacheFields = true;
               roundCacheRead += evt.message?.usage?.cache_read_input_tokens ?? 0;
               roundCacheCreation += haikuCreationReported;
-              cacheReadTokens += evt.message?.usage?.cache_read_input_tokens ?? 0;
-              cacheCreationTokens += haikuCreationReported;
             }
             break;
           case 'content_block_start':
@@ -1106,7 +1186,9 @@ export async function sendClaudeMessage(
               searching = true;
               onSearching(true, evt.content_block?.name || 'web search');
             }
-            if(verifiedAdaptiveDefault && block && (block.type==='server_tool_use'||block.type?.endsWith('_tool_result'))){
+            /* v6.8.8.13 s2 (Gate B): what Anthropic's own tools were asked and returned is part of the turn: kept as sent, for every model.
+               Only Haiku 5.5's was; another model that read a page and then used an app tool was asked to go on without the page. */
+            if (block && (block.type === 'server_tool_use' || block.type === 'mcp_tool_use' || block.type?.endsWith('_tool_result'))) {
               openBlock(block.type!,block.id,block.name);if(acc.cur)acc.cur.raw={...block};
             } else if (evt.content_block?.type === 'tool_use') {
               openBlock('tool_use', evt.content_block.id, evt.content_block.name);
@@ -1127,6 +1209,7 @@ export async function sendClaudeMessage(
             if (evt.delta?.type === 'text_delta' && evt.delta.text) {
               if (searching) { searching = false; onSearching(false); }
               sawText = true;
+              streamedChars += evt.delta.text.length;
               if (acc.cur?.type === 'text') acc.cur.text += evt.delta.text;
               onChunk(evt.delta.text);
             }
@@ -1140,8 +1223,11 @@ export async function sendClaudeMessage(
             // has to be echoed back on the next tool round (see closeBlock).
             if (evt.delta?.type === 'thinking_delta' && evt.delta.thinking && acc.cur) {
               acc.cur.thinking += evt.delta.thinking;
+              streamedChars += evt.delta.thinking.length;
               try { opts.onThinking?.(evt.delta.thinking); } catch { /* a viewer never breaks the stream */ }   // A3
             }
+            // A cited sentence goes back with its citations: what precedes a signed thinking block may not change.
+            if (evt.delta?.type === 'citations_delta' && acc.cur) (acc.cur.citations ??= []).push((evt.delta as { citation?: unknown }).citation);
             if (evt.delta?.type === 'signature_delta' && evt.delta.signature && acc.cur) {
               acc.cur.signature += evt.delta.signature;
             }
@@ -1155,25 +1241,39 @@ export async function sendClaudeMessage(
                round closes. Adding it here would double-count if Anthropic ever
                emitted a second message_delta. */
             if (typeof evt.usage?.output_tokens === 'number') { roundOutput = evt.usage.output_tokens; roundOutputObserved = Number.isInteger(roundOutput) && roundOutput >= 0; }
-            if (typeof evt.usage?.cache_read_input_tokens === 'number') {
-              sawCacheFields = true;
-            }
+            /* v6.8.8.13 s2 (C3): the counts here are running totals too. A turn that searches or reads a page reads what it found, and only
+               this event says how much: priced on the opening count, it was booked at about half its bill. */
+            if (typeof evt.usage?.input_tokens === 'number') { roundInputTokens = evt.usage.input_tokens; roundInputObserved = Number.isInteger(roundInputTokens) && roundInputTokens >= 0; }
+            if (typeof evt.usage?.cache_read_input_tokens === 'number') { roundCacheRead = evt.usage.cache_read_input_tokens; roundSawCacheFields = true; }
+            if (typeof evt.usage?.cache_creation_input_tokens === 'number' && evt.usage.cache_creation_input_tokens !== roundCacheCreation) { roundCacheCreation = evt.usage.cache_creation_input_tokens; roundSawCacheFields = true; }   // LocAI only ever writes for five minutes (cacheWire.ts)
             if (typeof evt.usage?.server_tool_use?.web_search_requests === 'number') {
               const count=evt.usage.server_tool_use.web_search_requests;
               if(verifiedAdaptiveDefault&&(!Number.isInteger(count)||count<0))searchUsageInvalid=true;
               else{searchUsageObserved=true;roundWebSearchRequests=Math.max(roundWebSearchRequests,count);}
             }
             reportedSpeed = evt.usage?.speed ?? reportedSpeed;
+            container = (evt.delta as { container?: { id?: string } | null } | undefined)?.container?.id ?? container;
             if (evt.delta?.stop_reason) {
               stopReason = evt.delta.stop_reason;
-              lastStopReason = stopReason;
+              lastStopReason = stopReason; lastCap = sentCap;
             }
+            break;
+          case 'message_stop':
+            ended = true;
+            break;
+          case 'error':
+            streamError = (evt as { error?: { message?: string } }).error?.message ?? 'Claude reported an error';
             break;
           default:
             break;
         }
       }
+      if (streamError) break;
     }
+    /* v6.8.8.13 s2 (C2): a reply that broke off is not a finished one. Anthropic says so in an `error` event, or the connection just
+       closes; both ended here as a complete answer whose unreported output cost $0. */
+    if (streamError) { try { await reader.cancel(); } catch { /* already gone */ } throw new Error(`Claude stopped before the reply ended: ${streamError}`); }
+    if (!ended && !stopReason) throw new Error('The connection to Claude closed before the reply ended.');
 
     if (searching) onSearching(false);
     closeBlock();
@@ -1181,15 +1281,19 @@ export async function sendClaudeMessage(
     // §13.6(7): the stop reasons introduced with Sonnet 5.5 are stated, never swallowed into an empty reply.
     if (stopReason === 'refusal') onChunk('\n\n_[Claude declined this request (stop reason: refusal).]_');
     else if (stopReason === 'model_context_window_exceeded') onChunk('\n\n_[This conversation no longer fits the model’s context window (stop reason: model_context_window_exceeded). Start a new chat or trim the history.]_');
+    /* v6.8.8.13 s2 (C3): Anthropic's `input_tokens` leaves out what was read from or written to the cache, and claudeCost takes the
+       whole prompt. Only Haiku 5.5 was given the whole: every other model's new input was priced at nothing on a cached turn. */
     const totalPromptTokens = roundInputTokens + roundCacheRead + roundCacheCreation;
+    inputTokens += totalPromptTokens;
     const roundCost = verifiedAdaptiveDefault && (!roundInputObserved || !roundOutputObserved || !roundCacheTtlKnown)
       ? { cost: 0, estimated: true, unknown: true as const }
-      : claudeCost(opts.model, verifiedAdaptiveDefault ? totalPromptTokens : roundInputTokens, roundOutput, roundSawCacheFields
+      : claudeCost(opts.model, totalPromptTokens, roundOutput, roundSawCacheFields
         ? { cacheRead: roundCacheRead, cacheCreation: verifiedAdaptiveDefault ? roundCacheCreation - roundCacheCreation1h : roundCacheCreation, ...(verifiedAdaptiveDefault ? { cacheCreation1h: roundCacheCreation1h } : {}), speed: ranFast() } : { speed: ranFast() });
     if (roundWebSearchRequests > 0 && !observedSearchResult) opts.onToolEvent?.({id:`anthropic-search-${crypto.randomUUID()}`,tool:'web_search',status:'executed',title:'Search executed · no citations returned'});
     webSearchRequests += roundWebSearchRequests;
     const webSearchUsd = serviceCost('anthropic.web_search', roundWebSearchRequests)!; // $10 / 1,000 successful searches
     const roundUsd = roundCost.cost + webSearchUsd;
+    turnCost += roundUsd; turnEstimated ||= roundCost.estimated; turnUnknown ||= !!roundCost.unknown;
     const runtimeUnresolved=verifiedAdaptiveDefault && !!opts.codeInterpreter && !(opts.webSearch||opts.urlContext);
     const searchUnresolved=verifiedAdaptiveDefault&&!!opts.webSearch&&(searchUsageInvalid||!searchUsageObserved);
     const aggregateUnknown=!!roundCost.unknown||runtimeUnresolved||searchUnresolved;
@@ -1208,11 +1312,19 @@ export async function sendClaudeMessage(
       pricingAsOf: defaultContract?.reviewInput ? defaultContract.verifiedOn : '2026-09-08', estimatedUsd: roundCost.unknown && verifiedAdaptiveDefault ? estimate ?? undefined : roundCost.estimated && !roundCost.unknown ? roundUsd : undefined,
     };
     receipts.push(receipt);
+    reading.now = null;
     settleInferenceResponse(res, receipt, { note: `Claude round ${round + 1}${roundWebSearchRequests ? ` · ${roundWebSearchRequests} web search${roundWebSearchRequests === 1 ? '' : 'es'}` : ''}` });
 
+    /* A long search or code run pauses the turn; sent back as it stands, it goes on (it used to end here, without a word). It is no tool
+       round of LocAI's, so it is not counted as one. */
+    if (stopReason === 'pause_turn') {
+      if (blocks.length && pauses < MAX_PAUSES) { pauses++; convo.push({ role: 'assistant', content: blocks }); round--; continue; }
+      onChunk(`${sawText ? '\n\n' : ''}_[Claude paused a long search or code run, and LocAI stopped waiting for it. Say “Continue” to go on.]_`); sawText = true;
+      break;
+    }
     const requests = blocks.filter(b => b.type === 'tool_use');
     if (stopReason !== 'tool_use' || !requests.length || (!opts.onClientTool && !opts.onToolset)) break;
-    if (verifiedAdaptiveDefault && lastRound) {
+    if (lastRound) {   // no request is left to carry an answer back, so nothing is run
       // This round used to withhold definitions to coerce prose. Definitions
       // must stay unchanged for signed replay, but the same execution ceiling
       // still applies: do not execute or dispatch another continuation.
@@ -1239,9 +1351,20 @@ export async function sendClaudeMessage(
     const toolsetOut = new Map<string, { content: string | Array<Record<string, unknown>>; isError?: boolean }>();
     if (toolsetCalls.length) {
       let outs: Array<{ content: string | Array<Record<string, unknown>>; isError?: boolean }> = [];
-      try { outs = opts.onToolset ? await opts.onToolset(toolsetCalls.map(r => ({ id: String(r.id), name: String(r.name), toolset: String(r.toolset_name), input: (r.input as Record<string, unknown>) ?? {} }))) : []; }
+      /* v6.8.8.13 s2 (Gate B): "Computer use" and "Browser use" in a chat or a project have no executor of their own; each action is
+         a card he answers, through the surface's ordinary tool handler. Cause of the dead switch: only an executor was asked, so
+         every action came back as "this toolset is not run here" and no card was ever shown. */
+      if (!opts.onToolset && opts.onClientTool) for (const r of toolsetCalls) {
+        if (outs.some(o => o.isError)) break;
+        try {
+          // Asked for as "computer" or "browser", with the action inside, so every action of either set has its card.
+          const out = await opts.onClientTool(/browser/i.test(String(r.toolset_name)) ? 'browser' : 'computer', { action: r.name, ...((r.input as Record<string, unknown>) ?? {}) }), shot = /^data:([^;]+);base64,(.+)$/.exec(out);
+          outs.push({ content: shot ? [{ type: 'image', source: { type: 'base64', media_type: shot[1], data: shot[2] } }] : out });
+        } catch (e) { outs.push({ content: `Error: ${e instanceof Error ? e.message : String(e)}`, isError: true }); }
+      }
+      else try { outs = opts.onToolset ? await opts.onToolset(toolsetCalls.map(r => ({ id: String(r.id), name: String(r.name), toolset: String(r.toolset_name), input: (r.input as Record<string, unknown>) ?? {} }))) : []; }
       catch (e) { outs = toolsetCalls.map((_, i) => ({ content: i ? 'Not executed: an earlier action in this turn failed.' : `Error: ${e instanceof Error ? e.message : String(e)}`, isError: true })); }
-      toolsetCalls.forEach((r, i) => toolsetOut.set(String(r.id), outs[i] ?? { content: opts.onToolset ? 'Not executed: an earlier action in this turn failed.' : 'Error: this toolset is not run here.', isError: true }));
+      toolsetCalls.forEach((r, i) => toolsetOut.set(String(r.id), outs[i] ?? { content: opts.onToolset || opts.onClientTool ? 'Not executed: an earlier action in this turn failed.' : 'Error: this toolset is not run here.', isError: true }));
     }
     for (const r of requests) {
       const ts = toolsetOut.get(String(r.id));
@@ -1267,8 +1390,18 @@ export async function sendClaudeMessage(
     }
     convo.push({ role: 'user', content: results });
   }
+  } catch (error) {
+    if (reading.now) {
+      const receipt = reading.now.soFar();
+      settleInferenceResponse(reading.now.res, receipt, { status: signal?.aborted ? 'aborted' : 'unknown', note: signal?.aborted ? 'Stopped before the reply ended' : 'The reply was cut off' });
+      receipts.push(receipt);
+    }
+    throw carryInterruptedUsage(error, receipts);
+  }
 
-  if (!sawText) {
+  if (lastStopReason === 'max_tokens' && opts.announceOutputLimit) {
+    onChunk(`${sawText ? '\n\n' : ''}${outputLimitNotice(lastCap)}`);
+  } else if (!sawText) {
     onChunk(
       mode === 'adaptive' || (mode === 'budget' && thinking)
         ? `No answer came back. The turn used its ${opts.maxTokens.toLocaleString()}-token budget on thinking before writing. Raise Max tokens, or lower Effort.`
@@ -1279,13 +1412,10 @@ export async function sendClaudeMessage(
   if (verifiedAdaptiveDefault) {
     const receipt = (receipts.length === 1 ? receipts[0] : combineBillingReceipts(receipts)) ?? { confidence: 'unknown' as const, source: 'No completed Haiku usage receipt.' };
     // Each billed request has its own threshold. Never reprice a multi-round aggregate at a different tier.
-    onDone({ inputTokens: receipt.inputTokens ?? inputTokens, outputTokens, cost: receipt.usd ?? receipt.estimatedUsd ?? 0, estimated: receipt.confidence !== 'actual' && receipt.confidence !== 'derived', ...(receipt.confidence === 'unknown' ? { missing: true } : {}), receipt });
-    if (lastStopReason) opts.onFinishReason?.(lastStopReason);
+    onDone({ inputTokens: receipt.inputTokens ?? inputTokens, outputTokens, cost: receipt.usd ?? receipt.billing?.knownSubtotalUsd ?? 0, estimated: receipt.confidence !== 'actual' && receipt.confidence !== 'derived', ...(receipt.confidence === 'unknown' ? { missing: true } : {}), receipt });
+    if (lastStopReason) opts.onFinishReason?.(lastStopReason, lastCap);
     return;
   }
-  const { cost, estimated, unknown } = claudeCost(opts.model, inputTokens, outputTokens, sawCacheFields
-    ? { cacheRead: cacheReadTokens, cacheCreation: cacheCreationTokens, speed: ranFast() }
-    : { speed: ranFast() });
-  onDone({ inputTokens, outputTokens, cost: cost + serviceCost('anthropic.web_search', webSearchRequests)!, estimated, ...(unknown ? { missing: true } : {}), receipt: combineBillingReceipts(receipts) });
-  if (lastStopReason) opts.onFinishReason?.(lastStopReason);
+  onDone({ inputTokens, outputTokens, cost: turnCost, estimated: turnEstimated, ...(turnUnknown ? { missing: true } : {}), receipt: combineBillingReceipts(receipts) });
+  if (lastStopReason) opts.onFinishReason?.(lastStopReason, lastCap);
 }

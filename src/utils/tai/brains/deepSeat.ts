@@ -44,6 +44,7 @@
 //        deep-first turn: when it calls a tool, its turn stands (the look-up, remember, an errand's answer, a Mac command); when
 //        it calls none, its words are held back and Cloud Pro answers instead. If Cloud Pro then cannot (its limit, not set up,
 //        a failure), the private cloud's held words are the answer, so the fallback costs no second call; the limit is said once.
+import { bindSignalToTurn } from '../origin/turnOrigin';   // v6.8.8.13 s5 (Gate 0)
 import { seatPhraser, type DonePhraser } from '../mac/herWords';   // v6.8.8.9 s7 (Gate N)
 import { seatedName } from '../localModels';   // v6.8.8.9 s5 (0.3)
 import { noteDeepChange } from './deepChange';   // v6.8.8.9 s6 (0b.5)
@@ -74,6 +75,7 @@ import { setQueryWriterChain, type QueryWriterId } from '../browser/queryWriter'
 import { qwenToolsOn } from './localSeat';   // v6.8.8.11 s3 (Gate C)
 import { cloudProReadiness, CLOUD_PRO_RECIPE, type CloudProReady } from './cloudPro';
 import { beginWork, endWork } from '../hands/events';
+import { subscribeTaiPrefs, taiPrefGet, taiPrefSet } from '../prefsStore';
 
 /** The setting: who holds the deep seat. */
 export type DeepBrain = 'pcc' | 'qwen';
@@ -118,14 +120,13 @@ export const localLoadingLine = (): string => `Loading ${seatedLocalModel().labe
 export const QWEN_LOADING_LINE = `Loading ${DEFAULT_LOCAL_MODEL.label}.`;
 const ASKED_QWEN = /^\s*(ask|use)\s+qwen\b/i;   // the router's own obvious-case rule; the typed decision reads the rest
 
-const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
+// v6.8.8.13 s3 (Gate A1): through prefsStore.ts, so TIA Home reads the choice he made in a window (localStorage was the browser's alone).
 /** B9 (Ty, 11-25): one control. A saved choice is read as it is; anything else stored reads Qwen (fail closed). With
  *  nothing saved yet, the retired Apple Cloud switch is migrated: Apple Cloud off → Qwen, on → Private cloud; cloud settings
  *  that cannot be read → Qwen (nothing leaves the Mac until Ty chooses), and nothing is saved then. */
 export function loadDeepBrain(): DeepBrain {
-  const s = store();
   let v: string | null = null;
-  try { v = s?.getItem(DEEP_BRAIN_KEY) ?? null; } catch { return 'qwen'; }
+  try { v = taiPrefGet(DEEP_BRAIN_KEY); } catch { return 'qwen'; }
   if (v === 'pcc' || v === 'qwen') return v;
   if (v === 'cloud-pro') return 'pcc';   // v6.8.8.8 s9 (P2): Cloud Pro sits on the private cloud's seat
   if (localKeyOfStored(v)) return 'qwen';   // v6.8.8.9 s4 (G2): a local profile's key: a model on this Mac holds the seat
@@ -133,14 +134,14 @@ export function loadDeepBrain(): DeepBrain {
   const p = loadCloudPrefs();
   if (p.unreadable) return 'qwen';
   const migrated: DeepBrain = p.appleCloud ? 'pcc' : 'qwen';
-  try { s?.setItem(DEEP_BRAIN_KEY, migrated); } catch { /* read again next time */ }
+  try { taiPrefSet(DEEP_BRAIN_KEY, migrated); } catch { /* read again next time */ }
   return migrated;
 }
 /** Saving the one control also sets the Apple Cloud lane's consent to match (the capability list and MacGPT's settings read
  *  it): Private cloud turns it on, Qwen turns it off. Zero egress is separate and stays the hard off. */
 /** v6.8.8.8 s9 (P2): his choice as the selector shows it (Cloud Pro, or the seat). */
 export function loadDeepBrainChoice(): DeepBrainChoice {
-  try { if (store()?.getItem(DEEP_BRAIN_KEY) === 'cloud-pro') return 'cloud-pro'; } catch { /* read as the seat */ }
+  try { if (taiPrefGet(DEEP_BRAIN_KEY) === 'cloud-pro') return 'cloud-pro'; } catch { /* read as the seat */ }
   const seat = loadDeepBrain();
   return seat === 'qwen' ? localModelKeyNow() : seat;   // G2: the local model by its key (his stored `qwen` reads as Qwen's)
 }
@@ -148,7 +149,7 @@ export function saveDeepBrain(v: DeepBrainChoice): void {
   // G2: `qwen` (a caller that means "the model on this Mac") stores the local model he chose last; a profile's key is stored as it is.
   const local = v === 'qwen' ? localModelKeyNow() : localKeyOfStored(v), stored = local ?? v;
   if (local) rememberLocalModel(local);
-  try { store()?.setItem(DEEP_BRAIN_KEY, stored); } catch { /* the earlier choice stands */ }
+  try { taiPrefSet(DEEP_BRAIN_KEY, stored); } catch { /* the earlier choice stands */ }
   saveCloudPrefs({ appleCloud: !local });   // Cloud Pro is Apple's cloud too
   noteDeepChange();   // v6.8.8.9 s6 (0b.5): an error line from before this choice is not his now (deepChange.ts)
   deepRevision++; for (const f of [...deepListeners]) f();
@@ -160,6 +161,8 @@ let deepRevision = 0;
 const deepListeners = new Set<() => void>();
 export const subscribeDeepBrain = (f: () => void) => { deepListeners.add(f); return () => { deepListeners.delete(f); }; };
 export const deepBrainRevision = () => deepRevision;
+/* Chosen in a window while TIA Home runs, or read for the first time from the Mac's copy: its readers here follow. */
+subscribeTaiPrefs((key, elsewhere) => { if (key === '*' || (elsewhere && key === DEEP_BRAIN_KEY)) { deepRevision++; for (const f of [...deepListeners]) f(); } });
 
 /* v6.8.8.6 session 3 (C6): which brain answers deep turns right now, as the last availability check found it, for the
    model card. Cause: availability() said "ready" whenever nothing was ready (its last line), and the card only named the
@@ -445,6 +448,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
    *  thrown (the chart goes on); once words are out it is thrown marked `spoke` (nothing more is tried). */
   async function askPaid(text: string, context: TaiResponderContext, why: DeepWhy, name: string): Promise<string> {
     const signal = context.signal ?? new AbortController().signal;
+    bindSignalToTurn(signal, context.currentTurnId);   // v6.8.8.13 s5 (Gate 0): a head start has a signal of its own; the paid brain is this turn's
     await waitHold(context, signal);
     await d.paid!.prepare?.(signal);
     const change = lastDeep !== 'paid' ? paidAnsweringLine(name) : '';
@@ -508,7 +512,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     // D2: she tells him and he chooses. Trying again is a real choice only when the private cloud is not at its limit
     // (LocAI sends it nothing until its wait has passed) and the cloud may be used at all.
     // L1.3: the paid brain he chose is one of the choices, by name, when it can answer and may see this turn.
-    const p = d.paid && d.paidState ? d.paidState(context) : null, paidName = p?.chosen && p.ready && !p.withheld && cloudAllowed ? p.name : null;
+    // v6.8.8.13 s5 (Gate 0): the button is the Mac's and asks as the Mac, so it names the Mac's own paid brain, never a phone's.
+    const p = d.paid && d.paidState ? d.paidState({ ...context, currentTurnId: undefined, signal: undefined }) : null, paidName = p?.chosen && p.ready && !p.withheld && cloudAllowed ? p.name : null;
     const retry = why !== 'limited' && why !== 'cloud-off', line = askLine(why, until, { cloudProTried: proTried, retry, paid: paidName });
     context.onRoute?.({ answeredBy: 'none', deepWhy: why, deepAsked: true, host: { kind: 'status', whole: true }, ...extra });
     context.onText?.(line);

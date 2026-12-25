@@ -1,9 +1,9 @@
 // ── components/TurnBody.tsx (v5.2.8.1) ───────────────────────────────────────
 //
-// ONE interleave renderer for Chat, Projects, Roundtable and Compare.
+// ONE interleave renderer for Chat, Projects and Roundtable.
 //
 // v5.2.8 built the split (offsets + pieces + TurnActivity slices) inline in
-// Chat.tsx. Compare / Projects / Roundtable called <TurnActivity turn={…} />
+// Chat.tsx. Projects / Roundtable called <TurnActivity turn={…} />
 // with no from/to, so every row dumped in one block, and they never called
 // setActiveLen so every row sat at at_len = 0.
 //
@@ -66,9 +66,8 @@ export function TurnPulse({
   if (!live) return null;
   /* ⚠️ v5.3.1 — GUARDED. `meta.tint` was read unguarded two lines down, so any
      caller passing a key this build does not know crashed the whole view. That
-     is what a display glyph reaching here as `speaker as Speaker` did to the
-     Compare page. The roundtable transcript has carried this exact guard since
-     v4.10.1 (see the note in Compare.tsx); this call site never got it.
+     is what a display glyph reaching here as `speaker as Speaker` did. The
+     roundtable transcript has carried this exact guard since v4.10.1.
      A pulse is decoration: if we cannot draw it, we draw nothing. */
   const meta = SPEAKER_META[speaker];
   if (!meta) return null;

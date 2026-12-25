@@ -8,7 +8,7 @@
 //
 // IDENTITY. A record is filed under the stable LOCAL identity of the turn that
 // produced it — (conversation key, assistant message id) — so it is durably tied to
-// that exact turn. Surfaces with no ids (Hub workers, Compare, QuickAsk: single-shot)
+// that exact turn. Surfaces with no ids (Hub workers, QuickAsk: single-shot)
 // fall back to a content address.
 //
 // VALIDITY (the part that matters). A signed step is only meaningful in the context

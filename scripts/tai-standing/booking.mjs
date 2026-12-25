@@ -106,9 +106,9 @@ export function createPlaybookStore({ dir }) {
  * `site()` → { base, book(scenario) } (the practice server). `browser({ site, origin, keepSignedIn })` → { call, close }
  * (a LocAI Browser of her own; for a site Ty asked her to keep signed in, its own kept data store). `decide(prompt,
  * instructions, schema, signal)` is Apple on device (the reader and the picker). `keepSignedIn(origin)` is his per-site
- * choice (off unless he turned it on). `scenario` picks the practice site's flow (tests and Ty's own look).
+ * choice (off unless he turned it on). `egress()`: why nothing may leave this Mac now (Zero-egress), or null. `scenario` picks the practice site's flow (tests and Ty's own look).
  */
-export function createBookingService({ dir, site, browser, decide = null, keepSignedIn = () => false, now = () => Date.now(), pressWaitMs = PRESS_WAIT_MS, wait } = {}) {
+export function createBookingService({ dir, site, browser, decide = null, keepSignedIn = () => false, egress = () => null, now = () => Date.now(), pressWaitMs = PRESS_WAIT_MS, wait } = {}) {
   const store = createBookingStore({ dir, now }), playbooks = createPlaybookStore({ dir });
   const open = new Map();   // booking id → { runner, b, call, armed }
   let busy = Promise.resolve();
@@ -125,9 +125,12 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     const origin = new URL(url).origin;
     const kept = b.site !== 'practice' && keepSignedIn(origin) === true;
     const br = await browser({ site: b.site, origin, keepSignedIn: kept });
-    const h = { b: br, call: br.call, armed: null, kept };   // v6.8.8.10 s4 (A1): which store this window was opened with
+    /* v6.8.8.13 s1 (Gate 0.3): on a real site, no step is taken while Zero-egress keeps everything on this Mac, one already under
+       way included. Her window stays as it is: at his payment it is his. The practice site is this Mac's own. */
+    const call = b.site === 'practice' ? br.call : async (op, a) => (op !== 'show' && op !== 'close' && egress() ? { ok: false, code: 'zero-egress' } : br.call(op, a));
+    const h = { b: br, call, armed: null, kept };   // v6.8.8.10 s4 (A1): which store this window was opened with
     // The runner may press a commit step only while his yes to that control on that page is being carried out.
-    h.runner = createStepRunner({ call: br.call, startUrl: url, taskId: b.id, now, ...(wait ? { wait } : {}), navWaitMs: pressWaitMs, allowPress: (o) => h.armed === o });
+    h.runner = createStepRunner({ call, startUrl: url, taskId: b.id, now, ...(wait ? { wait } : {}), navWaitMs: pressWaitMs, allowPress: (o) => h.armed === o });
     open.set(b.id, h); return h;
   }
   async function release(id) { const h = open.get(id); open.delete(id); await h?.b.close?.().catch?.(() => {}); }
@@ -219,6 +222,7 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     // E2: a booking on this site that may have reserved is never started over; the answer says it was already there, so
     // her line is "already reserved", never a new "Reserved".
     if (prev && (prev.finalPressAt || ['uncertain', 'reserved'].includes(prev.state))) return { ok: true, booking: prev, already: true };
+    const stays = siteId === 'practice' ? null : egress(); if (stays) return { ok: false, code: 403, error: stays };
     const scenario = BOOKING_SCENARIOS.includes(args.scenario) ? args.scenario : 'book';
     const personal = { ...(prev?.personal ?? {}) };
     const plate = checkValue('plate', args.plate); if (plate) personal.plate = plate;
@@ -418,5 +422,7 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     return r.ok ? { ok: true, booking: b } : { ok: false, code: 502, error: 'Her browser could not be shown.' };
   });
   async function shutdown() { for (const id of [...open.keys()]) await release(id); }
-  return { start, yes, provide, goOn, paid, email, check, stop, show, get: (id) => store.get(id), list: () => store.list(), playbooks, shutdown, store };
+  /** A step on a real site is refused by name while nothing may leave this Mac; the booking stays as it stands. */
+  const onSite = (op) => (args = {}) => { const b = store.get(String(args.id ?? '')), stays = b && b.site !== 'practice' ? egress() : null; return stays ? Promise.resolve({ ok: false, code: 403, error: stays, booking: b }) : op(args); };
+  return { start, yes: onSite(yes), provide: onSite(provide), goOn: onSite(goOn), paid: onSite(paid), email, check: onSite(check), stop, show, get: (id) => store.get(id), list: () => store.list(), playbooks, shutdown, store };
 }

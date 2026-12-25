@@ -157,7 +157,7 @@ proves({ claim: 'model.census_complete', id: 'v6664.d.census_artifact', evidence
   const summary = {
     models: rows.length,
     hubSelectable: count(r => r.hubSelectable),
-    bySurface: Object.fromEntries(['hub', 'squad', 'interact', 'projects', 'roundtable', 'compare', 'code', 'generate'].map(s => [s, count(r => r.surfaces.includes(s as never))])),
+    bySurface: Object.fromEntries(['hub', 'squad', 'interact', 'projects', 'roundtable', 'code', 'generate'].map(s => [s, count(r => r.surfaces.includes(s as never))])),
     byKind: Object.fromEntries(['text', 'code', 'audio', 'image', 'video'].map(k => [k, count(r => r.kinds.includes(k as never))])),
     byProvider: Object.fromEntries([...new Set(rows.map(r => r.provider))].map(p => [p, count(r => r.provider === p)])),
     planned: rows.filter(r => r.status === 'planned').map(r => r.model),

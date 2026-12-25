@@ -131,7 +131,7 @@ fresh();
 await provesAsync({ ...C, id: 'v6862.b.phase1_latency_budget', evidence: 'production-behavior', sourceRef: 'dispatch.ts overheadMs (fixture inputs; excludes approval wait and the binding)', detail: 'median added phase-1 overhead per migrated capability, 25 runs each, vs the binding alone' }, async () => {
   recordShortcutListing(['Morning Brief'], false, 1); setShortcutApproval('Morning Brief', 'free'); setShortcutToolCard('Morning Brief', { input: 'none', output: 'text', effect: 'read' });
   const ids = ['nav.open', 'mic.choose', 'shortcut:Morning Brief', 'shortcuts.refresh', 'cloud.apple-cloud', 'cloud.macgpt', 'memory.recall', 'memory.remember', 'scribe.start', 'minutes.project-save', 'minutes.notes-send',
-    'retrieval.weather', 'retrieval.locai-source', 'sense.spotlight.search', 'sense.calendar.read', 'sense.calendar.create', 'sense.look'];
+    'retrieval.weather', 'sense.spotlight.search', 'sense.calendar.read', 'sense.calendar.create', 'sense.look'];
   const medians: Record<string, number> = {};
   for (const id of ids) {
     const xs: number[] = [];

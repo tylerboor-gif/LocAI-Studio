@@ -18,7 +18,7 @@ That is the whole difference.
 
 WHAT WORKS ON WINDOWS
 ---------------------
-Everything in the app itself. xAI, GPT, Gemini and Kimi; Compare and Roundtable;
+Everything in the app itself. xAI, GPT, Gemini and Kimi; the Roundtable;
 Projects; the Gallery and the whole archive. LocAI is a browser application —
 the operating system underneath does not change how it behaves, and there is no
 Mac-specific code anywhere in the app.

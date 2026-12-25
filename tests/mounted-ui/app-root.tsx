@@ -41,6 +41,8 @@ import {requestHubJob} from '../../src/utils/hubSeed';
 import {researchDraft,snapshotResearch,researchHubSeed} from '../../src/utils/researchTarget';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { RoundtableWorkspace } from '../../src/components/RoundtableWorkspace';
+import { WelcomeLauncher } from '../../src/components/WelcomeLauncher';
+import { CompareAccountPage } from '../../src/pages/CompareAccount';
 import { StudioTopBar } from '../../src/components/StudioTopBar';
 import { newProject, newChat, loadProjects, saveProjects } from '../../src/utils/projectChat';
 import { ensureJobsLoaded, newJob, setJobs } from '../../src/utils/hub';
@@ -129,15 +131,38 @@ await provesAsync({claim:'roundtable.route_state',id:'v673.roundtable.legacy_rou
  await saveProjects('compare',[table]);sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'compare-projects',space:'compare',welcome:false}));
  const root=await mount();await act(async()=>{await wait(40);});assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'roundtable');assert.ok(root.root.findAllByType(RoundtableWorkspace).length);assert.match(JSON.stringify(root.toJSON()),/Preserved table history/);
  const persisted=(await loadProjects('compare'))[0];for(const key of ['id','name','files','notes','sourceProjectId','roundtable','chats','lastActiveChatId'] as const)assert.deepEqual(persisted[key],table[key],`same ${key}`);
- await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('compare');await wait(450);});assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'compare');
+ await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('projects');await wait(450);});assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'projects');
  await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('roundtable');await wait(450);});assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');await close(root);
  const reload=await mount();await act(async()=>{await wait(40);});assert.equal(reload.root.findByType(StudioSidebar).props.page,'roundtable');assert.match(JSON.stringify(reload.toJSON()),/Preserved table history/);await close(reload);
 }));
-await provesAsync({claim:['roundtable.sacred_topbar','owner.08.11','owner.08.12'],id:'v673.roundtable.topbar_structure',evidence:['production-mount','production-behavior'],sourceRef:'App → StudioTopBar destination sequence and unchanged absolute search/ticket anchor geometry classes'},()=>onFakeClock(async wait=>{
+await provesAsync({claim:'v68813.s2.compare_retired',id:'v68813.s2.saved_compare_routes_restore_to_roundtable',evidence:['production-mount','production-behavior'],sourceRef:'App route restoration, navigate, Home doors, top bar → RoundtableWorkspace ← chatproj:compare; roundtable-account'},()=>onFakeClock(async wait=>{
+ const table=newProject('Kept table');table.chats[0].messages=[{id:'kept',role:'assistant',content:'Stored roundtable answer',ts:1,speaker:'gpt'}] as never;table.lastActiveChatId=table.chats[0].id;await saveProjects('compare',[table]);
+ const atRoundtable=(root:Root,what:string)=>{assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable',`${what}: page`);assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'roundtable',`${what}: top bar`);assert.equal(root.root.findAllByType(RoundtableWorkspace).length,1,`${what}: mounted`);};
+ const titles=(n:TestRenderer.ReactTestInstance)=>n.findAll(b=>b.type==='button').map(b=>`${b.children.filter(c=>typeof c==='string').join('')} ${b.props.title??''}`);
+ for(const saved of [{page:'compare',space:'compare'},{page:'compare-account',space:'compare'},{page:'gallery',space:'compare'}]){
+  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({...saved,welcome:false}));const root=await mount();await act(async()=>{await wait(60);});
+  atRoundtable(root,saved.page);assert.match(JSON.stringify(root.toJSON()),/Stored roundtable answer/,`${saved.page}: the stored session loads`);await close(root);
+ }
+ assert.deepEqual((await loadProjects('compare'))[0]!.chats,table.chats,'the stored sessions are untouched');
+ sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'roundtable',space:'roundtable',welcome:true}));const root=await mount();await act(async()=>{await wait(60);});
+ const doors=root.root.findByType(WelcomeLauncher).findAll(b=>b.type==='button').map(b=>JSON.stringify(b.findAll(n=>typeof n.type==='string').map(n=>n.children.filter(c=>typeof c==='string'))));
+ assert.ok(doors.some(d=>d.includes('Roundtable')),'Home offers the Roundtable');assert.ok(!doors.some(d=>/\bCompare\b/.test(d)),'and no Compare door');
+ assert.ok(!titles(root.root.findByType(StudioTopBar)).some(t=>/compare/i.test(t)),'no Compare in the top bar');
+ // A request for a retired page while the app is running lands on the Roundtable too.
+ for(const page of ['compare','compare-account','compare-projects']){
+  await act(async()=>{root.root.findByType(StudioSidebar).props.onNavigate('gallery');await wait(40);});
+  await act(async()=>{root.root.findByType(StudioSidebar).props.onNavigate(page);await wait(40);});atRoundtable(root,page);
+ }
+ await act(async()=>{root.root.findByType(StudioSidebar).props.onNavigate('roundtable-account');await wait(40);});
+ assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable-account');assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'roundtable');
+ assert.equal(root.root.findAllByType(CompareAccountPage).length,1,'the Roundtable Account page opens');
+ assert.ok(!titles(root.root.findByType(StudioSidebar)).some(t=>/compare/i.test(t)),'the side list names no retired space');await close(root);
+}));
+await provesAsync({claim:['roundtable.sacred_topbar','owner.08.11','owner.08.12'],id:'v673.roundtable.topbar_structure',evidence:['production-mount','production-behavior'],sourceRef:'App → StudioTopBar destination sequence and search/ticket anchor structure, in the row'},()=>onFakeClock(async wait=>{
  const root=await mount(),bar=root.root.findByType(StudioTopBar);const tabs=bar.findByProps({className:'studio-dests'}).findAll(n=>n.type==='button').map(n=>n.props.title);
- assert.deepEqual(tabs.slice(0,7),['TIA: her companion, today, activity, memory, abilities and check-up','Provider-native image and video generation','Provider-native Chat and Code','Shared Projects and conversations','Compare configured providers','Collaborative tables and conversations','Multi-model jobs']);
- await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[6].props.onClick();await wait(450);});assert.ok(root.root.findAllByType(HubWorkspace).length);
- await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[5].props.onClick();await wait(450);});assert.ok(root.root.findAllByType(RoundtableWorkspace).length);assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');
+ assert.deepEqual(tabs.slice(0,6),['TIA: her companion, today, activity, memory, abilities and check-up','Provider-native image and video generation','Provider-native Chat and Code','Shared Projects and conversations','Collaborative tables and conversations','Multi-model jobs']);
+ await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[5].props.onClick();await wait(450);});assert.ok(root.root.findAllByType(HubWorkspace).length);
+ await act(async()=>{bar.findByProps({className:'studio-dests'}).findAllByType('button')[4].props.onClick();await wait(450);});assert.ok(root.root.findAllByType(RoundtableWorkspace).length);assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');
  const region=bar.findByProps({className:'topbar-search-region'});assert.equal(region.children.length,1);const anchor=region.findByProps({className:'topbar-quick-anchor'});assert.equal(anchor.children.length,2);assert.equal((anchor.children[0] as TestRenderer.ReactTestInstance).props.className,'topbar-ticket-anchor');const tickets=anchor.findByProps({className:'topbar-ticket-anchor'});assert.equal(tickets.children.length,2);assert.equal((tickets.children[0] as TestRenderer.ReactTestInstance).type.name,'NewModelsIndicator');assert.equal((tickets.children[1] as TestRenderer.ReactTestInstance).type.name,'TicketPill');assert.equal((anchor.children[1] as TestRenderer.ReactTestInstance).type.name,'QuickAsk');assert.equal(bar.findAllByProps({className:'topbar-search-region'}).length,1);await close(root);
 }));
 await provesAsync({claim:['owner.07.01','owner.07.02','owner.07.03','owner.07.04','owner.07.05','owner.07.06','owner.07.07','owner.07.08','owner.07.09'],id:'workspace.projects.parent_sidebar_live_store',evidence:['production-mount','production-behavior'],sourceRef:'App → ProjectWorkspace canonical Project store → StudioSidebar fixed parents/children → StudioPageHeader and local Home'},()=>onFakeClock(async wait=>{
@@ -187,7 +212,7 @@ await provesAsync({claim:'owner.10.09',id:'release.current_ui_notes_render',evid
 await provesAsync({claim:['owner.05.01','owner.05.02','owner.05.03','owner.05.06','owner.05.10','reissue.accounts.global_instances','reissue.accounts.canonical_prompts','reissue.accounts.glass_and_layout','reissue.accounts.viewport','owner.24.17','owner.24.18'],id:'accounts.global_operator_composition',evidence:['production-mount','production-behavior'],sourceRef:'Actual App → ConnectionsPage production ten-widget board → saved provider pages + canonical prompt store + ModelSweep'},()=>onFakeClock(async wait=>{
  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'connections',space:'xai',welcome:false}));const root=await mount();await act(async()=>{await wait(60);});
  const connections=root.root.findByType(ConnectionsPage);assert.equal(connections.findAllByType(WidgetBoard).length,1);const global=connections.findByType(WidgetBoard);assert.equal(global.props.widgets.length,9);assert.equal(new Set(global.props.widgets.map((w:any)=>w.id)).size,9);assert.equal(connections.findAllByType(ModelSweepPanel).length,1);assert.equal(connections.findAllByType(SystemPromptCard).length,1);
- const prompts=connections.findByType(SystemPromptCard);assert.equal(prompts.props.provider,'all');const expected=['chat','roundtable','projects','compare'];assert.deepEqual(systemPromptDefs('all').map(d=>d.id),expected);assert.deepEqual(prompts.findAll(n=>n.type==='div'&&n.props['data-system-prompt-id']).map(n=>n.props['data-system-prompt-id']),expected);assert.deepEqual(prompts.findAll(n=>n.type==='span'&&n.props.className==='mem-name').map(n=>n.children.join('')),['Chat & Code','Roundtable','Projects','Compare']);assert.equal(prompts.findAll(n=>n.type==='div'&&n.props.className==='mem-row').length,expected.length);
+ const prompts=connections.findByType(SystemPromptCard);assert.equal(prompts.props.provider,'all');const expected=['chat','roundtable','projects'];assert.deepEqual(systemPromptDefs('all').map(d=>d.id),expected);assert.deepEqual(prompts.findAll(n=>n.type==='div'&&n.props['data-system-prompt-id']).map(n=>n.props['data-system-prompt-id']),expected);assert.deepEqual(prompts.findAll(n=>n.type==='span'&&n.props.className==='mem-name').map(n=>n.children.join('')),['Chat & Code','Roundtable','Projects']);assert.equal(prompts.findAll(n=>n.type==='div'&&n.props.className==='mem-row').length,expected.length);
  const sentinel='Global prompt edit applies to existing Projects';await act(async()=>setSystemPrompt('projects',sentinel));assert.equal(systemPromptFor('projects','fallback'),sentinel);assert.ok(JSON.stringify(root.toJSON()).includes(sentinel));await act(async()=>setSystemPrompt('projects',''));
  const globalIds=['global-spend','repo','system-prompts','memory','memory-test','semantic','diagnostics','archive-maintenance','sweep'];
  assert.deepEqual(global.props.widgets.map((w:any)=>w.id),globalIds);

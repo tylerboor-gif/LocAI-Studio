@@ -12,7 +12,7 @@ import { setMemoryTransportForTests, memoryPut, memoryList, memoryUpdateLink, me
 import { recallPast, RECALL_PAST_CHARS, RECALL_FOUND_NOTE, RECALL_EMPTY_NOTE, RECALL_EMPTY_SAID, RECALL_OFF_NOTE, type RecallLane } from '../../src/utils/tai/memory/recallPast';
 import { takeRecall } from '../../src/utils/tai/memory/usage';
 import { replayStarted, replayEnded } from '../../src/utils/tai/telemetry/replayGate';
-import { turnToolsFor, toolRuleFor, TOOL_ACT, RECALL_PAST_TOOL, RECALL_RULE_LINE, LOOK_TOOLS, DOCUMENT_TOOL, desktopContextTool } from '../../src/utils/tai/turn/tools';
+import { turnToolsFor, toolRuleFor, TOOL_ACT, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, RECALL_RULE_LINE, LOOK_TOOLS, DOCUMENT_TOOL, desktopContextTool } from '../../src/utils/tai/turn/tools';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { REALTIME_TOOL_MAX, realtimeToolsProblem } from '../../scripts/tai-native/realtime-tools.mjs';
@@ -212,16 +212,16 @@ const src = (o: Partial<RealtimeToolSources> = {}): RealtimeToolSources => ({ to
 proves({ ...C, id: 'v68811.s4.c.a_realtime_voice_is_offered_it_only_with_tools_and_memory_and_the_full_list_fits', sourceRef: 'brains/realtimeTools.ts realtimeToolList; realtime-tools.mjs REALTIME_TOOL_MAX' }, () => {
   const has = (o: Partial<RealtimeToolSources>) => realtimeToolList(src(o)).some(t => t.name === 'recall_past');
   assert.equal(has({ maySee: s => s === 'memory' }), true); assert.equal(has({ maySee: s => s !== 'memory' }), false); assert.equal(has({ tools: false, maySee: () => true }), false);
-  const full = realtimeToolList(src({ look: true, browser: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] } as never));
-  assert.ok(full.some(t => t.name === 'recall_past') && full.some(t => t.name === 'web_errand') && full.some(t => t.name === 'look_camera'));
+  const full = realtimeToolList(src({ look: true, browser: true, code: true, maySee: () => true, desktopKinds: ['finder', 'browser_tab', 'clipboard'] } as never));
+  assert.ok(full.some(t => t.name === 'recall_past') && full.some(t => t.name === 'web_errand') && full.some(t => t.name === 'look_camera') && full.some(t => t.name === 'locai_code'));
   assert.ok(full.length <= REALTIME_TOOL_MAX, `${full.length} of ${REALTIME_TOOL_MAX}`); assert.equal(realtimeToolsProblem(full), null);
 });
 
 const longest = (list: 'short' | 'full') => {
   const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `A made-up scene with a long name to fill the list out, number ${i} of twenty`, approval: 'ask' as const }));
   const tools = turnToolsFor(list, { shortcuts: twenty, errandQuestion: 'W'.repeat(300), screen: true,
-    extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...LOOK_TOOLS, RECALL_PAST_TOOL, ...governorAdviceTools(true)] });
-  for (const n of ['document', 'desktop_context', 'look_camera', 'look_screen', 'recall_past', 'model_advice', 'answer_errand', 'run_shortcut']) assert.ok(names(tools).includes(n), n);
+    extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...LOOK_TOOLS, RECALL_PAST_TOOL, /* v6.8.8.13 s5 (Gate A, rule 19) */ LOCAI_CODE_TOOL, ...governorAdviceTools(true)] });
+  for (const n of ['document', 'desktop_context', 'look_camera', 'look_screen', 'recall_past', 'locai_code', 'model_advice', 'answer_errand', 'run_shortcut']) assert.ok(names(tools).includes(n), n);
   assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS, `${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
   assert.ok(tools.length <= MAX_TOOLS, `${list} list: ${tools.length} of ${MAX_TOOLS}: ${names(tools).join(' ')}`);
   assert.ok(tools.length <= Number(/^TOOLS_MAX = (\d+)/m.exec(readFileSync('scripts/locai-qwen-worker.py', 'utf8'))![1]), 'and the local worker\'s count');

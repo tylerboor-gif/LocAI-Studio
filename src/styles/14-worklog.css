@@ -528,8 +528,8 @@
 /* ── Approval host (v5.3.0) ──────────────────────────────────────────────────
    The card itself is styled in the toolcard rules and is unchanged. These two
    rules are only about WHERE a stack of cards sits, because the same component
-   now appears in a transcript foot, in a Compare pane header and under a
-   Roundtable seat — three containers with very different widths. */
+   now appears in a transcript foot and under a Roundtable seat — two
+   containers with very different widths. */
 .approval-host { display: flex; flex-direction: column; gap: 8px; }
 .approval-host-inline { margin: 8px 0 4px; }
 .approval-host-compact {
@@ -605,20 +605,11 @@
 }
 .wlog .wlog-result { max-height: 220px; overflow-y: auto; }
 
-/* v5.3.2 — a picture generated inside a Compare pane, in that pane. */
-.cmp-pane-img {
+/* v5.3.2 — a picture a Roundtable seat generated, in its own bubble. */
+.seat-img {
   display: block; width: 100%; height: auto;
   margin-top: 10px; border-radius: 10px;
   border: 1px solid var(--border);
-}
-
-/* v5.3.2 — an earlier round inside a Compare pane. Quiet and set back, so the
-   live answer is still the thing your eye lands on. */
-.cmp-pane-past { opacity: 0.72; padding-bottom: 12px; margin-bottom: 12px; border-bottom: 1px dashed var(--border); }
-.cmp-pane-q {
-  font-family: var(--font-mono); font-size: 10px; letter-spacing: .02em;
-  color: var(--text-dimmer); margin-bottom: 6px;
-  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
 }
 
 /* ── Account-page work log (v5.3.2.1) ────────────────────────────────────────

@@ -3,7 +3,7 @@
 // dashboard, no queue button for a lane that is not implemented, no savings blocker anywhere. Derived
 // benefit is labelled derived; unknown is "partly unknown", never $0; negative benefit is shown plainly.
 import { useState } from 'react';
-import type { LedgerRow } from '../utils/ledger';
+import { ledgerSurfaceName, type LedgerRow } from '../utils/ledger';
 import { publishedModeLabels, getEconomicsOptimization, setEconomicsOptimization, type EconomicsOptimizationMode, type ReceiptEconomics } from '../utils/executionEconomics';
 import { fmtUsd } from '../utils/hubCost';
 
@@ -64,11 +64,11 @@ export function SavingsStrip({ rows }: { rows: LedgerRow[] }) {
       <div className="eco-body">
         <div className="hub-fine" data-eco-scope-detail>Bounded in-memory Ledger subset only, not complete persisted history. These readouts have their own Space filter and do not follow Observatory filters. Use the Financial Observatory for historical totals. Derived benefit is not a provider-confirmed discount.</div>
         <label className="hub-field"><span>Space</span><select value={space} onChange={e => setSpace(e.target.value)} data-eco-space>
-          <option value="">All spaces</option>{spaces.map(x => <option key={x} value={x}>{x}</option>)}
+          <option value="">All spaces</option>{spaces.map(x => <option key={x} value={x}>{ledgerSurfaceName(x)}</option>)}
         </select></label>
-        <label className="hub-field" title="Off: no optimizer diagnostics. Advisory (default): eligibility and quotes are shown, requests are never changed. Apply: only exact-lane strategies LocAI has implemented may change a request, falling back to the unchanged standard request on any doubt. Budgets, Hard Stop and Advisory postures are never affected."><span>Optimizer</span>
+        <label className="hub-field" title="Claude's prompt cache is on for conversations in Interact, Projects, Roundtable and the Hub, whatever is chosen here except Off. Off: no prompt cache and no optimizer diagnostics. Advisory (default): eligibility and quotes are shown, nothing else about a request is changed. Apply: only exact-lane strategies LocAI has implemented may change a request, falling back to the unchanged standard request on any doubt. Budgets, Hard Stop and Advisory postures are never affected."><span>Optimizer</span>
           <select value={mode} onChange={e => { const m = e.target.value as EconomicsOptimizationMode; setEconomicsOptimization(m); setMode(m); }} data-eco-optimizer>
-            <option value="off">Off</option><option value="advisory">Advisory (show only)</option><option value="apply">Apply eligible strategies</option>
+            <option value="off">Off (Claude's cache too)</option><option value="advisory">Advisory (Claude's cache only)</option><option value="apply">Apply eligible strategies</option>
           </select></label>
         <dl className="eco-waterfall">
           <div><dt>Cache reads</dt><dd data-eco-cache-read>{signed(s.cacheReadUsd)}</dd></div>

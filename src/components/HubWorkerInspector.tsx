@@ -11,7 +11,7 @@ import {registryKeyFor} from '../utils/providerNames';
 import {roleSelectionBasis} from '../utils/roleProvenance';
 import {hubModelContract} from '../utils/hubModelContract';
 import {RoleModelControls} from './HubRoleControls';
-import {ProviderStoreTool} from './ProviderStoreTool';
+import { ProviderStoreTool, storeToolLabel } from './ProviderStoreTool';
 import {CapabilityChips} from './HubMissionControlUI';
 import {hubToolTruth} from '../utils/hubToolPolicy';
 import type {SpeakerTools} from '../utils/roundtable';
@@ -41,7 +41,7 @@ export function WorkerInspector({job,role,selectedTask,onClose,engine,onPin,cata
     <section><h3>Owner authority</h3><label><input type="checkbox" disabled={!editable} checked={role.canWrite} onChange={e=>set({canWrite:e.target.checked})}/> May write</label><p>Role ceiling {role.ceilingUsd?fmtUsd(role.ceilingUsd):'None'} · Job {job.settings.jobCeilingUsd?fmtUsd(job.settings.jobCeilingUsd):'None'} · Recorded {spendTruthLabel(jobSpendTruth(job,{roleId:role.id}))}</p>
       <p data-ask-owner-offer>{(()=>{const offer=askOwnerOffer({worker:true,hostedShell:!!job.settings.execution});return offer.offered?`Can ask you a question mid-task (up to ${MAX_OWNER_QUESTIONS_PER_TASK} per task); the task waits for your answer.`:offer.reason;})()}</p>
       <h3>Hosted tools</h3><p>Available: {contract.hostedTools.map(t=>t.id).join(', ')||'None'}</p>
-      {rows.filter(r=>r.spec.requiresConfig).map(row=><ProviderStoreTool key={row.spec.id} provider={provider} field={row.spec.requiresConfig!} value={String(role.tools[row.spec.requiresConfig as keyof SpeakerTools]??'')} enabled={!!role.tools[row.spec.id as keyof SpeakerTools]} label={row.spec.id} disabledReason={!editable?'Revise plan before editing':!row.hubEnabled?row.reason:undefined} onChange={(value,on)=>set({tools:{...role.tools,[row.spec.requiresConfig!]:value,[row.spec.id]:on}})}/>)}
+      {rows.filter(r=>r.spec.requiresConfig).map(row=><ProviderStoreTool key={row.spec.id} provider={provider} field={row.spec.requiresConfig!} value={String(role.tools[row.spec.requiresConfig as keyof SpeakerTools]??'')} enabled={!!role.tools[row.spec.id as keyof SpeakerTools]} label={storeToolLabel(row.spec.id)} disabledReason={!editable?'Revise plan before editing':!row.hubEnabled?row.reason:undefined} onChange={(value,on)=>set({tools:{...role.tools,[row.spec.requiresConfig!]:value,[row.spec.id]:on}})}/>)}
       <CapabilityChips rows={rows.filter(r=>!r.spec.requiresConfig).map(r=>editable?r:{...r,hubEnabled:false,reason:'Revise plan before editing'})} enabled={id=>!!role.tools[id as keyof SpeakerTools]} onToggle={id=>{if(editable)set({tools:{...role.tools,[id]:!role.tools[id as keyof SpeakerTools]}});}}/>
       <p data-lead-recommendations><strong>Lead recommendations · advice only:</strong> {recommendations.join(', ')||'None recorded'}. Owner controls above grant authority.</p>
     </section>

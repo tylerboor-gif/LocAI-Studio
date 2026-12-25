@@ -61,11 +61,12 @@ await provesAsync({ ...C, id: 'v68811.s5.gb.ui.the_rail_holds_no_local_brain_swi
 });
 
 await provesAsync({ ...C, id: 'v68811.s5.gb.ui.macgpt_and_notes_only_wait_under_more_brains_and_stay_out_while_picked', sourceRef: 'TaiConversation cardsPanel (MORE_BRAINS, moreOpen)' }, async () => {
-  fresh(); saveTaiTransportPreference('apple-intelligence');
+  // v6.8.8.13 s5 (C2, rule 19): Apple on its own waits under More brains too, so another card stands for "the one he uses"
+  fresh(); saveTaiTransportPreference('qwen-apple');
   await companion(async ({ rail }) => {
     const pill = () => q<HTMLButtonElement>(rail, more)!;
     assert.equal(pill().getAttribute('aria-expanded'), 'false'); assert.equal(has(rail, macgpt), false); assert.equal(has(rail, notes), false);
-    assert.equal(has(rail, '[data-tai-mode-option="fixture"]'), false); assert.equal(has(rail, '[data-tai-model-card="apple-intelligence"]'), true, 'the other cards stand as before');
+    assert.equal(has(rail, '[data-tai-mode-option="fixture"]'), false); assert.equal(has(rail, '[data-tai-model-card="qwen-apple"]'), true, 'the other cards stand as before'); assert.equal(has(rail, '[data-tai-model-card="apple-intelligence"]'), false);
     await click(pill(), 'More brains'); assert.equal(pill().getAttribute('aria-expanded'), 'true'); assert.equal(has(rail, macgpt), true); assert.equal(has(rail, notes), true);
     await click(pill(), 'again'); assert.equal(has(rail, macgpt), false, 'put away');
     await click(pill(), 'open'); await pickCard(rail, 'macgpt');
@@ -78,7 +79,7 @@ await provesAsync({ ...C, id: 'v68811.s5.gb.ui.macgpt_and_notes_only_wait_under_
     saveTaiTransportPreference(saved);
     await companion(async ({ rail }) => {
       assert.equal(has(rail, macgpt), true, `${saved} saved: shown without a press`); assert.equal(has(rail, notes), true); assert.equal(q<HTMLButtonElement>(rail, more)!.disabled, true);
-      await pickCard(rail, 'apple-intelligence'); assert.equal(q<HTMLButtonElement>(rail, more)!.disabled, false, 'free again once another is picked'); assert.equal(has(rail, macgpt), false);
+      await pickCard(rail, 'qwen-apple'); assert.equal(q<HTMLButtonElement>(rail, more)!.disabled, false, 'free again once another is picked'); assert.equal(has(rail, macgpt), false);
     });
   }
   saveTaiTransportPreference('apple-intelligence');

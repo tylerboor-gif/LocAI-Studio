@@ -115,10 +115,11 @@ try {
 }
 
 provesStatic({ claim: 'v6863.d0_launcher_boundary', id: 'v6863.d0.boundary_runs_before_every_route_and_client_shim_is_scoped', sourceRef: 'scripts/dev-local.mjs createServer; src/utils/launcherCredential.ts; src/main.tsx' }, () => {
-  const src = readFileSync('scripts/dev-local.mjs', 'utf8'), handler = src.slice(src.indexOf('const server = createServer('));
+  const src = readFileSync('scripts/dev-local.mjs', 'utf8'), handler = src.slice(src.indexOf('const answer = async (req, res) =>'));   // v6.8.8.13 s4: the handler has a name of its own, so one that throws is answered and never ends the launcher
   const gate = handler.indexOf('ingressDecision(req'), firstRoute = handler.search(/githubRoutes\.handle|url\.pathname ===|localServices\.handle/);
   assert.ok(gate > 0 && gate < firstRoute, 'the boundary runs before the first route');
   assert.equal((src.match(/createServer\(/g) ?? []).length, 1, 'one launcher server');
+  assert.match(src, /createServer\(\(req, res\) => \{ answer\(req, res\)\.catch\(/, 'and that handler is the only one it has, its failures caught');
   assert.match(src, /server\.listen\(LISTEN_PORT, '127\.0\.0\.1'/, 'loopback bind unchanged'); assert.match(src, /const LAUNCHER_PORT = 8890;/);
   assert.ok(isLauncherUrl('/launcher/status', 'http://localhost:5173/')); assert.ok(isLauncherUrl('http://localhost:5173/launcher/x', 'http://localhost:5173/'));
   assert.ok(!isLauncherUrl('https://api.openai.com/launcher/x', 'http://localhost:5173/'), 'never to another host');

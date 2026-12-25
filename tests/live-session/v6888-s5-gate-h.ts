@@ -201,7 +201,7 @@ proves({ ...C, id: 'v6888.s5.h1.each_of_turns_1_to_5_really_ran_its_command_the_
 /* ── H1: Claude ── */
 proves({ ...C, id: 'v6888.s5.h1.the_turns_handed_to_the_claude_engine_on_turn_6_carry_his_five_sentences_each_with_her_tool_use_and_LocAIs_tool_result_and_end_with_his_sixth', sourceRef: 'triggers/nextConversation.ts withTriggerNotices; brains/paidBrain.ts paidGenerate (claudeTurns)' }, () => {
   const turns = claudeRun.claude[5]!;
-  assert.equal(leadOf(claudeRun), `${paidAnsweringLine('Claude Sonnet 5.5')} `, 'the first paid turn did say its own words first (the record carries the lead), and the next request does not');
+  assert.equal(leadOf(claudeRun), `${paidAnsweringLine('Claude Sonnet 5.6')} `, 'the first paid turn did say its own words first (the record carries the lead), and the next request does not');
   assertClaudeBody(turns, leadOf(claudeRun)); assert.equal(turns.length, 21);
   assert.deepEqual(counts(turns), { toolUse: 5, assistant: 10 });
   assert.deepEqual(claudeRun.toolsOffered[5], turnToolsFor('full').map(t => t.function.name), 'the full list went with it');
@@ -225,7 +225,7 @@ proves({ ...C, id: 'v6888.s5.h2.the_contents_handed_to_the_gemini_engine_on_turn
 
 /* ── the status line is LocAI's, never hers ── */
 proves({ ...C, id: 'v6888.s5.h2.no_assistant_or_model_turn_handed_to_an_engine_on_turn_6_carries_the_paid_models_is_answering_line', sourceRef: 'hostText.ts hostPart (leadChars of a whole host turn); brains/deepSeat.ts paidAnsweringLine' }, () => {
-  const lines = [[claudeRun, 'Claude Sonnet 5.5'], [geminiRun, leadOf(geminiRun).replace(/ is answering\. $/, '')]] as const;
+  const lines = [[claudeRun, 'Claude Sonnet 5.6'], [geminiRun, leadOf(geminiRun).replace(/ is answering\. $/, '')]] as const;
   for (const [r, label] of lines) {
     assert.ok(label.length > 0 && leadOf(r) === `${paidAnsweringLine(label)} `, 'the first turn did say it');
     const said = r === claudeRun ? JSON.stringify(claudeRun.claude[5]!.filter(t => t.role === 'assistant')) : JSON.stringify(geminiRun.gemini[5]!.filter(t => t.role === 'model'));

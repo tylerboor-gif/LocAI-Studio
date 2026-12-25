@@ -9,7 +9,7 @@ export const EXCLUDED_DIRS = new Set(['.git', 'node_modules', 'dist', '.locai', 
 /** Operational files that never ship and never enter a workspace. */
 export const EXCLUDED_FILES = new Set(['.hub-roots.json', '.DS_Store', 'Thumbs.db']);
 /** Credential stores: never copied, never indexed, never readable by models. */
-export const SECRET_FILE = /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|\.pypirc|id_[a-z0-9]+(\.pub)?|.*\.(pem|key|p12|pfx|keystore|jks)|credentials(\.json)?|secrets?\.(json|ya?ml|toml))$/i;
+export const SECRET_FILE = /(^|\/)(\.env(\..*)?|\.npmrc|\.netrc|\.pypirc|id_[a-z0-9]+(\.pub)?|.*\.(pem|key|p12|pfx|keystore|jks)|credentials(\.json)?|service-account[^/]*\.json|secrets?\.(json|ya?ml|toml))$/i;
 export const TEXT_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|scss|sass|less|html?|json|md|mdx|txt|yml|yaml|toml|sh|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sql|vue|svelte|xml|svg|graphql|gql|ini|cfg|conf|lock|gitignore|editorconfig|prettierrc|eslintrc|babelrc|nvmrc)$/i;
 export const MAX_TEXT_BYTES = 2_000_000;
 

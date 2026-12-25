@@ -1,6 +1,7 @@
 import {useWorkspaceNavigation} from '../utils/workspaceNavigation';
 import { ConversationHeader } from './ConversationHeader';
 import { isConversationSurface } from './ConversationNavSiblings';
+import { TIA_HOME } from '../utils/tai/hostBridge';
 // ── Studio settings rail (v4.1.1) ────────────────────────────────────────────
 // v4.1.0's rail wrapped the OLD rail chain, which on a generate page terminated
 // in HistoryPanel. Retiring HistoryPanel from Studio therefore left the entire
@@ -144,7 +145,10 @@ export function StudioPageHeader({
           wraps rather than truncating, because a number cut in half is worse
           than a number on the next line. */}
       <div className="studio-pagehead-row">
-        {surfaceKey && isConversationSurface(surfaceKey) ? <ConversationHeader key={surfaceKey} surfaceKey={surfaceKey} fallback={page}/> : <h1 className="studio-pagetitle">{workspaceNav?.parentTitle??page}<TipsPill /></h1>}
+        {surfaceKey && isConversationSurface(surfaceKey) ? <ConversationHeader key={surfaceKey} surfaceKey={surfaceKey} fallback={page}/>
+          /* v6.8.8.13 s5 (C3): her stage has no title over it: the sidebar says where he is and the greeting stands there (the page keeps its name for
+             a screen reader, TestLabShell.tsx aria-label). Every other page has its title. */
+          : surfaceKey === TIA_HOME ? null : <h1 className="studio-pagetitle">{workspaceNav?.parentTitle??page}<TipsPill /></h1>}
         {workspaceNav?.headerActions && <div className="workspace-header-actions">{workspaceNav.headerActions}</div>}
         {workspaceNav?.headerMeta && <span className="workspace-header-meta">{workspaceNav.headerMeta}</span>}
         <BannerSlot />

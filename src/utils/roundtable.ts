@@ -3,6 +3,7 @@ import type { ProjectMessage } from './projectChat';
 import type { Effort } from './modelCapabilities';
 import { registryKeyFor } from './providerNames';
 import { resolveProductionRequest, type ThinkingMode } from './modelContract';
+import { withoutOutputLimitNotice } from './outputLimit';
 import { systemPromptFor, ROUNDTABLE_DEFAULT } from './systemPrompts';
 import { PROVIDER_TINT } from '../providerTints';
 import type { ProviderKey } from '../types';
@@ -28,15 +29,6 @@ import type { ProviderKey } from '../types';
 // limits below are not politeness, they are the safety mechanism. Do not raise
 // them without also raising the spend ceiling that guards them.
 
-/* v5.1.0 — 'anthropic' joins the union so `ChatPage` can identify a Claude
-   mount honestly (it uses this type for its slash palette and tips).
-   ⚠️ IT IS DELIBERATELY NOT IN THE ROUNDTABLE ROTATION. That list is an
-   explicit array in `RoundtableWorkspace` (`['xai','gpt','gemini','kimi']`),
-   so widening the type here adds a Claude seat to nothing. Seating Claude at
-   the table is Phase C — the five-provider Compare/Roundtable pass — and it
-   needs the multi-colour button stripe, the chip-row justification and
-   CompareAccount to move together. Half-wiring it here would put a fifth
-   speaker in the type and a four-speaker table on screen. */
 // v6.4.2 (§18/§23/§26) — the new providers are first-class speakers and Hub role
 // providers. Extending the union deliberately: every exhaustive switch over
 // Speaker becomes a compile error until it handles them, which is how a provider
@@ -95,6 +87,7 @@ export interface SpeakerTools { computerUse?: boolean;
   toolSearch?: boolean;     // OpenAI tool_search
   hostedShell?: boolean;    // OpenAI hosted shell
   skills?: boolean;         // OpenAI skills
+  skillIds?: string;
 }
 
 /**
@@ -145,7 +138,7 @@ export const SEAT_MAX_TOKENS_CEILING = 16_384;
 export function seatParamsFor(
   cfg: Pick<RoundtableConfig, 'params'> & Partial<Pick<RoundtableConfig, 'models'>>,
   speaker: Speaker,
-): { temperature: number; maxTokens?: number; omitMaxTokens?: boolean; effort?: Effort; thinkingMode?: ThinkingMode; thinkingBudget?: number } {
+): { temperature: number; maxTokens?: number; capIsDefault: boolean; omitMaxTokens?: boolean; effort?: Effort; thinkingMode?: ThinkingMode; thinkingBudget?: number } {
   const d = SEAT_DEFAULTS[speaker];
   const p = cfg.params?.[speaker] ?? {};
   const temperature = typeof p.temperature === 'number' && Number.isFinite(p.temperature)
@@ -166,6 +159,7 @@ export function seatParamsFor(
   return {
     temperature: req.temperature,
     maxTokens: req.maxTokens,
+    capIsDefault: userCap === undefined,
     omitMaxTokens: req.omitMaxTokens,
     effort: req.effort,
     thinkingMode: req.thinkingMode,
@@ -674,6 +668,8 @@ function viewEntries(
   // old roundtable would be permanently unusable rather than merely odd.
   // Filtering on the way OUT repairs history we cannot rewrite.
   return sliced
+    // The output-limit notice is LocAI's, not the seat's: no model is sent it as something Claude said.
+    .map(m => (m.speaker ? { ...m, content: withoutOutputLimitNotice(m.content) } : m))
     .filter(m => m.content.trim().length > 0)
     /* v6.8.2.1 Lane A — a seat that was skipped/refused or failed contributed nothing: its placeholder stays in
        the visible transcript (attributed, with its reason) but is never forwarded to peers or replayed to itself

@@ -7,6 +7,7 @@ import {subscribePrices,getPriceVersion} from '../utils/pricingRegistry';
 import { exactTextPrice, exactCreativePrice } from '../utils/exactPricing';
 import { executionEnvironments } from '../utils/executionEnvironment';
 import { executionReadiness } from '../utils/executionReadiness';
+import { vaultMarkOf } from '../utils/vaultClient';
 import type { WidgetDef } from './WidgetBoard';
 import {AccountSection,AccountModelRow,AccountDiagnostics} from './AccountSection';
 import {discoveries,subscribeDiscoveries} from '../utils/modelDiscovery';
@@ -15,7 +16,7 @@ export function ProviderConnectionReadiness({provider,apiKey,onOpenConnections}:
   const [,refresh]=useState(0);useEffect(()=>subscribeRoster(()=>refresh(n=>n+1)),[]);
   const models=modelRoster().filter(m=>m.provider===provider&&m.status==='selectable');
   const environments=[...new Map(models.flatMap(m=>executionEnvironments(provider,m.model,'hub').map(e=>[e.id,{env:e,model:m.model}] as const))).values()];
-  return <AccountSection data-provider-readiness={provider} title="Connection & readiness" summary={<>{apiKey?'Inference credential saved in this browser':'Connect an inference credential in Accounts → Connections'}. Live provider authority is unverified.</>} actions={<>{onOpenConnections&&<button className="ph-link" onClick={onOpenConnections}>Manage connection</button>}{provider==='openai'&&<a className="ph-link" href="https://platform.openai.com/" target="_blank" rel="noopener noreferrer">Open OpenAI console ↗</a>}</>}>{environments.map(({env,model})=>{const r=executionReadiness(provider,model,{environmentId:env.id}, {},!!apiKey);return <div key={env.id} data-execution-readiness={r.state}><AccountDiagnostics summary={`${env.label} · ${r.label}`}><p className="hub-fine">{r.detail}</p>{env.id==='openai-shell'&&<p className="hub-fine">Network destinations must also be allowed by your OpenAI organization admin. LocAI cannot inspect that organization allowlist.</p>}</AccountDiagnostics></div>;})}</AccountSection>;
+  return <AccountSection data-provider-readiness={provider} title="Connection & readiness" summary={<>{apiKey?`Inference credential saved in ${vaultMarkOf(apiKey)?'your Mac’s Keychain':'this browser'}`:'Connect an inference credential in Accounts → Connections'}. Live provider authority is unverified.</>} actions={<>{onOpenConnections&&<button className="ph-link" onClick={onOpenConnections}>Manage connection</button>}{provider==='openai'&&<a className="ph-link" href="https://platform.openai.com/" target="_blank" rel="noopener noreferrer">Open OpenAI console ↗</a>}</>}>{environments.map(({env,model})=>{const r=executionReadiness(provider,model,{environmentId:env.id}, {},!!apiKey);return <div key={env.id} data-execution-readiness={r.state}><AccountDiagnostics summary={`${env.label} · ${r.label}`}><p className="hub-fine">{r.detail}</p>{env.id==='openai-shell'&&<p className="hub-fine">Network destinations must also be allowed by your OpenAI organization admin. LocAI cannot inspect that organization allowlist.</p>}</AccountDiagnostics></div>;})}</AccountSection>;
 }
 export function ProviderModelsPricing({provider}:{provider:ProviderKey}) {
   useSyncExternalStore(subscribePrices,getPriceVersion,getPriceVersion);

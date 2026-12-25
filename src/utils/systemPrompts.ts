@@ -35,8 +35,6 @@ export interface SystemPromptDef {
   fallback: string;
   /** Composed per turn from live facts, so shown but not editable. */
   derived?: string;
-  /** v5.3.2.2 — the transport ignores any override; show but do not offer to edit. */
-  readOnly?: boolean;
 }
 
 const STORE_KEY = 'locai-system-prompts';
@@ -155,26 +153,6 @@ export function systemPromptDefs(_provider: string): SystemPromptDef[] {
         + 'large one, with the file contents then reachable through the read_file tool. '
         + 'Change the instruction in the project\u2019s settings and the file selection in its '
         + 'file list; both readouts there show the resulting character count before you send.',
-    },
-    {
-      id: 'compare',
-      label: 'Compare',
-      where: 'Side by side and Relay.',
-      /* ⚠️ v5.3.2.2 — READ-ONLY, because editing it does nothing.
-         v5.3.2 added this entry with an editable field. Compare hardcodes
-         `systemPrompt: ''` in its request builder, so anything typed here was
-         never sent — an editable field the transport does not read, which is the
-         exact failure this page exists to prevent. Compare's real control is the
-         optional system prompt in its own composer, which is sent to all five.
-         Kept and locked rather than deleted: "Compare sends nothing" is worth
-         stating, and a locked field states it honestly. */
-      readOnly: true,
-      fallback: '',
-      derived: 'NOTHING. Compare deliberately sends an EMPTY system message to every '
-        + 'panes, so what you are reading is each model\u2019s own default behaviour rather '
-        + 'than this app\u2019s framing of it \u2014 which is the only way the comparison is '
-        + 'fair. Listed here so that "no system prompt" is a stated fact rather than an '
-        + 'absence you have to infer from this page not mentioning it.',
     },
   ];
   return defs;

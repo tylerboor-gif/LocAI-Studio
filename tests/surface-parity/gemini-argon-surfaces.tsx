@@ -7,7 +7,6 @@ import {ChatPage} from '../../src/pages/Chat';
 import {InterleavedTurn} from '../../src/components/TurnBody';
 import {ConversationEvidence} from '../../src/components/ConversationEvidence';
 import {makeGeminiSender,makeGeminiProjectSender,makeRunRoundtableSpeaker} from '../../src/utils/senders';
-import {runCompareGemini} from '../../src/utils/compareGemini';
 import {createConversation,conversationById,flushConversations,__resetConversationsForTests,ensureConversationsLoaded} from '../../src/utils/conversationStore';
 import {exportMessageFrom} from '../../src/utils/conversationExport';
 import {provesAsync,finishEvidenceSuite} from '../support/evidence';
@@ -18,7 +17,7 @@ globalThis.fetch=async(u,init)=>{
   const body=JSON.parse(String(init?.body));sent.push({url:String(u),body});assert.equal(body.model,M);assert.ok(String(u).startsWith('/gemini/v1beta/interactions'));assert.equal(body.generation_config.temperature,undefined);assert.ok(body.tools?.some((t:any)=>t.type==='code_execution'));
   const steps=[{type:'thought',signature:'argon-signed-fixture',summary:[]},{type:'code_execution_call',id:'code-call',arguments:{code:'print("fixture")'}},{type:'code_execution_result',call_id:'code-call',signature:'code-result',result:failed?'Fixture tool failure':large,is_error:failed}];
   const events:any[]=[{event_type:'interaction.created',interaction:{id:'argon-surface-'+sent.length,status:'in_progress',model:M}},...steps.flatMap((step,index)=>[{event_type:'step.start',index,step},{event_type:'step.stop',index}]),{event_type:'step.start',index:3,step:{type:'model_output'}},{event_type:'step.delta',index:3,delta:{type:'text',text:'Argon **fixture answer**.'}},{event_type:'step.stop',index:3},{event_type:'interaction.completed',interaction:{id:'argon-surface-'+sent.length,status:'completed',usage:{total_input_tokens:20,total_output_tokens:5,total_thought_tokens:3}}}];
-  if(!body.stream)return Response.json({id:'argon-compare-fixture',status:'completed',model:M,steps:[...steps,{type:'model_output',content:[{type:'text',text:'Argon fixture answer.'}]}],usage:{total_input_tokens:20,total_output_tokens:5,total_thought_tokens:3}});
+  if(!body.stream)return Response.json({id:'argon-unstreamed-fixture',status:'completed',model:M,steps:[...steps,{type:'model_output',content:[{type:'text',text:'Argon fixture answer.'}]}],usage:{total_input_tokens:20,total_output_tokens:5,total_thought_tokens:3}});
   return new Response(sse(events),{headers:{'content-type':'text/event-stream'}});
 };
 const txt=(n:any):string=>typeof n==='string'?n:Array.isArray(n)?n.map(txt).join(''):n?txt(n.children):'';
@@ -40,10 +39,9 @@ await provesAsync({claim:['gemini.surface.projects','conversation.tools.shared_d
     assert.equal(events.length,1);assert.equal(events[0].status,'failed');await act(async()=>{r=TestRenderer.create(<div className="chat-bubble assistant"><InterleavedTurn turn="argon-project" content={content}/><ConversationEvidence message={{toolEvents:events}}/></div>);});const row=r.root.findByProps({className:'tool-disclosure'});assert.match(txt(row),/Code execution failed/);await act(async()=>row.findByProps({className:'tool-disclosure-head'}).props.onClick());assert.match(txt(row),/Status · failed/);assert.match(txt(row),/Fixture tool failure/);
   }finally{failed=false;await act(async()=>r?.unmount());}
 });
-await provesAsync({claim:['gemini.surface.roundtable','gemini.surface.hub','gemini.surface.compare_preserved','v6841.argon_surfaces'],id:'argon_roundtable_hub_compare_existing_pipeline_parity',evidence:['wire-request','production-callsite'],sourceRef:'Existing speaker and Compare facades → same exact model/transport/canonical usage'},async()=>{
+await provesAsync({claim:['gemini.surface.roundtable','gemini.surface.hub','v6841.argon_surfaces'],id:'argon_roundtable_hub_existing_pipeline_parity',evidence:['wire-request','production-callsite'],sourceRef:'Existing speaker pipeline → same exact model/transport/canonical usage'},async()=>{
   const run=makeRunRoundtableSpeaker({geminiKey:'paid-fixture',mcpServers:[],pendingToolCalls:{current:[]},xaiPriceFor:()=>null} as any);
   for(const surface of ['roundtable','hub']){let text='',receipt:any;const events:any[]=[];await run({speaker:'gemini',model:M,system:'Fixture',messages:[{role:'user',content:'Fixture'}],maxTokens:512,effort:'low',temperature:.7,tools:{codeExecution:true},onChunk:t=>text+=t,onCost:(_n,u)=>receipt=u,onToolEvent:e=>events.push(e),signal:new AbortController().signal,trace:{actionId:'argon-'+surface,surface}} as any);assert.match(text,/fixture answer/);assert.equal(events[0].status,'executed');assert.ok(receipt.usd>0);assert.equal(sent.at(-1).body.generation_config.thinking_level,'low');}
-  const r=await runCompareGemini({key:'paid-fixture',model:M,prompt:'Fixture',xaiTemp:.7,tools:{codeInterpreter:true}});assert.equal(r.transport.model,M);assert.equal(r.transport.apiVersion,'v1beta');assert.ok(r.costUsd!>0);assert.match(r.text,/fixture answer/);
 });
 await provesAsync({claim:'v6841.argon_surfaces',id:'argon.model_information_inside_model_settings',evidence:'production-mount',sourceRef:'Actual Gemini rail; model information retains eligibility and limitations'},async()=>{
   let r!:TestRenderer.ReactTestRenderer;

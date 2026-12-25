@@ -110,7 +110,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
     case 'voice.mic-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.5 }, cause: `${voiceLabel(e)}: microphone on`, effect: 'Brief pulse' };
     case 'voice.mic-stopped': return { reaction: { kind: 'focus', cluster: null }, cause: `${voiceLabel(e)}: microphone off (${e.reason})`, effect: 'Net returned to rest' };
     case 'voice.partial': return null;
-    case 'voice.final': return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${voiceLabel(e)}: ${e.recognizedOn === 'none' ? 'typed' : e.recognizedOn === 'on-device' ? 'heard on this Mac' : 'transcribed by xAI'} “${e.text}”`, effect: 'Interact cluster in focus' };
+    case 'voice.final': return { reaction: { kind: 'focus', cluster: 'interact' }, cause: `${voiceLabel(e)}: ${e.recognizedOn === 'none' ? 'typed' : e.recognizedOn === 'on-device' ? 'heard on this Mac' : `transcribed by ${e.via === 'openai-live' ? 'OpenAI' : e.via.startsWith('gemini-live-') ? 'Google' : 'xAI'}`} “${e.text}”`, effect: 'Interact cluster in focus' };
     case 'voice.playback-started': return { reaction: { kind: 'pulse', cluster: 'interact', strength: 0.9 }, cause: `${voiceLabel(e)}: TIA started speaking`, effect: 'Speaking pulse' };
     case 'voice.playback-stopped': return { reaction: { kind: 'settle', cluster: 'interact', ok: true }, cause: `${voiceLabel(e)}: speech ${e.completed ? 'finished' : 'stopped early'}`, effect: 'Settle' };
     case 'voice.interruption-detected': return { reaction: { kind: 'settle', cluster: null, ok: true }, cause: `${voiceLabel(e)}: interrupted (${e.cause})`, effect: 'Speech stopped' };
@@ -121,7 +121,7 @@ export function reactionForEvent(e: TestLabEvent): { reaction: TaiReaction; caus
 }
 
 function voiceLabel(e: { via: string; rehearsal: boolean }): string {
-  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? hybridModeName() : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'fixture' ? 'Fixture' : 'Typed';
+  const name = e.via === 'apple-local' ? 'Local Apple voice' : e.via === 'apple-intelligence' ? 'Apple Intelligence' : e.via === 'qwen-apple' ? hybridModeName() : e.via === 'macgpt' ? 'MacGPT' : e.via === 'xai-realtime' ? 'Grok voice' : e.via === 'openai-live' ? 'GPT Live' : e.via.startsWith('gemini-live-') ? 'Gemini Live' : e.via === 'fixture' ? 'Fixture' : 'Typed';
   return e.rehearsal ? `Rehearsal (${name.toLowerCase()})` : name;
 }
 
@@ -163,7 +163,7 @@ function StaticNet({ size = 260 }: { size?: number }) {
   const s = size / 320, o = size / 2;
   const col = (c: readonly number[], a: number) => `rgba(${Math.round(c[0] * 255)},${Math.round(c[1] * 255)},${Math.round(c[2] * 255)},${a})`;
   return (
-    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TIA network: five coloured clusters for Interact, Generate, Projects, Compare & Roundtable, and Hub">
+    <svg className="tai-static" viewBox={`0 0 ${size} ${size}`} role="img" aria-label="Static TIA network: five coloured clusters for Interact, Generate, Projects, Roundtable and Hub">
       {Array.from({ length: shape.g.edges.length / 2 }, (_, k) => {
         const a = shape.pts[shape.g.edges[k * 2]], b = shape.pts[shape.g.edges[k * 2 + 1]];
         return <line key={k} x1={o + a.x * s} y1={o - a.y * s} x2={o + b.x * s} y2={o - b.y * s} stroke={col(TAI_CLUSTERS[a.c].color, 0.12 + 0.18 * ((a.z + 140) / 280))} strokeWidth={0.7} />;
@@ -967,7 +967,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
           {fallback && <span className="tai-dock-status" role="status">Still network · 3D unavailable</span>}
           {conversation && !['idle', 'stopped', 'error'].includes(conversation.session.state) && conversation.session.mode !== 'text' && (
             <span className="tai-dock-live" role="status" data-tai-dock-live>
-              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'google-live' ? ' · Google' : conversation.session.privacy.egress === 'xai-realtime' ? ' · xAI' : ''}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? stateWord ?? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : stateWord ?? runtime.state}
+              {ambientMic === 'hot' ? `● Ambient microphone on · listening for "${ambient!.wakePhrase}"` : ambientMic === 'armed' && !runtime.micOn ? `◌ Ambient armed · microphone off` : runtime.micOn ? `● Mic on${conversation.session.privacy.egress === 'google-live' ? ' · Google' : conversation.session.privacy.egress === 'xai-realtime' ? ' · xAI' : conversation.session.privacy.egress === 'openai-live' ? ' · OpenAI' : ''}` : runtime.fixture ? 'Rehearsal · no audio' : 'Mic off'} · {ambient?.armed && !ambient?.engaged && (runtime.state === 'listening' || runtime.state === 'rest') ? stateWord ?? 'ambient' : runtime.state === 'listening' && !runtime.micOn ? 'waiting' : stateWord ?? runtime.state}
               {/* v6.8.5.3 Gate A — a session that continues across routes keeps its spend state visible too. */}
               {/* v6.8.8.10 s5 (0.7): the same figure as the top bar's chip, handed in by the host (dockSpendUsd: a Gemini Live
                  session's usage, which its meter's estimateUsd never holds), so Mini-TIA and the chip never disagree. */}

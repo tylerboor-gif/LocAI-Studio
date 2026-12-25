@@ -2,7 +2,7 @@
 //
 // Pure: the four figures (goal, crew, sources, planning estimate) and the one thing that still needs Ty before the job can be
 // created. The page (components/HubNewJob.tsx) draws them; nothing here reads a store or spends.
-import { attachedLine } from './hubBrief';
+import { acceptanceLines, askOfGoal, attachedLine, briefGoal } from './hubBrief';
 import type { HubBrief } from './hubBrief';
 import { formatTimecode } from './audioClip';
 import type { Tone } from '../components/ui';
@@ -58,3 +58,22 @@ export const goalWithAttached = (goal: string, attached: HubBrief['attached'] | 
   const own = goalWithoutAttached(goal);
   return attached ? `${own}\n\n${attachedLine(attached)}` : own;
 };
+
+/* ── The box and the page, one job (v6.8.8.13) ───────────────────────────────────────────────────────────
+   "Set it up by hand" takes what is in the "What do you want?" box onto the draft, and "Quick box" brings the draft's goal back
+   into the box. The draft holds the words; these say what they become. */
+export interface BoxWords { ask: string; acceptance: string }
+/** The goal the box's words make, every line kept. */
+export const goalOfBox = (box: BoxWords): string => briefGoal({ ask: box.ask, acceptance: acceptanceLines(box.acceptance), questions: [] });
+/** The box's words for a draft's goal. */
+export const boxOfGoal = (goal: string): BoxWords => askOfGoal(goalWithoutAttached(goal));
+const holds = (a: BoxWords, b: BoxWords) => { const lines = acceptanceLines(a.acceptance); return a.ask.includes(b.ask.trim()) && acceptanceLines(b.acceptance).every(l => lines.includes(l)); };
+/** The draft's goal once the box's words are carried into it. `opened` is what the box opened with: unchanged words change nothing.
+ *  `carried` is the goal the box itself last wrote on this draft: while the goal is still that, new words take its place. Any other
+ *  goal was written by hand and is never lost: it stays as it is, or grows, or both are kept, his first. */
+export function goalFromBox(goal: string, box: BoxWords, was: { opened?: BoxWords; carried?: string } = {}): string {
+  const next = goalOfBox(box), own = boxOfGoal(goal);
+  if (!next || (was.opened && goalOfBox(was.opened) === next)) return goal;
+  if (!goal.trim() || goal === was.carried || holds(box, own)) return next;
+  return holds(own, box) ? goal : `${goalWithoutAttached(goal).trimEnd()}\n\n${next}`;
+}

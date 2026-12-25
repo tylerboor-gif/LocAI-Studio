@@ -141,14 +141,14 @@ export class TaiSessionController {
     return {
       emit: (e: TaiAdapterEvent) => {
         if (epoch !== this.session.epoch || !this.adapter) return; // stale or torn-down adapter: discarded before reduction
-        const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
+        const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode==='openai-live'?'openai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
           catch (err) { this.dispatch({ type: 'error', epoch, at: this.now(), reason: String((err as Error).message), retryable: true }); void this.stop('Audio ownership failed'); return; }
         }
         const accepted = this.dispatch(event);
-        if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid'].includes(mode)) void this.stop('Adapter connection ended');
+        if (accepted && this.session.state==='error' && ['qwen-local','qwen-text','apple-local','gemini-live-free','gemini-live-paid','openai-live'].includes(mode)) void this.stop('Adapter connection ended');
         if (event.type === 'playback.ended' || event.type === 'response.cancelled' || event.type === 'response.text-only') { this.audio.release(this.playback); this.playback = null; }
         if (this.waiting && !this.isSpeaking()) this.runWaiting();   // v6.8.7.4 D1.7: the reply finished speaking
         if (event.type === 'session.connected' && accepted) this.startMeter(epoch, event.at);
@@ -188,7 +188,7 @@ export class TaiSessionController {
           const problem = geminiLiveConsentProblem(opts.consent, { profileId: d.profileId, profileRevision: d.profileRevision, tier: d.tier, privacy: d.privacy, rateAsOf: d.rateAsOf }, opts.voiceId ?? null);
           if (problem) throw new Error(`${problem} Review the Gemini Live session approval before connecting.`);
         }
-        const paid = !gemini && (d.costClass === 'paid' || (d.ratePerMinuteUsd ?? 0) > 0 || d.egress === 'xai-realtime');
+        const paid = !gemini && (d.costClass === 'paid' || (d.ratePerMinuteUsd ?? 0) > 0 || d.egress === 'xai-realtime' || d.egress === 'openai-live');
         if (paid) {
           const c = opts.consent;
           if (!c) throw new Error('This voice session is billed by the provider. Review the cost disclosure and consent before connecting.');
@@ -394,11 +394,12 @@ export class TaiSessionController {
       source:'Provider usage observations are recorded separately; entitlement and final invoice completeness are unverified. Duration is a resource cap, not token billing.',asOf:d.rateAsOf,capMs:this.consent?.capMs??null,toolsEnabled:[...(this.consent?.tools ?? [])],toolChargesUsd:0 };
     const rate = d?.ratePerMinuteUsd ?? null;
     if (!d || !rate) return { ...this.session.spend, kind: 'local-zero', elapsedMs, estimateUsd: 0, confidence: 'local-zero', source: 'On-device speech; no provider request', ratePerMinuteUsd: null };
+    const own = this.adapter?.meter?.(elapsedMs) ?? null;   // v6.8.8.13 s5 (B2)
     return {
-      kind: 'xai-realtime-minute', ratePerMinuteUsd: rate, elapsedMs,
-      estimateUsd: Math.round(((rate * elapsedMs) / 60000) * 1e6) / 1e6,
-      confidence: 'derived', toolsEnabled: [...(this.consent?.tools ?? [])], toolChargesUsd: this.consent?.tools.length ? null : 0,
-      source: `${d.rateSource ?? 'published rate'} × session elapsed time since connect (provider may bill silence; not an invoice)`,
+      kind: d.egress === 'openai-live' ? 'openai-live-minute' : 'xai-realtime-minute', ratePerMinuteUsd: rate, elapsedMs,
+      estimateUsd: own ? own.estimateUsd : Math.round(((rate * elapsedMs) / 60000) * 1e6) / 1e6,
+      confidence: 'derived', toolsEnabled: [...(this.consent?.tools ?? [])], toolChargesUsd: own ? own.toolChargesUsd : this.consent?.tools.length ? null : 0,
+      source: own ? `${d.rateSource ?? 'published rate'} × billable seconds since the session was made (15 at least), plus its tool model's tokens (derived; not an invoice)` : `${d.rateSource ?? 'published rate'} × session elapsed time since connect (provider may bill silence; not an invoice)`,
       asOf: d.rateAsOf, capMs: this.consent?.capMs ?? null,
     };
   }

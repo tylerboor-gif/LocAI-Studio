@@ -282,3 +282,144 @@ row("V1-listening-at-first-audio-unless-macos-changed-the-setup", v1NoChange == 
     && v1Diag.restartsAfterListening == 1 && (v1Timing["restartsAfterListening"] as? Int) == 1 && (v1Timing["listeningAtFirstAudio"] as? Bool) == true
     && (v1Timing["askToSettledMs"] as? Int) == 2_395 && (v1Timing["configChanges"] as? Int) == 0,
     ["noChangeWaitMs": v1NoChange, "changedWaitMs": v1Changed, "restartsAfterListening": v1Diag.restartsAfterListening])
+
+/* ── v6.8.8.13 session 1 (A5, D56): one pair of ears. While the phone has her ears the Mac's microphone rests and is never lost; the
+   ears go back when asked or after 12 s with no sign of the phone. Scripted clock (ms); no audio. The steps printed with
+   D56-parity are replayed over scripts/tai-native/remote-ears.mjs by tests/live-session/v68813-s1-one-pair-of-ears.ts. */
+func earsIn(_ was: MacListening, at now: Double = 1_000) -> RemoteEars { var e = RemoteEars(); e.hold(reason: "phone", macWas: was, nowMs: now); return e }
+func isHeld(_ e: RemoteEars, _ was: MacListening, _ reason: String, _ heldMs: Int, at now: Double) -> Bool {
+    let f = e.facts(nowMs: now)
+    return e.remoteEarsHeld && e.macWas == was && f["held"] as? Bool == true && f["macWas"] as? String == was.rawValue && f["reason"] as? String == reason && f["heldMs"] as? Int == heldMs
+}
+let never = RemoteEars()
+row("D56-hold-from-idle", !never.remoteEarsHeld && never.msUntilRelease(nowMs: 0) == nil && never.facts(nowMs: 9_000)["heldMs"] as? Int == 0
+    && isHeld(earsIn(.idle), .idle, "phone", 500, at: 1_500) && !earsIn(.idle).streaming && earsIn(.idle).msUntilRelease(nowMs: 1_000) == 12_000)
+row("D56-hold-from-conversation", isHeld(earsIn(.conversation), .conversation, "phone", 0, at: 1_000))
+row("D56-hold-from-ambient", isHeld(earsIn(.ambient), .ambient, "phone", 0, at: 1_000))
+var twice = earsIn(.conversation)
+let twiceStart = twice.startAudio(sampleRate: 16_000, channels: 1, nowMs: 1_100), twiceChunk = twice.chunk(seq: 1, bytes: 320, nowMs: 1_200)
+twice.hold(reason: "again", macWas: .idle, nowMs: 5_000)
+row("D56-held-twice-changes-nothing-the-mac-was-doing", twiceStart == nil && twiceChunk == nil && isHeld(twice, .conversation, "again", 5_000, at: 6_000)
+    && twice.streaming && twice.facts(nowMs: 6_000)["chunks"] as? Int == 1 && twice.msUntilRelease(nowMs: 5_000) == 12_000)
+
+let lists = [all, [usb], [outOnly], []]
+var resting = true
+for list in lists { for uid in ["cc-1", nil] as [String?] { for ms in [0, 300, 4_000, 9_000, 600_000] { for restarts in [0, 3, 9] {
+    if configurationChangeAction(chosenUID: uid, available: list, msSinceStart: ms, restartsSoFar: restarts, remoteEarsHeld: true) != "remote-resting" { resting = false }
+} } } }
+row("D56-held-every-setup-change-is-resting", resting && INPUT_REMOTE_RESTING == "remote-resting")
+var unchanged = true
+for list in lists { for uid in ["cc-1", nil] as [String?] { for ms in [0, 300, 4_000, 9_000] { for restarts in [0, 3] {
+    let lost = chosenInputLost(chosenUID: uid, available: list)
+    let want = lost ? "input-lost" : ms <= INPUT_SETTLE_MS && restarts < 3 ? "restart" : "device-lost"
+    if configurationChangeAction(chosenUID: uid, available: list, msSinceStart: ms, restartsSoFar: restarts, remoteEarsHeld: false) != want
+        || configurationChangeAction(chosenUID: uid, available: list, msSinceStart: ms, restartsSoFar: restarts) != want { unchanged = false }
+} } } }
+row("D56-not-held-setup-changes-as-before", unchanged)
+
+func released(_ was: MacListening, running: Bool) -> (String, Bool) { var e = earsIn(was); let next = e.release(captureRunning: running); return (next, !e.remoteEarsHeld && e.macWas == .idle && !e.streaming && e.msUntilRelease(nowMs: 1_000) == nil) }
+func releases(_ was: MacListening, _ running: Bool, _ next: String) -> Bool { let r = released(was, running: running); return r.0 == next && r.1 }
+row("D56-release-conversation", releases(.conversation, true, "resume") && releases(.conversation, false, "nothing"))
+row("D56-release-ambient", releases(.ambient, true, "restart-ambient") && releases(.ambient, false, "restart-ambient"))
+row("D56-release-idle", releases(.idle, true, "stop") && releases(.idle, false, "nothing"))
+var notHeld = RemoteEars(); let notHeldRunning = notHeld.release(captureRunning: true), notHeldStopped = notHeld.release(captureRunning: false)
+var once = earsIn(.conversation); _ = once.release(captureRunning: true); let second = once.release(captureRunning: true)
+row("D56-release-not-held", notHeldRunning == "not-held" && notHeldStopped == "not-held" && second == "not-held")
+var ended = earsIn(.conversation); ended.macIs(.idle)
+let endedNext = ended.release(captureRunning: false)
+var endedThenPhone = earsIn(.ambient); endedThenPhone.macIs(.idle)
+let endedPhoneNext = endedThenPhone.release(captureRunning: true)
+var idleMac = RemoteEars(); idleMac.macIs(.ambient)
+row("D56-release-after-he-ended-it", endedNext == "nothing" && endedPhoneNext == "stop" && idleMac.macWas == .idle)
+
+var watch = earsIn(.conversation)
+row("D56-watch-holds-at-11999-releases-at-12000", REMOTE_EARS_TIMEOUT_MS == 12_000 && watch.msUntilRelease(nowMs: 12_999) == 1 && watch.msUntilRelease(nowMs: 13_000) == 0 && watch.msUntilRelease(nowMs: 90_000) == 0)
+watch.hold(reason: "phone", macWas: .conversation, nowMs: 10_000)
+let afterHold = watch.msUntilRelease(nowMs: 10_000)
+_ = watch.startAudio(sampleRate: 16_000, channels: 1, nowMs: 20_000)
+let afterStart = watch.msUntilRelease(nowMs: 20_000)
+_ = watch.chunk(seq: 1, bytes: 2, nowMs: 30_000)
+let afterChunk = watch.msUntilRelease(nowMs: 30_000)
+_ = watch.endAudio(nowMs: 40_000)
+let afterEnd = watch.msUntilRelease(nowMs: 40_000)
+row("D56-watch-signs-of-life", afterHold == 12_000 && afterStart == 12_000 && afterChunk == 12_000 && afterEnd == 12_000 && watch.msUntilRelease(nowMs: 52_000) == 0)
+var silent = earsIn(.conversation)
+_ = silent.startAudio(sampleRate: 16_000, channels: 1, nowMs: 2_000); _ = silent.chunk(seq: 5, bytes: 2, nowMs: 3_000)
+let refusals = [silent.chunk(seq: 5, bytes: 2, nowMs: 9_000), silent.chunk(seq: 0, bytes: 2, nowMs: 9_000), silent.chunk(seq: 6, bytes: 3, nowMs: 9_000), silent.chunk(seq: 6, bytes: 65_538, nowMs: 9_000), silent.startAudio(sampleRate: 8_000, channels: 1, nowMs: 9_000)]
+row("D56-watch-a-refused-piece-is-no-sign", refusals == ["out-of-order", "bad-chunk", "bad-chunk", "chunk-too-large", "bad-format"] && silent.msUntilRelease(nowMs: 9_000) == 6_000)
+
+var order = earsIn(.conversation)
+let early = order.chunk(seq: 1, bytes: 320, nowMs: 1_000), earlyEnd = order.endAudio(nowMs: 1_000)
+_ = order.startAudio(sampleRate: 16_000, channels: 1, nowMs: 1_000)
+let o1 = order.chunk(seq: 1, bytes: 320, nowMs: 1_001), o4 = order.chunk(seq: 4, bytes: 320, nowMs: 1_002), o4again = order.chunk(seq: 4, bytes: 320, nowMs: 1_003), o2 = order.chunk(seq: 2, bytes: 320, nowMs: 1_004)
+let orderFacts = order.facts(nowMs: 1_004)
+row("D56-chunks-in-order-gaps-counted", o1 == nil && o4 == nil && o4again == "out-of-order" && o2 == "out-of-order" && orderFacts["chunks"] as? Int == 2 && orderFacts["missed"] as? Int == 2)
+let zeroSeq = order.chunk(seq: 0, bytes: 320, nowMs: 1_005), negative = order.chunk(seq: -1, bytes: 320, nowMs: 1_005), empty = order.chunk(seq: 9, bytes: 0, nowMs: 1_005), odd = order.chunk(seq: 9, bytes: 321, nowMs: 1_005)
+let most = order.chunk(seq: 9, bytes: 65_536, nowMs: 1_006), over = order.chunk(seq: 10, bytes: 65_538, nowMs: 1_007)
+row("D56-chunks-sizes", zeroSeq == "bad-chunk" && negative == "bad-chunk" && empty == "bad-chunk" && odd == "bad-chunk" && most == nil && over == "chunk-too-large" && REMOTE_AUDIO_MAX_CHUNK_BYTES == 65_536)
+let ended1 = order.endAudio(nowMs: 2_000), afterEndChunk = order.chunk(seq: 11, bytes: 320, nowMs: 2_001), endTwice = order.endAudio(nowMs: 2_002)
+_ = order.startAudio(sampleRate: 16_000, channels: 1, nowMs: 2_003)
+let restarted = order.chunk(seq: 1, bytes: 320, nowMs: 2_004)
+order.recognizerStopped()
+let afterStop = order.chunk(seq: 2, bytes: 320, nowMs: 2_005)
+row("D56-chunks-need-a-start", early == "not-started" && earlyEnd == "not-started" && ended1 == nil && afterEndChunk == "not-started" && endTwice == "not-started" && restarted == nil && afterStop == "not-started")
+var gone56 = earsIn(.conversation); _ = gone56.startAudio(sampleRate: 16_000, channels: 1, nowMs: 1_000); _ = gone56.release(captureRunning: true)
+var cold = RemoteEars()
+row("D56-no-phone-no-sound", gone56.chunk(seq: 1, bytes: 320, nowMs: 1_001) == "not-held" && gone56.endAudio(nowMs: 1_001) == "not-held"
+    && cold.startAudio(sampleRate: 16_000, channels: 1, nowMs: 0) == "not-held" && cold.chunk(seq: 1, bytes: 2, nowMs: 0) == "not-held")
+var fmt = earsIn(.idle)
+let badRate = fmt.startAudio(sampleRate: 48_000, channels: 1, nowMs: 1_000), badRate2 = fmt.startAudio(sampleRate: 0, channels: 1, nowMs: 1_000), badCh = fmt.startAudio(sampleRate: 16_000, channels: 2, nowMs: 1_000), noCh = fmt.startAudio(sampleRate: 16_000, channels: 0, nowMs: 1_000)
+let notStreaming = !fmt.streaming
+let goodFmt = fmt.startAudio(sampleRate: 16_000, channels: 1, nowMs: 1_000)
+row("D56-format-16k-mono-only", [badRate, badRate2, badCh, noCh] == ["bad-format", "bad-format", "bad-format", "bad-format"] && notStreaming && goodFmt == nil && fmt.streaming)
+row("D56-return-three-answers", remoteReturnAction(msSinceRelease: 0, opened: true) == "listening" && remoteReturnAction(msSinceRelease: 45_000, opened: true) == "listening"
+    && remoteReturnAction(msSinceRelease: 0, opened: false) == "retry" && remoteReturnAction(msSinceRelease: 29_999, opened: false) == "retry"
+    && remoteReturnAction(msSinceRelease: 30_000, opened: false) == "input-lost" && REMOTE_RETURN_GRACE_MS == 30_000)
+
+/* Before his microphone is opened again: is there one? A Mac mini whose only microphone is his iPhone has none until it is back. */
+let noChannels = AudioInputInfo(uid: "cc-1", name: "Ty’s iPhone Microphone", transport: "ccwl", isDefault: true, channels: 0)
+row("D56-a-microphone-to-open", inputPresent(preferredUID: "cc-1", available: all) && !inputPresent(preferredUID: "cc-1", available: [usb]) && !inputPresent(preferredUID: "cc-1", available: [])
+    && inputPresent(preferredUID: nil, available: all) && inputPresent(preferredUID: nil, available: [outOnly, phone]) && !inputPresent(preferredUID: nil, available: [])
+    && !inputPresent(preferredUID: nil, available: [outOnly]) && !inputPresent(preferredUID: nil, available: [noChannels]) && !inputPresent(preferredUID: "cc-1", available: [usb, noChannels])
+    && !inputPresent(preferredUID: "hdmi", available: all))
+/* One script, answered by Swift here and by the JS twin in the test. */
+let d56Steps: [[String: Any]] = [
+    ["op": "facts", "now": 0], ["op": "msUntilRelease", "now": 0], ["op": "release", "running": true], ["op": "startAudio", "rate": 16000, "channels": 1, "now": 0],
+    ["op": "chunk", "seq": 1, "bytes": 320, "now": 0], ["op": "endAudio", "now": 0], ["op": "macIs", "was": "ambient"],
+    ["op": "hold", "reason": "phone", "was": "conversation", "now": 1000], ["op": "chunk", "seq": 1, "bytes": 320, "now": 1100], ["op": "endAudio", "now": 1100],
+    ["op": "startAudio", "rate": 44100, "channels": 1, "now": 1200], ["op": "startAudio", "rate": 16000, "channels": 2, "now": 1200], ["op": "startAudio", "rate": 16000, "channels": 1, "now": 1300],
+    ["op": "chunk", "seq": 1, "bytes": 3200, "now": 1400], ["op": "chunk", "seq": 1, "bytes": 3200, "now": 1500], ["op": "chunk", "seq": 4, "bytes": 65536, "now": 1600],
+    ["op": "chunk", "seq": 5, "bytes": 65538, "now": 1700], ["op": "chunk", "seq": 5, "bytes": 11, "now": 1700], ["op": "chunk", "seq": 0, "bytes": 2, "now": 1700], ["op": "chunk", "seq": 5, "bytes": 0, "now": 1700],
+    ["op": "facts", "now": 2000], ["op": "msUntilRelease", "now": 13599], ["op": "msUntilRelease", "now": 13600], ["op": "hold", "reason": "still", "was": "idle", "now": 9000],
+    ["op": "facts", "now": 9500], ["op": "msUntilRelease", "now": 9000], ["op": "recognizerStopped"], ["op": "chunk", "seq": 6, "bytes": 2, "now": 9100],
+    ["op": "startAudio", "rate": 16000, "channels": 1, "now": 9200], ["op": "chunk", "seq": 1, "bytes": 2, "now": 9300], ["op": "endAudio", "now": 9400], ["op": "msUntilRelease", "now": 9400],
+    ["op": "release", "running": true], ["op": "release", "running": true], ["op": "facts", "now": 9500],
+    ["op": "hold", "reason": "", "was": "ambient", "now": 10000], ["op": "release", "running": false],
+    ["op": "hold", "reason": "p", "was": "idle", "now": 11000], ["op": "release", "running": true],
+    ["op": "hold", "reason": "p", "was": "idle", "now": 12000], ["op": "macIs", "was": "conversation"], ["op": "release", "running": false],
+    ["op": "hold", "reason": "p", "was": "conversation", "now": 13000], ["op": "macIs", "was": "idle"], ["op": "release", "running": true],
+    ["op": "returnAction", "ms": 0, "opened": true], ["op": "returnAction", "ms": 29999, "opened": false], ["op": "returnAction", "ms": 30000, "opened": false], ["op": "returnAction", "ms": 30000, "opened": true],
+]
+var d56 = RemoteEars()
+let d56Answers: [Any] = d56Steps.map { s -> Any in
+    let now = Double(s["now"] as? Int ?? 0), why: String?
+    switch s["op"] as! String {
+    case "hold": d56.hold(reason: s["reason"] as! String, macWas: MacListening(rawValue: s["was"] as! String)!, nowMs: now); return d56.facts(nowMs: now)
+    case "macIs": d56.macIs(MacListening(rawValue: s["was"] as! String)!); return d56.macWas.rawValue
+    case "recognizerStopped": d56.recognizerStopped(); return d56.streaming
+    case "msUntilRelease": if let ms = d56.msUntilRelease(nowMs: now) { return ms }; return NSNull()
+    case "facts": return d56.facts(nowMs: now)
+    case "release": return d56.release(captureRunning: s["running"] as! Bool)
+    case "returnAction": return remoteReturnAction(msSinceRelease: s["ms"] as! Int, opened: s["opened"] as! Bool)
+    case "startAudio": why = d56.startAudio(sampleRate: Double(s["rate"] as! Int), channels: s["channels"] as! Int, nowMs: now)
+    case "chunk": why = d56.chunk(seq: s["seq"] as! Int, bytes: s["bytes"] as! Int, nowMs: now)
+    case "endAudio": why = d56.endAudio(nowMs: now)
+    default: return "unknown step"
+    }
+    if let w = why { return w }
+    return NSNull()
+}
+let d56Constants: [String: Int] = ["REMOTE_EARS_TIMEOUT_MS": REMOTE_EARS_TIMEOUT_MS, "REMOTE_RETURN_RETRY_MS": REMOTE_RETURN_RETRY_MS, "REMOTE_RETURN_GRACE_MS": REMOTE_RETURN_GRACE_MS,
+    "REMOTE_AUDIO_RATE": REMOTE_AUDIO_RATE, "REMOTE_AUDIO_CHANNELS": REMOTE_AUDIO_CHANNELS, "REMOTE_AUDIO_MAX_CHUNK_BYTES": REMOTE_AUDIO_MAX_CHUNK_BYTES, "REMOTE_AUDIO_TAIL_MS": REMOTE_AUDIO_TAIL_MS]
+row("D56-parity", d56Answers.count == d56Steps.count && !d56Answers.contains { ($0 as? String) == "unknown step" },
+    ["steps": d56Steps, "answers": d56Answers, "constants": d56Constants, "problems": REMOTE_PROBLEMS])

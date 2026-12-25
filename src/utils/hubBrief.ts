@@ -45,10 +45,11 @@ const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 
 /** A brief from the box and its optional acceptance lines (one per line; leading bullets are dropped). */
 export function makeBrief(ask: string, acceptance: string | readonly string[] = []): HubBrief {
-  const lines = (typeof acceptance === 'string' ? acceptance.split('\n') : [...acceptance])
-    .map(l => clean(l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, ''))).filter(Boolean);
-  return { ask: ask.trim(), acceptance: [...new Set(lines)].slice(0, MAX_ACCEPTANCE_LINES).map(l => l.slice(0, 400)), questions: [] };
+  return { ask: ask.trim(), acceptance: acceptanceLines(acceptance).slice(0, MAX_ACCEPTANCE_LINES).map(l => l.slice(0, 400)), questions: [] };
 }
+/** One "you will know it is right when" per line, without its bullet or number, each once. */
+export const acceptanceLines = (acceptance: string | readonly string[]): string[] => [...new Set((typeof acceptance === 'string' ? acceptance.split('\n') : [...acceptance])
+  .map(l => clean(l.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, ''))).filter(Boolean))];
 
 /** v6.8.8 Gate 0 (issue 62) — the job's name, from the request's first line. It used to be the first 60 characters, so a
  *  long request was cut mid-phrase ("…my next gig with") and TAI read all of it in every update. A name that fits is kept;
@@ -66,16 +67,25 @@ export function jobNameFrom(text: string, max = JOB_NAME_MAX): string {
 /** Every line the plan must cover: the ask, then each acceptance line. */
 export const briefLines = (brief: HubBrief): string[] => [clean(brief.ask), ...brief.acceptance];
 
+const DONE_WHEN = 'It is done when:';
 /** The job's goal, built from the brief and every answer given so far. Workers and checks read this. */
 export function briefGoal(brief: HubBrief): string {
   const answered = brief.questions.filter(q => q.answer);
   return [
     brief.ask.trim(),
-    brief.acceptance.length ? `It is done when:\n${brief.acceptance.map(l => `- ${l}`).join('\n')}` : '',
+    brief.acceptance.length ? `${DONE_WHEN}\n${brief.acceptance.map(l => `- ${l}`).join('\n')}` : '',
     answered.length ? `The owner also said:\n${answered.map(q => `- Asked “${q.text}”: ${q.answer}`).join('\n')}` : '',
     brief.open?.length ? `Open questions the Roundtable left for the Lead (decide each and say how in the plan):\n${brief.open.map(q => `- ${q}`).join('\n')}` : '',
     brief.attached ? attachedLine(brief.attached) : '',
   ].filter(Boolean).join('\n\n');
+}
+
+/** The "What do you want?" box's two fields, read back out of a goal briefGoal wrote. A goal with nothing about being done, or with
+ *  more written after that list, is all request. */
+export function askOfGoal(goal: string): { ask: string; acceptance: string } {
+  const at = goal.lastIndexOf(`${DONE_WHEN}\n- `), rest = at < 0 ? [] : goal.slice(at + DONE_WHEN.length + 1).trimEnd().split('\n');
+  if (!rest.length || rest.some(l => !l.startsWith('- ')) || (at > 0 && goal[at - 1] !== '\n')) return { ask: goal, acceptance: '' };
+  return { ask: goal.slice(0, at).trimEnd(), acceptance: rest.map(l => l.slice(2)).join('\n') };
 }
 
 /** Gate 9 — what every seat reads about attached files, in the goal: names, types and sizes, never content (Ty, 2026-11-19).

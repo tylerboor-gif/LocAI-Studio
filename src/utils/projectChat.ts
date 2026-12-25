@@ -4,6 +4,7 @@
 // Projects use IndexedDB and are included in archive backups.
 
 import { writeRefusal } from './writeGuard';
+import { withoutOutputLimitNotice } from './outputLimit';
 import { idbGet, idbPut } from './idb';
 import { readZip } from './archiveExport';
 import { systemPromptFor, PROJECTS_DEFAULT } from './systemPrompts';
@@ -1015,7 +1016,7 @@ export function windowMessages<T>(messages: T[], limit = HISTORY_MESSAGE_WINDOW)
  */
 export function stripToolMarkupForWire(text: string): string {
   if (!text) return text;
-  return text
+  return withoutOutputLimitNotice(text)
     .replace(/!\[[^\]]*\]\(data:[^)]{200,}\)/g, '[generated image]')
     .replace(/data:(?:image|video)\/[a-z0-9.+-]+;base64,[A-Za-z0-9+/=]{200,}/gi, '[generated image]')
     .replace(/<span[^>]*data-image-search-id[^>]*>[\s\S]*?<\/span>/gi, '')
@@ -1048,7 +1049,7 @@ export function hasToolArtifacts(text: string): boolean {
  */
 export function applyV4A(source: string, diff: string): { text: string; problem?: string } {
   if (!diff.trim()) return { text: source, problem: 'the patch was empty' };
-  const src = source.split('\n');
+  const src = source ? source.split('\n') : [];   // a new file has no lines, not one empty one
   const out: string[] = [];
   let i = 0;
 

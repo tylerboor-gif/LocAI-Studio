@@ -50,3 +50,39 @@ export function recognitionLed(text, spoken = '') {
   }
   return w.length >= RECOGNITION_LED_WORDS && share < 0.5 ? 'speech' : null;
 }
+
+// v6.8.8.13 session 1 (A4): what the words alone may not carry, as VoiceTurnEngine's `peakMilli`, `soundsLike` and
+// `recentlyHers` say it (BargeIn.swift has the cause; the barge-in simulation prints both sides' answers and a test holds
+// them equal). `recent` is the words she said in the last RECENT_SPEECH_MS.
+export const RECENT_SPEECH_MS = 3000;
+export const peakMilli = (peak) => (Number.isFinite(peak) ? Math.round(peak * 1000) : 0);
+export function soundsLike(heard, hers) {
+  if (heard === hers) return true;
+  const least = Math.min(heard.length, hers.length);
+  if (least >= 3 && (hers.startsWith(heard) || heard.startsWith(hers))) return true;
+  if (least < 4) return false;
+  const allowed = least >= 7 ? 2 : 1;
+  if (Math.abs(heard.length - hers.length) > allowed) return false;
+  let row = Array.from({ length: hers.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= heard.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= hers.length; j++) next.push(Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (heard[i - 1] === hers[j - 1] ? 0 : 1)));
+    row = next;
+  }
+  return row[hers.length] <= allowed;
+}
+const STOP = new Set(['stop', 'stop please', 'please stop']);
+export function recentlyHers(text, recent) {
+  const h = wordsOf(text), said = recent.map((w) => String(w).toLowerCase());
+  if (!h.length || !said.length || STOP.has(h.join(' '))) return false;
+  const hers = h.map((w) => said.some((s) => soundsLike(w, s)));
+  const share = (from) => (from >= h.length ? 0 : hers.slice(from).filter(Boolean).length / (h.length - from));
+  if (!addressedToTai(text)) return share(0) >= 0.5;
+  const named = h.slice(0, 3).findIndex((w) => names.has(w));
+  const pair = h.length >= 2 && pairs.has(`${h[0]} ${h[1]}`);
+  const opening = named >= 0 ? named : pair ? 1 : 0, rest = opening + 1, left = h.length - rest;
+  const openingHers = pair && named < 0 ? said.some((s, i) => s === h[0] && said[i + 1] === h[1]) : said.includes(h[opening]);
+  if (openingHers) return left === 0 || share(rest) >= 0.5;
+  const strong = named >= 0 || pair || single.has(h[0]);
+  return left >= (strong ? 3 : 1) && share(rest) >= 0.75;
+}

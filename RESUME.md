@@ -1,41 +1,46 @@
-# v6.8.8.12: your final check (5 minutes), then the grid and the merge
+# v6.8.8.13: your final check (5 minutes), then the grid and the merge
+
+> **No Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing.
 
 ## Before you start
 
-1. Pull `claude/friendly-clarke-zbn6z5` in GitHub Desktop.
-2. **Restart LocAI's launcher.** The new file search lives there.
-3. No Swift changed: no app is rebuilt and macOS asks nothing new.
-4. Cost: about $0.05, for two short messages and one TIA answer.
+1. Pull `claude/stoic-wright-a45yj5` in GitHub Desktop.
+2. Restart LocAI's launcher and reload the page.
+3. Cost: $0, or about 2 cents if you start GPT Live for a moment.
 
 ## The check
 
 | Minutes | Do | Expect |
 |---|---|---|
-| 0 to 1 | **Claude › Interact**: pick **Claude Opus 5.6**, say hello. Then **Claude Sonnet 5.6** | Both answer. No "Off" for thinking, no temperature, no Fast mode; Effort starts at Medium |
-| 1 to 2 | **Hub › Squad**: click the Implementer card | Both 5.6 models are in front. Opus 5.5 and Sonnet 5.5 are under "Legacy & older generations" |
-| 2 to 3 | **Hub › Mission Control › New job**: open a seat's Model menu | Both are there |
-| 3 to 5 | **TIA › Companion › Apple + Paid Cloud**: pick Opus 5.6 and ask one question that needs working out | She answers. The violet Thought may light late: Claude sends it when a stretch of thinking ends |
+| 0 to 2 | Close every LocAI tab, wait 30 seconds and run the line below. When she has answered, open LocAI › TIA › Companion | Nothing under the conversation. A **lime light** on her network says "2 while LocAI was closed" (your message and hers) |
+| 2 to 3 | Click it, press **Close**, click it again, press **Got it** | Close: the light stays. Got it: the light goes out |
+| 3 to 4 | TIA › Abilities › Permissions & Sources | One row about LocAI's code: **Read LocAI's source code**, under Mac & files. None under Web & browser |
+| 4 to 5 | With OpenAI connected, **Cloud voice sessions** on and Zero-egress off: start a typed conversation on **Apple + Paid Cloud**, click **GPT Live** while it is on, then press Stop. Then reload the page | Both times GPT Live is ready to start without clicking anything else. Never "Unavailable." |
 
-If Opus 5.6 is refused with a message about data retention, that is Anthropic's 30-day rule for this model. Sonnet 5.6 has no such rule in its guide.
+For minute 0, in Terminal:
+
+```bash
+curl -s http://127.0.0.1:8890/tai/home/turn -H 'X-LocAI-Client: locai-app' -H 'Content-Type: application/json' -d '{"text":"What time is it?"}'
+```
 
 ## Then
 
-1. **The grid.** On GitHub: Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow, on `locai-sandbox`. Give it the candidate's full SHA (the pull request's last commit) and `AUTHORIZE_FULL_GRID`. The CI Mac must be on.
+1. **The grid.** On GitHub: Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow, runner `locai-sandbox`. Give it the pull request's last commit (all 40 characters) and `AUTHORIZE_FULL_GRID`. The CI Mac must be on.
 2. **Merge** the pull request when the grid is green. Only you do either.
 
-## Know before you spend
+## Know before you go on
 
-- **In a Hub job under Hard stop, Grok 4.7 holds $3.00 a call** while it runs ($4.40 for a very long prompt) and gives back what it did not use. xAI's output limit does not cover its thinking, so nothing less is a true maximum. With less than that left, the job stops before Grok is asked.
-- The five Hub fixes are proven by tests, not yet by a real job of yours.
+- **The lime light is on Mini TIA too,** as ideas and changes are, so you see it when LocAI opens on another page.
+- **Removing the older source ability freed no room in the private cloud's tool list.** It was never one of those tools. The list is still full at 26, so the next new tool needs room made first.
+- With "Read LocAI's source code" off, she answers a question about her code without reading it. No card asks any more.
 
 ## Status and links
 
-- CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here.
+- CI: green on the first try, [51802383079](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51802383079) on `3a2e05a1`, 6 min 23 s, receipt valid (8 passed, 0 failed); 235 of 235 test files passed. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 9 more files wait for the milestone grid.
 - Pull request: opened from this branch into `main` (its number is on GitHub).
-- Report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Report: [CLOSEOUT](docs/build-contract/v6.8.8.13/CLOSEOUT.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
+- Next: v6.8.8.14, the free Home Screen app for your iPhone.
 
 ## Questions for Ty
 
-1. **Grok and Hard stop.** Keep the true maximum ($3.00 held a call), or let Hard stop hold a likely cost for Grok, knowing one call could then pass your limit?
-2. **TIA's Claude** still starts on Sonnet 5.5. Move it to Sonnet 5.6? Same price.
-3. **`repository-modernization.yml`** cannot be started from Test Bench, because it uploads files to a published release. Keep it blocked?
+None open.

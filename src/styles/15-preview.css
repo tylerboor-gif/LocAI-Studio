@@ -80,11 +80,17 @@
 .quickask { position: relative; }
 .quickask-pill {
   display: flex; align-items: center; gap: 7px; height: 28px; padding: 0 6px 0 10px;
-  border-radius: 999px; background: var(--bg3); border: 1px solid var(--border); width: min(300px, 26vw);
-  transition: width .2s ease, border-color .2s ease;
+  border-radius: 999px; background: var(--bg3); border: 1px solid var(--border); box-sizing: border-box; width: 100%;
+  transition: border-color .2s ease;
 }
-.quickask-pill:focus-within { width: min(420px, 34vw); border-color: var(--accent); }
-.quickask-pill .quickask-input { background: transparent; border: 0; padding: 0; font-size: 12px; min-width: 0; }
+.quickask-pill:focus-within { border-color: var(--accent); }
+.quickask-pill .quickask-input { background: transparent; border: 0; padding: 0; font-size: 12px; width: 0; min-width: 0; }
+/* The button it becomes when the bar is short of room (03-studio-chrome.css shows it). */
+.quickask-open {
+  display: none; align-items: center; gap: 6px; height: 28px; padding: 0 10px; border-radius: 999px; cursor: pointer;
+  background: var(--bg3); border: 1px solid var(--border); color: var(--text-dim); font: inherit; font-size: 12px; white-space: nowrap;
+}
+.quickask-open:hover, .quickask-open[aria-expanded="true"] { color: var(--text); border-color: var(--accent); }
 .quickask-pill .quickask-input:focus { outline: none; }
 .quickask-go { border: 0; background: transparent; color: var(--text-dimmer); cursor: pointer; font-size: 12px; padding: 0 4px; }
 .quickask-go:disabled { opacity: .4; cursor: default; }

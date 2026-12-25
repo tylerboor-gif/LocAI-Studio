@@ -99,7 +99,7 @@ await provesAsync({ claim: 'search.widget.regression', id: 'v67.search.ungrounde
     let r!: TestRenderer.ReactTestRenderer;
     await act(async () => { r = TestRenderer.create(<QuickAsk geminiKey="k" models={FALLBACK_CHAT} onSpend={() => {}} />); });
     await act(async () => { r.root.findByProps({ className: 'quickask-input' }).props.onFocus(); });
-    await act(async () => { r.root.findAll(n => n.type === 'input' && n.props.type === 'checkbox')[0].props.onChange({ target: { checked: false } }); });
+    await act(async () => { r.root.findByProps({ role: 'switch', 'aria-label': 'Ground with Google Search' }).props.onClick(); });
     await act(async () => { r.root.findByProps({ className: 'quickask-input' }).props.onChange({ target: { value: 'hi' } }); });
     await act(async () => { r.root.findByProps({ className: 'quickask-pill' }).props.onSubmit({ preventDefault() {} }); await tick(); });
     assert.equal(s.sent[0].body.tools, undefined);
@@ -151,7 +151,7 @@ await provesAsync({ claim: ['gemini.pricing.current_authority', 'gemini.usage.in
   const reply = { candidates: [{ content: { parts: [{ text: 'ok' }] }, groundingMetadata: { webSearchQueries: ['a', 'b'] } }], usageMetadata };
   const s = script(reply);
   try {
-    const result = await geminiGenerate({ key: 'k', model: 'gemini-3.5-flash', contents: [{ role: 'user', parts: [{ text: 'x' }] }], googleSearch: true, trace: { actionId: 'act-legacy-exact', surface: 'compare-chat' } } as never);
+    const result = await geminiGenerate({ key: 'k', model: 'gemini-3.5-flash', contents: [{ role: 'user', parts: [{ text: 'x' }] }], googleSearch: true, trace: { actionId: 'act-legacy-exact', surface: 'interact' } } as never);
     const row = getRequestTrace().find(r => r.actionId === 'act-legacy-exact')!;
     assert.equal(result.costUsd, null);assert.equal(result.usageReceipt?.confidence, 'unknown', 'compatibility surface keeps the actual incomplete receipt');
     const expected = settleGeminiTokens('gemini-3.5-flash', { inputTokens: 1000, cachedInputTokens: 200, billedOutputTokens: 150, thoughtTokens: 50, searchQueries: 2 });
@@ -164,7 +164,7 @@ await provesAsync({ claim: ['gemini.pricing.current_authority', 'gemini.usage.in
     assert.ok(Math.abs((row.usage?.possibleAdditionalUsd ?? 0) - 0.028) < 1e-12, 'search fee is possibleAdditional (quota-dependent), per query');
     assert.match(row.usage?.source ?? '', /quota-dependent|5,000 free/i);
     // an alias has no exact rate: UNKNOWN on the row, never a neighbour's price
-    await geminiGenerate({ key: 'k', model: 'gemini-flash-latest', contents: [{ role: 'user', parts: [{ text: 'x' }] }], trace: { actionId: 'act-legacy-alias', surface: 'compare-chat' } } as never);
+    await geminiGenerate({ key: 'k', model: 'gemini-flash-latest', contents: [{ role: 'user', parts: [{ text: 'x' }] }], trace: { actionId: 'act-legacy-alias', surface: 'interact' } } as never);
     const alias = getRequestTrace().find(r => r.actionId === 'act-legacy-alias')!;
     assert.equal(alias.usage?.usd, undefined);
     assert.equal(alias.usage?.confidence, 'unknown');

@@ -13,6 +13,9 @@ export interface StructuredConversationFailure {
 
 /** Adapt a raw error/reason into the shared structured failure (safe, bounded, typed). */
 export function structuredConversationFailure(raw: unknown, ctx: { sentToProvider?: boolean; provider?: string; model?: string } = {}): StructuredConversationFailure {
+  /* v6.8.8.13 s2 (C2): his Stop is not the provider failing. */
+  if ((raw as { name?: unknown } | null)?.name === 'AbortError' && ctx.sentToProvider === false) return { stage: 'preflight', class: 'stopped', title: 'Stopped', safeMessage: 'Stopped before anything was sent. Nothing is owed.', sentToProvider: false, retryable: false, provider: ctx.provider, model: ctx.model };
+  if ((raw as { name?: unknown } | null)?.name === 'AbortError') return { stage: 'dispatch', class: 'stopped', title: 'Stopped', safeMessage: 'Stopped before the reply ended. What the provider had counted is in the receipt; it may bill what it had written too.', sentToProvider: true, retryable: false, provider: ctx.provider, model: ctx.model };
   const text = safeProviderMessage(String((raw as { message?: unknown })?.message ?? raw ?? '')).slice(0, 400);
   const evidence = raw as { requestSent?: boolean; evidence?: { requestStarted?: boolean } };
   const sent = ctx.sentToProvider ?? evidence?.requestSent ?? evidence?.evidence?.requestStarted;

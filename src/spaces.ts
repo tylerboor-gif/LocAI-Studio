@@ -1,6 +1,6 @@
 // ── Space registry (v3.8.1) ──────────────────────────────────────────────────
-// A "space" is a top-level tab in the topbar — xAI, GPT, Gemini, Kimi, Compare,
-// Forge, unComfy. Until this file existed, a space's identity was scattered
+// A "space" is a top-level tab in the topbar — xAI, GPT, Gemini, Kimi, Projects,
+// Roundtable, Hub. Until this file existed, a space's identity was scattered
 // across ~10 places in App.tsx and index.css: the transition branch, the key
 // gate, goHome, the logo JSX, the tab button, the sidebar section, the Page
 // union, both label maps, the history-rail decision, and the accent block.
@@ -31,13 +31,13 @@ export interface SpaceLogo {
   /** Trailing accent word after the slash, e.g. "k3" */
   suffix?: string;
   suffixColor?: string;
-  /** Compare shows three provider names rather than one — this overrides name/suffix */
-  parts?: Array<{ text: string; color?: string; separator?: boolean }>;
 }
 
 export interface SpaceConfig {
   id: SpaceId;
   retired?: boolean;
+  /** Where a retired space's work moved: every old way in opens this space instead of the retired-space notice. */
+  replacedBy?: SpaceId;
   /** Text on the topbar tab */
   label: string;
   /** Tooltip on the topbar tab */
@@ -63,13 +63,13 @@ export interface SpaceConfig {
    * reserves a grid column.
    *
    * v4.6.1 — split out of showsHistoryRail, which was answering two different
-   * questions with one boolean. Compare has a rail (Panel / Files / Notes); it
+   * questions with one boolean. The Roundtable has a rail (Panel / Files / Notes); it
    * simply is not a HISTORY rail. Because the old flag was false, no column was
    * reserved and v4.3.9's "pinned without a column stays an overlay" rule laid
    * the rail over the page. Correct rule, wrong input.
    */
   hasRail: boolean;
-  /** Does that rail show archive history? Compare: no. */
+  /** Does that rail show archive history? Roundtable: no. */
   showsHistoryRail: boolean;
   logo: SpaceLogo;
 }
@@ -226,9 +226,7 @@ export const SPACES: Record<SpaceId, SpaceConfig> = {
     logo: { name: 'Qwen', nameColor: PROVIDER_TINT.alibaba, suffix: '3.8', suffixColor: PROVIDER_TINT_SOFT.alibaba },
   },
   /* ── Claude (v5.1.0) ────────────────────────────────────────────────────
-     Placed after Kimi and before Compare so the cloud providers stay
-     contiguous and Compare keeps its position as the divider before the local
-     backends. Chosen deliberately over inserting it earlier: no existing tab
+     Placed after Kimi so the cloud providers stay contiguous. Chosen deliberately over inserting it earlier: no existing tab
      moves, and four tabs of muscle memory is worth more than any ordering
      argument.
 
@@ -250,39 +248,24 @@ export const SPACES: Record<SpaceId, SpaceConfig> = {
     showsHistoryRail: false,
     logo: { name: 'Claude', nameColor: '#d97757', suffix: 'opus 5', suffixColor: '#e8a087' },
   },
+  /* Compare is retired: the Roundtable answers with several models in one conversation. The entry stays so a saved
+     route, prompt or picture that names the space still resolves, and `replacedBy` sends it to the Roundtable. */
   compare: {
     id: 'compare',
+    retired: true,
+    replacedBy: 'roundtable',
     label: 'Compare',
-    tabTitle: 'Compare providers side by side',
-    landing: 'compare',
-    home: 'compare',
-    // Compare's rail carries settings, not recent cards, so the Edit action
-    // never appears here; routing would also need a compareMode, not just a page.
+    tabTitle: 'Retired: opens the Roundtable',
+    landing: 'roundtable',
+    home: 'roundtable',
     editPage: null,
     hasRail: true,
-    showsHistoryRail: true, // rendered, but blanked — see historyBlank in App
-    logo: {
-      // v4.3.2: the Compare space showed "xAI Studio" in the top bar, which read
-      // as the wrong space entirely. Its identity is the table, not one seat.
-      // v5.0.2 — was 'Roundtable'. The app is LocAI Studio in every other
-      // space, and a different wordmark here read as a different application
-      // rather than a different room in the same one. The four-provider
-      // `parts` strip below already says what this space is.
-      name: 'LocAI',
-      parts: [
-        { text: 'xAI' },
-        { text: '·', separator: true },
-        { text: 'GPT', color: '#0e9384' },
-        { text: '·', separator: true },
-        { text: 'Gemini', color: '#3b82f6' },
-        { text: '·', separator: true },
-        { text: 'Kimi', color: PROVIDER_TINT.kimi },
-      ],
-    },
+    showsHistoryRail: false,
+    logo: { name: 'LocAI' },
   },
   /* ── Hub (v6.0) ─────────────────────────────────────────────────────────
-     A crew of roles over one shared project. Placed after Compare (the other
-     multi-model room) and before the local backends. No rail: the job's own
+     A crew of roles over one shared project. Placed after the Roundtable (the
+     other multi-model room). No rail: the job's own
      screens carry every control. No home: the Hub IS its landing. */
   /* ── v6.1.2 — PROJECTS IS ITS OWN SPACE ────────────────────────────────────
      The store has been shared since v6.0, so a project never belonged to a
@@ -340,13 +323,11 @@ export const SPACES: Record<SpaceId, SpaceConfig> = {
 };
 
 /** Order the tabs appear in the topbar. */
-// v5.1.0 — Claude sits after Kimi and before Compare: the cloud providers stay
-// contiguous, Compare keeps its role as the divider before the local backends,
-// and no existing tab moves. This one array is what places the topbar tab.
-/* v6.1.2 — Projects sits after the five providers and before Compare: the
-   provider spaces are "one model", and everything from Projects rightwards is
-   "your work, any model". */
-export const SPACE_ORDER: SpaceId[] = ['xai', 'gpt', 'gemini', 'kimi', 'claude', 'deepseek', 'zai', 'alibaba', 'projects', 'compare', 'roundtable', 'hub'];
+// Claude sits after Kimi: the cloud providers stay contiguous and no existing tab
+// moves. This one array is what places the topbar tab.
+/* v6.1.2 — Projects sits after the providers: the provider spaces are "one
+   model", and everything from Projects rightwards is "your work, any model". */
+export const SPACE_ORDER: SpaceId[] = ['xai', 'gpt', 'gemini', 'kimi', 'claude', 'deepseek', 'zai', 'alibaba', 'projects', 'roundtable', 'hub'];
 
 /** Throws rather than returning a default — see the header note. */
 export function spaceConfig(id: SpaceId): SpaceConfig {
@@ -354,6 +335,14 @@ export function spaceConfig(id: SpaceId): SpaceConfig {
   if (!cfg) throw new Error(`[spaces] unregistered space "${id}" — add it to SPACES in src/spaces.ts`);
   return cfg;
 }
+
+/** The space a request to open `id` really opens: a retired space whose work moved opens its replacement. */
+export function spaceToOpen(id: SpaceId): SpaceId {
+  return SPACES[id]?.replacedBy ?? id;
+}
+
+/** Pages of the retired Compare space (its own, its account, and the Roundtable's old id). A saved one opens the Roundtable. */
+export const isRetiredComparePage = (page: string | undefined): boolean => page === 'compare' || page === 'compare-account' || page === 'compare-projects';
 
 /** Which space a page belongs to, by prefix. Used to keep the rail decision and
  *  the active tab in agreement without a second list of routes. */
@@ -364,8 +353,7 @@ export function spaceForPage(page: string): SpaceId | null {
   if (page.startsWith('gpt-')) return 'gpt';
   if (page.startsWith('forge-')) return 'forge';
   if (page.startsWith('comfy-')) return 'comfy';
-  if (page === 'roundtable' || page === 'roundtable-account' || page === 'compare-projects') return 'roundtable';
-  if (page === 'compare') return 'compare';
+  if (page === 'roundtable' || page === 'roundtable-account' || isRetiredComparePage(page)) return 'roundtable';
   if (page === 'hub' || page.startsWith('hub-')) return 'hub';
   /* v6.1.2 — the four per-provider project pages still resolve here so a saved
      page id from an older build lands somewhere real instead of a blank space.

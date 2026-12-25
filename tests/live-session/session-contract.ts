@@ -205,7 +205,10 @@ provesStatic({ claim: 'v683.session.controller_host_agnostic', id: 'v683.p0.cont
   // v6.8.8.9 s5 (0.3): the brain names read the seated local model's name, so this module imports the profile list (localModels.ts, which imports only the profile JSON): data, no host authority
   const importsOf = (f: string) => [...readFileSync(f, 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
   assert.deepEqual(importsOf('src/utils/tai/brains/deepBrainNames.ts'), ['../localModels'], 'v6.8.8.2 Gate F (F4): the one module the protocol reads brain names from imports only the local model profile list');
-  assert.deepEqual(importsOf('src/utils/tai/localModels.ts'), ['../../../scripts/local-models.json'], 'and that list imports only the profiles file');
+  // v6.8.8.13 s3 (rule 19): his local-model choice is read where TIA Home reads it too (prefsStore.ts: stored choices, no host authority)
+  assert.deepEqual(importsOf('src/utils/tai/localModels.ts'), ['../../../scripts/local-models.json', './prefsStore'], 'and that list imports only the profiles file and his stored choices');
+  assert.deepEqual(importsOf('src/utils/tai/prefsStore.ts'), ['../../../scripts/zero-egress.mjs'], 'his stored choices import only the Zero-egress reading');
+  assert.deepEqual(importsOf('scripts/zero-egress.mjs'), [], 'which imports nothing');
   assert.deepEqual([...readFileSync('src/utils/tai/conversationBrains.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]), ['./brains/deepBrainNames', './localModels'], 'v6.8.8.8 s8 (X3): the protocol\'s routeChip reads who read a turn from conversationBrains.ts, which imports only the brain names and (v6.8.8.9 s5 0.3) the local model profile list');
   // v6.8.8.10 s3 (Gate B): the one data file the controller reads her realtime tool names from imports nothing (a list and a checker, no host authority)
   assert.deepEqual([...readFileSync('scripts/tai-native/realtime-tools.mjs', 'utf8').matchAll(/^import\s.*from\s+['"]([^'"]+)['"]/gm)].map(m => m[1]), [], 'the realtime tool list imports nothing');

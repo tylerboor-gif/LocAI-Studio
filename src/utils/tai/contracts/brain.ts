@@ -7,7 +7,7 @@ import type { PersonaRendering } from './persona';
 
 export const BRAIN_CONTRACT_VERSION = 1 as const;
 
-export type BrainId = 'apple-intelligence' | 'qwen' | 'qwen-apple-hybrid' | 'grok-realtime' | 'gemini-live' | 'rehearsal' | 'apple-cloud' | 'macgpt';
+export type BrainId = 'apple-intelligence' | 'qwen' | 'qwen-apple-hybrid' | 'grok-realtime' | 'gemini-live' | 'openai-live' | 'rehearsal' | 'apple-cloud' | 'macgpt';
 /** Where the model runs. `on-device-os` = managed by macOS (Apple's model), not loaded by LocAI.
  *  v6.8.6: `apple-cloud` = Apple's Private Cloud Compute, reached through the owner's "TAI Cloud" shortcut;
  *  `third-party-cloud-via-apple` = OpenAI's ChatGPT through Apple's ChatGPT integration ("TAI ChatGPT" shortcut). */
@@ -33,7 +33,7 @@ export interface BrainManifest {
   /** Which persona rendering this brain receives. */
   persona: PersonaRendering;
   /** How speech reaches the owner, for persona capability facts. */
-  speech: 'apple-native' | 'xai-native' | 'google-native' | 'none';
+  speech: 'apple-native' | 'xai-native' | 'google-native' | 'openai-native' | 'none';
   /** v6.8.6: `free-daily-limit` = $0 to LocAI, with a daily limit set by Apple (or OpenAI) that LocAI cannot see. */
   metering: 'not-metered' | 'metered' | 'free-daily-limit';
 }

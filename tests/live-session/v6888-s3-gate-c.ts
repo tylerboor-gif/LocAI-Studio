@@ -262,7 +262,7 @@ await provesAsync({ ...C, id: 'v6888.s3.c4.the_four_everyday_abilities_run_on_he
   const policyOf = async (id: string) => (await dispatchSnapshot(id)).entries.find(e => e.id === id)!;
   rig();
   for (const id of four) {
-    const d = DECLARED_CAPABILITIES.find(x => x.id === id)!; assert.ok(d, `${id} is declared`); assert.equal(d.defaultChoice, 'free', `${id} is On her own by default`); assert.equal(d.egress, null); assert.equal(d.residency, 'this-mac'); assert.equal(d.modelCallable, false);
+    const d = DECLARED_CAPABILITIES.find(x => x.id === id)!; assert.ok(d, `${id} is declared`); assert.equal(d.defaultChoice, 'free', `${id} is On her own by default`); assert.equal(d.egress === null, id !== 'mac.browser.open', 'v6.8.8.13 s1: a page or a search goes out from his browser'); assert.equal(d.residency, 'this-mac'); assert.equal(d.modelCallable, false);
     const e = await policyOf(id); assert.equal(e.readiness, 'ready', id); assert.equal(e.approval.policy, 'free', `${id}: runs when he asks`);
   }
   assert.equal(DECLARED_CAPABILITIES.find(x => x.id === MEDIA_PLAY_CAPABILITY)!.binding.op, 'play'); assert.equal(DECLARED_CAPABILITIES.find(x => x.id === BROWSER_CAPABILITY)!.binding.op, 'openURL'); assert.equal(DECLARED_CAPABILITIES.find(x => x.id === BROWSER_CAPABILITY)!.binding.module, 'apps');

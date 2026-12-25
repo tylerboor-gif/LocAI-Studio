@@ -77,19 +77,10 @@ export function SystemPromptCard({ provider, label }: { provider: string; label:
                       </p>
                     )}
                     <div className="mem-actions">
-                      {/* v5.3.2.2 — no Edit where the transport ignores an
-                          override. An editable field that is never read is the
-                          lying control this page exists to remove. */}
-                      {d.readOnly ? (
-                        <span className="mem-prov">
-                          Not editable — this surface sends no system prompt of its own.
-                        </span>
-                      ) : (
-                        <button
-                          className="btn btn-ghost"
-                          onClick={() => { setEditing(d.id); setDraft(value); }}
-                        >Edit</button>
-                      )}
+                      <button
+                        className="btn btn-ghost"
+                        onClick={() => { setEditing(d.id); setDraft(value); }}
+                      >Edit</button>
                       {(overridden || (d.id === 'chat' && legacy.some(p => p.active))) && (
                         <button
                           className="btn btn-ghost"

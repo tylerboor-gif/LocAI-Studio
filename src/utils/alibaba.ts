@@ -12,7 +12,7 @@
 //                 image references and 1–6 returned images.
 //   Wan video   — DashScope async (the only mode HTTP offers).
 
-import { alibabaDeployment, describeAlibabaResolution, recordAlibabaProfileValidation, recordAlibabaProfileSweep, type AlibabaDeployment, type AlibabaProfile } from './providerConnections';
+import { alibabaDeployment, alibabaKeyOf, describeAlibabaResolution, recordAlibabaProfileValidation, recordAlibabaProfileSweep, type AlibabaDeployment, type AlibabaProfile } from './providerConnections';
 import { consoleRequest, normalizeConsoleCatalog, nextConsolePage, type ConsolePage } from './providerConsole';
 import { recordRawCatalog, type RawModelRow } from './modelDiscovery';
 import { fetchWithGatewayRetry, describeProviderFailure, describeStageFailure } from './retryGateway';
@@ -34,7 +34,7 @@ export async function fetchAlibabaCatalog(profile: AlibabaProfile, opts: { sweep
     if (!deployment) throw new Error('This profile has no valid region and workspace.');
     const pages: string[] = [], rows: RawModelRow[] = [], cursors = new Set<string>();
     let page: ConsolePage | undefined, res: Response, payload: unknown;
-    let key = ''; try { key = localStorage.getItem(profile.keyRef) ?? ''; } catch { /* storage unavailable */ }
+    const key = alibabaKeyOf(profile);   // v6.8.8.13 s3: the Keychain's by its mark, else this browser's
     do {
       const req = consoleRequest('alibaba', ALIBABA_MODELS_PATH, key, deployment.baseUrl, page);
       res = await fetch(req.url, { ...req.init, signal: opts.signal }); const rawPage = await res.text(); pages.push(rawPage);

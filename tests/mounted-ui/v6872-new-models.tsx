@@ -79,10 +79,10 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.stage_detection_never_f
   registerLiveModels('openai-chat', []);
   /* The four D11 models resolve through the registries on every surface, Squad included. */
   /* v6.8.8.4 Gate D1: "Wired in" is zero integration gaps. v6.8.8.5 session 4 (Gate M): Carbon's and Hydrogen's profile is built from their record
-     (functions and Google tools), so the contract-profile-disagree gap they carried is closed: all four are Wired in. Compare is a surface now. */
+     (functions and Google tools), so the contract-profile-disagree gap they carried is closed: all four are Wired in. */
   for (const [provider, model] of FOUR) {
     const w = wiring({ provider, model });
-    assert.deepEqual(w.surfaces.map(s => s.surface), ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare'], 'Squad and Compare are part of the check');
+    assert.deepEqual(w.surfaces.map(s => s.surface), ['interact', 'projects', 'roundtable', 'hub', 'squad'], 'Squad is part of the check');
     assert.equal(w.wired, true, `${model} is wired in`);
     assert.deepEqual(w.gaps, [], `${model} has zero gaps (no profile disagreement either)`);
     assert.equal(intakeStage({ provider, model }), 4, `${model}: Wired in (no proof of a real message yet)`);
@@ -165,7 +165,8 @@ proves({ claim: 'models.new_models_space', id: 'v6872.g6.brief_names_squad_and_r
   for (const reg of ['pricingRegistry.ts', 'priceChangeLog.ts', 'modelCapabilities.ts', 'hubRoster.ts', 'modelLifecycleRegistry.ts']) assert.ok(!toTouch.includes(reg), `${reg} is read from the record, not listed to edit`);
   assert.ok(!brief.includes('geminiPricing') && !brief.includes('geminiArgonContract'), 'an OpenAI id is never pointed at Gemini\'s files');
   assert.match(brief, /## What is missing right now/);
-  assert.match(brief, /Interact, Projects, Roundtable, the Hub, Squad and Compare/, 'Compare is named');
+  assert.match(brief, /Interact, Projects, Roundtable, the Hub and Squad/, 'the live surfaces are named');
+  assert.doesNotMatch(brief, /Compare/, 'the retired space is not asked for');
   const gemFiles = registriesToTouch({ provider: 'gemini', model: 'gemini-4-unwired-fixture' }).join('\n');
   assert.match(gemFiles, /geminiArgonContract/, 'a Gemini id is pointed at Gemini\'s record file'); assert.ok(!/geminiPricing|geminiProfiles|modelCapabilities/.test(gemFiles), 'and not at the files that read it');
   assert.deepEqual(registriesToTouch({ provider: 'openai', model: 'gpt-6.1-terra' }), [], 'a model with zero gaps has nothing to touch');

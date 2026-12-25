@@ -1,7 +1,7 @@
 // ── router/intents.ts (v6.8.5 M5) — the typed decision Apple's model makes for every turn ──
 // Shared by the router, the Apple probe, the benchmark suites and the launcher's adaptation rules.
 import type { DeepToolListName, ToolWording } from '../turn/tools';
-import { paidChoice } from '../brains/paidChoice';   // v6.8.8.7 s4 (M4): which deep brain the settings are read for
+import { paidChoiceFor, type TurnRef } from '../brains/paidChoice';   // v6.8.8.7 s4 (M4): which deep brain the settings are read for
 import { PERSONA_RECORD } from '../personaRecord';
 import { qwenToolsOn } from '../brains/localSeat';   // v6.8.8.9 s1 Gate C (C2)
 /* v6.8.8 P1b (item 2): version 2. The needs_fresh_information description changed (below), so decisions and benchmark
@@ -249,7 +249,8 @@ let deepSetting: () => 'pcc' | 'qwen' = () => 'pcc';
 export function setDeepSettingReader(read: () => 'pcc' | 'qwen'): void { deepSetting = read; }
 /** Which deep brain the settings are read for now: the paid model while its card is selected; else the local seat when his
  *  Deep brain setting is Qwen; else the private cloud. */
-export const deepSeatNow = (): DeepSeatBrain => (paidChoice() ? 'paid' : deepSetting() === 'qwen' ? 'local' : 'pcc');
+/* v6.8.8.13 s5 (Gate 0): `turn`: for that turn, whose phone may have chosen a paid brain of its own. */
+export const deepSeatNow = (turn?: TurnRef): DeepSeatBrain => (paidChoiceFor(turn) ? 'paid' : deepSetting() === 'qwen' ? 'local' : 'pcc');
 /* The conversation replay (J3) runs under an arrangement for that run only: it sets this while it runs and clears it after.
    M3: it holds for the whole run, whoever sits in the deep seat (hybridBrain.ts reads `arrangementHeld`). */
 let runArrangement: { arrangement: TurnArrangement; deepTools: boolean; /** P1: the replay's list for that run */ toolList?: DeepToolListName; /** v6.8.8.9 s2 (B5): the local seat's wording for that run */ wording?: ToolWording } | null = null;

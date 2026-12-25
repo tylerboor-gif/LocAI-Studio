@@ -134,11 +134,10 @@
 .app-shell[data-space="forge"]  { --bd-tint: #f59e0b; --bd-cursor: #f59e0b; --bd-a1: #f59e0b; --bd-a2: #f97316; --bd-a3: #ef4444; }
 .app-shell[data-space="comfy"]  { --bd-tint: #a855f7; --bd-cursor: #a855f7; --bd-a1: #a855f7; --bd-a2: #8b5cf6; --bd-a3: #d946ef; }
 
-/* Compare is multi-provider by definition, so it gets every provider's colour
+/* The Hub and Projects are multi-provider, so they get every provider's colour
    at once rather than one of them: xAI indigo, GPT teal, Gemini blue and Kimi
    coral, drifting past each other. The base wash stays neutral-cool so the
    four aurora colours read as themselves instead of tinting one way. */
-.app-shell[data-space="compare"],
 .app-shell[data-space="hub"],
 .app-shell[data-space="projects"] {
   --bd-tint: #6366f1;
@@ -146,9 +145,8 @@
   --bd-strength: 28%;
 }
 @media (prefers-color-scheme: dark) {
-  .app-shell[data-space="compare"], .app-shell[data-space="hub"], .app-shell[data-space="projects"] { --bd-strength: 32%; }
+  .app-shell[data-space="hub"], .app-shell[data-space="projects"] { --bd-strength: 32%; }
 }
-.app-shell[data-space="compare"] .app-backdrop-aurora i,
 .app-shell[data-space="hub"] .app-backdrop-aurora i,
 .app-shell[data-space="projects"] .app-backdrop-aurora i {
   background:
@@ -242,7 +240,6 @@
     --bd-cursor-strength: 15%;
   }
 }
-.app-shell[data-space="compare"] { --bd-strength: 26%; }
 
 /* ── v4.10.3 · the settings rail follows the theme ────────────────────────
    `.srail` was hardcoded `rgba(9,9,12,.97)` — a near-black panel regardless of

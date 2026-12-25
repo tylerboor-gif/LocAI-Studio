@@ -24,6 +24,7 @@
    cloud writes (route-1 on e31728bc: 22 of 25 at a median 667 ms, Apple 18 at 747 ms); a conversation that holds
    private-source facts is written on the Mac (Apple), so nothing private leaves it. */
 import { nativeInvoke } from '../nativeClient';
+import { bindSignalToTurn, turnOfSignal } from '../origin/turnOrigin';
 import { PERSONA_RECORD } from '../personaRecord';
 import { pccCallFactsOf, type PccCallFacts } from '../sessionProtocol';
 
@@ -162,6 +163,7 @@ export async function writeQuery(turn: string, ex: SearchExchange, deps: { write
   const askOf = (w: QueryWriterId): QueryAsk => (deps.ask && order.length === 1 ? deps.ask : deps.asks?.[w] ?? QUERY_ASKS[w]);
   const ac = new AbortController(), outer = deps.signal, stop = () => ac.abort();
   if (outer?.aborted) ac.abort(); else outer?.addEventListener('abort', stop, { once: true });
+  if (outer) bindSignalToTurn(ac.signal, turnOfSignal(outer));   // v6.8.8.13 s5 (Gate 0): still that turn's, for the brain a phone chose
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<'late'>(res => { timer = setTimeout(() => { ac.abort(); res('late'); }, deps.boundMs ?? QUERY_WRITER_MS); });
   const tried: QueryWriterId[] = [];

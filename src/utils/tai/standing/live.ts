@@ -273,7 +273,10 @@ function keepLastOpen(): void {
 }
 export function resetStartBriefForTests(): void { startBriefDone = false; if (lastOpenTimer) clearInterval(lastOpenTimer); lastOpenTimer = null; showStartBrief(null); }
 
-export function startStanding(host: StandingHost, o: { startDelayMs?: number; /** tests only */ briefDelayMs?: number } = {}): () => void {
+/* v6.8.8.13 s3 (Gate A2): `windowless`: TIA Home, with no LocAI window open. The beat, his timers and her speaking up run as they do in a
+   window. What belongs to one does not: the start brief (he has not opened LocAI), the lookout for a Hub job (the Hub is a window's), and
+   the poll for a click on a notice, which tells the launcher that a window is open to show it (with none, the launcher opens one). */
+export function startStanding(host: StandingHost, o: { startDelayMs?: number; /** tests only */ briefDelayMs?: number; windowless?: boolean } = {}): () => void {
   const announced = new Set<string>();
   // B1: the ten-minute marks. Offered once (the key is shared with the beat); the native backup is withdrawn when the
   // page handles the mark itself.
@@ -361,7 +364,7 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number; /*
      wait does not offer it twice. */
   let offModels = () => {};
   const offering = new Set<string>();
-  void import('../../modelDiscovery').then(md => {
+  if (!o.windowless) void import('../../modelDiscovery').then(md => {
     const look = () => {
       for (const d of md.freshDiscoveries()) {
         const id = `${d.provider}:${d.model}`;
@@ -388,14 +391,13 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number; /*
     if (polling) return; polling = true;
     void notifyClicksPoll(pageHostApps()).then(r => { if (r?.clicks?.length) openNotice(host, r.clicks.at(-1)!.id); }).catch(() => undefined).finally(() => { polling = false; });
   };
-  const clicks = setInterval(pollClicks, CLICK_POLL_MS);
-  (clicks as { unref?: () => void }).unref?.();
-  doc?.addEventListener('visibilitychange', pollClicks); win?.addEventListener('focus', pollClicks);
-  pollClicks();
+  const clicks = o.windowless ? undefined : setInterval(pollClicks, CLICK_POLL_MS);
+  (clicks as { unref?: () => void } | undefined)?.unref?.();
+  if (!o.windowless) { doc?.addEventListener('visibilitychange', pollClicks); win?.addEventListener('focus', pollClicks); pollClicks(); }
   // v6.8.8.7 s4 (C1, C3): his timers ring here at zero: a short sound, her line as something he set (it waits for him or
   // her to finish, as a Say does; quiet hours do not silence it); the native notification is the backup.
   const offTimers = startTimers({ chime, speak: (text, key) => speakUp(host, text, 'timer', { key }) });
-  const offNeeds = watchNeedsForNotices(host, { hers: id => taiJobs.jobs().some(j => j.hub?.jobId === id) });
+  const offNeeds = o.windowless ? () => {} : watchNeedsForNotices(host, { hers: id => taiJobs.jobs().some(j => j.hub?.jobId === id) });
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
   return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offTimers(); offNeeds(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };

@@ -14,7 +14,7 @@
 //   price-restated-mismatch:<field>        the price table and the price log's rate in effect today disagree
 //   no-price-log-row                       the price log (src/data/priceChangeLog.ts) has no row for the model
 //   contract-profile-disagree:<field>      the curated profile and the exact contract say different things
-//   not-selectable:<surface>               a chat surface (Compare included) does not offer it
+//   not-selectable:<surface>               a chat surface does not offer it
 //   name-rule-missing:<file>               a hand-kept name list that a model of this kind must be on does not name it
 //   no-request-shape-test                  no registered test sends this id through its real request builder
 //   test-not-registered                    that test exists but is in no release manifest
@@ -53,8 +53,8 @@ export type IntegrationGap =
   | 'no-request-shape-test' | 'test-not-registered'
   | 'no-generative-record';
 
-/** The chat surfaces a chat model must be selectable on: the five New models checked before, and Compare. */
-export const CHAT_SURFACES: readonly ModelSurface[] = ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare'];
+/** The chat surfaces a chat model must be selectable on. */
+export const CHAT_SURFACES: readonly ModelSurface[] = ['interact', 'projects', 'roundtable', 'hub', 'squad'];
 
 /** The one record of which test sends which ids through their real request builders (a request-shape test). The
  *  completeness test checks each file exists, names each id and is registered. An integration adds its id here. */
@@ -65,6 +65,8 @@ export const REQUEST_SHAPE_TESTS: ReadonlyArray<{ file: string; provider: Provid
      GEMINI_LIVE_1_PRICING); its test builds the Live setup through the wire the broker locks into the token, and the
      page's request to the broker. */
   { file: 'tests/provider-wire/v68810-gemini-live-1.ts', provider: 'gemini', models: ['gemini-live-1'] },
+  /* v6.8.8.13 s5 (Gate B2): GPT Live is billed by the minute (servicePricing.ts `openai.live.*`), so it has no chat record either. */
+  { file: 'tests/provider-wire/v68813-s5-gpt-live.ts', provider: 'openai', models: ['gpt-live-1.2'] },
   /* v6.8.8.5 session 4 (Gate M): a model's record names its request-shape test (`requestShapeTest`). */
   ...EXACT_MODEL_CONTRACTS.flatMap(c => c.requestShapeTest ? [{ file: c.requestShapeTest, provider: c.provider as Provider, models: [c.model] }] : []),
   ...[...new Set(GEMINI_EXACT_CONTRACTS.flatMap(c => c.requestShapeTest ? [c.requestShapeTest] : []))].map(file => ({ file, provider: 'gemini' as Provider, models: GEMINI_EXACT_CONTRACTS.filter(c => c.requestShapeTest === file).map(c => c.id) })),
@@ -106,7 +108,7 @@ export const NOT_APPLICABLE_GENERATIVE: readonly string[] = [
   'Exact chat contract (context window, longest reply, tools): not applicable; an image or video model has its own record instead',
   'Temperature, effort and thinking controls: not applicable to an image or video model',
   'Price log rows: not applicable; its price per image or second is in its record',
-  'Interact, Projects, Roundtable, the Hub, Squad and Compare: not applicable; it is offered in Generate',
+  'Interact, Projects, Roundtable, the Hub and Squad: not applicable; it is offered in Generate',
   'Hand-kept chat model lists: not applicable',
 ];
 
@@ -255,7 +257,7 @@ export function registriesFor(provider: Provider, gaps: readonly IntegrationGap[
     else if (code === 'price-unresolved') add('src/utils/pricingRegistry.ts', 'the exact price, never a neighbour\'s');
     else if (code === 'price-restated-mismatch' || code === 'no-price-log-row') add('src/data/priceChangeLog.ts', 'a row per rate, with its source and date');
     else if (code === 'contract-profile-disagree') add('src/utils/providerProfiles.ts', `the profile's ${arg}, as the contract says`);
-    else if (code === 'not-selectable') { add('src/data/modelLifecycleRegistry.ts', 'lifecycle supported'); add('src/utils/hubRoster.ts', 'selectable on every chat surface, Compare included'); }
+    else if (code === 'not-selectable') { add('src/data/modelLifecycleRegistry.ts', 'lifecycle supported'); add('src/utils/hubRoster.ts', 'selectable on every chat surface'); }
     else if (code === 'name-rule-missing') add(gap.slice(code.length + 1), 'a hand-kept list that must name it');
     else if (code === 'no-request-shape-test') { add('tests/provider-wire/', 'a request-shape test for this id'); add(record ?? 'src/utils/modelIntegration.ts', record ? 'its record names the test (`requestShapeTest`)' : 'its REQUEST_SHAPE_TESTS entry'); }
     else if (code === 'test-not-registered') { add('src/utils/bench/suites.ts', 'the test in a release manifest'); add('src/utils/bench/planIntent.ts', 'its claims'); add('docs/TEST_DISPOSITION.md', 'its row'); }

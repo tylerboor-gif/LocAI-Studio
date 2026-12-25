@@ -12,6 +12,7 @@ export const BRAIN_MANIFESTS: Readonly<Record<BrainId, BrainManifest>> = Object.
   'qwen-apple-hybrid': { ...base, id: 'qwen-apple-hybrid', label: 'Qwen + Apple Intelligence', version: 'hybrid-1', streaming: true, contextTokens: 16384, contextBasis: 'runtime-reported', typedOutput: true, languages: ['en'], residency: 'on-device-launcher', persona: 'full', speech: 'apple-native', metering: 'not-metered' },
   'grok-realtime': { ...base, id: 'grok-realtime', label: 'Grok Realtime voice (xAI)', version: 'xai-realtime', streaming: true, contextTokens: null, contextBasis: 'unknown', typedOutput: false, languages: ['en'], residency: 'cloud', persona: 'realtime-voice', speech: 'xai-native', metering: 'metered' },
   'gemini-live': { ...base, id: 'gemini-live', label: 'Gemini Live (Google)', version: 'gemini-3.8-live', streaming: true, contextTokens: null, contextBasis: 'unknown', typedOutput: false, languages: ['en'], residency: 'cloud', persona: 'realtime-voice', speech: 'google-native', metering: 'metered' },
+  'openai-live': { ...base, id: 'openai-live', label: 'GPT Live (OpenAI)', version: 'gpt-live-1.2', streaming: true, contextTokens: null, contextBasis: 'unknown', typedOutput: false, languages: ['en'], residency: 'cloud', persona: 'realtime-voice', speech: 'openai-native', metering: 'metered' },
   /* v6.8.6 Gate B — the two Shortcuts cloud lanes. Not streamed and not typed; context size unknown (Shortcuts reports
      none). Apple Cloud is an escalation target inside the local modes, never a selection or the default; MacGPT is a
      selectable brain that is never chosen automatically. Both are $0 to LocAI with a daily limit LocAI cannot see. */
@@ -26,6 +27,7 @@ export function brainForMode(mode: TaiSessionMode): BrainManifest {
   if (mode === 'qwen-local') return BRAIN_MANIFESTS.qwen;
   if (mode === 'xai-realtime') return BRAIN_MANIFESTS['grok-realtime'];
   if (mode === 'gemini-live-free' || mode === 'gemini-live-paid') return BRAIN_MANIFESTS['gemini-live'];
+  if (mode === 'openai-live') return BRAIN_MANIFESTS['openai-live'];
   if ((mode as string) === 'apple-intelligence') return BRAIN_MANIFESTS['apple-intelligence'];
   if ((mode as string) === 'qwen-apple') return BRAIN_MANIFESTS['qwen-apple-hybrid'];
   if (mode === 'macgpt') return BRAIN_MANIFESTS.macgpt;

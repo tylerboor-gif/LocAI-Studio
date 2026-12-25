@@ -37,7 +37,7 @@ const mountChip = async () => {
 const chipText = (h: HTMLElement) => h.querySelector('[data-tia-realtime-spend]')?.textContent?.replace(/\s+/g, ' ').trim() ?? null;
 
 proves({ ...C, id: 'v6889.s9.0_8.liveSpendOf_reads_the_sessions_own_meter_or_usage_and_says_est', sourceRef: 'brains/realtimeSpend.ts liveSpendOf, liveSpendWords, isRealtimeMode' }, () => {
-  assert.deepEqual([...REALTIME_MODES], ['xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
+  assert.deepEqual([...REALTIME_MODES], ['xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live']);   // v6.8.8.13 s5 (B2, rule 19): GPT Live
   assert.equal(liveSpendOf(null), null); assert.equal(liveSpendOf(live('qwen-local')), null, 'a local mode is not a realtime voice'); assert.equal(isRealtimeMode('qwen-text'), false);
   assert.equal(liveSpendOf(grok(0.12, 90_000, { state: 'idle' })), null, 'idle: nothing running'); assert.equal(liveSpendOf(grok(0.12, 90_000, { endedAt: T0 + 5 })), null, 'ended: nothing running');
   const g = liveSpendOf(grok(0.12))!; assert.deepEqual([g.provider, g.label, g.usd, g.elapsedMs], ['xai', 'Grok Realtime', 0.12, 90_000]); assert.equal(liveSpendWords(g), 'Grok Realtime ≈ $0.12 est.');

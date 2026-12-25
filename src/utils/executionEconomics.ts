@@ -50,7 +50,7 @@ export interface EconomicLane {
 const LOCK = 'research lock 2026-10-10 (LocAI_POST_v6.8.3.1 cost-optimization research)';
 const AS_OF = '2026-10-10';
 const S = (status: StrategyStatus, reason: string, source?: string, extra: Partial<StrategyEntry> = {}): StrategyEntry => ({ status, reason, source: source ?? LOCK, asOf: AS_OF, ...extra });
-const TEXT_SURFACES = ['Interact', 'Projects', 'Roundtable', 'Hub', 'Decision Lab', 'Compare (frozen)'];
+const TEXT_SURFACES = ['Interact', 'Projects', 'Roundtable', 'Hub', 'Decision Lab'];
 
 /**
  * The lane inventory. EVERY real dispatch maps to exactly one row (or to the

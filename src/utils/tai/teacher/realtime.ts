@@ -19,7 +19,7 @@ import { offeredNames } from '../turn/deepHistory';
 import { forgetTeacherRow } from '../sleep/client';
 
 /** The realtime transports (their own voice brains; LocAI's tools are not theirs in this build). */
-export const REALTIME_MODES: ReadonlySet<string> = new Set(['xai-realtime', 'gemini-live-free', 'gemini-live-paid']);
+export const REALTIME_MODES: ReadonlySet<string> = new Set(['xai-realtime', 'gemini-live-free', 'gemini-live-paid', 'openai-live']);
 /** How many earlier exchanges of the conversation the request carries (as a lesson does). */
 export const EXAMPLE_HISTORY = 4;
 

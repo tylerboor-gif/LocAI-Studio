@@ -89,7 +89,7 @@ export function runSim({ root = ROOT, env = process.env } = {}) {
     const r = spawnSync(exe, [], { encoding: 'utf8', timeout: 120000 });
     if (r.status !== 0) return { ran: false, compiled: true, reason: `simulation exited ${r.status}`, compiler: tool.version, output: `${r.stdout}${r.stderr}`.slice(-4000) };
     const lines = r.stdout.trim().split('\n').filter(Boolean).map(l => JSON.parse(l));
-    return { ran: true, compiler: tool.version, rows: lines.filter(l => !l.spec && !l.meter && !l.yieldScenario && !l.interruptionWords && !l.turnBoundaryScenario && !l.reReportedScenario && !l.turnTakingScenario), turnBoundaries: lines.filter(l => l.turnBoundaryScenario), reReported: lines.filter(l => l.reReportedScenario), turnTaking: lines.filter(l => l.turnTakingScenario), spec: lines.find(l => l.spec) ?? null, meter: lines.find(l => l.meter)?.meter ?? null, yields: lines.filter(l => l.yieldScenario), interruptionWords: lines.find(l => l.interruptionWords)?.interruptionWords ?? null };
+    return { ran: true, compiler: tool.version, rows: lines.filter(l => !l.spec && !l.meter && !l.yieldScenario && !l.interruptionWords && !l.turnBoundaryScenario && !l.reReportedScenario && !l.turnTakingScenario && !l.selfEchoScenario && !l.selfEchoParity), selfEcho: lines.filter(l => l.selfEchoScenario), selfEchoParity: lines.find(l => l.selfEchoParity)?.selfEchoParity ?? null, turnBoundaries: lines.filter(l => l.turnBoundaryScenario), reReported: lines.filter(l => l.reReportedScenario), turnTaking: lines.filter(l => l.turnTakingScenario), spec: lines.find(l => l.spec) ?? null, meter: lines.find(l => l.meter)?.meter ?? null, yields: lines.filter(l => l.yieldScenario), interruptionWords: lines.find(l => l.interruptionWords)?.interruptionWords ?? null };
   } finally { rmSync(dir, { recursive: true, force: true }); }
 }
 
@@ -105,4 +105,6 @@ if (/bargein-sim\.mjs$/.test(process.argv[1] ?? '')) {
   for (const [id, r] of by) console.log(`${pad(id, 44)} ${pad(cell(r['legacy-v6.8.3-listener']), 26)} ${pad(cell(r['engine-channel0-measurement']), 26)} ${cell(r['voice-turn-engine'])}${r['voice-turn-engine'].knownLimit ? '  (known limit)' : ''}`);
   console.log('\nv6.8.5.2 conversational interruption (LocAI Voice turn engine only):');
   for (const y of out.yields) console.log(`${pad(y.yieldScenario, 44)} ${y.correct ? 'correct' : 'WRONG  '} policy ${y.policy} · yields ${y.yields} ${JSON.stringify(y.yieldOutcomes)} · barge ${y.bargeIns} · finals ${y.finals} · sentences ${y.sentencesSpoken}/${y.sentences}`);
+  console.log('\nv6.8.8.13 her own voice in a long reply (LocAI Voice turn engine only):');
+  for (const r of out.selfEcho) console.log(`${pad(r.selfEchoScenario, 44)} ${r.correct ? 'correct' : 'WRONG  '} policy ${r.policy} · yields ${r.yields} · barge ${r.bargeIns} · finals ${r.finals.length} · sentences ${r.sentencesSpoken}/${r.sentences}`);
 }

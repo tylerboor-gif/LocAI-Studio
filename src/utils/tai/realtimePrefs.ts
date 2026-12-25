@@ -3,7 +3,7 @@
 // model names on a switch, and no second camera switch.] Two switches, both off until he turns them on, kept locally
 // (choices only, never content), under Abilities › Overview › Spending money and Zero-egress, named for what they allow and
 // never for a model, so a realtime adapter added later inherits them without a new row:
-//  · voices ("Cloud voice sessions"): a realtime cloud voice (today Gemini Live, Free and Paid, and Grok Realtime) may
+//  · voices ("Cloud voice sessions"): a realtime cloud voice (today Gemini Live, Free and Paid, Grok Realtime and GPT Live) may
 //    connect when he starts one: his voice goes to its provider under the terms shown on its card, for at most the session
 //    limit he picks in the side rail; a Paid session's token bill is Unknown until the provider reports usage and is metered
 //    on the top-bar chip against his alert target (Advisory, never a ceiling).
@@ -17,9 +17,9 @@
 // Unreadable or damaged: all off until he saves a choice (fail closed, as cloudPrefs.ts). A "camera" field saved by
 // session 3 is ignored.
 import { taiPrefGet, taiPrefSet } from './prefsStore';
-import { loadCloudPrefs } from './cloudPrefs';
+import { cloudBlockedReason, loadCloudPrefs } from './cloudPrefs';
 import { paidMaySee } from './brains/paidSight';
-import { capabilitySwitchOn } from './shortcutPrefs';
+import { capabilityOptedIn, capabilitySwitchOn } from './shortcutPrefs';
 import { browserUseAllowed } from './browser/browserUsePrefs';
 import { REALTIME_TOOL_NAMES } from '../../../scripts/tai-native/realtime-tools.mjs';
 
@@ -58,7 +58,8 @@ export const cloudLookAllowed = (): boolean => !loadCloudPrefs().zeroEgress && c
 export const realtimeLookAllowed = (): boolean => realtimeToolsAllowed() && cloudLookAllowed();
 /** Why a realtime cloud voice may not connect now, in his words, or null. */
 export function realtimeVoicesBlockedReason(): string | null {
-  if (loadCloudPrefs().zeroEgress) return 'Zero-egress is on, so nothing leaves this Mac: a cloud voice does not connect.';
+  const why = cloudBlockedReason();
+  if (why) return `${why.replace(/\.$/, '')}: a cloud voice does not connect.`;
   if (!loadRealtimePrefs().voices) return 'Turn on Cloud voice sessions under Abilities › Overview › Spending money to start this cloud voice session.';
   return null;
 }
@@ -67,5 +68,6 @@ export function realtimeVoicesBlockedReason(): string | null {
  *  never offered look_camera, whatever the switches). */
 export function realtimeConsentTools(o: { vision: boolean }): string[] {
   if (!realtimeToolsAllowed()) return [];
-  return REALTIME_TOOL_NAMES.filter(n => (n !== 'look_camera' || (o.vision && cloudLookAllowed())) && (n !== 'web_errand' || browserUseAllowed()));   // s4 (B4)
+  return REALTIME_TOOL_NAMES.filter(n => (n !== 'look_camera' || (o.vision && cloudLookAllowed())) && (n !== 'web_errand' || browserUseAllowed())
+    && (n !== 'locai_code' || (capabilityOptedIn('locai.code.read') && paidMaySee('locaiCode'))));   // v6.8.8.13 s5 (Gate A)   // s4 (B4)
 }

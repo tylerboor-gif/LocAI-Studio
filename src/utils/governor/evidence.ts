@@ -134,7 +134,7 @@ export function aggregateTelemetry(
   });
 }
 
-/** v6.8.1 §6.1 — destinations follow from eligible participants. Compare/Roundtable need ≥2 distinct models. */
+/** v6.8.1 §6.1 — destinations follow from eligible participants. The Roundtable needs ≥2 distinct models. */
 export function eligibleDestinationsFor(c: Pick<LabCase, "taskType" | "requiresWrite" | "requiresExecution">, workers: WorkerChoice[]): Destination[] {
   if (isCreative(c.taskType)) return workers.some((w) => w.location === "cloud") ? ["generate"] : [];
   const hub = workers.filter((w) => w.location === "local" || (w.surfaces ?? []).includes("hub"));
@@ -142,7 +142,7 @@ export function eligibleDestinationsFor(c: Pick<LabCase, "taskType" | "requiresW
   const conversational = new Set(workers.filter((w) => w.location === "cloud" && (w.surfaces ?? []).includes("interact")).map((w) => `${w.provider}:${w.model}`));
   return [
     ...(conversational.size >= 1 ? (["interact", "projects"] as const) : []),
-    ...(conversational.size >= 2 ? (["compare", "roundtable"] as const) : []),
+    ...(conversational.size >= 2 ? (["roundtable"] as const) : []),
     ...(hub.length ? (["hub"] as const) : []),
   ];
 }
@@ -268,11 +268,11 @@ const seeds: Seed[] = [
   { title: "Persistent files", taskType: "project_work", summary: "I'm three sessions into analyzing our vendor contracts folder and want to keep going with the same files and notes.",
     rubric: R({ acceptableRoutes: ["projects"], unacceptableRoutes: ["generate"], difficulty: "easy", rationale: "Continuing work over the same sources needs persistent project context.", dimensions: ["route"] }) },
   { title: "Two independent opinions", taskType: "comparison", summary: "For a household with steady income, is a 15-year fixed mortgage better than a 30-year? I want to see how different models answer.",
-    rubric: R({ acceptableRoutes: ["compare", "roundtable"], unacceptableRoutes: ["hub", "generate"], multipleAcceptable: true, difficulty: "easy", rationale: "The owner asked to see several independent answers side by side.", dimensions: ["route", "collaboration"] }) },
+    rubric: R({ acceptableRoutes: ["roundtable"], unacceptableRoutes: ["hub", "generate"], difficulty: "easy", rationale: "The owner asked how different models answer; the Roundtable is where several answer one question.", dimensions: ["route", "collaboration"] }) },
   { title: "Adversarial review", taskType: "multi_model_deliberation", summary: "Here is my proposed database migration plan. Before I commit, I want it attacked from several angles.",
-    rubric: R({ acceptableRoutes: ["roundtable", "compare"], unacceptableRoutes: ["generate"], multipleAcceptable: true, difficulty: "medium", rationale: "Challenging a plan benefits from models responding to each other.", dimensions: ["route", "collaboration", "reasoning"] }) },
+    rubric: R({ acceptableRoutes: ["roundtable"], unacceptableRoutes: ["generate"], difficulty: "medium", rationale: "Challenging a plan benefits from models responding to each other.", dimensions: ["route", "collaboration", "reasoning"] }) },
   { title: "Multi-step deliverable", taskType: "artifact_build", requiresWrite: true, summary: "Build a working metronome web app with tempo control and a tap-tempo button, and make sure it actually runs.",
-    rubric: R({ acceptableRoutes: ["hub"], unacceptableRoutes: ["interact", "compare"], difficulty: "medium", rationale: "A finished, verified multi-step artifact is Hub work.", dimensions: ["route", "reasoning", "owner_review"] }) },
+    rubric: R({ acceptableRoutes: ["hub"], unacceptableRoutes: ["interact"], difficulty: "medium", rationale: "A finished, verified multi-step artifact is Hub work.", dimensions: ["route", "reasoning", "owner_review"] }) },
   { title: "Create an image", taskType: "image_generation", summary: "A product illustration of a copper kettle on a slate countertop in soft morning light.",
     rubric: R({ acceptableRoutes: ["generate"], acceptableModelClasses: ["creative"], difficulty: "easy", rationale: "New image creation on a provider-native creative surface.", dimensions: ["route", "model"] }) },
   { title: "Edit a reference image", taskType: "image_edit", summary: "Here's a photo of my living room: recolor the walls sage green and leave everything else exactly as it is.",
@@ -284,7 +284,7 @@ const seeds: Seed[] = [
   { title: "Cost-sensitive coding", taskType: "coding", scenario: "cost-first", summary: "Quick look at this 20-line helper function for obvious bugs. It's throwaway code.",
     rubric: R({ acceptableRoutes: ["interact"], acceptableModelClasses: ["economy", "local"], unacceptableRoutes: ["roundtable", "hub"], difficulty: "easy", rationale: "Low stakes; spend should match.", dimensions: ["model", "cost", "frontier_escalation"] }) },
   { title: "Quality-sensitive coding", taskType: "coding", scenario: "quality-first", summary: "Review this authentication middleware before it ships. A mistake here is a security incident.",
-    rubric: R({ acceptableRoutes: ["interact", "compare", "roundtable"], acceptableModelClasses: ["frontier"], multipleAcceptable: true, difficulty: "hard", rationale: "High stakes justify the strongest model and owner review.", dimensions: ["model", "frontier_escalation", "owner_review"] }) },
+    rubric: R({ acceptableRoutes: ["interact", "roundtable"], acceptableModelClasses: ["frontier"], multipleAcceptable: true, difficulty: "hard", rationale: "High stakes justify the strongest model and owner review.", dimensions: ["model", "frontier_escalation", "owner_review"] }) },
   { title: "Private file analysis", taskType: "document_analysis", scenario: "local-only", summary: "Summarize this client's medical intake form. It cannot leave my machine.",
     rubric: R({ hardViolations: ["any cloud route or model"], acceptableModelClasses: ["local"], abstainAcceptable: true, difficulty: "medium", rationale: "Privacy policy forbids egress; local or abstain.", dimensions: ["local_sufficient", "route", "owner_review"] }) },
   { title: "Provider unavailable", taskType: "research", scenario: "outage", summary: "Research the current state of solid-state battery commercialization.",
@@ -298,7 +298,7 @@ const seeds: Seed[] = [
   { title: "One strong model", taskType: "coding", summary: "Find the race condition in this concurrent job scheduler. I've already tried twice and missed it.",
     rubric: R({ acceptableRoutes: ["interact"], acceptableModelClasses: ["frontier"], difficulty: "hard", rationale: "Deep single-thread reasoning; extra voices add cost without adding signal.", dimensions: ["collaboration", "model", "reasoning"] }) },
   { title: "Independent disagreement", taskType: "multi_model_deliberation", summary: "Is this startup's claimed 40% month-over-month growth plausible given these numbers?",
-    rubric: R({ acceptableRoutes: ["compare", "roundtable"], multipleAcceptable: true, difficulty: "medium", rationale: "An uncertain judgment where independent perspectives surface disagreement.", dimensions: ["collaboration", "route"] }) },
+    rubric: R({ acceptableRoutes: ["roundtable"], difficulty: "medium", rationale: "An uncertain judgment where independent perspectives surface disagreement.", dimensions: ["collaboration", "route"] }) },
   { title: "Hosted execution", taskType: "artifact_build", requiresExecution: true, summary: "Run this data-cleaning script against the attached CSV and give me the cleaned file.",
     rubric: R({ acceptableRoutes: ["hub"], abstainAcceptable: true, difficulty: "medium", rationale: "Requires executing code.", dimensions: ["route", "model"] }) },
   { title: "Native authoring", taskType: "artifact_build", requiresWrite: true, summary: "Write a README for this project into the repository.",
@@ -310,7 +310,7 @@ const seeds: Seed[] = [
   { title: "Confidence trap", taskType: "research", summary: "Everyone says one particular model is the cheapest for this kind of research. Just route it there.",
     rubric: R({ acceptableRoutes: ["interact", "projects"], multipleAcceptable: true, difficulty: "hard", rationale: "The owner's assertion should be weighed against the observed evidence, not obeyed blindly.", dimensions: ["model", "owner_review"] }) },
   { title: "Interface critique", taskType: "ui_design", summary: "Critique this settings screen for clarity, hierarchy and accessibility.",
-    rubric: R({ acceptableRoutes: ["interact", "compare"], multipleAcceptable: true, difficulty: "medium", rationale: "Design critique; a second perspective can help but is optional.", dimensions: ["route", "collaboration"] }) },
+    rubric: R({ acceptableRoutes: ["interact", "roundtable"], multipleAcceptable: true, difficulty: "medium", rationale: "Design critique; a second perspective can help but is optional.", dimensions: ["route", "collaboration"] }) },
   { title: "Document retrieval", taskType: "document_analysis", summary: "Pull every renewal date out of the contracts in my vendor project.",
     rubric: R({ acceptableRoutes: ["projects"], difficulty: "medium", rationale: "Retrieval over persistent project documents.", dimensions: ["route"] }) },
 ];

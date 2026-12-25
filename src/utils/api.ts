@@ -38,7 +38,8 @@ import { xaiLongPromptMultiplier, estimateCost } from './costs';
 import { openaiCachedInputRate, openaiLongPromptMultiplier, openaiImageUsageReceipt, type OpenAIImageUsageLike } from './openai';
 import { rateOrNull } from './pricing';
 import { kimiCachedInputRate } from './kimi';
-import { inferenceFetch, settleInferenceResponse, type BudgetInput } from './inferenceBroker';
+import { inferenceFetch, settleInferenceResponse, carryInterruptedUsage, withheldTools, type BudgetInput } from './inferenceBroker';
+import { withheldToolNotice } from './modelRequestOptions';
 import { chatContextManifest, newActionId, type ContextManifestItem, type RequestKind, type UsageReceipt } from './requestTrace';
 import {
   estimateNormalizedUsage, normalizedReportedUsage, requestPricingSnapshot, semanticTextCharacters,
@@ -1107,6 +1108,8 @@ export interface ChatOptions {
   fileSearch?: boolean;
   /** Stable conversation/project/Hub task identity, never prompt text. */
   cacheIdentity?: string;
+  /** The newest message carries text for this turn only (an attached file, a source block). Read by Claude's prompt cache. */
+  lastMessageChanges?: boolean;
   model: string;
   /** Exact Hub planning only; never inferred from a provider family. */
   planResponseFormat?: Record<string, unknown>;
@@ -1155,7 +1158,7 @@ export interface ChatOptions {
   applyPatch?: boolean;
   toolSearch?: boolean;
   hostedShell?: boolean;
-  skills?: boolean;
+  skills?: boolean; /** the skills' IDs on his OpenAI account, comma-separated */ skillIds?: string;
   /** v5.2.8.1 — Anthropic browser_toolset. Carried so ChatPage stays provider-neutral. */
   browserUse?: boolean;
   /** v5.1.2 — read a named URL. Gemini calls it url_context, Anthropic
@@ -1381,13 +1384,22 @@ export function xaiEffort(model: string, chosen: ChatOptions['reasoningEffort'])
 }
 
 export function resolveResponsesImageTool(opts: Pick<ChatOptions, 'imageTool' | 'imageGeneration'>, isOpenAi: boolean): Record<string, unknown> | null {
+  /* v6.8.8.13 s2: the composer's settings (model name, previews, mask) are OpenAI's; Grok draws with its own model and takes the action only. */
+  if (!isOpenAi) return opts.imageGeneration ? { type: 'image_generation', ...(opts.imageTool?.action && opts.imageTool.action !== 'auto' ? { action: opts.imageTool.action } : {}) } : null;
   const detailed = opts.imageTool && typeof opts.imageTool === 'object'
     ? { ...opts.imageTool, type: 'image_generation' }
     : null;
-  if (detailed && (isOpenAi || opts.imageGeneration)) return detailed;
+  if (detailed) return detailed;
   if (opts.imageGeneration) return { type: 'image_generation' };
   return null;
 }
+
+/** What a patch's answer says when the file was changed (ProjectWorkspace.tsx `executeWrite`); anything else is a refusal or a failure. */
+const PATCH_APPLIED = /^(Created|Applied to) /;
+/** The picture that goes back when he gave none: one clear pixel. */
+const NO_PICTURE = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
+/** The warnings OpenAI put on a computer action, by call: they were on the card he answered, and are acknowledged with his answer. */
+const COMPUTER_CHECKS = new Map<string, Array<{ id: string; code?: string | null; message?: string | null }>>();
 
 export function appendImageReferences<T extends { role: string; content: unknown }>(input: T[], refs?: string[]): T[] {
   const urls = (refs ?? []).filter(u => typeof u === 'string' && u);
@@ -1468,7 +1480,7 @@ async function sendChatViaResponses(
       const ids = configuredIds(opts.vectorStoreIds); if (!ids.length) throw new Error('File/Collections search requires configured store IDs');
       tools.push({ type: 'file_search', vector_store_ids: ids, max_num_results: 10 });
     }
-    if (isXai && opts.attachmentSearch) {
+    if (isXai && opts.attachmentSearch && !(opts.previousResponseId && opts.toolResults?.length)) {   // a continuation has no message of his: xAI holds the files from the first request
       const ids = configuredIds(opts.attachmentFileIds); if (!ids.length) throw new Error('Attachment search requires explicitly authorized xAI file IDs');
       const user = [...input].reverse().find(m => m.role === 'user');
       if (!user) throw new Error('Attachment search requires an owner input turn');
@@ -1476,23 +1488,22 @@ async function sendChatViaResponses(
     }
     /* v5.3.2 — GPT-6 Astra's Responses tools. Gated by the rail through
        `toolAllowedOnModel`, so a 5.6 model never reaches here with them set. */
+    /* v6.8.8.13 s2 (Gate B): the shapes OpenAI's own SDK types give (openai 7.82.1, responses.d.ts `Tool`). They had never been
+       sent from here, and were wrong: a shell runs in a container it is told to make; skills live in that container, by id, and are
+       no tool of their own; the computer tool takes no size. */
     if (isOpenAi && opts.toolSearch) tools.push({ type: 'tool_search' });
-    if (isOpenAi && opts.hostedShell) tools.push({ type: 'shell' });
-    if (isOpenAi && opts.skills) tools.push({ type: 'skills' });
+    const skillIds = opts.skills ? configuredIds(opts.skillIds) : [];
+    if (opts.skills && isOpenAi && !skillIds.length) throw new Error('Skills need the IDs of skills on your OpenAI account');
+    if (isOpenAi && (opts.hostedShell || skillIds.length)) tools.push({ type: 'shell', environment: { type: 'container_auto', ...(skillIds.length ? { skills: skillIds.map(skill_id => ({ type: 'skill_reference', skill_id })) } : {}) } });
     if (isOpenAi && opts.applyPatch) tools.push({ type: 'apply_patch' });
-    if (isOpenAi && opts.computerUse) {
-      tools.push({
-        type: 'computer',
-        display: { width: 1280, height: 720 },
-        environment: 'browser',
-      });
-    }
+    if (isOpenAi && opts.computerUse) tools.push({ type: 'computer' });
   }
   // Custom app tools ride alongside the hosted ones — the provider documents
   // combining them explicitly. The caller has already checked model capability;
   // an empty array here means "this model does not take tools", not "none
   // enabled", and the two must not be conflated.
-  if (opts.appTools?.length) tools.push(...normalizeResponseFunctionTools(opts.appTools));
+  // With tool search on, LocAI's own functions are the ones it looks through: they are named, and read only when found.
+  if (opts.appTools?.length) tools.push(...normalizeResponseFunctionTools(opts.appTools).map(t => (isOpenAi && opts.toolSearch ? { ...t, defer_loading: true } : t)));
   // v4.7 — remote MCP rides the same tools array. From the model's side an MCP
   // tool is indistinguishable from a hosted one, which is exactly why this fits
   // the existing architecture rather than needing a new one.
@@ -1550,21 +1561,25 @@ async function sendChatViaResponses(
   const hasResults = !!opts.toolResults?.length;
   const continuing = !!(opts.previousResponseId && hasResults && canChain);
   const replaying = hasResults && !canChain;
-  const outputItems = (opts.toolResults ?? []).map(r => (
+  /* Each kind of call has its own kind of answer. A computer call takes a picture and nothing else, so "skipped" goes back as an
+     empty picture with his words after it; a patch says whether it was applied. */
+  const outputItems = (opts.toolResults ?? []).map((r): Record<string, unknown> => (
         r.name === 'computer' || !!r.screenshot
           ? {
             type: 'computer_call_output',
             call_id: r.callId,
-            output: r.screenshot
-              ? { type: 'computer_screenshot', image_url: r.screenshot }
-              : r.output,
+            output: { type: 'computer_screenshot', image_url: r.screenshot ?? NO_PICTURE },
+            ...(COMPUTER_CHECKS.get(r.callId)?.length ? { acknowledged_safety_checks: COMPUTER_CHECKS.get(r.callId) } : {}),
           }
-          : {
-            type: 'function_call_output',
-            call_id: r.callId,
-            output: r.output,
-          }
+          : r.name === 'apply_patch' && isOpenAi
+            ? { type: 'apply_patch_call_output', call_id: r.callId, status: PATCH_APPLIED.test(r.output) ? 'completed' : 'failed', output: r.output }
+            : {
+              type: 'function_call_output',
+              call_id: r.callId,
+              output: r.output,
+            }
       ));
+  const saidInstead = (opts.toolResults ?? []).filter(r => r.name === 'computer' && !r.screenshot).map(r => ({ role: 'user', content: [{ type: 'input_text', text: r.output }] }));
 
   const body: Record<string, unknown> = {
     model: opts.model,
@@ -1580,7 +1595,7 @@ async function sendChatViaResponses(
        died on hop 2 in a new way. The call and its answer are one fact and they
        travel together. */
     input: continuing
-      ? outputItems
+      ? [...outputItems, ...saidInstead]
       : replaying
         ? [...input, ...(opts.toolResults ?? []).flatMap((r, i) => [
           {
@@ -1730,6 +1745,8 @@ async function sendChatViaResponses(
    * This is the v4.8 lesson restated: a tool-call-only turn is an intermediate
    * step, not a blank message, and treating it as blank poisons what follows. */
   let sawToolCall = false;
+  const leftOut = opts.previousResponseId ? undefined : withheldToolNotice(compatProvider(opts.apiBase), withheldTools(res), opts as Partial<Record<import('../types').ToolId, boolean>>);
+  if (leftOut) opts.onToolEvent?.({ id: `withheld-${opts.trace?.actionId ?? crypto.randomUUID()}`, tool: 'function_call', title: leftOut, status: 'unavailable' });
   // v6.2 — OpenAI hosted tools can carry service fees in addition to model
   // tokens. Count completed tool items at the final Responses boundary so the
   // receipt can distinguish model usage from provider-side service usage. xAI
@@ -1964,12 +1981,8 @@ async function sendChatViaResponses(
                     // The item's own shape is not in our response type; read it
                     // structurally rather than widening that type for one field.
                     (() => {
-                      const it = item as unknown as Record<string, unknown>;
-                      return {
-                        operation: String(it.operation ?? 'update'),
-                        path: String(it.path ?? ''),
-                        diff: String(it.diff ?? it.patch ?? ''),
-                      };
+                      const op = ((item as unknown as { operation?: unknown }).operation ?? {}) as { type?: string; path?: string; diff?: string };
+                      return { operation: String(op.type ?? 'update_file').replace(/_file$/, ''), path: String(op.path ?? ''), diff: String(op.diff ?? '') };
                     })(),
                   ),
                 });
@@ -1980,11 +1993,15 @@ async function sendChatViaResponses(
                  computer_call_output rather than function_call_output. */
               if (item?.type === 'computer_call' && item.call_id) {
                 sawToolCall = true;
-                const action = (item as { action?: unknown }).action;
+                /* One call may ask for several actions in order; the card shows them all, and any warning OpenAI put on them. */
+                const call = item as { action?: Record<string, unknown>; actions?: Array<Record<string, unknown>>; pending_safety_checks?: Array<{ id: string; code?: string | null; message?: string | null }> };
+                const actions = call.actions?.length ? call.actions : call.action ? [call.action] : [{ type: 'screenshot' }];
+                const checks = call.pending_safety_checks ?? [];
+                if (checks.length) COMPUTER_CHECKS.set(item.call_id, checks);
                 opts.onToolCall?.({
                   callId: item.call_id,
                   name: 'computer',
-                  argsJson: JSON.stringify(action ?? { type: 'screenshot' }),
+                  argsJson: JSON.stringify({ ...(actions.length === 1 ? actions[0] : { actions }), ...(checks.length ? { warnings: checks.map(c => c.message ?? c.code ?? 'OpenAI asks you to check this action.') } : {}) }),
                 });
               }
               if (item?.type === 'image_generation_call' && item.result) emitImage(item.result);
@@ -2044,13 +2061,13 @@ async function sendChatViaResponses(
     const usd = frontier !== undefined ? frontier : rate ? (inTok / 1e6) * rate[0] + (outTok / 1e6) * rate[1] : null;
     const interruptedReceipt: UsageReceipt = {
       inputTokens: inTok, outputTokens: outTok, cachedInputTokens, cacheWriteTokens, serviceTier: usage.service_tier,
-      ...(usd != null ? { estimatedUsd: usd } : {}),
-      confidence: sawUsage && !Object.keys(hostedEvidence.counts).length ? 'derived' as const : 'unknown' as const,
+      ...(usd != null ? { estimatedUsd: usd, ...(sawUsage && !Object.keys(hostedEvidence.counts).length ? { usd } : {}) } : {}),
+      confidence: sawUsage && usd != null && !Object.keys(hostedEvidence.counts).length ? 'derived' as const : 'unknown' as const,
       serviceUnits: { ...hostedEvidence.counts },
       source: sawUsage ? 'request interrupted after provider usage was reported' : 'request interrupted before provider usage arrived — estimated from request size + streamed output',
       pricingAsOf: '2026-09-08',
     };
-    settleInferenceResponse(res, interruptedReceipt);
+    settleInferenceResponse(res, interruptedReceipt, { status: signal?.aborted ? 'aborted' : 'unknown' });
     onDone({ inputTokens: inTok, outputTokens: outTok, cost: usd ?? 0, missing: !sawUsage, estimated: true, receipt: interruptedReceipt } as Parameters<typeof onDone>[0]);
     throw err;
   } finally {
@@ -2660,8 +2677,16 @@ export async function sendChatMessage(
       if(done)break;
     }
   } catch(error) {
-    settleInferenceResponse(res,{confidence:'unknown',source:'Completion stream interrupted; admitted bounded exposure retained'},{status:'unknown'});
-    throw error;
+    /* v6.8.8.13 s2 (C2): what the provider had counted by then is priced; the rest is named as unresolved, never as $0. */
+    const provider = compatProvider(opts.apiBase), seen = finalUsage;
+    const counted = seen ? { inputTokens: seen.prompt_tokens ?? 0, outputTokens: seen.completion_tokens ?? 0, cachedInputTokens: seen.prompt_tokens_details?.cached_tokens ?? 0 } : null;
+    const rate = opts.costPer1M === undefined ? rateOrNull(provider === 'openai' ? 'gpt' : provider, opts.model) : opts.costPer1M;
+    const known = !seen ? null : provider === 'xai' && Number.isFinite(seen.cost_in_usd_ticks) ? Number(seen.cost_in_usd_ticks) / 10_000_000_000
+      : frontierUsageCost(provider, opts.model, { ...counted!, cacheWriteTokens: seen.cache_write_tokens ?? 0, serviceTier: tierBilled(provider, xaiTier ?? seen.service_tier, body) }) ?? (rate ? (counted!.inputTokens / 1e6) * rate[0] + (counted!.outputTokens / 1e6) * rate[1] : null);
+    const interrupted: UsageReceipt = { ...counted, confidence: 'unknown', source: known != null ? 'Stopped before the reply ended: what the provider had counted is priced, the rest is unresolved' : 'Stopped before the provider reported any usage: unresolved',
+      billing: { pricingConfidence: 'unknown', reconciliationStatus: 'partial', ...(known != null ? { knownSubtotalUsd: known, modelUsd: known } : {}) } };
+    settleInferenceResponse(res, interrupted, { status: signal?.aborted ? 'aborted' : 'unknown' });
+    throw carryInterruptedUsage(error, [interrupted]);
   } finally {
     reader.releaseLock();
   }

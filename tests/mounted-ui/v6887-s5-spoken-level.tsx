@@ -4,7 +4,7 @@
 // Proves: spokenLevel is the lowest of the record's levels in the order none, minimal, low, medium, high, xhigh, max whatever order
 // the record lists them in (an unknown level sorts last; a record with none falls back to its default); every record in the
 // line-up starts at its lowest ('low' for all of them, not their defaults); Hydrogen was 'high' and Sonnet 5.5 was 'high' and both
-// are now 'low'; paidDraft starts there and returns his last choice once he made one (setPaidChoice 'high' sticks, through the
+// are now 'low' (Claude's pill picks Sonnet 5.6 since v6.8.8.13 s2, whose record says 'medium': low too); paidDraft starts there and returns his last choice once he made one (setPaidChoice 'high' sticks, through the
 // card being deselected and chosen again); a provider pill and a model pill on the card start there too; the card's level row
 // says "for a spoken answer" at the start and "its default" when he picks the record's default; the note (data-tai-paid-level-note)
 // says it starts at the lowest level, names the record's default, and says his choice holds for this run, in Gemini's words
@@ -52,7 +52,9 @@ proves({ ...C, id: ID('every_model_in_the_lineup_starts_at_its_lowest_level_hydr
   const h = paidModelOf('gemini-4-hydrogen')!, s = paidModelOf('claude-sonnet-5-5')!;
   assert.equal(h.defaultLevel, 'high', 'Hydrogen\'s record default is still high'); assert.equal(s.defaultLevel, 'high', 'and Sonnet 5.5\'s');
   assert.equal(paidDraft().model, PAID_DEFAULT_MODEL); assert.equal(paidDraft().level, 'low', 'Hydrogen: low (was high)');
-  assert.equal(draftFor('gemini').level, 'low'); assert.equal(draftFor('anthropic').model, 'claude-sonnet-5-5'); assert.equal(draftFor('anthropic').level, 'low', 'Sonnet 5.5: low (was high)');
+  assert.equal(draftFor('gemini').level, 'low'); assert.equal(spokenLevel(s), 'low', 'Sonnet 5.5: low (was high)');
+  // v6.8.8.13 s2 (Ty's ruling, rule 19): Claude's default is Sonnet 5.6; its record says medium, and it starts low as well
+  assert.equal(draftFor('anthropic').model, 'claude-sonnet-5-6'); assert.equal(paidModelOf('claude-sonnet-5-6')!.defaultLevel, 'medium'); assert.equal(draftFor('anthropic').level, 'low', 'Sonnet 5.6: low');
   assert.deepEqual(paidDraft().tools, [], 'nothing else changed: no tool on');
   // his choice this run still wins
   setPaidChoice({ model: h.id, level: 'high', maxOutput: 2048 });
@@ -76,10 +78,10 @@ await provesAsync({ ...C, id: ID('the_card_starts_low_says_why_and_his_pick_hold
     // another Gemini model: low again
     await click(q(m.host, '[data-tai-paid-model="gemini-4-carbon"]')); assert.equal(paidChoice()!.model, 'gemini-4-carbon'); assert.equal(paidChoice()!.level, 'low', 'a model pill starts at its lowest');
     assert.match(note().textContent!, /^Starts at low.*medium is its own default/, 'the note names that record\'s default (Carbon: medium)');
-    // Claude: Sonnet 5.5 at low, in Claude's words
+    // Claude: Sonnet 5.6 at low (v6.8.8.13 s2; was 5.5, whose own default is high), in Claude's words
     await click([...m.host.querySelectorAll('[data-tai-paid-provider] [data-segment]')].find(s => s.getAttribute('data-segment') === 'anthropic'));
-    assert.equal(paidChoice()!.model, 'claude-sonnet-5-5'); assert.equal(paidChoice()!.level, 'low', 'Sonnet 5.5: low');
-    assert.match(note().textContent!, /^Starts at low, the quickest for a spoken answer; high is its own default\.$/, `Claude's words (${note().textContent})`);
+    assert.equal(paidChoice()!.model, 'claude-sonnet-5-6'); assert.equal(paidChoice()!.level, 'low', 'Sonnet 5.6: low');
+    assert.match(note().textContent!, /^Starts at low, the quickest for a spoken answer; medium is its own default\.$/, `Claude's words (${note().textContent})`);
     await click([...level().querySelectorAll('[role="radio"]')].find(b => b.textContent === 'Max')); assert.equal(paidChoice()!.level, 'max', 'his pick holds');
     await click(q(m.host, '[data-tai-paid-model="claude-opus-5-6"]')); assert.equal(paidChoice()!.level, 'low', 'a model pill starts low again (a new model, a new start)');
     assert.match(note().textContent!, /medium is its own default/);

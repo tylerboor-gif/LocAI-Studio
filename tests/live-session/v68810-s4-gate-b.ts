@@ -247,7 +247,7 @@ await provesAsync({ ...C, id: 'v68810.s4.b.a_run_that_reaches_a_commit_button_re
 });
 
 await provesAsync({ ...C, id: 'v68810.s4.b.the_gemini_path_hit_tests_the_grid_and_a_provider_confirmation_is_a_stop', sourceRef: 'browser/computerUse.ts runWebErrand (gemini), geminiAction' }, async () => {
-  clean(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(draftFor('gemini')); setBrowserUse(true);
+  clean(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice({ ...draftFor('gemini'), model: 'gemini-4-argon', level: 'low' }); setBrowserUse(true);   // v6.8.8.13 s3: Argon has computer use; the default, Hydrogen, has none and is refused
   const r = rig({ elements: [el(1, { name: 'Opening hours', role: 'link', tag: 'a', bounds: { x: 500, y: 380, w: 200, h: 60 } })] }); const got: any = {};
   const gemini = (async (o: any) => { got.o = o; got.a = await o.onComputerUse('click_at', { x: 500, y: 500 }); got.b = await o.onComputerUse('click_at', { x: 10, y: 10 }); return { text: 'It opens at nine.', costUsd: 0.01 }; }) as never;
   let x = await runWebErrand({ goal: 'hours', url: SITE }, {}, { allowed: () => true, ops: () => r.ops, activeTab: async () => null, gemini });

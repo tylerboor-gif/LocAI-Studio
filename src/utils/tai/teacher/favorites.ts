@@ -3,7 +3,7 @@
 // (teacher/realtime.ts starReply); pressing again removes it (unstarReply). Which replies he starred is kept on this page
 // (localStorage, ids only, never text), so the star reads pressed when he comes back; the example itself lives on the Mac.
 import type { TaiTurnV1 } from '../sessionProtocol';
-import { starReply, unstarReply } from './realtime';
+import { starReply, unstarReply, REALTIME_MODES } from './realtime';
 
 const KEY = 'locai.tai.favorites.v1', MAX = 500;
 const store = (): Storage | null => { try { return globalThis.localStorage ?? null; } catch { return null; } };
@@ -19,7 +19,7 @@ export const isFavorite = (replyId: string): boolean => read().includes(replyId)
 /** Who said a reply, for the student it teaches (a local reply teaches the private cloud). Pure. */
 export function saidByOf(reply: TaiTurnV1 | undefined, mode?: string): 'local' | 'pcc' | 'paid' | 'realtime' | 'other' {
   const r = ((reply as { route?: { deepBrain?: unknown; answeredBy?: unknown } } | undefined)?.route ?? {}) as { deepBrain?: unknown; answeredBy?: unknown };
-  if (mode && /realtime|gemini-live/.test(mode)) return 'realtime';
+  if (mode && REALTIME_MODES.has(mode)) return 'realtime';
   return r.deepBrain === 'qwen' ? 'local' : r.deepBrain === 'pcc' ? 'pcc' : r.deepBrain === 'paid' ? 'paid' : 'other';
 }
 /** The star pressed: on keeps the example (the star reads pressed only once it is kept), off removes it. Resolves to the

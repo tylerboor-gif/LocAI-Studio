@@ -8,18 +8,16 @@
 // inside ChatPage, so ChatPage was the only place in the app where a model could
 // be told yes.
 //
-// The consequences were all the same bug wearing different clothes. Compare's
-// Claude and Kimi panes raised cards that rendered on a hidden chat page and
-// stalled the turn. Roundtable seats were given no app tools at all. Projects
+// The consequences were all the same bug wearing different clothes. Roundtable seats were given no app tools at all. Projects
 // had no tool path on any provider. Each was recorded as a known gap, and each
 // was really this one missing component.
 //
 // ── SCOPE IS THE WHOLE IDEA ─────────────────────────────────────────────────
 // A host answers one scope and ignores everything else, because the broker is a
-// single global queue and five panes rendering the same card is not a decision,
+// single global queue and five hosts rendering the same card is not a decision,
 // it is five chances to press the wrong one. The scope string is whatever the
-// surface uses to key its streams: a provider for a chat page, a pane id for
-// Compare, a seat id for Roundtable. `runClientTool` stamps the same value on
+// surface uses to key its streams: a provider for a chat page, a seat id
+// for Roundtable. `runClientTool` stamps the same value on
 // the request, so the two halves cannot drift.
 //
 // ChatPage keeps its own rendering for now. It works, it is woven into the
@@ -33,8 +31,6 @@ import {
   subscribeApprovals, getPendingApprovals, settleApproval, cancelApprovalsFor,
   type ApprovalRequest,
 } from '../utils/toolApproval';
-import { requestAttention, clearAttention } from '../utils/attention';
-import type { SpaceId } from '../spaces';
 import { imageRunHint } from '../utils/imageCapabilities';
 
 interface Props {
@@ -53,32 +49,17 @@ interface Props {
    * follow you to other pages in an earlier build.
    */
   layout?: 'inline' | 'compact' | 'floating';
-  /** Raise the topbar chip for this space while something is waiting. A stall
-   *  the user has scrolled past is invisible otherwise. */
-  space?: SpaceId;
   /** Cancel anything still waiting when this host goes away, so a promise is
    *  never left inside a round loop that nothing can answer. Default true. */
   cancelOnUnmount?: boolean;
 }
 
-export function ApprovalHost({ scope, layout = 'inline', space, cancelOnUnmount = true }: Props) {
+export function ApprovalHost({ scope, layout = 'inline', cancelOnUnmount = true }: Props) {
   const [all, setAll] = useState<ApprovalRequest[]>(getPendingApprovals);
 
   useEffect(() => subscribeApprovals(() => setAll(getPendingApprovals())), []);
 
   const mine = all.filter(a => a.provider === scope);
-
-  useEffect(() => {
-    if (!space) return;
-    if (mine.length) {
-      requestAttention(space, 'approval',
-        mine.length === 1
-          ? `${mine[0].providerLabel} is waiting on your approval to run ${mine[0].name}`
-          : `${mine.length} actions are waiting on your approval`);
-    } else {
-      clearAttention(space, 'approval');
-    }
-  }, [space, mine.length, mine]);
 
   useEffect(() => {
     if (!cancelOnUnmount) return;

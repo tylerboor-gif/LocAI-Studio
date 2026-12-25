@@ -13,9 +13,9 @@ import { loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';   // v6.8
 import { seatedLocalModel } from './localModels';   // v6.8.8.9 s4 (S3)
 import type { TaiSessionMode } from './sessionProtocol';
 
-export type TaiBrainAccent = 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | /** v6.8.8.7 s4 (P2) */ 'claude' | /** v6.8.8.9 s4 (S3): a local model's own tint */ 'gemma';
+export type TaiBrainAccent = 'apple' | 'qwen' | 'hybrid' | 'xai' | 'gemini' | /** v6.8.8.13 s5 (B2) */ 'openai' | /** v6.8.8.7 s4 (P2) */ 'claude' | /** v6.8.8.9 s4 (S3): a local model's own tint */ 'gemma';
 /** Each model card's accent (what `data-provider` on a card says). The paid card's is its provider's (paidAccent). */
-export const CARD_ACCENT: Readonly<Record<TaiModelCardId, TaiBrainAccent>> = { 'apple-intelligence': 'apple', 'qwen-apple': 'hybrid', 'paid-apple': 'gemini', macgpt: 'apple', 'xai-realtime': 'xai', 'gemini-live-free': 'gemini', 'gemini-live-paid': 'gemini' };
+export const CARD_ACCENT: Readonly<Record<TaiModelCardId, TaiBrainAccent>> = { 'apple-intelligence': 'apple', 'qwen-apple': 'hybrid', 'paid-apple': 'gemini', macgpt: 'apple', 'xai-realtime': 'xai', 'gemini-live-free': 'gemini', 'gemini-live-paid': 'gemini', 'openai-live': 'openai' };
 /** P2: the paid card's accent: the provider of the model chosen (Gemini by default, before anything is chosen). */
 export function paidAccent(model: string | null | undefined = paidChoice()?.model): TaiBrainAccent { return paidModelOf(model)?.provider === 'anthropic' ? 'claude' : 'gemini'; }
 /* v6.8.8.9 s2 (E4, Ty 12-14: "Give the seat Qwen's tint"). Cause: the accent switched only for the paid card's provider, so

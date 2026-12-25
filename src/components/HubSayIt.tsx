@@ -53,7 +53,8 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
   /** Starts the job; returns a reason when it could not. Gate 9 — with the files attached in the box (held until Go).
    *  v6.8.8.4 Gate C (C6): `locai` when the "LocAI's code" pill is on: a repository job on LocAI itself. */
   onStart: (ask: string, acceptance: string, files: AttachedFile[], target?: 'job' | 'locai', roles?: HubRole[], /** v6.8.8.12 s2A (0.4): the branch a LocAI's-code job is made from and its draft targets */ branch?: string) => string | undefined;
-  onByHand: () => void;
+  /** v6.8.8.13: with what is in the box, so the hand set-up starts from it. */
+  onByHand: (box: { ask: string; acceptance: string; files: AttachedFile[] }) => void;
   onCancel?: () => void;
 }) {
   const [ask, setAsk] = useState(prefill?.ask ?? '');
@@ -129,7 +130,7 @@ export function BriefBox({ crew, onStart, onByHand, onCancel, defaults, onChange
         {/* v6.8.8.4 Gate D3 [T]: Start wears the Lead's provider accent (--provider-accent); its estimate is for this crew. */}
         <Button variant="primary" className="hub-brief-start" data-brief-start data-provider-accent={accent ? lead?.provider : undefined} style={accent ? { '--provider-accent': accent } as CSSProperties : undefined}
           disabled={!ask.trim() || !seated.length || !!notReady} title={!seated.length ? crew.problem : notReady ? `Not ready to start: ${notReady}` : !ask.trim() ? 'Say what you want first.' : 'Create the job and ask the Lead for a plan. Planning is a small paid turn; no work runs until you press Go.'} onClick={start}>{estimate && ask.trim() && seated.length && !notReady ? `Start · plan ${estimate(ask, acceptance, seated)}` : 'Start'}</Button>
-        <Button variant="quiet" data-brief-by-hand title="Choose the Project, files, crew and settings yourself before planning." onClick={onByHand}>Set it up by hand</Button>
+        <Button variant="quiet" data-brief-by-hand title="Choose the Project, files, crew and settings yourself before planning. What you wrote here goes with you; nothing is sent." onClick={() => onByHand({ ask, acceptance, files: attached.files })}>Set it up by hand</Button>
         {onCancel && <Button variant="quiet" data-brief-cancel onClick={onCancel}>Cancel</Button>}
       </ButtonRow>
       <ProceduresLine />

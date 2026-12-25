@@ -59,6 +59,26 @@ func desktopWebUrl(_ url: String) -> String? {
     guard u.count <= 2000, desktopMatches("^https?://[^\\s]+$", u, caseless: true) else { return nil }
     return u
 }
+/// v6.8.8.13 s1 (A2): at most this many windows are looked through for the page behind LocAI's own.
+let DESKTOP_WINDOWS_MAX = 20
+let DESKTOP_OWN_TAB_REASON = "locai-tab"
+/// Whether an address is LocAI's own page: this Mac by its loopback names, on the port LocAI is open at (`port`, from the page
+/// that asks; "" when nobody says, and then any port). Another page of his own on this Mac is a page like any other. Pure.
+func desktopIsOwnTab(_ url: String, port: String = "") -> Bool {
+    let u = url.trimmingCharacters(in: .whitespacesAndNewlines)
+    let digits = port.utf8.allSatisfy { $0 >= 48 && $0 <= 57 } ? port : ""
+    return desktopMatches("^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])\(digits.isEmpty ? "(?::\\d+)?" : ":\(digits)")(?:[/?#]|$)", u, caseless: true)
+}
+/// The first real web page of the windows' active tabs (an address, a tab character and a title a line, front to back),
+/// LocAI's own passed over; nil when there is none. Pure.
+func desktopNextPage(_ lines: String, port: String = "") -> (url: String, title: String)? {
+    for line in lines.components(separatedBy: "\n") {
+        let parts = line.components(separatedBy: "\t")
+        guard let url = desktopWebUrl(parts[0]), !desktopIsOwnTab(url, port: port) else { continue }
+        return (url, desktopLine(parts.dropFirst().joined(separator: " ")))
+    }
+    return nil
+}
 /// One line, at most DESKTOP_NAME_MAX_CHARS characters. Pure.
 func desktopLine(_ s: String) -> String {
     let one = s.components(separatedBy: .controlCharacters).joined(separator: " ").split(whereSeparator: { $0.isWhitespace }).joined(separator: " ")

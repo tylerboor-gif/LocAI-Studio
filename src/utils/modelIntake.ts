@@ -632,7 +632,7 @@ export function integrationBrief(m: IntakeModel & { label?: string }): string {
     '',
     '## Squad',
     hubEligible
-      ? `- ${SQUAD_BRIEF_LINE}.\n- It must be selectable in Interact, Projects, Roundtable, the Hub, Squad and Compare.`
+      ? `- ${SQUAD_BRIEF_LINE}.\n- It must be selectable in Interact, Projects, Roundtable, the Hub and Squad.`
       : gk ? `- This is ${gk === 'image' ? 'an image' : 'a video'} model, so Squad and the chat surfaces do not apply. It must be offered in Generate, on ${sourceName(p)}'s ${gk} model list.`
       : '- This is not a chat model, so Squad and the Hub do not apply. Wire it for its own surface (Generate).',
     '',

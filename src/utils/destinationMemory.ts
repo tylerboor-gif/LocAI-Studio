@@ -18,7 +18,7 @@
 // The second is what removes the two-click tax (§10): selecting a provider
 // restores where you were rather than dropping you on its first child.
 //
-// Deliberately NOT stored for Projects/Compare/Hub/Accounts: those are single
+// Deliberately NOT stored for Projects/Roundtable/Hub/Accounts: those are single
 // destinations with no provider tab strip, so a provider memory would be a
 // value nothing reads.
 

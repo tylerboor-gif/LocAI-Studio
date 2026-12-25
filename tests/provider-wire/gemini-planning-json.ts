@@ -33,6 +33,8 @@ await provesAsync({ claim: 'planning.native_json_wire', id: 'v6667.plan.sender_e
     const reply = String(url).includes('/interactions')
       ? { id: 'v1_p', status: 'completed', steps: [{ type: 'model_output', content: [{ type: 'text', text: '{"tasks":[]}' }] }], usage: { total_input_tokens: 3, total_output_tokens: 2 } }
       : { candidates: [{ content: { parts: [{ text: '{"tasks":[]}' }] } }] };
+    // The Interactions wire streams: events with an ending (v6.8.8.13 s2: a stream without one is a dropped reply).
+    if (String(url).includes('/interactions')) return new Response(`data: ${JSON.stringify({ event_type: 'interaction.completed', interaction: reply })}\n\n`, { status: 200, headers: { 'content-type': 'text/event-stream' } });
     return new Response(JSON.stringify(reply), { status: 200, headers: { 'content-type': 'application/json' } });
   }) as typeof fetch;
   try {

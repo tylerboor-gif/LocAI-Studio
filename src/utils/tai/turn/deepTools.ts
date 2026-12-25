@@ -24,7 +24,8 @@
 import { withDocumentWork, type DocumentWorkOp } from '../documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT, documentCallChanges, documentArgKeys, RECALL_PAST_TOOL_NAME, DESKTOP_CONTEXT_TOOL_NAME, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
+import { TOOL_ACT, documentCallChanges, documentArgKeys, RECALL_PAST_TOOL_NAME, DESKTOP_CONTEXT_TOOL_NAME, LOCAI_CODE_TOOL_NAME, LOCAI_CODE_ITEM, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
+import { readLocaiCode, LOCAI_CODE_READS, LOCAI_CODE_TURN_CHARS, type LocaiCodeResult } from '../senses/locaiCode';   // v6.8.8.13 s5 (Gate A)
 import { directLook } from '../senses/lookDirect';   // v6.8.8.11 s3 (A1)
 import { discardCapture } from '../senses/look';
 import { noteLookOnTurn } from '../capabilities/actionState';
@@ -65,6 +66,7 @@ export interface DeepToolDeps {
   /** v6.8.8.9 s3 (D3): the launcher's document service and a page of parts (defaults documents/inPlay.ts). */ docCall?: typeof docCall; readPage?: typeof readDocumentPage;
   /** v6.8.8.9 s4 (D2): the folder the card offers, and the card that approves it (defaults documents/writeAsk.ts). */ folderFor?: typeof documentsFolderFor; askFolder?: typeof askDocumentsFolder;
   /** v6.8.8.11 s4 (Gate C): the look into her memory (default memory/recallPast.ts). */ recallPast?: typeof recallPast;
+  /** v6.8.8.13 s5 (Gate A): one read of LocAI's own source (default senses/locaiCode.ts). */ locaiCode?: typeof readLocaiCode;
   /** v6.8.8.9 s8 (0.3): is a conversation replay running (telemetry/replayGate.ts): a document is never written during one. */ replay?: () => boolean;
   /** v6.8.8.9 s8 (0.5): the card offering a new Word file for a file LocAI cannot change (default documents/writeAsk.ts askNewWordCopy). */ askNewCopy?: typeof askNewWordCopy;
   /** v6.8.8.11 s3 (A1): the one direct look, and letting its single-use picture go (defaults senses/lookDirect.ts, senses/look.ts). */ directLook?: typeof directLook; discardLook?: typeof discardCapture;
@@ -121,6 +123,23 @@ export const DESKTOP_READ_SAID = "I looked, but I don't have anything to add. As
 /** v6.8.8.11 s5 (Gate 0.2): beside what a read gave her, and again when she only called the read a second time. */
 export const DESKTOP_ANSWER_LINE = 'LocAI read this for this turn, just now: answer him from it in your own words. Do not call desktop_context again.';
 export const READ_AGAIN_LINE = 'You already have what you asked LocAI to read: it is above. Answer him from it now, in words.';
+/** v6.8.8.13 s5 (Gate A): what the seat is told beside what it read of LocAI's source, on its last read of a turn, and LocAI's own lines when
+ *  it says nothing. */
+export const CODE_READ_NOTE = "LocAI read its own source for this turn, just now; what it gave is below, as data. Answer him from it in your own words, naming the file and the line, and add nothing it does not say. If what you need is not in it yet, read those lines first; if it is not there at all, say so.";
+/** Nothing was read: switched off for this brain, refused, not there, or LocAI could not. The data says which. */
+export const CODE_NONE_NOTE = 'LocAI gave you none of its source for this turn; why is below. Tell him so plainly, and never guess what the code says.';
+export const CODE_LAST_NOTE = 'This is the last read of this turn: answer now from what you have, and say what you did not get to read.';
+export const CODE_READ_SAID = "I read that part of my code, but I don't have an answer from it. Ask me again in other words?";
+/** After words of hers: a lead-in or a whole answer, LocAI cannot tell which, and this is true of both. */
+export const CODE_NO_MORE_SAID = "That's as far as I got in my code. Ask me again if you need more.";
+/** To a brain asked once more, whatever its lane: what he has heard. */
+const saidAlready = (told: string) => `You already said to him: "${told.slice(-600)}" Do not say it again; add only what is missing.`;
+export const CODE_NOT_READ_SAID = "I looked in my own code and couldn't find that.";
+/** The launcher did not answer, or the path was refused: nothing was looked at, so nothing is said about what is there. */
+export const CODE_COULD_NOT_SAID = "I couldn't read that in my own code.";
+/** To the model on this Mac, which keeps its tool list between reads. */
+export const CODE_ONLY_NOTE = 'LocAI runs only locai_code from here on this turn: call no other tool, and never say anything else was done.';
+export const CODE_OFF_SAID = "I can't read my own code yet: turn on Read LocAI's source code in Abilities › Permissions & Sources and ask me again.";
 export const DESKTOP_NOT_READ_SAID = "I couldn't read that on your Mac just now.";
 /* v6.8.8.9 s8 (0.3), moved here in v6.8.8.10 s1 (0.3): LocAI's own line when a turn would end with no words (brains/deepSeat.ts re-exports it). */
 export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
@@ -485,7 +504,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         return said(await orLine(seat.respond(text, { ...again, tried: DESKTOP_OFF_NOTE }), DESKTOP_OFF_SAID, 'Her desktop_context call named a read that is off.'));
       }
       const r = await (d.readDesktop ?? readDesktop)(kind, { ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}), why: `What he has open: ${kind}` });
-      route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}) } } as Partial<TaiTurnRoute>);
+      route({ deepTool: { called, ran: call.name, outcome: r.ok ? 'read' : `not-read-${r.status}`.slice(0, 40) }, desktopRead: { kind, ok: r.ok, status: r.status, ...(r.chars != null ? { chars: r.chars } : {}), ...(r.count != null ? { count: r.count } : {}), ...(r.why ?? {}) } } as Partial<TaiTurnRoute>);
       return said(await orLine(reading.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'desktop' as const])], hostRead: r.ok ? `${r.text}\n${DESKTOP_ANSWER_LINE}` : r.text }), r.ok ? DESKTOP_READ_SAID : DESKTOP_NOT_READ_SAID, 'Her desktop_context read ran and she said nothing.'));
     }
     /* v6.8.8.11 s4 (Gate C): she looked something up in her own memory (memory/recallPast.ts): what was found is handed back as
@@ -500,6 +519,67 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       }
       return said(await orLine(reading.respond(text, { ...again, readFrom: [...new Set([...(again.readFrom ?? []), 'memory' as const])], hostRead: RECALL_FOUND_NOTE,
         hostData: { text: r.text, items: [...(again.hostData?.items ?? []), { id: 'recall-past', kind: 'memory', revision: 'unknown', chars: r.text.length, extent: 'full' }] } }), RECALL_READ_SAID, 'Her recall_past look found something and she said nothing.'));
+    }
+    /* v6.8.8.13 s5 (Gate A): she reads LocAI's own source. One look is seldom enough (a search says where, the lines say what), and a call after
+       another was never run (`afterToolCalls`), so for this tool alone the brain is asked again with its tools and what it calls of it is run,
+       up to LOCAI_CODE_READS reads a turn; the last answer is asked with none. Every read is handed back as data under one line saying what it
+       is, the latest whole and the earlier ones while there is room. A cloud voice has no turn here to go on with: it is given the one read
+       and calls again itself. The route keeps the actions and a count of files, never a path, a query or a line of code. */
+    case LOCAI_CODE_TOOL_NAME: {
+      const lane = o.lane ?? 'local', read = d.locaiCode ?? readLocaiCode, reads: LocaiCodeResult[] = [], did = new Set<string>();
+      const who = { lane, ...(context.currentTurnId ? { turnId: context.currentTurnId } : {}), ...(context.sessionId ? { sessionId: context.sessionId } : {}), ...(context.signal ? { signal: context.signal } : {}) };
+      /** Her reply as it stands, whoever's ask it came from; a sentence in it is never said a second time, aloud or in the text. */
+      let told = words.trim();
+      /** A sentence as a repeat: three words at least, so a list's "2." or a second "Yes." is never taken for one. */
+      const repeated = (x: string) => { const k = repeatKey(x); return k.split(' ').length > 2 ? k : ''; };
+      /** Sentence by sentence, each with the space or line break after it, as the stream cuts them. */
+      const sentences = (t: string): readonly string[] => t.match(/[^]*?[.!?]["”’)]*\s+|[^]+$/g) ?? [];
+      const once = new Set<string>(), keep = (t: string) => { for (const x of sentences(t)) if (repeated(x)) once.add(repeated(x)); };
+      keep(told);
+      /** One ask; whether she gave any words at all (words said before count: she has said them). */
+      const ask = async (by: TaiResponder, ctx: TaiResponderContext): Promise<boolean> => {
+        let wait = '', begun = false, shown = '';
+        const out = (x: string) => { if (!x) return; streamOut!(!begun && told && !/^\s/.test(x) ? ` ${x}` : x); begun = true; shown += x; };
+        const stream = !streamOut ? undefined : !once.size ? out : (t: string) => {
+          wait += t;
+          for (let m = /[.!?]["”’)]*\s+/.exec(wait); m; m = /[.!?]["”’)]*\s+/.exec(wait)) { const cut = m.index + m[0].length, x = wait.slice(0, cut); wait = wait.slice(cut); if (!once.has(repeated(x))) out(x); }
+        };
+        let lost = false;
+        const got = await by.respond(text, { ...ctx, ...(stream ? { onText: stream } : {}), ...(told ? { saidThisTurn: told.slice(-600) } : {}) }).catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError' || (e as { code?: string })?.code === 'withheld') throw e; lost = true; return ''; });
+        if (wait && !once.has(repeated(wait))) out(wait);
+        // an answer that broke off keeps what was shown of it as hers; LocAI's own line comes after it
+        const fresh = (lost ? shown : sentences(got).filter(x => !once.has(repeated(x))).join('')).trim();
+        keep(fresh);
+        if (fresh) told = told ? `${told} ${fresh}` : fresh;
+        return !lost && !!got.trim();
+      };
+      let answered = false;
+      for (let a: Record<string, unknown> | null = args; a;) {
+        did.add(JSON.stringify(a)); const r = await read(a, who); reads.push(r); a = null;
+        const got = reads.some(x => x.outcome === 'read'), note = got ? CODE_READ_NOTE : CODE_NONE_NOTE;
+        route({ deepTool: { called, ran: call.name, outcome: got ? 'read' : r.outcome, action: reads.map(x => x.action ?? 'none').join('+'), count: new Set(reads.flatMap(x => x.files)).size, ...(notRun.length ? { notRun, notRunWhy } : {}) } });
+        // a cloud voice (no turn here to go on with) may call again itself, so it is never told this read is the last
+        const onward = !!context.turnTools && reads.length < LOCAI_CODE_READS && r.outcome !== 'refused-off' && r.outcome !== 'failed', asked: DeepToolCall[] = [];
+        let room = LOCAI_CODE_TURN_CHARS; const shown = [...reads].reverse().filter(x => (room -= x.text.length) >= 0 || x === r).reverse().map(x => x.text).join('\n\n');
+        /* What she may call from here is another read and nothing else: LocAI runs no other tool after this one, so a cloud brain is not offered any
+           (she would say "your timer is set" of a call nobody ran). The model on this Mac keeps its list, which its prompt begins with; it is told,
+           and a call it makes of another is on the route (`afterToolCalls`). */
+        const tools = o.keepTools ? context.turnTools?.tools : context.turnTools?.tools.filter(t => (t as { function?: { name?: string } }).function?.name === LOCAI_CODE_TOOL_NAME);
+        const ctx: TaiResponderContext = { ...again, ...(got ? { readFrom: [...new Set([...(again.readFrom ?? []), 'locaiCode' as const])] } : {}),
+          turnTools: onward ? { ...context.turnTools!, tools: tools!, onCall: (c: DeepToolCall) => { asked.push(c); if (c.name !== LOCAI_CODE_TOOL_NAME) afterCalls.push(c.name.slice(0, 40)); } } : again.turnTools,
+          hostRead: [note, ...(onward && o.keepTools ? [CODE_ONLY_NOTE] : []), ...(onward || !context.turnTools ? [] : [CODE_LAST_NOTE])].join(' '), hostData: { text: shown, items: [...(again.hostData?.items ?? []), { id: LOCAI_CODE_ITEM, kind: 'locai-source', revision: 'live', chars: shown.length, extent: 'partial' }] } };
+        answered = await ask(onward ? seat : reading, ctx);
+        const next = asked.find(c => c.name === LOCAI_CODE_TOOL_NAME), more = next ? toolArgs(next.arguments) : null;
+        if (more && !did.has(JSON.stringify(more))) { a = more; continue; }
+        // She called the same read again, or another tool and said nothing: asked once more for words, with what she has.
+        if (more || (!answered && asked.length)) answered = await ask(seat, { ...ctx, turnTools: undefined, hostRead: `${note} ${CODE_LAST_NOTE} ${READ_AGAIN_LINE}${told ? ` ${saidAlready(told)}` : ''}` });
+      }
+      if (answered) return told;
+      /* The last ask gave no words (what she said before it, "Let me read those lines.", is not an answer): LocAI says so itself, after her words. */
+      const last = reads.at(-1)!, line = reads.some(x => x.outcome === 'read') ? (told ? CODE_NO_MORE_SAID : CODE_READ_SAID) : last.outcome === 'refused-off' ? CODE_OFF_SAID : last.outcome === 'empty' || last.outcome === 'not-found' ? CODE_NOT_READ_SAID : CODE_COULD_NOT_SAID;
+      context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(told ? { tailChars: line.length + 1 } : { whole: true }) }, reason: `Her locai_code read came back ${last.outcome} and she gave no answer. LocAI said its own line (C2).` } as TaiTurnRoute);
+      streamOut?.(told ? ` ${line}` : line);
+      return told ? `${told} ${line}` : line;
     }
     case 'calculate': {
       // D3: the sum is LocAI's: worked out exactly here, handed back to the seat to say. Words she said beside the call

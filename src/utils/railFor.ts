@@ -1,7 +1,7 @@
 // ── utils/railFor.ts (v5.2.8.2) ──────────────────────────────────────────────
 //
 // ONE helper for "what may this model be offered, and what must we snap
-// before send". Chat, Code, Projects, Compare and Roundtable all ask this
+// before send". Chat, Code, Projects and Roundtable all ask this
 // instead of each writing a guess.
 //
 // Ty, 3 Sep 2026: model selection must not leave an illegal pair on the rail.

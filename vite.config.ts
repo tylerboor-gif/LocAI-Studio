@@ -73,10 +73,14 @@ const PROXY_TABLE: NonNullable<UserConfig['server']>['proxy'] = {
         target: 'http://127.0.0.1:8890',
         rewrite: (path: string) => path.replace(/^\/launcher/, ''),
         changeOrigin: true,
+        ws: true,   // v6.8.8.13 s4: TIA Link (/launcher/tai/link/v1), the launcher's one WebSocket; the page's Origin goes with it unchanged
         /* v6.6.3 — a full verification profile (typecheck → tests → build) can
            run for many minutes; each script is bounded at 10 min server-side. */
         timeout: 2_700_000,
         proxyTimeout: 2_700_000,
+        /* v6.8.8.13 s3 — an answer the launcher cut off midway (LocAI Vault stopped while a reply streamed) is cut off for the page too.
+           The proxy passes on an end but not a break, so the page would wait for the rest forever. */
+        configure: proxy => { proxy.on('proxyRes', (from, _req, res) => { from.on('close', () => { if (!from.complete) res.destroy(); }); }); },
       },
       '/mgmt': {
         target: 'https://management-api.x.ai',
@@ -229,6 +233,9 @@ export default defineConfig({
     // empty if this moves. Do not pin 8080 here. The hosted preview binds
     // 0.0.0.0:8080 via `npm run dev:sandbox` CLI flags, which override this.
     port: 5173,
+    /* v6.8.8.13 s4. Cause: Vite answers a page on any other localhost port by default, so whatever else runs on this Mac's ports could call
+       the launcher through /launcher as if it were LocAI. LocAI's own page needs none of that: it is served from here. */
+    cors: false,
     /* v6.8.6.4 Gate 4 (DEP02 canaries): the dev server serves any file under the project root unless denied, and the
        provider keys with-app-env.mjs merges live in `.grok/app-env.json`, TAI's stores (memory, telemetry, probe
        outbox) in `.locai/`. Setting `deny` replaces Vite's defaults, so they are repeated first. Checked by
@@ -245,6 +252,7 @@ export default defineConfig({
     host: '127.0.0.1',
     port: 8081,
     strictPort: true,
+    cors: false,
     /* v6.1.2 — THE SAME PROXY TABLE, OR PREVIEW IS A DEAD APP.
        `server.proxy` is dev only. `vite preview` serves the built bundle with
        no proxy at all, so every provider call and the launcher 404'd and the

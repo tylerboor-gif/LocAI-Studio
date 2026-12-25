@@ -12,7 +12,7 @@
 // read-only summary cheap: it is one read over one store, grouped by scope,
 // not a second system to keep in step with the first.
 //
-// Tab keys come from promptScopeKey — the same function the prompt drawer uses.
+// Tab keys are page ids, the same keys the prompt drawer uses.
 // One definition of "which tab am I on" for both features.
 
 export type NoteScope = string;

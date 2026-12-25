@@ -7,7 +7,8 @@ import { useState } from 'react';
 import { fetchOpenAIModels, catalogReadout } from '../utils/openai';
 import { fetchGeminiCatalog, getGeminiKey } from '../utils/gemini';
 import { fetchKimiCatalog, getKimiKey } from '../utils/kimi';
-import { fetchClaudeCatalog, ANTHROPIC_KEY_STORAGE } from '../utils/anthropic';
+import { fetchClaudeCatalog } from '../utils/anthropic';
+import { storedAuxiliaryCredentials } from '../utils/providerConnections';
 
 import { discoveries, lifecycleSummary } from '../utils/modelDiscovery';
 import type { Provider } from '../utils/modelCapabilities';
@@ -26,7 +27,7 @@ export function ModelSweepPanel({ openaiKey }: { openaiKey?: string }) {
       return { provider, error, summary: `${c.offered} observed · ${c.supported} supported · ${c.alias} aliases · ${c.deprecated} deprecated · ${c.retired} retired · ${c['known-unsupported']} known unsupported`,
         fresh: discoveries().filter(d => d.provider === key && d.lifecycle === 'new').map(d => d.model) };
     };
-    const claudeKey = (() => { try { return localStorage.getItem(ANTHROPIC_KEY_STORAGE) || ''; } catch { return ''; } })();
+    const claudeKey = storedAuxiliaryCredentials().anthropic ?? '';
     const jobs: Array<Promise<Row>> = [
       openaiKey
         ? fetchOpenAIModels(openaiKey).then(() => canonical('GPT', 'openai', catalogReadout().error))

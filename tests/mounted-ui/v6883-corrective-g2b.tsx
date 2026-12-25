@@ -120,7 +120,12 @@ try {
 
     await provesAsync({ claim: undefined as never, id: 'v6883.g2b.every_brain_card_shown_cloud_cards_ordinary', evidence: ['production-mount'], sourceRef: 'TaiConversation brain chooser' }, async () => {
       const ids = [...m.rail.querySelectorAll('[data-tai-mode-selector] [data-tai-model-card]')].map(c => c.getAttribute('data-tai-model-card')!);
-      for (const id of ['apple-intelligence', 'qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']) assert.ok(ids.includes(id), `${id} is shown`);
+      for (const id of ['qwen-apple', 'xai-realtime', 'gemini-live-free', 'gemini-live-paid']) assert.ok(ids.includes(id), `${id} is shown`);
+      // v6.8.8.13 s5 (C2, rule 19): Apple on its own waits under More brains, and is an ordinary card of the same chooser there
+      assert.ok(!ids.includes('apple-intelligence'), 'put away until asked');
+      await click(m.rail.querySelector('[data-tai-more-brains]'));
+      assert.equal(!!m.rail.querySelector('[data-tai-mode-selector] [data-tai-model-card="apple-intelligence"]'), true, 'apple-intelligence under More brains');
+      await click(m.rail.querySelector('[data-tai-more-brains]'));
       assert.ok(!ids.includes('qwen'), 'the Qwen card is retired (v6.8.8.9 s2, E2)');
       assert.ok(ids.indexOf('xai-realtime') > ids.indexOf('qwen-apple') && ids.indexOf('gemini-live-free') > ids.indexOf('xai-realtime'), 'Grok and Gemini follow the local cards');
       for (const id of ['xai-realtime', 'gemini-live-free']) assert.ok(m.rail.querySelector(`[data-tai-model-card="${id}"]`)!.closest('[data-tai-mode-selector]'), `${id} is an ordinary card in the one chooser`);
@@ -140,10 +145,12 @@ try {
     await provesAsync({ claim: undefined as never, id: 'v6883.g2b.no_qwen_pills_on_any_card', evidence: ['production-mount'], sourceRef: 'TaiConversation brainCard (taui-model-modes): the Qwen card and its pills are retired (v6.8.8.9 s2, E2)' }, async () => {
       assert.equal(m.rail.querySelector('.taui-model-modes'), null, 'hybrid chosen: no Qwen pills');
       assert.equal(m.rail.querySelector('[data-tai-mode-option="qwen-text"], [data-tai-mode-option="qwen-local"]'), null);
+      await click(m.rail.querySelector('[data-tai-more-brains]'));   // v6.8.8.13 s5 (C2, rule 19): Apple on its own waits there
       await click(m.rail.querySelector('[data-tai-model-card="apple-intelligence"] .taui-model-pick'));
       assert.equal(m.rail.querySelector('.taui-model-modes'), null, 'another card chosen: still none');
       await click(m.rail.querySelector('[data-tai-model-card="qwen-apple"] .taui-model-pick'));
       assert.equal(m.rail.querySelector('[data-tai-mode-selector]')!.getAttribute('data-tai-picked'), 'qwen-apple');
+      await click(m.rail.querySelector('[data-tai-more-brains]'));   // put away again
     });
 
     await provesAsync({ claim: undefined as never, id: 'v6883.g2b.deep_brain_is_a_radiogroup_that_saves', evidence: ['production-mount', 'production-behavior'], sourceRef: 'TaiBrainSettings → Segmented → saveDeepBrain' }, async () => {

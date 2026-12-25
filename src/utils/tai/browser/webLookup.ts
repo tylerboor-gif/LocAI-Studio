@@ -438,8 +438,16 @@ export function withWebLookup<T extends TaiResponder>(responder: T): T {
     if (sum) {
       if (!(await webPagesOn())) return say(BROWSER_CONSENT_OFF, 'Web pages are off: nothing was read.');
       let doc: WebDoc | null;
-      try { doc = sum.url ? await webFetch(sum.url, newBrowserTaskId(), context.signal) : recentDocs(context.sessionId)?.[0] ?? null; }
-      catch (e) { return say(`I couldn’t read that page (${String((e as NativeCallError)?.code ?? 'error')}), so I won’t summarize it.`, 'The page did not load; no model.'); }
+      /* v6.8.8.13 s1 (Gate 0.3): the page is read through the dispatcher, as every page is. Cause: this one was asked of the
+         launcher directly, so neither Zero-egress nor his Web pages switch in Abilities was looked at. */
+      if (sum.url) {
+        const url = sum.url, taskId = newBrowserTaskId();
+        const read = await dispatchCapability<{ doc: WebDoc | null; code: string | null }>({ id: 'web.fetch', args: { urls: [url], taskId }, requestedBy: 'owner-intent', why: `Read ${url} to summarize it`, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal,
+          exec: async (_args, { signal }) => { try { return { value: { doc: await webFetch(url, taskId, signal), code: null }, evidence: { pages: 1 } }; } catch (e) { const code = String((e as NativeCallError)?.code ?? 'error'); return { value: { doc: null, code }, evidence: { pages: 0, failed: code } }; } } });
+        const got = read.status === 'ran' ? read.result?.value : undefined;
+        if (!got?.doc) return say(read.status === 'refused' && read.reason ? `${read.reason} So I won’t summarize that page.` : `I couldn’t read that page (${got?.code ?? read.status}), so I won’t summarize it.`, `The page was not read (${read.status}); no model.`);
+        doc = got.doc;
+      } else doc = recentDocs(context.sessionId)?.[0] ?? null;
       if (!doc) return say('Which page? Give me its address, or ask me to look something up first.', 'Summarize with no page read in this conversation: LocAI asked which; no model.');
       rememberDocs(context.sessionId, [doc]);
       context.onRoute?.({ answeredBy: 'none', tier: 'rules', intent: 'web', webLookup: { sources: [{ labels: [], site: siteName(doc.url), title: doc.title || siteName(doc.url), url: doc.url, fetchedAt: doc.fetchedAt, passages: [] }] }, reason: `Summarizing ${doc.url}: ${summaryChunks(doc.text).length} part(s) noted in the background lane, then combined${doc.truncated ? '; the page was cut at 60,000 characters' : ''}.` } as Parameters<NonNullable<Turn['onRoute']>>[0]);

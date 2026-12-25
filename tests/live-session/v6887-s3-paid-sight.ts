@@ -57,11 +57,11 @@ proves({ ...C, id: 'v6887.s3.l2.every_toggle_is_off_by_default_and_unreadable_st
   assert.deepEqual(loadPaidSight(), {}, 'nothing is on until he turns it on'); assert.deepEqual(paidLaneRow(), {});
   for (const s of PAID_SEEABLE) assert.equal(paidMaySee(s.source), false, `${s.source} is off`);
   assert.ok(PAID_SEEABLE.length >= 12, 'at least the twelve sources of v6.8.8.7, each with words for him'); assert.equal(new Set(PAID_SEEABLE.map(s => s.source)).size, PAID_SEEABLE.length, 'each source once');
-  assert.deepEqual(PAID_SEEABLE.map(s => s.source).slice(0, 12), ['calendar', 'mail', 'reminders', 'contacts', 'notes', 'spotlight', 'shelf', 'hands', 'desk', 'look', 'errand', 'memory'], 'the first twelve are in their order'); assert.deepEqual(PAID_SEEABLE.slice(12).map(s => s.source), ['documents', 'desktop'], 'and v6.8.8.9 s3 D3 adds "your documents" after them, v6.8.8.10 s2 (Gate A, rule 19) "what you have open"');
+  assert.deepEqual(PAID_SEEABLE.map(s => s.source).slice(0, 12), ['calendar', 'mail', 'reminders', 'contacts', 'notes', 'spotlight', 'shelf', 'hands', 'desk', 'look', 'errand', 'memory'], 'the first twelve are in their order'); assert.deepEqual(PAID_SEEABLE.slice(12).map(s => s.source), ['documents', 'desktop', 'locaiCode'], 'and v6.8.8.9 s3 D3 adds "your documents" after them, v6.8.8.10 s2 (Gate A, rule 19) "what you have open", v6.8.8.13 s5 (Gate A, rule 19) "LocAI\'s own source code"');
   assert.ok(PAID_SEEABLE.every(s => s.label.length > 3 && paidSourceLabel(s.source) === s.label));
   for (const bad of ['not json', '[1,2]', 'null', '{"calendar":"yes","mail":1,"nonsense":true}', '{"calendar":false}']) { taiPrefSet(PAID_SIGHT_KEY, bad); assert.deepEqual(loadPaidSight(), {}, `${bad}: reads all off`); }
   taiPrefSet(PAID_SIGHT_KEY, '{"calendar":true,"mail":"true","nonsense":true}'); assert.deepEqual(loadPaidSight(), { calendar: true }, 'only a true value of a known source counts');
-  assert.deepEqual(PAID_SIGHT_OF_CAPABILITY, { 'sense.calendar.read': 'calendar', 'sense.mail.read': 'mail', 'sense.reminders.read': 'reminders', 'sense.contacts.read': 'contacts', 'notes.read': 'notes', 'sense.spotlight.search': 'spotlight', 'sense.desk.look': 'desk', 'sense.look': 'look', 'memory.recall': 'memory', /* v6.8.8.10 s2 (Gate A, rule 19) */ 'sense.desktop.finder': 'desktop', 'sense.desktop.browser': 'desktop', 'sense.desktop.clipboard': 'desktop' }, 'which ability card carries which toggle');
+  assert.deepEqual(PAID_SIGHT_OF_CAPABILITY, { 'sense.calendar.read': 'calendar', 'sense.mail.read': 'mail', 'sense.reminders.read': 'reminders', 'sense.contacts.read': 'contacts', 'notes.read': 'notes', 'sense.spotlight.search': 'spotlight', 'sense.desk.look': 'desk', 'sense.look': 'look', 'memory.recall': 'memory', /* v6.8.8.10 s2 (Gate A, rule 19) */ 'sense.desktop.finder': 'desktop', 'sense.desktop.browser': 'desktop', 'sense.desktop.clipboard': 'desktop', /* v6.8.8.13 s5 (Gate A, rule 19) */ 'locai.code.read': 'locaiCode' }, 'which ability card carries which toggle');
   assert.ok(Object.isFrozen(PAID_SIGHT_OF_CAPABILITY));
   clearSight();
 });
@@ -265,7 +265,7 @@ try {
     setPaidMaySee('spotlight', true);
     const stop = new AbortController();
     const going = conductor.respond('Find my Nashville session file', { turnIndex: 2, signal: stop.signal } as TaiResponderContext).then(() => null, (e: unknown) => e as Error);
-    const card = await nextApproval(); assert.match(card.providerLabel, /read only/, 'the approval card is raised, as for any file search');
+    const card = await nextApproval(); assert.equal(card.providerLabel, `TIA · read on this Mac, then sent to Gemini 4 Hydrogen on your own key`, 'the approval card is raised, and says where the read goes');   // v6.8.8.13 s5: a paid turn's card names the paid brain
     stop.abort(); settleApproval(card.id, { approved: false, args: {} });
     const e2 = await going;
     assert.ok(e2 && (e2 as { code?: string }).code !== 'withheld', 'not refused as withheld once allowed (it was stopped at the card)');

@@ -1,0 +1,459 @@
+{
+ "about": "A window holds her; a phone says something and hears the answer.",
+ "device": {
+  "id": "dev-fixture-say-and-answer",
+  "publicKey": "BH8VqZcoC6fUmD1QShQLAdeO2goB8X0_6_thUgwuQZhJGtqw6y0A0QRuXxWQXRCGFeVUZgKHzyazkGiv2k1kHqc"
+ },
+ "messages": [
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0001-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "mac",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null,
+     "window": {
+      "id": "window-0001",
+      "mind": true,
+      "visible": true,
+      "capabilities": []
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "test",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": false,
+      "capabilities": [],
+      "at": 1925380800000,
+      "why": "LocAI tab isn’t awake on your Mac"
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "chrome.status",
+    "at": 1925380800000,
+    "body": {
+     "awake": true,
+     "capabilities": [],
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0002-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "dev-fixture-say-and-answer",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "challenge",
+    "at": 1925380800000,
+    "body": {
+     "nonce": "39WSL1qpRB6V0h7Vi7nyIJoASRKhIy6J919yW9N_PUo",
+     "expiresAt": 1925380810000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0003-client",
+    "type": "proof",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "signature": "EOcn27dAHlDGNa9wZEmBAYSF8Uf-8vj_LqrTsKhpy_8G3Ei5Kpc_YqNhQvUQfKI7xcR-GZX8_gcBcUvWbn9yvA"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume"
+     ],
+     "resume": "snapshot",
+     "device": "iPhone",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": true,
+      "capabilities": [],
+      "at": 1925380800000
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0004-client",
+    "type": "say",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "text": "What is on today?"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.request",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "ask-3",
+     "kind": "turn",
+     "body": {
+      "kind": "turn",
+      "id": "rt-000000000000",
+      "text": "What is on today?",
+      "deviceId": "dev-fixture-say-and-answer",
+      "deviceName": "iPhone",
+      "lookSenses": false,
+      "via": "link"
+     },
+     "until": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "ack",
+    "at": 1925380800000,
+    "body": {
+     "id": "say-and-answer-0004-client",
+     "ok": true,
+     "result": {
+      "turn": "rt-000000000000"
+     }
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0005-client",
+    "type": "tab.ack",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0006-client",
+    "type": "tab.result",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3",
+     "ok": true
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0007-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "turn.user",
+     "body": {
+      "turnId": "turn-1",
+      "text": "What is on today?",
+      "where": "window"
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "turn.user",
+    "at": 1925380800000,
+    "body": {
+     "turnId": "turn-1",
+     "text": "What is on today?",
+     "where": "window"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0008-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "response.started",
+     "body": {
+      "responseId": "reply-1",
+      "turnId": "turn-1",
+      "where": "window"
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "response.started",
+    "at": 1925380800000,
+    "body": {
+     "responseId": "reply-1",
+     "turnId": "turn-1",
+     "where": "window"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0009-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "response.delta",
+     "body": {
+      "responseId": "reply-1",
+      "text": "Lunch at noon."
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "response.delta",
+    "at": 1925380800000,
+    "body": {
+     "responseId": "reply-1",
+     "text": "Lunch at noon."
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "say-and-answer-0010-client",
+    "type": "tab.publish",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "type": "response.completed",
+     "body": {
+      "responseId": "reply-1",
+      "text": "Lunch at noon."
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "response.completed",
+    "at": 1925380800000,
+    "body": {
+     "responseId": "reply-1",
+     "text": "Lunch at noon."
+    }
+   }
+  }
+ ]
+}

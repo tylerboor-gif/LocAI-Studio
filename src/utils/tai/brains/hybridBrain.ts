@@ -64,7 +64,7 @@ import { lookChoiceOwnsTurn } from '../senses/lookDirect';
 import { aboutOpenDocument, fileSearchRequest } from '../senses/spotlight';
 import { calendarReadRequest, calendarChangeRequest, calendarReplyContradicts, calendarToolRequest } from '../senses/calendarRange';
 import { hostReadCalendar, answerFromHostRead, HOST_READ_FAILED } from '../senses/hostFirst';
-import { effectiveRestrictions } from '../sourcePolicy';
+import { effectiveRestrictions, sourceMarks } from '../sourcePolicy';
 import { hubSense, type HubFact, type HubSense } from '../controls/seam';
 import { modelTurn } from '../hostText';
 
@@ -151,6 +151,8 @@ export const SIMPLE_INTENTS: ReadonlySet<string> = new Set(['small-talk', 'math'
 export const ASSIST_COMPACTION = Object.freeze({ minChars: COMPACTION_FROM_CHARS, minTurns: 6, keepRecent: 2, refreshEvery: 4 });
 /** v6.8.6.3: a cached summary is reused while at most this many older turns are not yet covered by it. */
 export const ASSIST_REUSE_MAX_UNCOVERED = 4;
+/** v6.8.8.13 s5 (Gate 0): this turn, for what is chosen by turn (brains/paidChoice.ts paidChoiceFor). */
+const turnRef = (c: TaiResponderContext) => ({ turnId: c.currentTurnId, signal: c.signal });
 const turnText = (t: TaiTurnV1) => (t.role === 'user' ? t.text : t.generatedText);
 /** v6.8.6.4 Gate 4 (TAI06): what the summary is made from is what Ty actually got. An interrupted or cancelled
  *  reply contributes only what was heard, marked as interrupted; text that was generated but never delivered is not
@@ -242,7 +244,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   qwenHeadStart?: () => boolean;
   /** v6.8.8.7 s2 (Gate T3): may this turn go deep-first now? The private cloud holds the deep seat, the cloud may be used,
    *  it is not limited and conversation is above its reserve (host.ts, from LocAI's account). Absent: never. */
-  deepFirstReady?: () => Promise<boolean>;
+  deepFirstReady?: (/** v6.8.8.13 s5 (Gate 0): the turn asked for */ turn?: import('./paidChoice').TurnRef) => Promise<boolean>;
   /** v6.8.8.11 s3 (Gate B): whose window the conversation is projected for (default: the deep brain in the seat, router/intents.ts deepSeatNow). */
   historyRoute?: () => BudgetRoute;
   /** v6.8.8.7 s4 (H5), s5 (F6): runs the Mac commands the on-device read named, in his order. v6.8.8.8 s4 (R4): default
@@ -601,7 +603,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          conversation's reserve, the turn is `split`. */
       // v6.8.8.7 s4 (M3): a replay's arrangement holds for its whole run, whoever sits in the deep seat (deepFirstReady is
       // not asked then: the deep seat and its chart answer, and each turn records who did).
-      if (turnArrangement() === 'deep-first' && unowned && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady().catch(() => false))) {
+      if (turnArrangement(deepSeatNow(turnRef(context))) === 'deep-first' && unowned && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady(turnRef(context)).catch(() => false))) {
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
            LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both.
@@ -849,7 +851,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} Calendar: Apple has no calendar tool now, so Qwen answers from LocAI's read.` }
           /* v6.8.8.7 s4 (P10): with the deep brain's turn tools on, its own look_up replaces the query writer: a turn that
              needs fresh facts goes to the deep seat, which searches with its own words (one call, not two). */
-          : (decided as RouteDecision).needsFreshInformation === true && deepToolsOn() && decided.intent !== 'look'
+          : (decided as RouteDecision).needsFreshInformation === true && deepToolsOn(deepSeatNow(turnRef(context))) && decided.intent !== 'look'
             ? { ...decided, answer: 'qwen' as const, reason: `${decided.reason} Fresh facts with the deep brain's tools on: it looks them up itself.` }
             : decided;
       /* v6.8.8.7 s4 (H5, C5): his Mac command, read on this Mac beside the decision. LocAI runs it through the dispatcher
@@ -1019,7 +1021,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       /* v6.8.8.7 s4 (P10): her offer to look, from state, not words: her last reply was made on a turn that wanted the web
          and got none (route.webWanted), so she was told to say so and offer. Any other question of hers is not an offer. */
       const herOffered = answersHer && (prevReply?.route as { webWanted?: boolean } | undefined)?.webWanted === true;
-      const toolsLook = deepToolsOn();
+      const toolsLook = deepToolsOn(deepSeatNow(turnRef(context)));
       let exchangeAsked = false, exchangeOutcome: FreshLookupOutcome | 'no-report' | null = null;
       /* v6.8.8.6 session 6B (C1): this path starts a search only for his yes to her offer or a retry (the writer says which,
          queryWriter.ts startsSearch); telling her something, answering a question of hers that offered nothing, or asking
@@ -1451,7 +1453,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
        and the private cloud's windows included. The summary is still made from there on (so it is ready the moment he goes
        back to a model on this Mac); the turns it covers are replaced only when the window of the brain in the seat needs it,
        and both views go with the turn, so another brain that ends up answering is sent its own (qwenResponder.ts). */
-    const seat = (opts.historyRoute ?? (() => { const b = deepSeatNow(); return b === 'local' ? 'qwen' : b; }))(), needed = total >= compactsFrom(seat);
+    const seat = (opts.historyRoute ?? (() => { const b = deepSeatNow(turnRef(context)); return b === 'local' ? 'qwen' : b; }))(), needed = total >= compactsFrom(seat);
     const ids = older.map(t => t.id);
     const covered = summaryCache ? summaryCoverage(summaryCache.ids, ids) : -1;
     const cached = covered > 0 ? summaryCache : null;
@@ -1467,7 +1469,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
     const first = older[0];
     // D5: the summary inherits the restrictions of every turn it stands for (a Mail fact in a summary stays on this Mac).
     const eff = effectiveRestrictions(history), inherited = [...new Set(cached.ids.flatMap(id => eff.get(id) ?? []))];
-    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not Ty's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...(inherited.length ? { restrictedSources: inherited } : {}) };
+    // v6.8.8.13 s5: and what a paid brain may not see (LocAI's source, his calendar), as a carried summary does (memory/thread.ts sourceMarks)
+    const paidEff = effectiveRestrictions(history, { paid: true }), paidInherited = [...new Set(cached.ids.flatMap(id => paidEff.get(id) ?? []))];
+    const summaryTurn: TaiTurnV1 = { id: 'assist-summary', role: 'user', source: 'typed', recognizedOn: 'none', text: `Earlier in this conversation (a summary prepared by Apple Intelligence; details may be missing, and it is not Ty's words): ${cached.summary}`, status: 'final', startedAt: first.startedAt, updatedAt: first.updatedAt, revisions: 0, ...sourceMarks(inherited, paidInherited) };
     const compact = [summaryTurn, ...uncovered, ...history.slice(-ASSIST_COMPACTION.keepRecent)], covers = cached.ids.slice();
     const assist = { kind: 'compaction' as const, ms: 0, charsSaved, estQwenTokensSaved: Math.round(charsSaved / 4), estimate: true as const, reused: true, awaited: false, uncoveredTurns: uncovered.length, ...(cached.ms != null ? { summaryMs: cached.ms } : {}) };
     const historyViews = { full: history, compact, covers, assist };

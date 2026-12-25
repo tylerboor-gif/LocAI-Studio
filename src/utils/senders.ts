@@ -1,7 +1,9 @@
 import { ROUNDTABLE_OUTPUT_ALLOWANCE } from './roundtable';
 import { admittedSpeed } from './fastMode';
 import {qwenUsesResponses} from './alibaba';
-import { inferenceFetch, settleInferenceResponse } from './inferenceBroker';
+import { inferenceFetch, settleInferenceResponse, carryInterruptedUsage } from './inferenceBroker';
+import { hostedToolOptions, lastRequestTools, type ToolSwitches } from './modelRequestOptions';
+import { isHitlComputer } from './appTools';
 import { canonicalTextRates, deepSeekSettlementPrice } from './exactPricing';
 import { newActionId, type UsageReceipt } from './requestTrace';
 import { combineBillingReceipts } from './billingReceipt';
@@ -34,7 +36,6 @@ import {
   deepSeekFunctionOutput, deepSeekIncompleteReason, deepSeekRoundCost,
 } from '../utils/deepseek';
 import { resolveTimeTier, DEEPSEEK_FLASH_PRICING } from '../utils/modelProfile';
-import { toolsFor } from './toolCapabilities';
 import { canRequestNativePlanJson, HUB_PLAN_RESPONSE_SCHEMA, xaiPlanResponseFormat } from './hubPlanContract';
 import { fetchWithGatewayRetry, describeProviderFailure } from '../utils/retryGateway';
 
@@ -229,12 +230,16 @@ export function makeClaudeSender(deps: ClaudeSenderDeps): typeof sendChatMessage
   const { runAppToolRef } = deps;
   return (
   async (apiKey, messages, opts, onChunk, onSearching, onDone, signal) => {
+    const req = productionWire('anthropic', { model: opts.model, maxTokens: opts.maxTokens, effort: opts.reasoningEffort, thinkingMode: opts.thinkingMode }, 'interact');
     await sendClaudeMessage(
       apiKey, messages,
       {
         model: opts.model,
         systemPrompt: opts.systemPrompt,
-        maxTokens: opts.maxTokens ?? 8192,
+        cacheIdentity: opts.cacheIdentity, cacheConversation: true, lastMessageChanges: opts.lastMessageChanges, announceOutputLimit: true, capIsDefault: opts.maxTokens == null,
+        // v6.8.8.13 s2: the settings' "Tool rounds" (every turn stopped at 6 whatever it said), and one request more to write the answer.
+        maxToolRounds: opts.maxToolRounds == null ? undefined : opts.maxToolRounds + 1,
+        maxTokens: req.maxTokens!,
         temperature: opts.temperature,
         // Extended thinking is opt-in per turn via the session's effort
         // control; 'none' means no thinking block at all.
@@ -248,7 +253,6 @@ export function makeClaudeSender(deps: ClaudeSenderDeps): typeof sendChatMessage
         speed: admittedSpeed('anthropic', opts.model, opts.speed),
         conversationKey: opts.conversationKey,
         thinkingBudget: (() => {
-          const req = productionWire('anthropic', { model: opts.model, maxTokens: opts.maxTokens, effort: opts.reasoningEffort, thinkingMode: opts.thinkingMode }, 'interact');
           if (req.thinkingBudget > 0) return req.thinkingBudget;
           const tp = thinkingFor('anthropic', opts.model);
           if (tp.style === 'adaptive') return 0; // Adaptive models never receive an invented manual budget.
@@ -256,10 +260,10 @@ export function makeClaudeSender(deps: ClaudeSenderDeps): typeof sendChatMessage
             const raw = opts.reasoningEffort && opts.reasoningEffort !== 'none'
               ? thinkingBudgetFor(opts.reasoningEffort)
               : Math.max(tp.minBudget, 1024);
-            return clampThinkingBudget(raw, req.maxTokens ?? opts.maxTokens ?? 8192);
+            return clampThinkingBudget(raw, req.maxTokens!);
           }
           return opts.reasoningEffort && opts.reasoningEffort !== 'none'
-            ? clampThinkingBudget(thinkingBudgetFor(opts.reasoningEffort), req.maxTokens ?? opts.maxTokens ?? 8192)
+            ? clampThinkingBudget(thinkingBudgetFor(opts.reasoningEffort), req.maxTokens!)
             : 0;
         })(),
         webSearch: opts.webSearch,
@@ -339,6 +343,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
     })();
     const providerKey = transportProvider;
     const req = productionWire(providerKey, a, 'projects');
+    const tools = hostedToolOptions(providerKey, a.model, a as ToolSwitches, 'projects');
     if (await executeBinding(a.execution, { provider: providerKey, model: a.model, key, surface: 'projects', actionId: projectTrace(a).actionId, budget: projectTrace(a).budget, system: a.system, messages: a.messages, signal: a.signal, onChunk: a.onChunk, onStatus: (a as { onNotice?: (status: string) => void }).onNotice, onReceipt: u => a.onUsage?.({ inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0, cost: u.usd ?? 0, receipt: u }) })) return;
     let responseId = '';
     /** v6.8.5.1 #62 — this turn's tool calls only; never shared with another turn or surface. */
@@ -359,13 +364,11 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
            Surfaces no longer own a hidden 4096 default. */
         temperature: req.temperature,
         maxTokens: req.maxTokens,
-        webSearch: !!a.webSearch, webSearchPro:!!a.webSearchPro, urlContext:!!a.urlContext, toolSearch: !!a.toolSearch,
-        xSearch: !!a.xSearch, fileSearch: !!a.fileSearch, vectorStoreIds: a.vectorStoreIds, attachmentSearch: !!a.attachmentSearch, attachmentFileIds: a.attachmentFileIds,
-        codeInterpreter: !!a.codeInterpreter || !!(a.execution && providerKey === 'xai'),
+        webSearch: false, ...tools,
+        codeInterpreter: !!tools.codeInterpreter || !!(a.execution && providerKey === 'xai'),
         executionAllowance:a.execution && providerKey==='xai'?executionAllowance(a.execution.config.allowance):undefined,
         allowUnknownExecution:!!a.execution?.config.allowUnknownCost,
       nativeMaxTurns: a.execution && providerKey === 'xai' ? Math.min(executionAllowance(a.execution.config.allowance).maxToolRounds,executionAllowance(a.execution.config.allowance).maxToolCalls,executionAllowance(a.execution.config.allowance).maxSearchQueries) : undefined,
-        imageGeneration: !!a.imageGeneration,
         apiBase: apiBase || undefined,
         // v4.7 — mcpForRequest drops disabled servers AND unsupported
         // providers, so this is safe to pass unconditionally. Kimi's base
@@ -416,7 +419,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
       const last = round === MAX_READ_ROUNDS - 1;
       /* Every call gets an output, errors included — an error is an answer the
          model can act on, a missing one kills the turn. */
-      const answered: Array<{ callId: string; name: string; output: string }> = [];
+      const answered: Array<{ callId: string; name: string; output: string; screenshot?: string }> = [];
       for (const c of calls) {
         let parsed: Record<string, unknown> = {};
         try { parsed = JSON.parse(c.argsJson || '{}') as Record<string, unknown>; } catch { /* empty */ }
@@ -426,9 +429,9 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
         } catch (e) {
           out = `The tool failed: ${e instanceof Error ? e.message : String(e)}`;
         }
-        if (last) out += `\n\n[Tool-round budget for this turn is used up (${MAX_READ_ROUNDS}). `
+        if (last && !out.startsWith('data:image')) out += `\n\n[Tool-round budget for this turn is used up (${MAX_READ_ROUNDS}). `
           + 'Answer with what you have; the user can raise Tool rounds in the settings rail.]';
-        answered.push({ callId: c.callId, name: c.name, output: out || '(no output)' });
+        answered.push({ callId: c.callId, name: c.name, output: out || '(no output)', ...(isHitlComputer(c.name) && out.startsWith('data:image') ? { screenshot: out } : {}) });
       }
       const continuing = !!responseId;
       await sendChatMessage(
@@ -452,7 +455,9 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
           supportsReasoning: transportProvider === 'kimi',
           temperature: req.temperature,
           maxTokens: req.maxTokens,
-          webSearch: false,
+          /* v6.8.8.13 s2 (Gate B): the same switches as the first request, as in Interact. A continuation sends its own tools, so without
+             them a computer action could never be followed by a second one. */
+          webSearch: false, ...(last ? lastRequestTools(providerKey, tools) : tools),
           apiBase: apiBase || undefined,
           appTools: last ? undefined : (a.fileTools as never),
           onClientTool: a.onFileTool,
@@ -473,6 +478,7 @@ export function makeOpenAiCompatSenderFactory(deps: OpenAiCompatSenderFactoryDep
         a.signal,
       );
     }
+    for (const c of turnCalls.splice(0)) a.onToolEvent?.({ id: c.callId, tool: 'function_call', title: `${c.name} unavailable (tool ceiling)`, status: 'unavailable' });
   }
   );
 }
@@ -531,9 +537,12 @@ export function makeRunRoundtableSpeaker(deps: RunRoundtableSpeakerDeps) {
   return (
 async (a: SpeakerRunArgs) => {
   const req = productionWire(registryKeyFor(a.speaker), a, 'roundtable');
+  /* v6.8.8.13 s2 (Gate B): the switches this seat shows, as the registry names them. A Hub role comes through here too: its
+     toolbox is drawn from the same list (hubToolPolicy.ts). */
+  const tools = hostedToolOptions(registryKeyFor(a.speaker), a.model, a.tools as ToolSwitches | undefined, a.trace?.surface === 'hub' ? 'hub' : 'roundtable');
   const executionRoute = roundtableTransportFor(a.speaker, deps, a.model);
   if (await executeBinding(a.execution, { provider: registryKeyFor(a.speaker), model: a.model, key: executionRoute.key, surface: a.trace?.surface === 'hub' ? 'hub' : 'roundtable', actionId: a.trace?.actionId ?? a.identity?.conversationKey ?? 'roundtable', budget: a.trace?.budget, system: a.system, messages: a.messages, signal: a.signal, onChunk: a.onChunk, onStatus: (a as { onNotice?: (status: string) => void }).onNotice, onReceipt: u => { a.onCost(u.usd ?? 0, u); a.onUsage?.({ inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0 }); } })) return;
-  const finish = (reason?: string) => { if (reason) a.onFinishReason?.(reason); };
+  const finish = (reason?: string, cap?: number) => { if (reason) a.onFinishReason?.(reason, cap); };
   /* C3 (v5.1.2) — Claude runs on its OWN transport, not the OpenAI-compatible
      sender the other three share. Anthropic does not speak that dialect (see
      utils/anthropic.ts), so routing it through `makeOpenAiCompatSender` would
@@ -553,6 +562,7 @@ async (a: SpeakerRunArgs) => {
            comment above still holds for the DEFAULT: no thinking budget
            unless the seat asks for one, because private reasoning raises the
            cost of every round without changing what the table hears. */
+        cacheConversation: a.trace?.surface === 'roundtable' && !!a.identity?.conversationKey, capIsDefault: a.capIsDefault,
         maxTokens: req.maxTokens ?? 8192,
         temperature: req.temperature,
         effort: req.effort && req.effort !== 'none' ? req.effort : undefined,
@@ -562,9 +572,7 @@ async (a: SpeakerRunArgs) => {
       onNotice: (a as { onNotice?: (t: string) => void }).onNotice,
         thinkingBudget: req.thinkingBudget,
         onFinishReason: finish,
-        webSearch: !!a.tools?.webSearch && toolsFor('anthropic', a.model).some(t => t.id === 'webSearch'),
-        urlContext: !!a.tools?.urlContext,   // v6.1 — web_fetch
-        codeInterpreter: !!a.tools?.codeInterpreter || !!a.tools?.codeExecution, toolSearch: !!a.tools?.toolSearch,   // v6.1 — code_execution
+        webSearch: tools.webSearch, urlContext: tools.urlContext, codeInterpreter: tools.codeInterpreter, toolSearch: tools.toolSearch,
         mcpServers: mcpForRequest('anthropic', mcpServers),
         /* v5.1.3 — Claude can read the project files and hold the BUILDER
            seat now. v5.1.2 shipped this arm without them, so Claude could
@@ -643,9 +651,8 @@ async (a: SpeakerRunArgs) => {
          offering a rung that stops at the sender. */
       temperature: a.temperature,
       maxOutputTokens: req.maxTokens,
-      googleSearch: !!a.tools?.googleSearch, mapsGrounding: !!a.tools?.mapsGrounding, fileSearchStore: a.tools?.fileSearch ? a.tools.vectorStoreIds : undefined, computerUse: !!a.tools?.computerUse,
-      codeExecution: !!a.tools?.codeExecution,
-      urlContext: !!a.tools?.urlContext,   // v6.1
+      googleSearch: !!tools.webSearch, mapsGrounding: !!tools.mapsGrounding, fileSearchStore: tools.fileSearch ? tools.vectorStoreIds : undefined,
+      codeExecution: !!tools.codeInterpreter, urlContext: !!tools.urlContext,
       functionDeclarations: a.fileTools as never,
       onFunctionCall: a.onFileTool,
       maxToolRounds: a.maxToolRounds, toolStepOutputTokens: a.toolStepOutputTokens,
@@ -675,7 +682,7 @@ async (a: SpeakerRunArgs) => {
         cacheIdentity: a.identity?.conversationKey ? `${a.identity.conversationKey}:${a.speaker}` : undefined,
         temperature: a.temperature ?? 1,
         maxTokens: req.maxTokens,
-        webSearch: !!a.tools?.webSearch && toolsFor('deepseek', a.model).some(t => t.id === 'webSearch'),
+        webSearch: false, ...tools,
         reasoningEffort: a.effort ?? 'high',
         appTools: a.fileTools as never,
         onClientTool: a.onFileTool,
@@ -739,19 +746,11 @@ async (a: SpeakerRunArgs) => {
       onToolEvent: ev => a.onToolEvent?.(ev),
       onResponseId: (id: string) => { if (id) responseId = id; },
       // v4.3.5.1: per-speaker tools from Roundtable panel
-      webSearch: !!a.tools?.webSearch && toolsFor(providerKey, a.model).some(t => t.id === 'webSearch'),
-      webSearchPro: !!a.tools?.webSearchPro,
-      urlContext: !!a.tools?.urlContext,
-      xSearch: !!a.tools?.xSearch, fileSearch: !!a.tools?.fileSearch, vectorStoreIds: a.tools?.vectorStoreIds, attachmentSearch: !!a.tools?.attachmentSearch, attachmentFileIds: a.tools?.attachmentFileIds,
-      codeInterpreter: !!a.tools?.codeInterpreter || !!(a.execution && providerKey === 'xai'),
+      webSearch: false, ...tools,
+      codeInterpreter: !!tools.codeInterpreter || !!(a.execution && providerKey === 'xai'),
       executionAllowance:a.execution && providerKey==='xai'?executionAllowance(a.execution.config.allowance):undefined,
         allowUnknownExecution:!!a.execution?.config.allowUnknownCost,
       nativeMaxTurns: a.execution && providerKey === 'xai' ? Math.min(executionAllowance(a.execution.config.allowance).maxToolRounds,executionAllowance(a.execution.config.allowance).maxToolCalls,executionAllowance(a.execution.config.allowance).maxSearchQueries) : undefined,
-      imageGeneration: !!a.tools?.imageGeneration,
-      // v6.1 — OpenAI's remaining hosted set reaches a speaker/role turn too.
-      toolSearch: !!a.tools?.toolSearch,
-      hostedShell: !!a.tools?.hostedShell,
-      skills: !!a.tools?.skills,
       apiBase: base,
       // v6.1.2 — one resolver; xaiPriceFor stays as the caller's override.
       costPer1M: a.speaker === 'xai' ? (xaiPriceFor(a.model) ?? rateOrNull('xai', a.model)) : rateOrNull(a.speaker, a.model),
@@ -882,6 +881,7 @@ export function makeClaudeProjectSender(deps: ClaudeProjectSenderDeps) {
   return (
 async (a: SendArgs) => {
   const req = productionWire('anthropic', a, 'projects');
+  const tools = hostedToolOptions('anthropic', a.model, a as ToolSwitches, 'projects');
   if (await executeBinding(a.execution, { provider: 'anthropic', model: a.model, key: claudeKey, surface: 'projects', actionId: projectTrace(a).actionId, budget: projectTrace(a).budget, system: a.system, messages: a.messages, signal: a.signal, onChunk: a.onChunk, onStatus: (a as { onNotice?: (status: string) => void }).onNotice, onReceipt: u => a.onUsage?.({ inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0, cost: u.usd ?? 0, receipt: u }) })) return;
   await sendClaudeMessage(
     claudeKey,
@@ -890,8 +890,11 @@ async (a: SendArgs) => {
       model: a.model,
       systemPrompt: a.system,
         cacheIdentity: a.identity?.conversationKey,
-      maxTokens: req.maxTokens ?? 8192,
+        cacheConversation: true, announceOutputLimit: true, capIsDefault: a.capIsDefault ?? a.maxTokens == null,
+      maxTokens: req.maxTokens!,
       temperature: req.temperature,
+      /* v6.8.8.13 s2 (Gate B): the rail's effort. It was resolved above and never handed on, so every project ran at the model's default. */
+      effort: req.effort && req.effort !== 'none' ? req.effort : undefined,
       thinkingMode: req.thinkingMode === 'budget' ? 'budget' : req.thinkingMode,
       conversationKey: a.identity?.conversationKey,
       onNotice: (a as { onNotice?: (t: string) => void }).onNotice,
@@ -906,7 +909,8 @@ async (a: SendArgs) => {
           detail: 'The turn continued after the tool result rather than ending on it.',
         });
       },
-      webSearch: !!a.webSearch, toolSearch: !!a.toolSearch,
+      webSearch: tools.webSearch, urlContext: tools.urlContext, codeInterpreter: tools.codeInterpreter, toolSearch: tools.toolSearch,
+      computerUse: tools.computerUse, browserUse: tools.browserUse,
       mcpServers: mcpForRequest('anthropic', mcpServers),
       /* ⚠️ v5.3.2 — THE CUSTOM-FUNCTION CHANNEL, WHICH THIS SENDER NEVER HAD.
          v5.3.1 gave ProjectWorkspace the app tools and passed `onRunAppTool`
@@ -921,7 +925,7 @@ async (a: SendArgs) => {
       clientTools: a.fileTools as never,
       onClientTool: a.onFileTool,
       onToolEvent: a.onToolEvent,
-      maxToolRounds: a.toolRounds,
+      maxToolRounds: a.toolRounds == null ? undefined : a.toolRounds + 1,   // the rounds he set, then the answer
       trace: projectTrace(a),
     },
     a.onChunk,
@@ -942,6 +946,7 @@ export function makeGeminiProjectSender(deps: GeminiProjectSenderDeps) {
   return (
 async (a: SendArgs) => {
   const req = productionWire('gemini', a, 'projects');
+  const tools = hostedToolOptions('gemini', a.model, a as ToolSwitches, 'projects');
   if (await executeBinding(a.execution, { provider: 'gemini', model: a.model, key: geminiKey, surface: 'projects', actionId: projectTrace(a).actionId, budget: projectTrace(a).budget, system: a.system, messages: a.messages, signal: a.signal, onChunk: a.onChunk, onStatus: (a as { onNotice?: (status: string) => void }).onNotice, onReceipt: u => a.onUsage?.({ inputTokens: u.inputTokens ?? 0, outputTokens: u.outputTokens ?? 0, cost: u.usd ?? 0, receipt: u }) })) return;
   const { text, usage, costUsd, usageReceipt, streamed, grounding, codeExecution, searchSuggestions } = await geminiTurn({
     key: geminiKey,
@@ -970,8 +975,8 @@ async (a: SendArgs) => {
     systemInstruction: a.system || undefined,
     signal: a.signal,
     // v4.3.4: project Settings rail
-    googleSearch: !!a.googleSearch, mapsGrounding: !!a.mapsGrounding, fileSearchStore: a.fileSearch ? a.vectorStoreIds : undefined, computerUse: !!a.computerUse,
-    codeExecution: !!a.codeExecution,
+    googleSearch: !!tools.webSearch, mapsGrounding: !!tools.mapsGrounding, fileSearchStore: tools.fileSearch ? tools.vectorStoreIds : undefined, computerUse: !!tools.computerUse,
+    codeExecution: !!tools.codeInterpreter, urlContext: !!tools.urlContext,
     /* v5.0.6 — Gemini honours the rail too. Wiring a control for three
        providers and silently ignoring it for the fourth is exactly the
        "lying control" the Compare model picker was. */
@@ -1035,6 +1040,19 @@ function deepSeekBrokeredRound(
       signal,
     });
   }, { signal, onRetry: () => onRetry?.() });
+}
+
+/** v6.8.8.13 s2 (C2): a round's body. One that was stopped or dropped on the way is not an empty reply: the request is settled
+ *  as unresolved, kept with the turn's receipts, and the turn ends. It used to read as `{}`, so Stop finished the turn as a success. */
+async function deepSeekBody(res: Response, signal: AbortSignal | undefined, receipts: UsageReceipt[]): Promise<Record<string, unknown>> {
+  try { return await res.json() as Record<string, unknown>; }
+  catch (error) {
+    if (!signal?.aborted && (!res.ok || error instanceof SyntaxError)) return {};
+    const receipt: UsageReceipt = { confidence: 'unknown', source: 'Stopped before DeepSeek reported any usage: unresolved', billing: { pricingConfidence: 'unknown', reconciliationStatus: 'partial' } };
+    settleInferenceResponse(res, receipt, { status: signal?.aborted ? 'aborted' : 'unknown' });
+    receipts.push(receipt);
+    throw error;
+  }
 }
 
 /** Canonical receipt for one settled DeepSeek round (usage × dated DeepSeek pricing). Returns the receipt object the
@@ -1103,6 +1121,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
     /** §5/E7 — surfaced on the receipt so Lessons Learned can see a capped turn. */
     let ceilingHit = false;
 
+    try {
     for (let round = 0; round < maxRounds; round++) {
       rounds = round + 1;
       const roundBody = { ...body, input };
@@ -1113,7 +1132,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
          The DeepSeek serializer/continuation loop is unchanged; only the economic
          side door is closed. */
       const res = await deepSeekBrokeredRound(apiKey, roundBody, opts, signal, actionId, round === 0 ? 'initial' : 'tool-continuation', round + 1, () => { retried = true; });
-      const payload = await res.json().catch(() => ({})) as Record<string, unknown>;
+      const payload = await deepSeekBody(res, signal, roundReceipts);
       if (!res.ok) {
         throw new Error(describeProviderFailure({
           provider: 'DeepSeek', endpointFamily: `responses round ${round + 1}`, status: res.status,
@@ -1198,7 +1217,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
         const settleBody = { ...body, input, tools: undefined };
         /* The forced terminal answer is a real billable request: its own canonical lifecycle. */
         const settle = await deepSeekBrokeredRound(apiKey, settleBody, opts, signal, actionId, 'tool-continuation', rounds);
-        const settled = await settle.json().catch(() => ({})) as Record<string, unknown>;
+        const settled = await deepSeekBody(settle, signal, roundReceipts);
         if (settle.ok) {
           const u = deepSeekUsage(settled);
           totals = {
@@ -1224,6 +1243,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
         }
       }
     }
+    } catch (error) { throw carryInterruptedUsage(error, roundReceipts); }   // v6.8.8.13 s2 (C2): the rounds before Stop were paid for
 
     if (finalText) onChunk(finalText);
     if (droppedImages > 0) {
@@ -1268,7 +1288,7 @@ export function makeDeepSeekProjectSender(apiKey: string, sender: typeof sendCha
         cacheIdentity: a.identity?.conversationKey,
         temperature: req.temperature,
         maxTokens: req.maxTokens,
-        webSearch: !!a.webSearch, toolSearch: !!a.toolSearch,
+        webSearch: false, ...hostedToolOptions('deepseek', a.model, a as ToolSwitches, 'projects'),
         reasoningEffort: a.reasoningEffort ?? req.effort ?? 'high',
         appTools: a.fileTools as never,
         onClientTool: a.onFileTool,

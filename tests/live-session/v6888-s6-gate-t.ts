@@ -306,7 +306,7 @@ proves({ ...C, id: 'v6888.s6.t2.MediaModule_swift_play_reads_player_state_the_cu
   assert.match(play, /PLAYING_WAIT/, 'the named play waits for it'); assert.match(play, /player state as text/, 'then reads the player state');
   assert.match(play, /persistent ID of current track\) is \(persistent ID of want\)/, 'and whether the current track is the one it asked for');
   assert.match(play, /current playlist\) is \(name of want\)/, 'or the current playlist, for a playlist'); assert.match(play, /cloud status of want/, 'and the track\'s cloud status');
-  assert.ok(!/func mediaScript\b/.test(src), 'the old single script is gone'); assert.match(ctl, /if action != "play" \{ return boundedScript\(app: name, body: verb\) \}/, 'any other control is one line with no wait (X1: bounded, the verb alone as the body)');
+  assert.ok(!/func mediaScript\b/.test(src), 'the old single script is gone'); assert.match(ctl, /if action != "play" \{ return boundedScript\(app: name, seconds: seconds, body: verb\) \}/, 'any other control is one line with no wait (X1: bounded, the verb alone as the body)');
   assert.match(ctl, /play\\n  \\\(PLAYING_WAIT\)\\n  return \(player state as text\)/, 'a play press waits for playing and returns the state');
 });
 

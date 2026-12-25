@@ -30,7 +30,7 @@
       "timeoutSec": 600
     },
     "native-apps-build": {
-      "title": "LocAI Voice, LocAI Senses and LocAI Browser build",
+      "title": "LocAI Voice, LocAI Senses, LocAI Browser and LocAI Vault build",
       "setup": true,
       "kind": "module",
       "module": "scripts/probe/probes/native-apps-build.mjs",
@@ -512,6 +512,18 @@
       "kind": "module",
       "module": "scripts/probe/probes/ci-native-sim.mjs",
       "simulation": "shortcuts",
+      "requires": [
+        "swiftc"
+      ],
+      "platform": "any",
+      "timeoutSec": 600,
+      "detail": true
+    },
+    "ci-native-vault": {
+      "title": "LocAI Vault native simulation, on a push that changed scripts/tai-native/ (as the grid runs it)",
+      "kind": "module",
+      "module": "scripts/probe/probes/ci-native-sim.mjs",
+      "simulation": "vault",
       "requires": [
         "swiftc"
       ],
@@ -1201,6 +1213,7 @@
       "ci-native-ambient",
       "ci-native-voice-input",
       "ci-native-shortcuts",
+      "ci-native-vault",
       "ci-quick-lane",
       "capture-shield-gallery",
       "design-lint"
@@ -1260,6 +1273,7 @@
       "ci-native-ambient",
       "ci-native-voice-input",
       "ci-native-shortcuts",
+      "ci-native-vault",
       "ci-browser-ownership",
       "ci-browser-hub-entry",
       "ci-quick-lane",

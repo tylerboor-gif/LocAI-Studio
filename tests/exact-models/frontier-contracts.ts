@@ -95,7 +95,7 @@ proves({ claim: 'models.frontier_exact', id: 'v671.sol61.exact_contract_and_admi
   assert.equal(temperatureFor('openai', model).supported, false);
   assert.equal(c.contextWindow, 1050000); assert.equal(c.maxOutput, 128000);
   assert.deepEqual(c.input, ['text', 'image']); assert.deepEqual(c.output, ['text']);
-  for (const surface of ['interact', 'projects', 'roundtable', 'compare', 'hub', 'squad'] as const) assert.equal(modelSelectable('openai', model, surface), true, surface);
+  for (const surface of ['interact', 'projects', 'roundtable', 'hub', 'squad'] as const) assert.equal(modelSelectable('openai', model, surface), true, surface);
   recordRawCatalog('openai', [model]); assert.equal(reconcileRawId('openai', model).lifecycle, 'supported');
   assert.equal(reconcileRawId('openai', 'gpt-6.1-sol-next').lifecycle, 'new');
   assert.equal(modelSelectable('openai', 'gpt-6.1-sol-next', 'hub'), false);

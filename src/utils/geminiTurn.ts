@@ -2,7 +2,7 @@ import type { UsageReceipt } from './requestTrace';
 import { toolAllowedOnModel } from './toolCapabilities';
 // ── geminiTurn.ts (v6.7 Phase E) — ONE CALL FOR EVERY GEMINI SURFACE ─────────────
 //
-// Interact, Projects, Roundtable, Hub workers, Compare and QuickAsk all used to call
+// Interact, Projects, Roundtable, Hub workers and QuickAsk all used to call
 // `geminiGenerate` directly, each assembling its own request. v6.7 keeps that call
 // shape — so a surface changes one import — but the wire is no longer the surface's
 // business. This facade:
@@ -44,7 +44,7 @@ export interface TurnIdentity {
   newTurnId?: string;
   /** The owner's raw text for this turn, when the wire text carries ephemeral extras (attachments, source context). */
   newUserText?: string;
-  /** A one-shot request that can never be continued (Compare, Quick Ask, independent planning/review, in-turn retry): record nothing. */
+  /** A one-shot request that can never be continued (Quick Ask, independent planning/review, in-turn retry): record nothing. */
   singleShot?: boolean;
 }
 

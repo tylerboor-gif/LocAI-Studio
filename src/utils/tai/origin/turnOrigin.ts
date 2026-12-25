@@ -7,16 +7,16 @@
 // `signal` only. A dispatch that names neither is "unbound": it is local, except that while any remote or trigger turn
 // is in flight an unbound request that needs approval or looks at the Mac is refused (fail closed: LocAI cannot tell
 // which conversation asked). Plain module state, bounded, no React.
-import type { ApprovalAnswer } from '../capabilities/dispatch';
-import type { TaiCapability } from '../contracts';
+import type { ApprovalAnswer, TaiCapability } from '../contracts/capability';   // the file itself: ../contracts reaches the responders
 
 export type Approver = (capability: TaiCapability, args: Record<string, unknown>) => Promise<ApprovalAnswer>;
 export type TurnOrigin =
   | { kind: 'local' }
   /** A paired remote device (Remote TAI page or the Ask TAI shortcut). `deviceName` is the owner's own label. */
-  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask'; lookSenses: boolean; approve?: Approver; validate?: (capability?: TaiCapability) => Promise<void> }
+  | { kind: 'remote'; deviceId: string; deviceName: string; via?: 'page' | 'ask' | /** v6.8.8.13 s4: TIA Link */ 'link'; lookSenses: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void>;
+    /** v6.8.8.13 s5 (Gate 0): the paid brain this phone chose for its own messages (brains/paidChoice.ts paidChoiceFor). */ paid?: import('../brains/paidChoice').PaidChoice }
   /** An owner-created trigger running unattended. `approve` never approves: it files a pending approval. */
-  | { kind: 'trigger'; triggerId: string; name: string; allowCloud: boolean; approve?: Approver; validate?: (capability?: TaiCapability) => Promise<void> };
+  | { kind: 'trigger'; triggerId: string; name: string; allowCloud: boolean; approve?: Approver; validate?: (capability?: TaiCapability, args?: Record<string, unknown>) => Promise<void> };
 
 const MAX = 400;
 const byTurn = new Map<string, { origin: TurnOrigin; at: number; open: boolean }>();
@@ -32,6 +32,9 @@ export function bindTurnOrigin(turnId: string, origin: TurnOrigin, now = Date.no
 export function closeTurnOrigin(turnId: string): void { const e = byTurn.get(turnId); if (e) e.open = false; }
 /** The adapter's per-turn abort signal belongs to that turn (most turn-bound dispatches carry the signal). */
 export function bindSignalToTurn(signal: AbortSignal | undefined, turnId: string | undefined): void { if (signal && turnId) bySignal.set(signal, turnId); }
+
+/** The turn a request's signal belongs to, whoever began it; undefined when nobody bound it. */
+export const turnOfSignal = (signal: AbortSignal | undefined): string | undefined => (signal ? bySignal.get(signal) : undefined);
 
 export interface ResolvedOrigin { origin: TurnOrigin; bound: boolean; turnId?: string }
 export function resolveOrigin(req: { turnId?: string; signal?: AbortSignal }): ResolvedOrigin {

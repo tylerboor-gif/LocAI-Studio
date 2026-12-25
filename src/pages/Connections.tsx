@@ -1,6 +1,8 @@
 import {WidgetBoard,type WidgetDef} from '../components/WidgetBoard';
 import {AccountSurface} from '../components/AccountSurface';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, useSyncExternalStore } from 'react';
+import { VaultKeysCard } from '../components/VaultKeysCard';
+import { subscribeVault, vaultInUse } from '../utils/vaultClient';
 import type { CloudProviderId } from '../globalNavigation';
 import type { ProviderConnection } from '../utils/providerConnections';
 
@@ -9,14 +11,16 @@ import type { ProviderConnection } from '../utils/providerConnections';
    region and a workspace id before it can be called at all, so "Connect" stays
    disabled until every required field is answered — a half-configured provider
    reporting itself connected is how a roster offers a model that cannot run. */
-export function ConnectionsPage({ connections, focus, onFocusConsumed, onConnect, onDisconnect,globalWidgets=[] }: {
+export function ConnectionsPage({ connections, focus, onFocusConsumed, onConnect, onDisconnect, onKeysMoved, globalWidgets=[] }: {
   globalWidgets?:WidgetDef[];
   connections: ProviderConnection[];
   focus?: CloudProviderId | null;
   onFocusConsumed?: () => void;
   onConnect: (provider: CloudProviderId, credential: string, config?: Record<string, string>) => void;
   onDisconnect: (provider: CloudProviderId) => void;
+  /** v6.8.8.13 s3: keys went from this browser into the Mac's Keychain. */ onKeysMoved?: () => void;
 }) {
+  const newKeysGoToKeychain = useSyncExternalStore(subscribeVault, vaultInUse, vaultInUse);
   const [open, setOpen] = useState<CloudProviderId | null>(null);
   const [credential, setCredential] = useState('');
   const [config, setConfig] = useState<Record<string, string>>({});
@@ -46,9 +50,10 @@ export function ConnectionsPage({ connections, focus, onFocusConsumed, onConnect
   return (
     <div className="connections-page">
       <header className="connections-head">
-        <span className="connections-summary">Keys stay in this browser. Disconnecting preserves your work.</span>
+        <span className="connections-summary">{newKeysGoToKeychain ? 'Keys are kept in your Mac’s Keychain by LocAI Vault.' : 'Keys stay in this browser.'} Disconnecting preserves your work.</span>
         <span className="connections-count">{connections.filter(c => c.connected).length} connected</span>
       </header>
+      <div className="connections-vault"><VaultKeysCard onChanged={onKeysMoved} /></div>
       <div className="connections-grid">
         {connections.map(c => (
           <AccountSurface as="article" key={c.id} className={`connection-card ${c.connected ? 'connected' : 'locked'}`} style={{ ['--provider-accent' as string]: c.accent }}>
@@ -56,6 +61,7 @@ export function ConnectionsPage({ connections, focus, onFocusConsumed, onConnect
             <div className="connection-models">{c.models}</div>
             <div className="connection-caps">{c.capabilities.map(x => <span key={x}>{x}</span>)}</div>
             {c.configSummary && <div className="connection-config">{c.configSummary}</div>}
+            {c.keychain && <div className="connection-config" data-connection-keychain={c.id}>{c.keychain}</div>}
             {/* §11 — the last validation result, never inferred from a key existing. */}
             {c.lastValidation && (
               <div className={`connection-validation ${c.lastValidation.ok ? 'ok' : 'bad'}`}>
@@ -85,7 +91,7 @@ export function ConnectionsPage({ connections, focus, onFocusConsumed, onConnect
         <div className="connection-overlay" role="dialog" aria-modal="true" aria-label={`Connect ${selected.name}`} onMouseDown={() => setOpen(null)}>
           <div className="connection-dialog" onMouseDown={e => e.stopPropagation()} style={{ ['--provider-accent' as string]: selected.accent }}>
             <div className="connection-card-head"><span className="connection-dot" /><h3>Connect {selected.name}</h3></div>
-            <p>The credential stays in this browser and is used only for that provider’s API calls. Saving does not test the key or spend API credit.</p>
+            <p>{newKeysGoToKeychain ? 'The key goes into your Mac’s Keychain, and LocAI Vault uses it only for that provider’s API calls. It is not kept in this browser.' : 'The credential stays in this browser and is used only for that provider’s API calls.'} Saving does not test the key or spend API credit.</p>
             <input autoFocus type="password" value={credential} onChange={e => setCredential(e.target.value)} placeholder={selected.placeholder}
               onKeyDown={e => { if (e.key === 'Enter') submit(); }} />
             {(selected.configFields ?? []).map(f => (

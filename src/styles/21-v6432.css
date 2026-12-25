@@ -120,19 +120,3 @@
 .sidebar-section.provider-section .nav-item.active {
   border-left-color: var(--provider-tint, var(--accent));
 }
-
-/* ── §2.8 · SEARCH IS CENTRED ON THE BAR, NOT BETWEEN ITS NEIGHBOURS ─────────
-   v6.4.3 centred it absolutely, which was right, but left the surrounding
-   `.topbar` without a positioning context — so `left: 50%` resolved against
-   whichever ancestor happened to be positioned. Establishing the context on the
-   bar itself is the one-line authority fix. No per-provider margins. */
-.topbar { position: relative; }
-.topbar-search-region {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  transform: translate(-50%, -50%);
-  z-index: 3;
-  display: flex;
-  justify-content: center;
-}

@@ -174,7 +174,7 @@ proves({ claim, id: ID('m1.a_gemini_model_written_once_appears_on_every_surface'
   const g = P.gemini;
   assert.deepEqual(g.gaps.filter((x: string) => !TEST_GAPS.includes(x)), [], `only the test is missing: ${g.gaps}`);
   assert.deepEqual(g.gaps, ['test-not-registered'], 'its record names a request-shape test that is not registered');
-  assert.ok(g.selectable.length >= 6 && g.selectable.every(([, ok]: [string, boolean]) => ok), `selectable on every chat surface: ${JSON.stringify(g.selectable)}`);
+  assert.ok(g.selectable.length === 5 && g.selectable.every(([, ok]: [string, boolean]) => ok), `selectable on every chat surface: ${JSON.stringify(g.selectable)}`);
   assert.deepEqual(g.price.before, { input: 1, output: 5, cachedInput: 0.05 }, 'the price in force on 2026-12-02 is the record\'s first period');
   assert.deepEqual(g.price.after, { input: 2, output: 10, cachedInput: 0.10 }, 'and its second period from 2027-01-01');
   assert.deepEqual(g.pricingRow.grounding, { freePromptsPerMonth: 1500, per1kQueriesUsd: 35, sharedAcross: 'Gemini 4' }, 'the table row carries the record\'s grounding');
@@ -199,7 +199,7 @@ proves({ claim, id: ID('m1.a_gemini_model_written_once_appears_on_every_surface'
 proves({ claim, id: ID('m1.an_anthropic_model_written_once_appears_on_every_surface'), evidence: 'production-behavior', sourceRef: 'exactModelContracts record → integrationReport, modelSelectable, canonicalTextRates, exactTextPrice, CLAUDE_PRICING, FALLBACK_CLAUDE_CHAT, toolAllowedOnModel, PRICE_CHANGES, registriesToTouch (bundled copy)' }, () => {
   const a = P.anthropic;
   assert.deepEqual(a.gaps, ['test-not-registered'], `only the test is missing: ${a.gaps}`);
-  assert.ok(a.selectable.length >= 6 && a.selectable.every(([, ok]: [string, boolean]) => ok), `selectable on every chat surface: ${JSON.stringify(a.selectable)}`);
+  assert.ok(a.selectable.length === 5 && a.selectable.every(([, ok]: [string, boolean]) => ok), `selectable on every chat surface: ${JSON.stringify(a.selectable)}`);
   assert.deepEqual(a.canonical, { input: 3, output: 15, cachedInput: 0.30 }, 'canonicalTextRates is the record\'s');
   assert.deepEqual(a.exact, { input: 3, output: 15, cachedInput: 0.30 }, 'so is exactTextPrice');
   assert.deepEqual(a.claudePricing, [3, 15], 'the Claude price table has the record\'s row (was a hand mirror)');

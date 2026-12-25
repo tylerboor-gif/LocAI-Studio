@@ -25,10 +25,10 @@ seedIncumbentProfiles(hubIncumbentCatalogs({ gpt: OPENAI_CHAT_FALLBACK, kimi: FA
 const NOW = Date.parse('2026-11-30T12:00:00Z');
 const roster = staticHubRoster();
 /* v6.8.8.4 Gate E (E2): a permanent unwired example no job will ever integrate. The real gemini-4-neon is Ty's integration job's model:
-   when that job is correct, nothing here may turn red. The fixture has the same fifteen gaps bare Neon had. */
+   when that job is correct, nothing here may turn red. The fixture has the same fourteen gaps bare Neon had. */
 const FIXTURE = 'gemini-4-unwired-fixture';
 const FIXTURE_GAPS: IntegrationGap[] = ['no-exact-contract', 'control-on-fallthrough:temperature', 'control-on-fallthrough:effort', 'price-unresolved', 'no-price-log-row',
-  'not-selectable:interact', 'not-selectable:projects', 'not-selectable:roundtable', 'not-selectable:hub', 'not-selectable:squad', 'not-selectable:compare',
+  'not-selectable:interact', 'not-selectable:projects', 'not-selectable:roundtable', 'not-selectable:hub', 'not-selectable:squad',
   'name-rule-missing:src/utils/gemini.ts', 'name-rule-missing:src/utils/modelCapabilities.ts', 'name-rule-missing:src/utils/modelContract.ts', 'no-request-shape-test'];
 const REAL_WORLD: CompletenessWorld = { roster, gapsOf: (p, id) => integrationGaps(p, id, NOW), grandfather: INTEGRATION_GRANDFATHER, requestShapeTests: REQUEST_SHAPE_TESTS, registered: registeredTest };
 
@@ -81,7 +81,7 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.carbon_and_hydrogen_disagree_gap_t
 });
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.unwired_fixture_names_what_is_missing', evidence: 'production-behavior', sourceRef: 'integrationGaps for the permanent unwired fixture gemini-4-unwired-fixture' }, () => {
-  assert.deepEqual(integrationGaps('gemini', FIXTURE, NOW), FIXTURE_GAPS, 'the fixture has the fifteen gaps');
+  assert.deepEqual(integrationGaps('gemini', FIXTURE, NOW), FIXTURE_GAPS, 'the fixture has the fourteen gaps');
   assert.ok(!roster.some(r => r.model === FIXTURE), 'the fixture is on no roster');
   assert.equal(INTEGRATION_GRANDFATHER[`gemini:${FIXTURE}`], undefined, 'and is not grandfathered');
   assert.ok(!REQUEST_SHAPE_TESTS.some(t => t.models.includes(FIXTURE)), 'and has no test entry');
@@ -95,7 +95,7 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.e2.completeness_proof_before_after_an
   const fixtureRow = { provider: 'gemini' as const, model: FIXTURE };
   const after = (left: IntegrationGap[]): CompletenessWorld => ({ ...REAL_WORLD, roster: [...roster, fixtureRow], gapsOf: (p, id) => (id === FIXTURE ? left : REAL_WORLD.gapsOf(p, id)), requestShapeTests: [...REQUEST_SHAPE_TESTS, entry] });
   assert.deepEqual(completenessProblems(after([])), [], 'after: zero gaps, roster entry and request-shape test present');
-  for (const left of [['no-request-shape-test'], ['not-selectable:compare']] as IntegrationGap[][]) {
+  for (const left of [['no-request-shape-test'], ['not-selectable:squad']] as IntegrationGap[][]) {
     const problems = completenessProblems(after(left));
     assert.equal(problems.length, 1, problems.join('\n'));
     assert.ok(problems[0].includes(`gemini:${FIXTURE}`) && problems[0].includes(left[0]), problems[0]);
@@ -124,8 +124,8 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.gemini_4_neon_has_zero_gaps', evid
   assert.ok(roster.some(r => r.provider === 'gemini' && r.model === NEON), 'Neon is on the Hub roster');
 });
 
-proves({ claim: 'v6884.gate_d', id: 'v6884.d1.compare_is_a_chat_surface', evidence: 'production-behavior', sourceRef: 'modelIntegration.CHAT_SURFACES' }, () => {
-  assert.deepEqual([...CHAT_SURFACES], ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare']);
+proves({ claim: 'v6884.gate_d', id: 'v6884.d1.the_chat_surfaces_are_the_five_live_ones', evidence: 'production-behavior', sourceRef: 'modelIntegration.CHAT_SURFACES' }, () => {
+  assert.deepEqual([...CHAT_SURFACES], ['interact', 'projects', 'roundtable', 'hub', 'squad']);
 });
 
 proves({ claim: 'v6884.gate_d', id: 'v6884.d1.acceptance_lines_are_bounded_and_end_on_the_test', evidence: 'production-behavior', sourceRef: 'modelIntegration.acceptanceLines' }, () => {
@@ -134,7 +134,8 @@ proves({ claim: 'v6884.gate_d', id: 'v6884.d1.acceptance_lines_are_bounded_and_e
   assert.match(lines.at(-1)!, new RegExp(`${COMPLETENESS_TEST.replace(/[.]/g, '\\.')}.*${FIXTURE}.*zero integration gaps`));
   const surfaceLines = lines.filter(l => /can be chosen in/.test(l));
   assert.equal(surfaceLines.length, 1, 'the surfaces are one line');
-  for (const word of ['Interact', 'Projects', 'Roundtable', 'the Hub', 'Squad', 'Compare']) assert.ok(surfaceLines[0].includes(word), `${word} in the surfaces line`);
+  for (const word of ['Interact', 'Projects', 'Roundtable', 'the Hub', 'Squad']) assert.ok(surfaceLines[0].includes(word), `${word} in the surfaces line`);
+  assert.ok(!surfaceLines[0].includes('Compare'), 'a retired surface is not asked for');
   assert.equal(lines.filter(l => l.includes(COMPLETENESS_TEST)).length, 1, 'the completeness line is there once');
   // more gaps than the limit: still at most 12, still ends on the test
   const many = Array.from({ length: 30 }, (_, i) => `name-rule-missing:src/f${i}.ts` as IntegrationGap);

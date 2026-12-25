@@ -128,9 +128,9 @@ try {
     assert.equal(rateAsOf('gemini', M, 'input', 3, '2026-12-01'), null);
   });
 
-  /* 6 ── selectable on all six surfaces through the roster authority */
-  proves({ claim: 'gemini.transport.interactions_default', id: 'v6886.neon_selectable_six_surfaces', evidence: 'production-behavior', sourceRef: 'hubRoster.modelSelectable' }, () => {
-    for (const s of ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare'] as const) assert.equal(modelSelectable('gemini', M, s as never), true, `${M} on ${s}`);
+  /* 6 ── selectable on all five surfaces through the roster authority */
+  proves({ claim: 'gemini.transport.interactions_default', id: 'v6886.neon_selectable_five_surfaces', evidence: 'production-behavior', sourceRef: 'hubRoster.modelSelectable' }, () => {
+    for (const s of ['interact', 'projects', 'roundtable', 'hub', 'squad'] as const) assert.equal(modelSelectable('gemini', M, s as never), true, `${M} on ${s}`);
   });
 } finally { globalThis.fetch = original; }
 

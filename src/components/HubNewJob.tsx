@@ -105,7 +105,7 @@ export function DraftStrip({ fallbackName, stages, onDiscard, discardScope, need
         {needsYou}
       </div>
       <div className="hnj-strip-life" data-zone="progress" data-job-progress>{stages}</div>
-      <div className="hnj-strip-actions" data-zone="actions">{onQuickBox && <Button variant="quiet" size="sm" data-quick-box title="Back to the “What do you want?” box. This draft is kept in the job list." onClick={() => { a?.keep?.(); onQuickBox(); }}>Quick box</Button>}<DraftHeaderActions onDiscard={onDiscard} discardScope={discardScope} /></div>
+      <div className="hnj-strip-actions" data-zone="actions">{onQuickBox && <Button variant="quiet" size="sm" data-quick-box title="Back to the “What do you want?” box, with this goal in it. This draft is kept in the job list." onClick={() => { a?.keep?.(); onQuickBox(); }}>Quick box</Button>}<DraftHeaderActions onDiscard={onDiscard} discardScope={discardScope} /></div>
     </Surface>
   );
 }

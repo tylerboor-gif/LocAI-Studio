@@ -18,3 +18,8 @@ export declare const DESKTOP_SECRET_PATTERNS: readonly RegExp[];
 export declare function desktopClipboardRefusal(text: unknown): 'card-number' | 'one-time-code' | 'secret' | null;
 export declare function desktopWebUrl(url: unknown): string | null;
 export declare function desktopLine(s: unknown): string;
+// v6.8.8.13 s1 (A2): LocAI's own page is never the tab he means.
+export declare const DESKTOP_WINDOWS_MAX: number;
+export declare const DESKTOP_OWN_TAB_REASON: 'locai-tab';
+export declare function desktopIsOwnTab(url: unknown, port?: string): boolean;
+export declare function desktopNextPage(lines: unknown, port?: string): { url: string; title: string } | null;

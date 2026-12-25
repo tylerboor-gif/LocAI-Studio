@@ -6,13 +6,13 @@ Built and checked on Linux. No provider was called by the builder; $0. No Swift 
 
 ## What was built, by session
 
-**Session 1** ([GATE_S1](GATE_S1.md); CI run 51275104420 on `75d31655` red on one test, then 51277293445 on `dce8d2ef` green): the New job page rebuilt to Ty's layout; Claude's thinking summary asked for on every adaptive model, and High effort on Opus 5.5 really sent; TIA's mind without the Hub engine; one review card per finished job; the "Needs Ty" list; four intake faults fixed.
+**Session 1** ([GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S1.md); CI run 51275104420 on `75d31655` red on one test, then 51277293445 on `dce8d2ef` green): the New job page rebuilt to Ty's layout; Claude's thinking summary asked for on every adaptive model, and High effort on Opus 5.5 really sent; TIA's mind without the Hub engine; one review card per finished job; the "Needs Ty" list; four intake faults fixed.
 
-**Session 2A** ([GATE_S2A](GATE_S2A.md); 51380400566 on `f77241a0` red on two tests, then 51385278016 on `e33b4425` green): the Branch menu, fast mode per exact model, Grok 4.7's effort, Gemini Decision 2 beside GPT-6 Luna, the Decision check, New models in columns.
+**Session 2A** ([GATE_S2A](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S2A.md); 51380400566 on `f77241a0` red on two tests, then 51385278016 on `e33b4425` green): the Branch menu, fast mode per exact model, Grok 4.7's effort, Gemini Decision 2 beside GPT-6 Luna, the Decision check, New models in columns.
 
-**Session 2B** ([GATE_S2B](GATE_S2B.md); 51406388672 on `bc113463` green): GPT-6.2 Fast mode and Grok 4.7 Priority, New models without the lag, facts read by TIA's free deep brain, Squad's party with Designer and Researcher, Test Bench › GitHub Actions.
+**Session 2B** ([GATE_S2B](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S2B.md); 51406388672 on `bc113463` green): GPT-6.2 Fast mode and Grok 4.7 Priority, New models without the lag, facts read by TIA's free deep brain, Squad's party with Designer and Researcher, Test Bench › GitHub Actions.
 
-**Session 3** ([GATE_S3](GATE_S3.md); 51434619204 on `0358db15` red on two tests, then 51437073961 on `c8a3c249` green): a new model's own pages read whole by Claude or Gemini on Ty's choice, one table per New models card, the Hub session chip, click to equip a seat, the live CI monitor, release workflows never started from LocAI.
+**Session 3** ([GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.12/docs/build-contract/v6.8.8.12/GATE_S3.md); 51434619204 on `0358db15` red on two tests, then 51437073961 on `c8a3c249` green): a new model's own pages read whole by Claude or Gemini on Ty's choice, one table per New models card, the Hub session chip, click to equip a seat, the live CI monitor, release workflows never started from LocAI.
 
 **Gate Z.0** (this close, below) and **Gate Z**: the version 6.8.8.12 in five places (`package.json`, `package-lock.json` twice, `APP_VERSION`, `DEVELOPMENT_RELEASE` and its release manifest); the native apps' own versions unchanged; the release entry; this report; BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION and RESUME.
 

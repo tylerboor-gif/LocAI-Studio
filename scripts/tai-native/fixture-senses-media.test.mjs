@@ -6,12 +6,20 @@ import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { createSensesTwins, FIXTURE_LIBRARY } from './fixture-senses.mjs';
-import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAY_PAGE_DEADLINE_MS, MEDIA_PLAYING_WAIT } from './media-limits.mjs';
+import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_FIRST_GRANT_LIMITS, MEDIA_APP_BUNDLES, MEDIA_PLAY_PAGE_DEADLINE_MS, MEDIA_PLAYING_WAIT, mediaPendingLine } from './media-limits.mjs';
 import { NATIVE_OPERATIONS } from './native-operations.mjs';
 
 const run = (twin, op, args = {}) => new Promise(resolve => twin.invoke({ op, args, finish: v => resolve({ ok: true, value: v }), fail: (code, message, cls) => resolve({ ok: false, code, message, cls }) }));
 const media = (...behave) => createSensesTwins({ behave: new Set(behave), now: () => Date.UTC(2031, 0, 6, 9) }).media;
 const HIT = FIXTURE_LIBRARY[0];
+/** A stand-in whose Music has answered once (one press), and only then does `behave` (v6.8.8.13 s1, A3: an app that has not
+ *  answered this build yet is macOS's question, not a hang). */
+const answered = async (...behave) => {
+  const set = new Set(), m = createSensesTwins({ behave: set, now: () => Date.UTC(2031, 0, 6, 9) }).media;
+  assert.equal((await run(m, 'control', { app: 'music', action: 'pause' })).ok, true);
+  for (const b of behave) set.add(b);
+  return m;
+};
 
 test('T2 a library hit plays: played true, found by its title and artist, the player state playing', async () => {
   const m = media();
@@ -45,7 +53,7 @@ test('T2 media-denied still refuses both operations as before', async () => {
 
 // v6.8.8.8 session 8 (X1): behave media-hangs: Music does not answer; the script is ended at the one bound and the search is opened.
 test('X1 media-hangs: a play is not played, searched and timedOut, its entry ended at the limit; a next play without the hang plays', async () => {
-  const m = media('media-hangs');
+  const m = await answered('media-hangs');
   const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
   assert.equal(r.ok, true); assert.equal(r.value.played, false); assert.equal(r.value.searched, true); assert.equal(r.value.timedOut, true);
   assert.equal(m.played.length, 1); assert.equal(m.played[0].played, false); assert.equal(m.played[0].endedAtMs, MEDIA_SCRIPT_LIMITS.deadlineMs);
@@ -54,11 +62,11 @@ test('X1 media-hangs: a play is not played, searched and timedOut, its entry end
   assert.equal(n.value.played, true); assert.equal(n.value.timedOut, undefined); assert.equal(fine.played[0].endedAtMs, undefined);
 });
 test('X1 media-hangs: a control play is not done and timedOut; pause, next and previous fail media-timeout and press nothing', async () => {
-  const m = media('media-hangs');
+  const m = await answered('media-hangs');
   const a = await run(m, 'control', { app: 'music', action: 'play' });
   assert.equal(a.ok, true); assert.equal(a.value.done, false); assert.equal(a.value.timedOut, true);
   for (const action of ['pause', 'next', 'previous']) { const c = await run(m, 'control', { app: 'music', action }); assert.equal(c.ok, false); assert.equal(c.code, 'media-timeout'); }
-  assert.deepEqual(m.pressed, []);
+  assert.deepEqual(m.pressed, [{ app: 'music', action: 'pause' }], 'nothing pressed while it hangs');
 });
 test('X1 media-hangs does not touch an app other than Music, or a denied refusal', async () => {
   const m = media('media-hangs');
@@ -151,7 +159,7 @@ test('F4 music-not-running: a named play plays and says how long the launch took
   assert.equal('launchedMs' in other.value, false, 'only Music is the not-running app');
 });
 test('F4 music-launch-hangs: not played, searched and timedOut, ended at the launch bound; Spotify and a next play without the hang are unaffected', async () => {
-  const m = media('music-launch-hangs');
+  const m = await answered('music-launch-hangs');
   const r = await run(m, 'play', { app: 'music', what: HIT.title, kind: 'song' });
   assert.equal(r.ok, true); assert.equal(r.value.played, false); assert.equal(r.value.searched, true); assert.equal(r.value.timedOut, true);
   assert.equal(m.played[0].played, false); assert.equal(m.played[0].launchEndedAtMs, MEDIA_LAUNCH_LIMITS.deadlineMs); assert.equal(m.played[0].endedAtMs, undefined, 'the launch ran out, not the play');
@@ -217,4 +225,47 @@ test('H4 the Swift wait sends play again every fifth read to the end of the wait
   assert.match(swift, /& tab & cs & tab & sent"\)/, 'the track answer returns sent as its 7th field'); assert.ok(swift.includes('& same & tab & \\"\\" & tab & sent'), 'and the playlist answer too');
   assert.match(swift, /func playOutcome\(_ parts: \[String\]\) -> \(playing: Bool, state: String, cloudStatus: String, sent: Int\)/);
   assert.equal((swift.match(/"playSent": o\.sent/g) ?? []).length, 2, 'both answers carry playSent');
+});
+
+/* v6.8.8.13 s1 (A3, rule 22): the stand-in's first ask of each app, as MediaModule.swift: budgets from media-limits.mjs mediaBudget,
+   which apps have answered from desktop-bridge.mjs desktopConfirmedAfter. */
+const NAMES = { music: 'Music', tv: 'TV', spotify: 'Spotify' };
+const press = (m, app, action = 'pause') => run(m, 'control', { app, action });
+const lastRead = (m) => m.automation.reads.at(-1);
+const FIRST = (app, launch = false) => ({ app, launch, first: true, eventSeconds: MEDIA_FIRST_GRANT_LIMITS.appleEventTimeoutSeconds, deadlineMs: MEDIA_FIRST_GRANT_LIMITS.deadlineMs });
+const NEXT = (app, launch = false) => { const l = launch ? MEDIA_LAUNCH_LIMITS : MEDIA_SCRIPT_LIMITS; return { app, launch, first: false, eventSeconds: l.appleEventTimeoutSeconds, deadlineMs: l.deadlineMs }; };
+
+for (const app of Object.keys(NAMES)) {
+  test(`A3 ${app}: first ask unanswered is AUTOMATION_PENDING, then answered, then the ordinary budget; a refusal starts it over`, async () => {
+    const behave = new Set(['media-automation-pending']), m = createSensesTwins({ behave }).media, bundle = MEDIA_APP_BUNDLES[app];
+    for (let i = 0; i < 2; i++) {
+      const r = await press(m, app);
+      assert.deepEqual([r.ok, r.code, r.cls, r.message], [false, 'AUTOMATION_PENDING', 'denied', mediaPendingLine(NAMES[app])]);
+      assert.deepEqual(lastRead(m), FIRST(app)); assert.deepEqual(m.automation.confirmed, []);
+    }
+    assert.deepEqual(m.pressed, [], 'nothing was pressed while macOS asked');
+    behave.delete('media-automation-pending');
+    assert.equal((await press(m, app)).ok, true); assert.deepEqual(lastRead(m), FIRST(app)); assert.deepEqual(m.automation.confirmed, [bundle]);
+    assert.equal((await press(m, app)).ok, true); assert.deepEqual(lastRead(m), NEXT(app));
+    for (const other of Object.keys(NAMES).filter(a => a !== app)) { await press(m, other); assert.deepEqual(lastRead(m), FIRST(other), `${app} answering says nothing of ${other}`); }
+    behave.add('media-denied');
+    assert.equal((await press(m, app)).code, 'permission'); assert.ok(!m.automation.confirmed.includes(bundle));
+    assert.equal(m.automation.confirmed.length, 2, 'the other two stay');
+    behave.delete('media-denied');
+    await press(m, app); assert.deepEqual(lastRead(m), FIRST(app), 'first again');
+  });
+}
+test('A3 a named play: a closed Music is started on the first budget and the play then on the ordinary one; an unanswered question is said, nothing played; Spotify sends no script', async () => {
+  const closed = media('music-not-running'), what = { app: 'music', what: HIT.title, kind: 'song' };
+  assert.equal((await run(closed, 'play', what)).value.played, true);
+  assert.deepEqual(closed.automation.reads, [FIRST('music', true), NEXT('music')]);
+  closed.automation.reads.length = 0; await run(closed, 'play', what);
+  assert.deepEqual(closed.automation.reads, [NEXT('music', true), NEXT('music')]);
+  for (const behave of [['media-automation-pending'], ['media-automation-pending', 'music-not-running'], ['music-launch-hangs'], ['media-hangs']]) {
+    const m = media(...behave), r = await run(m, 'play', what);
+    assert.deepEqual([r.code, r.message], ['AUTOMATION_PENDING', mediaPendingLine('Music')], behave.join());
+    assert.equal(m.automation.reads.length, 1, 'no second script'); assert.deepEqual(m.played, []);
+  }
+  const sp = media('media-automation-pending');
+  assert.equal((await run(sp, 'play', { app: 'spotify', what: HIT.title, kind: 'song' })).ok, true); assert.deepEqual(sp.automation.reads, []);
 });

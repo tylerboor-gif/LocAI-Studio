@@ -39,11 +39,11 @@ import type { Provider } from './modelCapabilities';
 export const XAI_CHAT_EXCLUDE: readonly string[] = ['grok-4.20-0309-non-reasoning'];
 
 export type ModelKind = 'text' | 'code' | 'image' | 'video' | 'audio';
-export type ModelSurface = 'hub' | 'squad' | 'interact' | 'projects' | 'roundtable' | 'compare' | 'code' | 'generate';
+export type ModelSurface = 'hub' | 'squad' | 'interact' | 'projects' | 'roundtable' | 'code' | 'generate';
 export type RosterStatus = 'selectable' | 'planned';
 
 /** The collaboration surfaces that share the text catalog (App `collaborationCatalogs`). */
-const COLLAB: ModelSurface[] = ['hub', 'squad', 'interact', 'projects', 'roundtable', 'compare'];
+const COLLAB: ModelSurface[] = ['hub', 'squad', 'interact', 'projects', 'roundtable'];
 
 export interface CatalogSource {
   /** Stable id; `registerLiveModels` uses it. */
@@ -60,14 +60,14 @@ export interface CatalogSource {
 type L = ReadonlyArray<{ id: string; label?: string }>;
 export const MODEL_CATALOG_SOURCES: readonly CatalogSource[] = [
   { id: 'xai-chat', provider: 'xai', kind: 'text', surfaces: COLLAB, status: 'selectable', declaredIn: 'types.ts CHAT_MODELS', list: () => CHAT_MODELS.filter(m => !XAI_CHAT_EXCLUDE.includes(m.id)) },
-  { id: 'xai-image', provider: 'xai', kind: 'image', surfaces: ['generate', 'compare'], status: 'selectable', declaredIn: 'types.ts IMAGE_MODELS', list: () => IMAGE_MODELS },
+  { id: 'xai-image', provider: 'xai', kind: 'image', surfaces: ['generate'], status: 'selectable', declaredIn: 'types.ts IMAGE_MODELS', list: () => IMAGE_MODELS },
   { id: 'xai-video', provider: 'xai', kind: 'video', surfaces: ['generate'], status: 'selectable', declaredIn: 'types.ts VIDEO_MODELS', list: () => VIDEO_MODELS },
   { id: 'openai-chat', provider: 'openai', kind: 'text', surfaces: COLLAB, status: 'selectable', declaredIn: 'openai.ts OPENAI_CHAT_FALLBACK', list: () => OPENAI_CHAT_FALLBACK },
   { id: 'openai-code', provider: 'openai', kind: 'code', surfaces: ['code'], status: 'selectable', declaredIn: 'openai.ts OPENAI_CODE_FALLBACK', list: () => OPENAI_CODE_FALLBACK },
-  { id: 'openai-image', provider: 'openai', kind: 'image', surfaces: ['generate', 'compare'], status: 'selectable', declaredIn: 'openai.ts OPENAI_IMAGE_FALLBACK', list: () => OPENAI_IMAGE_FALLBACK },
+  { id: 'openai-image', provider: 'openai', kind: 'image', surfaces: ['generate'], status: 'selectable', declaredIn: 'openai.ts OPENAI_IMAGE_FALLBACK', list: () => OPENAI_IMAGE_FALLBACK },
   { id: 'openai-hub-audio', provider: 'openai', kind: 'audio', surfaces: ['hub', 'squad'], status: 'selectable', declaredIn: 'audioWorker.ts HUB_ONLY_MODELS', list: () => HUB_ONLY_MODELS.map(m => ({ id: m.id, label: m.label })) },
   { id: 'gemini-chat', provider: 'gemini', kind: 'text', surfaces: COLLAB, status: 'selectable', declaredIn: 'gemini.ts FALLBACK_CHAT', list: () => GEMINI_FALLBACK_CHAT },
-  { id: 'gemini-image', provider: 'gemini', kind: 'image', surfaces: ['generate', 'compare'], status: 'selectable', declaredIn: 'gemini.ts FALLBACK_IMAGE', list: () => GEMINI_FALLBACK_IMAGE },
+  { id: 'gemini-image', provider: 'gemini', kind: 'image', surfaces: ['generate'], status: 'selectable', declaredIn: 'gemini.ts FALLBACK_IMAGE', list: () => GEMINI_FALLBACK_IMAGE },
   { id: 'gemini-omni', provider: 'gemini', kind: 'video', surfaces: ['generate'], status: 'selectable', declaredIn: 'geminiProfiles.ts GEMINI_CURATED_PROFILES', list: () => GEMINI_CURATED_PROFILES.filter(p => p.id === 'gemini-omni-1.1-flash') },
   { id: 'gemini-video', provider: 'gemini', kind: 'video', surfaces: ['generate'], status: 'selectable', declaredIn: 'gemini.ts FALLBACK_VIDEO', list: () => GEMINI_FALLBACK_VIDEO },
   { id: 'anthropic-chat', provider: 'anthropic', kind: 'text', surfaces: COLLAB, status: 'selectable', declaredIn: 'anthropic.ts FALLBACK_CLAUDE_CHAT', list: () => FALLBACK_CLAUDE_CHAT },

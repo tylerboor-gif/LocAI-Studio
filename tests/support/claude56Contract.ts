@@ -97,7 +97,7 @@ export async function proveClaude56(m: Claude56) {
   proves({ claim, id: ID('zero_integration_gaps_and_selectable_everywhere'), evidence: 'production-behavior', sourceRef: 'modelIntegration.integrationGaps, hubRoster.modelSelectable' }, () => {
     assert.deepEqual(integrationGaps('anthropic', m.id, NOW), []);
     assert.equal(INTEGRATION_GRANDFATHER[`anthropic:${m.id}`], undefined, 'not grandfathered');
-    for (const surface of ['interact', 'projects', 'roundtable', 'hub', 'squad', 'compare'] as const) assert.equal(modelSelectable('anthropic', m.id, surface), true, surface);
+    for (const surface of ['interact', 'projects', 'roundtable', 'hub', 'squad'] as const) assert.equal(modelSelectable('anthropic', m.id, surface), true, surface);
   });
 
   proves({ claim, id: ID('offered_by_tia_ahead_of_older_claude_models'), evidence: 'production-behavior', sourceRef: 'tai/brains/paidChoice paidModels, paidToolOffers' }, () => {

@@ -2,7 +2,7 @@
 // Shown under TIA's brain list only while the "Apple + Paid Cloud" card is selected, as each other brain shows its
 // parameters (TaiModelSettings). Selecting the card is the choice; there is no "Answers deep turns" toggle any more. The
 // provider (Claude or Gemini, never mixed); his pinned models as pills and every other one in a sheet (v6.8.8.11 s5, Gate B:
-// TaiPaidModelPicker.tsx); Hydrogen for Gemini and Sonnet 5.5 for Claude to start with; the
+// TaiPaidModelPicker.tsx); Hydrogen for Gemini and Sonnet 5.6 for Claude to start with; the
 // model's thinking or effort levels and output from its record; its own tools from its record, as toggles, all off.
 // The choice is for this run of LocAI only (brains/paidChoice.ts). Pills and toggles; no dropdown.
 import { FastModeControl } from './FastModeControl';

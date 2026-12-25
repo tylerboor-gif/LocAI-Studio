@@ -1,9 +1,11 @@
 import {assertLocalExecutionAllowed,beginLocalExecution} from './heal/remote-lane.mjs';
 import { ingressDecision, benchInputPath } from './launcher-boundary.mjs';
 import { createRemoteTai, remoteDirFor, REMOTE_PORT } from './remote/remote-tai.mjs';
+import { createTiaLink } from './remote/tia-link.mjs';
+import { CLOUD_PREFS_KEY, readCloudRecord } from './zero-egress.mjs';
 import { createTriggers, triggersDirFor } from './tai-store/triggers.mjs';
 import { classifyVolume, createShelf, shelfDirFor } from './tai-store/shelf.mjs';
-import { readBoundedJson } from './locai-local-services.mjs';
+import { guardRequest, readBoundedJson } from './locai-local-services.mjs';
 import {createRemoteCoordinator} from './heal/remote-coordinator.mjs';
 import {createPublisher} from './github/publisher.mjs';
 import {createGitHubMutations} from './github/mutations.mjs';
@@ -12,6 +14,7 @@ import {createGitHubService,createCommitReader} from './github/service.mjs';
 import {createKeychainStore} from './github/credentials.mjs';
 import {createGitHubRoutes} from './github/routes.mjs';
 import { repoSourceRequest } from './repo-source-route.mjs';
+import { SELF_READ_DIRS, SELF_ROOT_FILES, SKIP_DIR, READ_EXT, readable, repoRel, repoReadRoute } from './repo-reads.mjs';
 // ── npm run dev ──────────────────────────────────────────────────────────────
 // Starts ONE local backend and then Vite. This is now the default launch.
 //
@@ -33,7 +36,7 @@ import { repoSourceRequest } from './repo-source-route.mjs';
 // No new dependencies: node's own child_process and http do all of this.
 
 import { spawn } from 'node:child_process';
-import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, unlinkSync } from 'node:fs';
+import { existsSync, lstatSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSync, unlinkSync } from 'node:fs';
 import { listBenchRunManifests } from './bench-history.mjs';
 import { listRepo, buildRepoIndex, searchRepo, readRepo, REPO_INTEL_OPERATIONS } from './repo-intel.mjs';
 /* The repository index is rebuilt at most every 30 s (or on explicit refresh), so
@@ -43,7 +46,7 @@ function repoIndex(refresh = false) {
   if (refresh || !REPO_INDEX || Date.now() - REPO_INDEX.indexedAt > 30_000) REPO_INDEX = buildRepoIndex(process.cwd());
   return REPO_INDEX;
 }
-import { createHash } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { homedir } from 'node:os';
 import { join, resolve, relative, dirname, sep } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -57,7 +60,7 @@ import {
 } from './job-workspace.mjs';
 import * as heal from './heal/session.mjs';
 import { listBranches } from './github/gitCopy.mjs';
-import { refreshIndex, loadIndex, saveIndex, searchIndex, indexSummary } from './heal/repoIndex.mjs';
+import { refreshIndex, loadIndex, saveIndex } from './heal/repoIndex.mjs';
 import { acquireApprovedDependency, acquireNpmPackage } from './dependency-acquire.mjs';
 
 const PORT = 7860;              // Forge / A1111
@@ -266,6 +269,7 @@ function startVite() {
 }
 
 function shutdown() {
+  tiaLink?.shutdown();
   localServices?.shutdown();
   if (backend && !backend.killed) {
     console.log(dim('\n[backend] stopping…'));
@@ -302,6 +306,7 @@ import { nativePreflight } from './native-preflight.mjs';
 // v6.8.6.3 Gate D0: tests start the REAL launcher on another loopback port, without Vite (the security contract runs
 // against this process, not a copy). Never set in normal use; the Vite proxy targets 8890.
 const LAUNCHER_PORT = 8890;
+const PACKAGE_VERSION = (() => { try { return String(JSON.parse(readFileSync(join(SELF_ROOT, 'package.json'), 'utf8')).version); } catch { return '0'; } })();
 const LISTEN_PORT = /^\d{4,5}$/.test(process.env.LOCAI_LAUNCHER_TEST_PORT ?? '') ? Number(process.env.LOCAI_LAUNCHER_TEST_PORT) : LAUNCHER_PORT;
 
 async function startForge() {
@@ -384,15 +389,10 @@ async function startForge() {
    so plainly where it does not. */
 const SELF_ROOT = resolve(process.cwd());
 const ROOTS_FILE = join(SELF_ROOT, '.hub-roots.json');
-const READ_DIRS = ['src', 'server', 'docs', 'scripts'];
-const ROOT_FILES = ['package.json', 'tsconfig.json', 'tsconfig.app.json', 'tsconfig.node.json', 'vite.config.ts', 'index.html', 'README.md', 'eslint.config.js'];
 const NEVER_WRITE = [/^src\/utils\/writeGuard\.ts$/, /^src\/utils\/toolApproval\.ts$/, /^src\/utils\/toolBridge\.ts$/, /^src\/utils\/hub\.ts$/, /^vite\.config\.ts$/, /^scripts\/dev-local\.mjs$/, /^server\//, /^package(-lock)?\.json$/, /\.env/];
-const SKIP_DIR = new Set(['node_modules', 'dist', '.git', '.hub-backups']);
 
-/* One list of readable/writable extensions, here and mirrored in the UI copy.
-   A binary this cannot turn into text is refused by name rather than handed to
-   a model as mojibake. */
-const READ_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|scss|html|json|md|txt|yml|yaml|toml|sh|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sql|vue|svelte|env|lock)$/i;
+/* What may be read, and how a path is judged, is scripts/repo-reads.mjs. A binary cannot be turned into text here, so it is
+   refused by name rather than handed to a model as mojibake. */
 const WRITE_EXT = /\.(ts|tsx|js|jsx|mjs|cjs|css|scss|html|json|md|txt|yml|yaml|toml|sh|py|rb|go|rs|java|kt|swift|c|h|cpp|hpp|cs|php|sql|vue|svelte)$/i;
 
 /* v6.6.6.1 — LocAI's own registered repository root is the canonical entrance
@@ -419,22 +419,6 @@ function saveRoots() {
 }
 const rootById = (id) => roots.find(r => r.id === (id || 'self')) ?? null;
 
-function repoRel(root, p) {
-  const abs = resolve(root.path, String(p || '').replace(/^\/+/, ''));
-  const rel = relative(root.path, abs).split(sep).join('/');
-  // `..` anywhere means the path climbed out of the root — including via a
-  // symlink target, which resolve() has already followed.
-  if (!rel || rel.startsWith('..')) return null;
-  return rel;
-}
-function readable(root, rel) {
-  if (root.self) return READ_DIRS.some(d => rel === d || rel.startsWith(d + '/')) || ROOT_FILES.includes(rel);
-  // A root the user chose deliberately is readable in full, minus the noise
-  // directories and dotfiles.
-  const parts = rel.split('/');
-  if (parts.some(x => SKIP_DIR.has(x) || x.startsWith('.'))) return false;
-  return true;
-}
 function writable(root, rel) {
   if (!root.writable) return `in a read-only root ("${root.label}"). Turn writing on for this root in the Repository panel if you mean it`;
   if (!readable(root, rel)) return root.self
@@ -451,7 +435,9 @@ function walk(root, dir, out, depth = 0) {
   for (const name of names) {
     if (SKIP_DIR.has(name) || name.startsWith('.')) continue;
     const abs = join(dir, name);
-    let st; try { st = statSync(abs); } catch { continue; }
+    // LocAI's own folder is walked without following links, as its index is (heal/common.mjs walkFiles).
+    let st; try { st = root.self ? lstatSync(abs) : statSync(abs); } catch { continue; }
+    if (st.isSymbolicLink()) continue;
     if (st.isDirectory()) walk(root, abs, out, depth + 1);
     else out.push({ rel: relative(root.path, abs).split(sep).join('/'), size: st.size });
   }
@@ -462,8 +448,8 @@ function repoFiles(root, dirRel) {
     const abs = resolve(root.path, dirRel);
     if (existsSync(abs)) walk(root, abs, out);
   } else if (root.self) {
-    for (const d of READ_DIRS) { const abs = join(root.path, d); if (existsSync(abs)) walk(root, abs, out); }
-    for (const f of ROOT_FILES) { const abs = join(root.path, f); if (existsSync(abs)) out.push({ rel: f, size: statSync(abs).size }); }
+    for (const d of SELF_READ_DIRS) { const abs = join(root.path, d); if (existsSync(abs)) walk(root, abs, out); }
+    for (const f of SELF_ROOT_FILES) { const abs = join(root.path, f); if (existsSync(abs)) out.push({ rel: f, size: statSync(abs).size }); }
   } else {
     walk(root, root.path, out);
   }
@@ -757,39 +743,7 @@ async function repoRoute(url, req, json) {
     }
     return json(200, { text: hits.length ? hits.join('\n') + (hits.length >= 200 ? '\n(capped at 200 hits — narrow the query)' : '') : 'no hits', count: hits.length });
   }
-  if (sub === 'index-search') {
-    const q = url.searchParams.get('q') || '';
-    if (!q) return json(400, { error: 'q required' });
-    const { index, stats } = preparedIndex(root);
-    const { hits } = searchIndex(index, q, { limit: Math.min(20, Number(url.searchParams.get('limit')) || 8) });
-    return json(200, { hits, stats, root: root.id });
-  }
-  if (sub === 'index-summary') {
-    const { index, stats } = preparedIndex(root);
-    let pkg = null;
-    try { pkg = JSON.parse(readFileSync(join(root.path, 'package.json'), 'utf8')); } catch { /* none */ }
-    return json(200, { ...indexSummary(index, pkg), stats, root: root.id, label: root.label });
-  }
-  if (sub === 'read') {
-    const rel = repoRel(root, url.searchParams.get('path') || '');
-    if (rel === null || !readable(root, rel)) return json(403, { error: 'outside the allowlist' });
-    if (!READ_EXT.test(rel)) return json(415, { error: `${rel} is not a text file this app reads` });
-    const abs = join(root.path, rel);
-    if (!existsSync(abs) || statSync(abs).isDirectory()) return json(404, { error: `${rel} not found` });
-    if (url.searchParams.get('raw') === '1') return json(200, { text: readFileSync(abs, 'utf8') });
-    const from = Math.max(1, Number(url.searchParams.get('from')) || 1);
-    const to = Number(url.searchParams.get('to')) || 0;
-    const lines = readFileSync(abs, 'utf8').split('\n');
-    const slice = lines.slice(from - 1, to > 0 ? to : Math.min(lines.length, from - 1 + 400));
-    const text = slice.map((l, i) => `${String(from + i).padStart(5)}\t${l}`).join('\n');
-    const shownTo = from - 1 + slice.length;
-    return json(200, {
-      text: text + (shownTo < lines.length
-        ? `\n… lines ${from}–${shownTo} of ${lines.length}. Continue with repo_read({ path: "${rel}", from: ${shownTo + 1} }).`
-        : ''),
-      lines: lines.length,
-    });
-  }
+  { const r = repoReadRoute(sub, (name) => url.searchParams.get(name), root, () => preparedIndex(root)); if (r) return json(r.code, r.body); }
   if (sub === 'can-write') {
     const rel = repoRel(root, url.searchParams.get('path') || '');
     if (rel === null) return json(403, { error: 'outside the repository' });
@@ -894,7 +848,7 @@ async function repoRoute(url, req, json) {
   return json(404, { error: 'unknown repo route' });
 }
 
-let localServices = null, remoteTai = null, triggers = null, shelf = null;
+let localServices = null, remoteTai = null, triggers = null, shelf = null, tiaLink = null;
 function startLauncher() {
   const githubCredentials=createKeychainStore();
   const githubService=createGitHubService({credentialStore:githubCredentials,workflowsDir:join(SELF_ROOT,'.github','workflows')});
@@ -902,7 +856,7 @@ function startLauncher() {
   githubPublisher=createPublisher({service:githubService,ownerPresence:review=>githubCredentials.approvePublish(review),localExecutionActive:()=>heal.localExecutionActive(),laneOf(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);const lane=ws&&heal.remoteLaneOf(ws.dir);return lane?.lane==='remote-verified'||lane?.lane==='ci-verified'?lane.lane:null;},journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
   const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote,commits:createCommitReader({repoRoot:SELF_ROOT})});
-  localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, log: (m) => console.log(dim(m)) });
+  localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, port: LISTEN_PORT, log: (m) => console.log(dim(m)) });
   // v6.8.6.3 Stage 3 Gate G — TAI's triggers (durable records, schedule, missed runs, quiet hours, pending approvals).
   triggers = createTriggers({ dir: process.env.LOCAI_TAI_TRIGGERS_DIR_FOR_TESTS || triggersDirFor(SELF_ROOT), log: (m) => console.log(dim(m)) });
   // v6.8.6.5 Gate 6 — the Shelf: Ty's chosen folders, preview, scan and contained reads (no indexing or network here).
@@ -911,7 +865,17 @@ function startLauncher() {
   shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)),
     volumeCheck: (real) => classifyVolume(real, { senses: process.platform === 'darwin' ? sensesVolume : null }) });
   // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
-  remoteTai = createRemoteTai({ triggers, dir: process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
+  // v6.8.8.13 s4 (Gate A) — TIA Link: the one live line to her, for this Mac's windows (here, /tai/link/v1) and paired phones (8891, /link/v1).
+  const remoteDir = process.env.LOCAI_TAI_REMOTE_DIR_FOR_TESTS || remoteDirFor(SELF_ROOT), egress = () => localServices.egressWhy();
+  tiaLink = createTiaLink({ dir: remoteDir, version: PACKAGE_VERSION, log: (m) => console.log(dim(m)), egress, home: localServices.home.link,
+    guard: (req) => { const g = ingressDecision(req, { port: LISTEN_PORT }); return g.ok ? guardRequest(req) : g; },
+    setZeroEgress: async () => { const tai = await localServices.taiReady, r = readCloudRecord(tai.prefs()[CLOUD_PREFS_KEY]); tai.setPref(CLOUD_PREFS_KEY, JSON.stringify({ ...(r.state === 'ok' ? r.value : {}), zeroEgress: true })); },
+    invokeVoice: async (op, args) => { const tai = await localServices.taiReady; await tai.native.ready('voice'); return (await tai.native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: op === 'remoteAudioStart' ? 15_000 : 5000 })).result; },
+    shelf: { folders: () => shelf.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => shelf.scan(id), read: (id, rel) => shelf.read(id, rel) },
+    activity: async ({ kind, name, device }) => { const tai = await localServices.taiReady; tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: `link.${kind}.open`, title: kind === 'run' ? 'Showed a finished result on your phone' : 'Opened a file on your phone', method: 'tia-link', effect: 'send', status: 'ran', reason: '', why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); } });
+  localServices.home.onLink(({ type, body, ended }) => (ended ? tiaLink.homeEnded() : tiaLink.fromHome(type, body)));
+  void localServices.taiReady.then((tai) => tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value))).catch(() => undefined);
+  remoteTai = createRemoteTai({ triggers, link: tiaLink, egress, dir: remoteDir, port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
     activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
   // v6.8.8.2 Gate A: Apple's private cloud through macOS 27's own `fm serve`, supervised while LocAI runs (LOCAI_PCC_SERVE=off
   // leaves it alone). On a Mac without `fm` it reports "missing" and the "TAI Cloud" shortcut lane stays as it was.
@@ -920,10 +884,10 @@ function startLauncher() {
     .then(tai => nativePreflight({ selfRoot: SELF_ROOT, build: () => tai.native.build(), log: m => console.log(dim(m)) }))
     .catch(e => console.error('Native startup build failed:', e.message));
   else console.log(dim('Native macOS compilation unsupported here; not executed.'));
-  const server = createServer(async (req, res) => {
+  const answer = async (req, res) => {
     res.setHeader('Content-Type', 'application/json');
-    const url = new URL(req.url || '/', 'http://127.0.0.1');
     const json = (code, body) => { res.statusCode = code; res.end(JSON.stringify(body)); };
+    let url; try { url = new URL(req.url || '/', 'http://127.0.0.1'); } catch { return json(400, { error: 'Bad request.' }); }
     // v6.8.6.3 Stage 2 Gate D0 (audit A02): one ingress boundary before EVERY route (scripts/launcher-boundary.mjs).
     const gate = ingressDecision(req, { port: LISTEN_PORT });
     if (!gate.ok) return json(gate.code, { error: gate.error, boundary: gate.reason });
@@ -931,6 +895,7 @@ function startLauncher() {
     if (url.pathname === '/status') {
       return json(200, { comfy: await pingComfyPort(), forge: await ping(), launching: !!backend, repo: true });
     }
+    if (tiaLink.handleLocal(url, req, json)) return;   // v6.8.8.13 s4: TIA Link's ticket, status and composer contract
     if (await remoteTai.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Gate D: owner controls + the Mac relay
     if (await triggers.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.3 Stage 3 Gate G: triggers + their runner
     if (await shelf.handleLocal(url, req, json, readBoundedJson)) return;   // v6.8.6.5 Gate 6: the Shelf
@@ -1157,9 +1122,15 @@ function startLauncher() {
       return json(200, { ok: true });
     }
     json(404, { error: 'unknown' });
-  });
+  };
+  /* v6.8.8.13 s4. Cause: a request whose address cannot be read (`GET //`) threw before any check of who asked, and one unanswered throw ends the
+     launcher, so an image tag on any web page could end it. One request that goes wrong is answered as that, and only that. */
+  const server = createServer((req, res) => { answer(req, res).catch((e) => { console.error('[launcher] a request failed:', e?.message ?? e); try { if (!res.headersSent) res.statusCode = 500; res.end(JSON.stringify({ error: 'The launcher could not do that.' })); } catch { /* gone */ } }); });
+  server.on('upgrade', (req, socket, head) => { try { tiaLink.handleLocalUpgrade(req, socket, head); } catch (e) { console.error('TIA Link opening failed:', e?.message ?? e); socket.destroy(); } });   // v6.8.8.13 s4: the only WebSocket here
   server.listen(LISTEN_PORT, '127.0.0.1', () => {
     console.log(dim(`[launcher] listening on 127.0.0.1:${LISTEN_PORT} — local backends are available on demand`));
+    // v6.8.8.13 s3 (Gate A2): TIA Home starts here once no LocAI window has TIA. A test's own launcher starts it only when it says so.
+    if (!process.env.LOCAI_LAUNCHER_TEST_PORT || envValue('LOCAI_TAI_HOME') === 'on') localServices.home.watch();
   });
 }
 

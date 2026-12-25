@@ -94,7 +94,7 @@ await provesAsync({ ...C, id: 'v68812.s3.nm.one_strip_in_the_order_of_the_work',
     await until(() => attr(card(r), 'data-tia-packet-read-by').length === 1, 'the reader answered');
     assert.equal(requests.length, 1, 'one paid request');
     assert.equal(spent.length, 1, 'onFactSpend is the request\'s own cost'); assert.equal(spent[0]![1], 'anthropic'); assert.ok(spent[0]![0]! > 0);
-    assert.match(textOf(attr(card(r), 'data-tia-packet-read-by')[0]!), /^Read by Claude Sonnet 5\.5 · \$0\.\d+$/);
+    assert.match(textOf(attr(card(r), 'data-tia-packet-read-by')[0]!), /^Read by Claude Sonnet 5\.6 · \$0\.\d+$/);
 
     assert.deepEqual(order(r), ['data-tia-packet-ask', 'data-nm-reader', 'data-tia-packet-confirm', 'data-nm-check-run', 'data-nm-ready']);
     assert.deepEqual(primaries(r), ['confirm'], 'prices wait for him');

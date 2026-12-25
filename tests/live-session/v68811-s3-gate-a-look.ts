@@ -8,7 +8,7 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
-import { turnToolsFor, toolRuleFor, TOOL_ACT, LOOK_TOOLS, LOOK_CAMERA_TOOL, LOOK_SCREEN_TOOL, LOOK_RULE_LINE, DESKTOP_RULE_LINE, TURN_TOOLS_RULE, W1_RULE_LINE, TOOLS_PERSONA_LINE, DOCUMENT_TOOL, desktopContextTool } from '../../src/utils/tai/turn/tools';
+import { turnToolsFor, toolRuleFor, TOOL_ACT, LOOK_TOOLS, LOOK_CAMERA_TOOL, LOOK_SCREEN_TOOL, LOOK_RULE_LINE, DESKTOP_RULE_LINE, TURN_TOOLS_RULE, W1_RULE_LINE, TOOLS_PERSONA_LINE, DOCUMENT_TOOL, desktopContextTool, LOCAI_CODE_TOOL } from '../../src/utils/tai/turn/tools';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
 import { createTaiController } from '../../src/utils/tai/host';
@@ -60,10 +60,10 @@ proves({ ...C, id: 'v68811.s3.a1.the_rule_carries_the_look_line_only_while_a_loo
 
 const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-up scene number ${i}`, approval: 'ask' as const }));
 const longest = () => (['short', 'full'] as const).map(list => turnToolsFor(list, { shortcuts: twenty, errandQuestion: 'W'.repeat(300), screen: true,
-  extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...governorAdviceTools(true), ...LOOK_TOOLS] }));
+  extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...governorAdviceTools(true), ...LOOK_TOOLS, /* v6.8.8.13 s5 (Gate A, rule 19) */ LOCAI_CODE_TOOL] }));
 proves({ ...C, id: 'v68811.s3.a1.the_longest_short_and_full_lists_with_both_looks_fit_the_private_clouds_bound', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {
   for (const tools of longest()) {
-    assert.deepEqual(looksIn(tools), BOTH); for (const n of ['document', 'desktop_context', 'model_advice', 'answer_errand', 'run_shortcut']) assert.ok(names(tools).includes(n), n);
+    assert.deepEqual(looksIn(tools), BOTH); for (const n of ['document', 'desktop_context', 'model_advice', 'answer_errand', 'run_shortcut', 'locai_code']) assert.ok(names(tools).includes(n), n);
     assert.ok(tools.length <= MAX_TOOLS, `${tools.length} tools of at most ${MAX_TOOLS}`);
     assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS, `${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
   }

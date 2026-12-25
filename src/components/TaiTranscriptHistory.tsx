@@ -13,7 +13,7 @@ import {TRANSPORT_LABEL} from '../utils/tai/host';
 import {isLocalName} from '../utils/tai/brains/deepBrainNames';
 import {TaiVisionInspect} from './TaiVisionEvidence';
 import {SourcePills} from './tai/TaiConversation';
-import {brainList,localBrainId,paidBrainId,APPLE_ID,PCC_ID,CLOUD_PRO_ID,GROK_ID,GEMINI_LIVE_ID} from '../utils/tai/brains/brainList';
+import {brainList,localBrainId,paidBrainId,APPLE_ID,PCC_ID,CLOUD_PRO_ID,GROK_ID,GEMINI_LIVE_ID,OPENAI_LIVE_ID} from '../utils/tai/brains/brainList';
 import {paidModels,paidChoice} from '../utils/tai/brains/paidChoice';
 import {LOCAL_MODEL_PROFILES,nameOf} from '../utils/tai/localModels';
 import {BrainChips,brainHue,ALL_BRAINS} from './insights/BrainRows';
@@ -22,7 +22,7 @@ import {BrainChips,brainHue,ALL_BRAINS} from './insights/BrainRows';
 export const conversationLabel=(e:{brains?:string[];mode:string})=>e.brains?.length?e.brains.join(' and '):e.mode==='qwen-apple'?'TIA':TRANSPORT_LABEL[e.mode as TaiSessionMode]??e.mode;
 /** v6.8.8.9 s9 (B1, B3): a conversation's brain name (conversationBrains.ts brainOfTurn, deepBrainNames.ts whoReadLabel) as
  *  the one list's brain id (brains/brainList.ts); null for a name no brain of the list carries ("A cloud model"). Pure. */
-const FIXED_BRAIN_IDS:Readonly<Record<string,string>>={'Apple on device':APPLE_ID,'Apple on this Mac':APPLE_ID,'Private cloud':PCC_ID,'Cloud Pro':CLOUD_PRO_ID,'Grok Realtime':GROK_ID,'Gemini Live':GEMINI_LIVE_ID};
+const FIXED_BRAIN_IDS:Readonly<Record<string,string>>={'Apple on device':APPLE_ID,'Apple on this Mac':APPLE_ID,'Private cloud':PCC_ID,'Cloud Pro':CLOUD_PRO_ID,'Grok Realtime':GROK_ID,'Gemini Live':GEMINI_LIVE_ID,'GPT Live':OPENAI_LIVE_ID};
 export function brainIdOfName(name:string|null|undefined):string|null{
   if(!name)return null;
   const read=/^(.+) read it; LocAI did it$/.exec(name);if(read)return brainIdOfName(read[1]);
@@ -125,6 +125,7 @@ function answeredByPhrase(t:TaiTurnV1):string{
   const cloud=t.route?.cloud;
   if(t.route?.answeredBy==='cloud'&&cloud?.state==='answered')return `answered by ${cloud.destination?CLOUD_DESTINATION_COPY[cloud.destination]:cloud.shortcut??'a cloud model'}`;
   if(t.source==='gemini-live')return `answered by ${t.model?.resolved??t.model?.requested??'Gemini Live'}`;
+  if(t.source==='openai-live')return `answered by ${t.model?.resolved??t.model?.requested??'GPT Live'}`;
   // v6.8.8.3 Gate C: the deep seat by the brain that sat in it (never "Qwen" on a private-cloud turn).
   if(t.route?.answeredBy==='qwen'||t.route?.answeredBy==='apple-then-qwen'){const b=brainOfTurn(t);return b?`answered by ${b==='Private cloud'?'Apple\u2019s private cloud':b==='Apple on device'?apple:b}`:'';}
   if(t.source==='qwen-local')return 'answered by Qwen';

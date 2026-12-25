@@ -78,5 +78,23 @@ export function desktopWebUrl(url) {
   if (u.length > 2000 || !/^https?:\/\/[^\s]+$/i.test(u)) return null;
   return u;
 }
+/* v6.8.8.13 s1 (A2). Cause: he talks to her in LocAI, so Chrome's front tab was often LocAI's own page, and "summarize this page"
+   was answered with LocAI. Its own page is never the answer: in Chrome the next window's page is, front to back, incognito
+   windows left out; with none, `reason: DESKTOP_OWN_TAB_REASON` and no address. */
+/** At most this many windows are looked through for the page behind LocAI's own. */
+export const DESKTOP_WINDOWS_MAX = 20;
+export const DESKTOP_OWN_TAB_REASON = 'locai-tab';
+/** Whether an address is LocAI's own page: this Mac by its loopback names, on the port LocAI is open at (`port`, from the page that
+ *  asks; '' when nobody says, and then any port). Another page of his own on this Mac is a page like any other. Pure. */
+export const desktopIsOwnTab = (url, port = '') => new RegExp(`^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])${/^\d+$/.test(port) ? `:${port}` : '(?::\\d+)?'}(?:[/?#]|$)`, 'i').test(String(url ?? '').trim());
+/** The first real web page of the windows' active tabs (an address, a tab character and a title a line, front to back), LocAI's
+ *  own passed over; null when there is none. Pure. */
+export function desktopNextPage(lines, port = '') {
+  for (const line of String(lines ?? '').split('\n')) {
+    const [address, ...title] = line.split('\t'), url = desktopWebUrl(address);
+    if (url && !desktopIsOwnTab(url, port)) return { url, title: desktopLine(title.join(' ')) };
+  }
+  return null;
+}
 /** One line, at most DESKTOP_NAME_MAX_CHARS characters. Pure. */
 export const desktopLine = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, DESKTOP_NAME_MAX_CHARS);

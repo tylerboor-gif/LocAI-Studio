@@ -217,12 +217,12 @@ provesStatic(meta('no_key_or_mouse_event_api_in_handsfront_or_handsexecutor', 'H
 });
 provesStatic(meta('mediamodule_play_runs_ready_before_the_play_script_and_the_page_deadline_is_the_one_constant', 'MediaModule.swift play, mediaControl; mac/commands.ts'), () => {
   const ready = at(mediaSwift, 'private func ready(');
-  const named = at(mediaSwift, 'ready(call, app: app, { search(true) })', ready), script = at(mediaSwift, 'self.run(call, musicPlayScript(term: term, kind: kind, waitSeconds: waitSeconds))', named);
+  const named = at(mediaSwift, 'ready(call, app: app, { search(true) })', ready), script = at(mediaSwift, 'self.run(call, app: app, { musicPlayScript(term: term, kind: kind, seconds: $0, waitSeconds: waitSeconds) })', named);
   assert.ok(named < script, 'SOURCE ONLY: the named play runs ready( before musicPlayScript');
-  assert.equal(countOf(mediaSwift, 'self.run(call, musicPlayScript('), 1, 'SOURCE ONLY: the play script is run from one place, after ready');
+  assert.equal(countOf(mediaSwift, 'self.run(call, app: app, { musicPlayScript('), 1, 'SOURCE ONLY: the play script is run from one place, after ready');
   assert.match(mediaSwift, /if action == "play" \{ ready\(call, app: app,/, 'SOURCE ONLY: the control\'s play runs ready( first');
   assert.match(mediaSwift.slice(ready, ready + 1800), /handsRunningApps\(\)\.contains \{ \$0\.target\.bundleId == bundle \}[\s\S]*if up \{ then\(-1\); return \}/, 'SOURCE ONLY: an app already running is not launched');
-  assert.match(commandsTs, /import \{ MEDIA_PLAY_PAGE_DEADLINE_MS \} from '[^']*scripts\/tai-native\/media-limits\.mjs'/);
+  assert.match(commandsTs, /import \{[^}]*\bMEDIA_PLAY_PAGE_DEADLINE_MS\b[^}]*\} from '[^']*scripts\/tai-native\/media-limits\.mjs'/);
   assert.match(commandsTs, /'senses', 'media', 'play'[^\n]*deadlineMs: MEDIA_PLAY_PAGE_DEADLINE_MS/, 'SOURCE ONLY: the page\'s play deadline is MEDIA_PLAY_PAGE_DEADLINE_MS');
   assert.ok(!/deadlineMs: (20000|20_000)/.test(commandsTs));
 });

@@ -85,7 +85,7 @@ export function slowStage(segs: StageSegment[], firstWordsWord: string): StageSe
 export const seconds = (ms: number | null) => (ms == null ? 'not recorded' : ms < 1000 ? `${Math.max(0, Math.round(ms))} ms` : `${(ms / 1000).toFixed(1)} s`);
 
 /** v6.8.8.4 A5: the hybrid follows its deep seat: "Qwen with Apple's help" only while Qwen sits in it. */
-export const MODE_LABEL: Record<string, string> = { get 'qwen-local'() { return `${seatedName()} on its own`; }, 'apple-local': 'Apple on its own', 'apple-intelligence': 'Apple on its own', text: 'Typed chat', get 'qwen-text'() { return `${seatedName()}, typed`; }, macgpt: 'TAI Cloud', 'xai-realtime': 'Cloud voice', 'gemini-live-free': 'Cloud voice', 'gemini-live-paid': 'Cloud voice', fixture: 'Test voice' };
+export const MODE_LABEL: Record<string, string> = { get 'qwen-local'() { return `${seatedName()} on its own`; }, 'apple-local': 'Apple on its own', 'apple-intelligence': 'Apple on its own', text: 'Typed chat', get 'qwen-text'() { return `${seatedName()}, typed`; }, macgpt: 'TAI Cloud', 'xai-realtime': 'Cloud voice', 'gemini-live-free': 'Cloud voice', 'gemini-live-paid': 'Cloud voice', 'openai-live': 'Cloud voice', fixture: 'Test voice' };
 export const modeLabel = (m: string) => m === 'qwen-apple' ? (hybridSeat() === 'qwen' ? `${seatedName()} with Apple's help` : "Apple with the private cloud") : MODE_LABEL[m] ?? m;
 
 export type ModelFilter = 'all' | 'apple' | 'qwen' | 'apple-then-qwen' | 'cloud' | 'private-cloud' | /** v6.8.8.9 s5 (0.4): one local model */ `local:${string}`;

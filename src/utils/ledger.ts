@@ -12,6 +12,9 @@
 import { idbPut, idbAtomicUpdate } from './idb';
 import { readLedgerHotTail } from './ledgerHistory';
 
+/** A row's surface as it is shown. Roundtable charges are stored as `compare`, and stay so, so its totals keep adding up. */
+export const ledgerSurfaceName = (space: string): string => (space === 'compare' ? 'roundtable' : space);
+
 export interface LedgerRow {
   economicRequestId?:string;
   walletId?: string;
@@ -20,7 +23,7 @@ export interface LedgerRow {
   previousReceiptRef?: string;
   id: string;
   at: number;
-  /** Space or surface: 'xai' | 'gpt' | 'gemini' | 'kimi' | 'claude' | 'compare' | 'hub' | 'quickask'. */
+  /** Space or surface: 'xai' | 'gpt' | 'gemini' | 'kimi' | 'claude' | 'compare' (the Roundtable) | 'hub' | 'quickask'. */
   space: string;
   provider: string;
   model?: string;
