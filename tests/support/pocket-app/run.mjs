@@ -349,8 +349,9 @@ const rigs = []; let b = null;
 const deadline = setTimeout(() => { say({ failed: 'the drive took more than 150 s', ...out }); process.exit(1); }, 150_000);
 try {
   const { startRig } = await import('./rig.mjs');
-  const { createPocket } = await import('../../../scripts/remote/pocket-assets.mjs');
-  const pocket = createPocket({ selfRoot: fileURLToPath(new URL('../../../', import.meta.url)) });
+  const { bundlePocket, createPocket } = await import('../../../scripts/remote/pocket-assets.mjs');
+  const selfRoot = fileURLToPath(new URL('../../../', import.meta.url));
+  const pocket = createPocket({ selfRoot, bundle: async () => { const made = await bundlePocket({ selfRoot }); out.sources = made.inputs.filter(f => f.startsWith('src/pocket/')).sort(); return made; } });
   await pocket.ready();
   b = await browser(dir);
   await Promise.all([guidePass, flowPass, talkPass, layoutPass].map(async pass => { const rig = await startRig({ pocket }); rigs.push(rig); await pass(b, rig); }));

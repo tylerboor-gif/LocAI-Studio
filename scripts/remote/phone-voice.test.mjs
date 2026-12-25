@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { createTiaLink } from './tia-link.mjs';
 import { createRemoteTai } from './remote-tai.mjs';
 import { createRemoteEars, REMOTE_PROBLEMS } from '../tai-native/remote-ears.mjs';
+import { LAST_WORDS_MS, SETTLE_MS, createPhoneEars } from './link-ears.mjs';
 import { APPLE_VOICE, NO_VOICE, SENTENCE_MAX, pieces } from './link-speech.mjs';
 import { CHECK_PAGE } from './link-check-page.mjs';
 import { RUN_HEADERS } from './link-tickets.mjs';
@@ -322,4 +323,15 @@ test('a phone’s own brain is told to it with the Mac’s beside it', async () 
   assert.equal(read.ok, true);
   assert.deepEqual(read.message.body.mac, { id: 'local', name: 'Local', paid: false });
   assert.equal(read.message.body.chosen.id, 'paid:made-up');
+});
+test('ears by themselves: the times, a late settled sentence is not said twice, and the end of a hold leaves nothing behind', () => {
+  assert.ok(SETTLE_MS < LAST_WORDS_MS);
+  const said = [], told = [], timers = []; const c = { send: (t, b) => told.push([t, b]) };
+  const ears = createPhoneEars({ submit: (who, text) => { assert.equal(who, c); said.push(text); return { ok: true, turn: `rt-${said.length}` }; }, setTimer: (f) => timers.push(f) - 1, clearTimer: (i) => { if (i != null) timers[i] = null; } });
+  const final = (text, provisional = false) => ears.event({ type: 'final', turnId: 'u1', text, provisional });
+  assert.equal(final('before any phone'), false);
+  ears.begin(c, { aloud: true }); final('turn the lamp', true); assert.deepEqual(said, []); timers.at(-1)(); assert.deepEqual(said, ['turn the lamp']);
+  final('turn the lamp on'); assert.deepEqual(said, ['turn the lamp', 'on'], 'only what is new');
+  final('turn a lamp on'); assert.equal(said.length, 2, 'the same words heard better are not said twice');
+  ears.event({ type: 'partial', turnId: 'u2', text: 'half a' }); ears.end(c); assert.equal(final('late'), false); assert.equal(said.length, 2);
 });

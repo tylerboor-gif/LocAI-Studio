@@ -29,6 +29,7 @@ import { MicError, base64ToFloats, createSound, pcmToBase64, type Sound } from '
 import { PIECE, Pieces } from '../../src/pocket/earsWorklet';
 import { SEALED, checkMicrophone, judgeSealed, type SealedReport } from '../../src/pocket/checks';
 import { whereAmI } from '../../src/pocket/prefs';
+import { createTurnSpeaker } from '../../src/utils/tai/link/mindEvents';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const proof = (name: string, sourceRef: string, check: () => Promise<void>) => provesAsync({ claim: undefined as never, evidence: ['production-behavior', 'production-callsite'], id: `v68814.s1.pocket.${name}`, sourceRef }, check);
@@ -520,4 +521,21 @@ await proof('microphone_check_passes_and_no_sound_becomes_a_message', 'pocket/ch
 
 for (const close of closers) await close();
 for (const d of dirs) rmSync(d, { recursive: true, force: true });
+await proof('a_phones_reply_is_said_in_finished_sentences_and_no_other_reply_is', 'link/mindEvents.ts aloud; speechSegments.ts; speakable.ts', async () => {
+  const said: Array<[string, any]> = [], turns: any[] = [], s: any = { turns, sessionId: 's', state: 'responding', activeResponseId: null, mode: 'qwen-apple' };
+  const speaker = createTurnSpeaker(((type: string, body: unknown) => { said.push([type, body]); }) as never, 'home', { askedOf: id => (id === 'u-phone' ? 'rt-1' : undefined), voice: () => 'pocket:paul' });
+  const ask = (id: string) => turns.push({ role: 'user', id, status: 'final', text: 'made-up', source: 'typed', startedAt: 1 }), reply = (id: string) => { const t: any = { role: 'assistant', responseId: id, generatedText: '', delivery: 'generated', startedAt: 2 }; turns.push(t); s.activeResponseId = id; return t; };
+  const sentences = (id: string) => said.filter(([t, b]) => t === 'response.sentence' && b.responseId === id).map(([, b]) => [b.index, b.text, b.voice]);
+  ask('u-phone'); const a = reply('r-phone'); speaker.look(s);
+  assert.equal(said.find(([t]) => t === 'turn.user')![1].asked, 'rt-1');
+  a.generatedText = 'The kettle is on'; speaker.look(s); assert.deepEqual(sentences('r-phone'), [], 'not before it is finished');
+  a.generatedText = 'The kettle is on the stove. It is **blue**'; speaker.look(s); assert.equal(sentences('r-phone').length, 1);
+  speaker.again(s); speaker.look(s); assert.equal(sentences('r-phone').length, 1, 'said again after a broken line, never aloud twice');
+  a.generatedText = 'The kettle is on the stove. It is **blue** and loud'; a.textCompletedAt = 3; speaker.look(s);
+  assert.deepEqual(sentences('r-phone').map(([i, t, v]) => [i, String(t).trim(), v]), [[0, 'The kettle is on the stove.', 'pocket:paul'], [1, 'It is blue and loud', 'pocket:paul']]);
+  const order = said.map(([t]) => t); assert.ok(order.lastIndexOf('response.sentence') < order.indexOf('response.completed'), 'the last one before the end of the reply');
+  ask('u-mac'); const b = reply('r-mac'); b.generatedText = 'Asked at the Mac. Said there.'; b.textCompletedAt = 4; speaker.look(s);
+  assert.deepEqual(sentences('r-mac'), []); assert.equal(said.find(([t, b]) => t === 'turn.user' && b.turnId === 'u-mac')![1].asked, undefined);
+});
+
 finishEvidenceSuite();

@@ -10,6 +10,7 @@ import { gunzipSync } from 'node:zlib';
 import { createTiaLink } from './tia-link.mjs';
 import { createRemoteTai, REMOTE_ROUTES } from './remote-tai.mjs';
 import { MANIFEST, POCKET_FILES, bundlePocket, createPocket } from './pocket-assets.mjs';
+import { pocketIcon } from './pocket-icon.mjs';
 import { REMOTE_PAGE } from './remote-page.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
 import { OWNER, PHONE_HOST, phoneHeaders } from '../../tests/support/linkClient.mjs';
@@ -189,4 +190,8 @@ test('an app that cannot be packed is said plainly, with the older page, and tri
   assert.equal(script.status, 503); assert.ok(script.json.error); assert.equal(tries, 2);
   assert.equal((await R.get('/remote/legacy')).status, 200);
   assert.equal((await R.get('/remote/')).status, 200); assert.equal(tries, 3);
+});
+test('her icon is the same picture every time, a real PNG, and leaves room round her when it may be cropped', () => {
+  const a = pocketIcon(48), b = pocketIcon(48); assert.ok(a.equals(b)); assert.equal(a.subarray(1, 4).toString('latin1'), 'PNG'); assert.equal(a.readUInt32BE(16), 48);
+  assert.ok(!pocketIcon(48, 0.26).equals(a));
 });
