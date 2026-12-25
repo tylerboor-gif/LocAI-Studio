@@ -63,8 +63,10 @@ export function createPocketLink(o: PocketLinkOptions) {
     /** A spoken one, already hers (`voice.heard`): it stands there until her mind has it as a turn. */
     spoken(text: string, asked: string) { if (state.turns.some(t => t.asked === asked)) return; state = { ...state, sending: [...state.sending, { id: asked, text, at: Date.now(), state: 'sent', asked }] }; tell(); },
     drop(id: string) { state = { ...state, sending: state.sending.filter(m => m.id !== id) }; tell(); },
-    /** Stops this one reply; before it began, the message it would answer. */
+    /** Stops this one reply. */
     stopReply: (responseId: string) => client.send('stop', { responseId }),
+    /** The answer to this message of his, begun or not. */ stopAsked: (asked: string) => client.send('stop', { asked }),
+    replyOf(asked: string): string | null { const i = state.turns.findIndex(t => t.asked === asked); return i < 0 ? null : state.turns.slice(i + 1).find(t => t.role === 'assistant')?.responseId ?? null; },
     /** His yes to exactly what is on the sheet. Home is asked for the action as it stands now; this phone writes the words for its fields by itself and
      *  signs them only if they are the ones Home shows and the ones he was reading. */
     async approve(shown: LinkApproval): Promise<Ack> {

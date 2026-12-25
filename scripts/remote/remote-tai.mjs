@@ -201,7 +201,11 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       case 'GET /link/v1': return send(426, { error: 'This is a WebSocket.' });
       case 'POST /link/v1/pair': case 'POST /remote/api/pair': {
         if (route === 'POST /link/v1/pair' && body.cancel === true) {   // he saw other words on the phone
-          const id = clean(body.id, 60), p = waitingPairs.get(id); if (p) { settlePair(p, false); audit('pair-mismatch', { reason: 'phone' }); } return send(200, { status: 'refused' });
+          const id = clean(body.id, 60), p = waitingPairs.get(id);
+          if (p) { settlePair(p, false); audit('pair-mismatch', { reason: 'phone' }); }
+          // He had said "They match" at the Mac already. The words were different, so the key that was let in is not this phone's: it goes.
+          else if (state.devices.some((x) => x.id === id && !x.revokedAt)) { revoke(id, 'words'); pairOutcomes.set(id, 'refused'); audit('pair-mismatch', { reason: 'phone, after yes' }); }
+          return send(200, { status: 'refused' });
         }
         if (route === 'POST /link/v1/pair' && body.id !== undefined) {   // the second half: the device shows the key it had sealed
           const p = pairWaiting(clean(body.id, 60)), publicKey = publicKeyOf(body.publicKey), nonce = String(body.nonce ?? '');
@@ -232,7 +236,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       case 'GET /link/v1/pair': {
         if (limited('pair-look', 120)) return send(429, { error: 'Too many requests; wait a minute.' });
         const id = String(url.searchParams.get('id') ?? '').slice(0, 60), p = pairWaiting(id);
-        return send(200, { status: p ? 'waiting' : pairOutcomes.get(id) ?? 'refused' });
+        return send(200, { status: p ? 'waiting' : pairOutcomes.get(id) ?? (state.devices.some((x) => x.id === id && !x.revokedAt) ? 'paired' : 'refused') });   // also after LocAI was started again
       }
       case 'GET /remote/api/state': return send(200, { enabled: state.enabled, device: publicDevice(d), macReady: relayOnline(), lookSenses: state.lookSenses, pendingApprovals: [...approvals.values()].filter((a) => !a.decision && visibleTo(a, d)).length });
       case 'POST /remote/api/say': {
@@ -510,6 +514,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       return { ok: true, turn: queueTurn(d, said, 'link', paid).id };
     },
     /** Zero-egress went on: an answer on its way to a phone does not finish. */
+    owns: (id, deviceId) => turns.get(id)?.deviceId === deviceId,
     cut: () => { if (egress()) server?.closeAllConnections?.(); },
     cancelQueued(id) { const t = turns.get(id); if (!t || t.status !== 'queued') return false; settleHeld(t, undefined); Object.assign(t, { status: 'cancelled', reason: 'Stopped from your phone.', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === id) inbox.splice(i, 1); return true; } });
 

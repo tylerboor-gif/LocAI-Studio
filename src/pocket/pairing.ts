@@ -8,7 +8,7 @@
 import { PAIR_PATH, loadDevice, makeKeys, publicHalf, random32, saveDevice, sealOf, wipeDevice, wordsFor, type PocketDevice } from './deviceKey';
 
 export const PAIR_LOOK_MS = 1500;
-export class PairError extends Error { constructor(message: string, readonly kind: 'code' | 'refused' | 'different' | 'expired' | 'blocked' | 'offline' = 'refused') { super(message); } }
+export class PairError extends Error { constructor(message: string, readonly kind: 'code' | 'refused' | 'blocked' | 'offline' = 'refused') { super(message); } }
 type Fetch = typeof fetch;
 const OFFLINE = 'Your Mac did not answer. Check that LocAI is running there and that Tailscale is on here.';
 /** What he typed, as the Mac makes codes: letters and digits, capitals. */
@@ -44,13 +44,14 @@ export async function finishPairing(d: PocketDevice, { signal, f = (...a) => fet
     if (signal?.aborted) throw new DOMException('left', 'AbortError');
     const s = await pairingStatus(d, f);
     if (signal?.aborted) throw new DOMException('left', 'AbortError');
-    if (s === 'paired') { const { words: _w, until: _u, ...rest } = d, done: PocketDevice = { ...rest, state: 'paired', pairedAt: now() }; await saveDevice(done); return done; }
+    if (s === 'paired') { const { words: _w, until: _u, ...rest } = d, done: PocketDevice = { ...rest, state: 'paired', pairedAt: now() }; await saveDevice(done); if (signal?.aborted) throw new DOMException('left', 'AbortError'); return done; }
     if (s === 'refused') { await wipeDevice(); throw new PairError('Your Mac did not accept this pairing: the words were different there, or it took too long. Nothing was paired.', 'refused'); }
-    if (s === 'offline' && d.until !== undefined && now() > d.until + 60_000) { await wipeDevice(); throw new PairError('That code ran out while your Mac could not be reached. Nothing was paired.', 'expired'); }
+    // Offline is no answer, however long: he may have said yes at the Mac already, and only the Mac knows.
     await new Promise<void>(r => { const t = setTimeout(done, every); function done() { clearTimeout(t); signal?.removeEventListener('abort', done); r(); } signal?.addEventListener('abort', done); });
   }
 }
-/** "They're different": Home is told, and nothing of it stays here, whether Home could be told or not. */
+/** "They're different": Home is told, which also undoes a yes already given there, and nothing of it stays here, whether Home could be told or
+ *  not. The caller has stopped `finishPairing` first. Throws when this phone could not delete the key. */
 export async function abortPairing(d: PocketDevice, f: Fetch = (...a) => fetch(...a)): Promise<{ told: boolean }> {
   let told = true; try { await call(f, PAIR_PATH, { id: d.id, cancel: true }); } catch { told = false; }
   await wipeDevice();

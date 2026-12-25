@@ -81,10 +81,11 @@ async function memoryNow(): Promise<EventBodies['memory']> { const m = await mem
 
 export function createLinkMind(d: LinkMindDeps) {
   const runner = createRemoteRunner({ submit: d.submit, session: d.session, stop: d.stop, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
-  let roster: PocketRoster | null = null;
+let roster: PocketRoster | null = null, asking = false;
+  const readRoster = () => { if (roster || asking) return; asking = true; void fetchPocketRoster(d.fetchImpl).then(r => { roster = r; }, () => undefined).finally(() => { asking = false; }); };
   const speaker = createTurnSpeaker(d.publish, d.where, { askedOf: id => { const o = resolveOrigin({ turnId: id }).origin; return o.kind === 'remote' && o.via === 'link' ? o.item : undefined; },
     // The voice his local conversations use; one of the paid Live voices is not hers to lend (it is that provider's).
-    voice: () => personaVoice() ?? resolveEffectiveVoice({ saved: loadVoicePrefs()['qwen-apple'], roster }) }), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
+    voice: () => { readRoster(); return personaVoice() ?? resolveEffectiveVoice({ saved: loadVoicePrefs()['qwen-apple'], roster }); } }), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
   let on = false;
   const soon = (key: string, ms: number, f: () => void) => { if (!on || timers.has(key)) return; const t = setTimeout(() => { timers.delete(key); if (on) f(); }, ms); (t as { unref?: () => void }).unref?.(); timers.set(key, t); };
   const state = <T extends 'needs' | 'brains' | 'controls' | 'today' | 'errand' | 'composer' | 'sleep' | 'memory'>(type: T, body: EventBodies[T] | null, again = false) => { if (!body) return; const now = canonicalJson(body); if (!again && told.get(type) === now) return; told.set(type, now); d.publish(type, body as never); };
@@ -195,7 +196,7 @@ export function createLinkMind(d: LinkMindDeps) {
     /** Tells what happens from now on. `everything` says how things stand when Home first listens. */
     start(): void {
       if (on) return; on = true;
-      void fetchPocketRoster(d.fetchImpl).then(r => { roster = r; }, () => undefined);
+      readRoster();
       offs.push(d.subscribe(() => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); })), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
         onApprovalSettled((id, o) => { if (up.delete(id)) d.publish('approval.settled', { requestId: id, outcome: o.approved ? 'approved' : 'declined', by: o.by ?? 'owner on this Mac' }); }),
         subscribeControls(() => soon('controls', STATE_SOON_MS, controls)), subscribePaidChoice(() => soon('brains', STATE_SOON_MS, brains)), subscribeDeepBrain(() => soon('brains', STATE_SOON_MS, brains)),

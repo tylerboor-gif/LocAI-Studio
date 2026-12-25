@@ -870,7 +870,7 @@ function startLauncher() {
   tiaLink = createTiaLink({ dir: remoteDir, version: PACKAGE_VERSION, log: (m) => console.log(dim(m)), egress, home: localServices.home.link,
     guard: (req) => { const g = ingressDecision(req, { port: LISTEN_PORT }); return g.ok ? guardRequest(req) : g; },
     setZeroEgress: async () => { const tai = await localServices.taiReady, r = readCloudRecord(tai.prefs()[CLOUD_PREFS_KEY]); tai.setPref(CLOUD_PREFS_KEY, JSON.stringify({ ...(r.state === 'ok' ? r.value : {}), zeroEgress: true })); },
-    invokeVoice: async (op, args) => { const tai = await localServices.taiReady; await tai.native.ready('voice'); return (await tai.native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: op === 'remoteAudioStart' ? 15_000 : 5000 })).result; },
+    invokeVoice: async (op, args, { quiet = false } = {}) => { const tai = await localServices.taiReady; await tai.native.ready('voice'); return (await tai.native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: op === 'remoteAudioStart' ? 15_000 : 5000, ...(quiet ? { record: false } : {}) })).result; },
     // v6.8.8.14 s1: is the Mac's own microphone open now (never starts LocAI Voice to ask), and her own voice, for the phone he spoke to.
     macListening: async () => { const v = await (await localServices.taiReady).voiceLevels(); return (v.capturing === true || v.ambient === true) && v.remoteEars?.held !== true ? { ambient: v.ambient === true } : null; },
     synthesize: async (what, onChunk, signal, info) => (await localServices.taiReady).pocket.synthesize(what, onChunk, signal, info),

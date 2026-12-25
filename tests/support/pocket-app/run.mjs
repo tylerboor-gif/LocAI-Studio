@@ -26,6 +26,7 @@ const DESK_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like
 /* ── inside the page ── */
 function helpers(opts) {
   if (window.top !== window) return;   // the sealed preview's frame is left as it is
+  window.__start = location.href;
   if (opts.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
   if (opts.noGl) { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; }
   const gum = window.__gum = { calls: 0, tracks: [], deny: false };
@@ -86,7 +87,7 @@ function helpers(opts) {
 /* ── the browser, over its DevTools socket ── */
 async function browser(profile) {
   const child = spawn(exe, ['--headless=new', '--no-sandbox', '--hide-scrollbars', '--no-first-run', '--no-default-browser-check', '--use-mock-keychain', '--enable-unsafe-swiftshader', '--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--autoplay-policy=no-user-gesture-required',
-    '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    '--disable-background-networking', '--disable-component-update', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--disable-backgrounding-occluded-windows', '--remote-debugging-port=0', `--user-data-dir=${profile}`, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const kill = async () => { const gone = new Promise(r => child.once('exit', r)); child.kill('SIGKILL'); await Promise.race([gone, pause(3000)]); };
   try {
     const url = await new Promise((res, rej) => {
@@ -184,6 +185,10 @@ async function guidePass(b, rig) {
     const a = await p.png(); await pause(600); const z = await p.png();
     return { colours: await p.eval(png => window.__t.colours(png), a), moved: a !== z, webgl2: await p.eval(() => !!document.createElement('canvas').getContext('webgl2')), canvases: await p.eval(() => document.querySelectorAll('.sky canvas').length), reduced: await p.eval(() => matchMedia('(prefers-reduced-motion: reduce)').matches) };
   };
+  await step('oldShortcut', async () => {
+    const p = await newPage(b, rig, { reduced: true }); await p.cdp('Page.navigate', { url: `${rig.url}#turn=rt-0123456789ab` });
+    return { at: await p.until('the older page', () => location.pathname === '/remote/legacy' && window.__start.slice(location.origin.length)) };
+  });
   await step('bodyMoving', () => body({}));
   await step('bodyStill', () => body({ reduced: true }));
   await step('bodyNoGl', () => body({ noGl: true }));
@@ -197,9 +202,15 @@ async function flowPass(b, rig) {
     await p.click({ name: 'different' }); await p.screen('pair'); await pause(150);
     const after = await rig.mac();
     const refused = { alert: await p.eval(() => document.querySelector('[role=alert]')?.innerText ?? null), databases: await p.eval(async () => (await indexedDB.databases()).map(d => d.name)), pairs: after.pairs.length, devices: after.devices.length };
+    // His yes at the Mac first, then "They're different" on the phone, before the phone has asked again (it asks every 1.5 s).
+    await enterCode(p, rig); await pause(300);
+    const active = async () => (await rig.mac()).devices.filter(d => !d.revokedAt).length;
+    await rig.confirm((await rig.mac()).pairs.at(-1).id); const let_in = await active();
+    await p.click({ name: 'different' }); await p.screen('pair'); await pause(150);
+    const late = { letIn: let_in, active: await active(), alert: await p.eval(() => document.querySelector('[role=alert]')?.innerText ?? null), databases: await p.eval(async () => (await indexedDB.databases()).map(d => d.name)) };
     await enterCode(p, rig); const second = { phone: await phoneWords(p), mac: (await rig.mac()).pairs.at(-1)?.words };
     await accept(p, rig);
-    return { first, refused, second, devices: (await rig.mac()).devices.length };
+    return { first, refused, late, second, devices: await active() };
   });
   await step('now', async () => {
     rig.card('card-hold'); rig.card('card-second'); await carded(p);
@@ -224,6 +235,14 @@ async function flowPass(b, rig) {
     const asked = { settled: rig.state.settled.length - before, buttons: await p.count({ name: '^Yes: ' }) };
     await p.synthetic({ name: '^Yes: ' }); await p.sees('Done\\. Thank you');
     return { asked, settled: rig.state.settled.slice(before) };
+  });
+  await step('slowFrames', async () => {
+    await p.click({ name: '^Good$' }); await home(p); rig.card('card-slow'); await carded(p); await p.click({ css: '.need' }); await p.screen('yes'); await p.sees('Hold to say yes');
+    const at = await p.at({ css: '.hold' }), before = rig.state.settled.length;
+    await p.eval(() => { const raf = window.__raf = window.requestAnimationFrame.bind(window); window.requestAnimationFrame = f => setTimeout(() => raf(f), 200); });
+    await p.mouse('mouseMoved', at); const start = Date.now(); await p.mouse('mousePressed', at);
+    try { await p.sees('Done\\. Thank you', 8000); } finally { await p.mouse('mouseReleased', at); await p.eval(() => { window.requestAnimationFrame = window.__raf; }); }
+    return { took: Date.now() - start, settled: rig.state.settled.slice(before) };
   });
   await step('sendCard', async () => {
     await p.click({ name: '^Good$' }); await home(p); rig.card('card-send', 'send'); await carded(p); await p.click({ css: '.need' }); await p.screen('yes'); await p.shot('yes-send');
@@ -273,7 +292,12 @@ async function flowPass(b, rig) {
 async function talkPass(b, rig) {
   let p;
   const phase = (x, ms) => p.until(`talk to be ${x}`, s => document.querySelector('[data-view=talk]')?.dataset.phase === s, [x], ms);
-  const end = async () => { await p.click({ name: '^End the conversation$' }); await home(p); };
+  /** After a talk, Home may wait up to 1.5 s for his last word: the next one begins only once LocAI Voice has her ears back. */
+  const earsBack = async () => { const by = Date.now() + 8000; while (rig.earsHeld()) { if (Date.now() > by) throw new Error('her ears were never given back'); await pause(40); } };
+  const end = async () => { await p.click({ name: '^End the conversation$' }); await home(p); await earsBack(); };
+  const toNow = async () => { for (let i = 0; i < 4 && !await p.eval(() => !!document.querySelector('[data-view=now]')); i++) { await p.click(BACK); await pause(80); } await home(p); };
+  const talkTo = async () => { await toNow(); await earsBack(); await p.click({ css: '.talkto' }); };
+  const tracks = () => p.eval(() => window.__gum.tracks.map(t => t.readyState));
   await step('talk', async () => {
     p = await paired(b, rig);
     // Home is asked first: what the phone shows while the answer is on its way is noted as it goes by.
@@ -288,7 +312,36 @@ async function talkPass(b, rig) {
     await end();
     return { states: await p.eval(() => window.__states), listening, speaking, muted, after: await p.eval(() => ({ view: document.querySelector('[data-view]').dataset.view, tracks: window.__gum.tracks.map(t => t.readyState) })) };
   });
+  await step('unmuteTwice', async () => {
+    await talkTo(); await phase('listening');
+    await p.click({ name: '^Mute' }); await p.until('muted', () => /Muted/.test(document.querySelector('.mid').innerText));
+    const had = (await tracks()).length;
+    await p.eval(() => { const b = window.__t.find({ name: '^Unmute' })[0]; b.click(); b.click(); });   // the second before the microphone has opened
+    await p.until('the microphone again', n => window.__gum.tracks.length > n && !!window.__t.find({ name: '^Mute' }).length, [had]); await pause(250);
+    await p.click({ name: '^Mute' }); await p.until('muted', () => /Muted/.test(document.querySelector('.mid').innerText)); await end(); await pause(200);
+    return { opened: (await tracks()).length - had, tracks: await tracks() };
+  });
+  await step('leaving', async () => {
+    const left = async (how, view) => {
+      await talkTo(); await phase('listening'); const live = (await tracks()).filter(t => t === 'live').length;
+      await how(); await p.screen(view); await pause(200);
+      const after = { live, stillLive: (await tracks()).filter(t => t === 'live').length }; await earsBack(); return after;
+    };
+    const notice = await left(() => p.eval(() => { navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { tia: 'open', id: 'phone-check' } })); }), 'checks');
+    const typed = await left(() => p.click({ name: '^Type instead$' }), 'thread');
+    await toNow();
+    return { notice, typed };
+  });
+  await step('voiceDead', async () => {
+    rig.state.voiceDead = true;
+    try {
+      await talkTo(); await p.until('the reason', () => !!document.querySelector('[data-view=talk] [role=alert]')); await p.shot('talk-dead');
+      const seen = { words: await p.text('[data-view=talk]'), again: await p.count({ name: '^Try again$' }) };
+      await end(); return seen;
+    } finally { rig.state.voiceDead = false; }
+  });
   await step('macListening', async () => {
+    await toNow(); await earsBack();
     rig.macListening(true); const calls = await p.eval(() => window.__gum.calls);
     await p.click({ css: '.talkto' }); await phase('busy'); await p.shot('talk-busy');
     const busy = { words: await p.text('[data-view=talk]'), calls: (await p.eval(() => window.__gum.calls)) - calls };
@@ -299,7 +352,7 @@ async function talkPass(b, rig) {
   });
   await step('denied', async () => {
     await p.eval(() => { window.__gum.deny = true; });
-    await p.click({ css: '.talkto' }); await phase('blocked'); await p.shot('talk-denied');
+    await talkTo(); await phase('blocked'); await p.shot('talk-denied');
     const words = await p.text('[data-view=talk]');
     await p.click({ name: '^Dictate with the keyboard$' }); await p.screen('thread'); await pause(250);
     return { words, focused: await p.eval(() => document.activeElement?.getAttribute('aria-label') ?? document.activeElement?.tagName), note: await p.text('.dictate') };

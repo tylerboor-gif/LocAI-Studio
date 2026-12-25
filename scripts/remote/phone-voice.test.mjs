@@ -29,9 +29,10 @@ const http = (port, path, { method = 'GET', headers = {}, body } = {}) => new Pr
 });
 
 function voiceStandIn() {
-  const ears = createRemoteEars(), ops = [];
-  const invoke = async (op, args) => {
-    ops.push(op);
+  const ears = createRemoteEars(), ops = [], calls = [], mode = { fail: null };
+  const invoke = async (op, args, opts) => {
+    ops.push(op); calls.push([op, opts?.quiet === true]);
+    const fault = mode.fail?.(op); if (fault) throw Object.assign(new Error(`made-up ${fault}`), { code: fault });
     const bad = (code) => { if (code) throw Object.assign(new Error(REMOTE_PROBLEMS[code]), { code }); };
     if (op === 'holdForRemote') ears.hold(args.reason, 'conversation', START);
     else if (op === 'releaseFromRemote') { const macWas = ears.macWas; return { next: ears.release(true), macWas }; }
@@ -41,7 +42,7 @@ function voiceStandIn() {
     else throw new Error(`unknown op ${op}`);
     return {};
   };
-  return { ears, ops, invoke };
+  return { ears, ops, calls, mode, invoke };
 }
 
 /** `R.mind`: what the scripted mind does with what it is asked. `R.synth`: how her voice model behaves. */
@@ -182,7 +183,8 @@ test('no final ever comes: what was heard is taken after the wait; a line that b
   const n = R.voice.ops.filter((o) => o === 'releaseFromRemote').length;
   await line.cut();
   await until(() => R.voice.ops.filter((o) => o === 'releaseFromRemote').length > n, 'the ears went back');
-  assert.equal(R.hear('final', { turnId: 'v2', text: 'this breaks off here' }), false, 'no phone holds them now');
+  assert.equal(R.hear('final', { turnId: 'v2', text: 'this breaks off here' }), true, 'it began on the phone: the window never hears it');
+  assert.equal(R.hear('final', { turnId: 'v3', text: 'said at the Mac' }), false, 'a new sentence, with no phone holding them, is the Mac’s');
   assert.equal(R.turns().length, 1);
 });
 
@@ -326,12 +328,191 @@ test('a phone’s own brain is told to it with the Mac’s beside it', async () 
 });
 test('ears by themselves: the times, a late settled sentence is not said twice, and the end of a hold leaves nothing behind', () => {
   assert.ok(SETTLE_MS < LAST_WORDS_MS);
-  const said = [], told = [], timers = []; const c = { send: (t, b) => told.push([t, b]) };
-  const ears = createPhoneEars({ submit: (who, text) => { assert.equal(who, c); said.push(text); return { ok: true, turn: `rt-${said.length}` }; }, setTimer: (f) => timers.push(f) - 1, clearTimer: (i) => { if (i != null) timers[i] = null; } });
-  const final = (text, provisional = false) => ears.event({ type: 'final', turnId: 'u1', text, provisional });
-  assert.equal(final('before any phone'), false);
-  ears.begin(c, { aloud: true }); final('turn the lamp', true); assert.deepEqual(said, []); timers.at(-1)(); assert.deepEqual(said, ['turn the lamp']);
-  final('turn the lamp on'); assert.deepEqual(said, ['turn the lamp', 'on'], 'only what is new');
-  final('turn a lamp on'); assert.equal(said.length, 2, 'the same words heard better are not said twice');
-  ears.event({ type: 'partial', turnId: 'u2', text: 'half a' }); ears.end(c); assert.equal(final('late'), false); assert.equal(said.length, 2);
+  const said = [], timers = []; const c = { send: () => {} };
+  const ears = createPhoneEars({ submit: (who, text) => { assert.equal(who, c); said.push(text); return { ok: true, turn: `rt-${said.length}` }; }, setTimer: (f, ms) => timers.push({ f, ms }) - 1, clearTimer: (i) => { if (i != null) timers[i] = null; } });
+  const final = (turnId, text, provisional = false) => ears.event({ type: 'final', turnId, text, provisional });
+  assert.equal(final('before', 'before any phone'), false);
+  ears.begin(c, { aloud: true }); final('u1', 'turn the lamp', true); assert.deepEqual(said, []);
+  timers.filter((t) => t?.ms === SETTLE_MS).at(-1).f(); assert.deepEqual(said, ['turn the lamp']);
+  final('u1', 'turn the lamp on'); assert.deepEqual(said, ['turn the lamp', 'on'], 'only what is new');
+  final('u1', 'turn a lamp on'); assert.equal(said.length, 2, 'the same words heard better are not said twice');
+  ears.event({ type: 'partial', turnId: 'u2', text: 'half a' }); ears.end(c);
+  assert.equal(final('u2', 'late'), true); assert.equal(final('u3', 'new'), false); assert.equal(said.length, 2);
+});
+
+/* ── whose sentence, and talks that follow each other ── */
+const LOUD_PCM = (() => { const b = Buffer.alloc(640); for (let i = 0; i < 640; i += 2) b.writeInt16LE(i % 4 ? -9000 : 9000, i); return b.toString('base64'); })();
+const count = (R, op) => R.voice.ops.filter((o) => o === op).length;
+const ackOf = async (line, id) => (await line.until((m) => m.type === 'ack' && m.body.id === id, `the answer to ${id}`)).body;
+async function sound(line, seq, pcm = PCM) { line.send('voice.sound', { seq, pcm }); await line.until((m) => m.type === 'voice.ack' && m.body.seq === seq, `voice.ack ${seq}`); }
+
+test('a sentence belongs to whoever had her ears when it began, until LocAI Voice starts again', async () => {
+  const R = await rig(), line = await phone(R);
+  assert.equal(R.hear('partial', { turnId: 'm1', text: 'at the Mac' }), false);
+  await hold(line, { take: true });
+  assert.equal(R.hear('final', { turnId: 'm1', text: 'at the Mac still' }), false);
+  await sync(line); assert.equal(line.of('voice.heard').length, 0); assert.equal(R.turns().length, 0);
+  R.hear('partial', { turnId: 'p1', text: 'on the phone' });
+  assert.equal((await line.ask('voice.end')).ok, true);
+  await until(() => R.turns().length === 1, 'taken');
+  assert.equal(R.hear('final', { turnId: 'p1', text: 'on the phone, settled' }), true, 'the window does not get it');
+  await sync(line); assert.deepEqual(R.turns().map((t) => t.text), ['on the phone']);
+  R.hear('helperExited');
+  assert.equal(R.hear('final', { turnId: 'p1', text: 'the Mac’s now' }), false);
+  await hold(line, { take: true });
+  assert.equal(R.hear('final', { turnId: 'm1', text: 'the phone’s now' }), true);
+  await until(() => R.turns().length === 2, 'sent');
+});
+
+test('Done right after loud sound waits for the first word; after quiet sound it does not wait', async () => {
+  const R = await rig({ times: { lastWords: 20_000 } }), line = await phone(R);
+  await hold(line); await sound(line, 1);
+  assert.equal((await line.ask('voice.end')).ok, true);   // a wait would outlast the 10 s this asks within
+  await hold(line); await sound(line, 1, LOUD_PCM);
+  const n = count(R, 'releaseFromRemote'), ended = count(R, 'remoteAudioEnd'), id = line.send('voice.end');
+  await until(() => count(R, 'remoteAudioEnd') > ended, 'the sound ended');
+  await new Promise((r) => setImmediate(r));
+  assert.equal(count(R, 'releaseFromRemote'), n, 'still waiting');
+  R.hear('final', { turnId: 'v1', text: 'the words come late' });
+  assert.equal((await ackOf(line, id)).ok, true);
+  assert.deepEqual(R.turns().map((t) => t.text), ['the words come late']);
+});
+
+test('Done and at once Talk again: the new talk keeps her ears', async () => {
+  const R = await rig(), line = await phone(R);
+  await hold(line);
+  R.hear('partial', { turnId: 'v1', text: 'the first talk' });
+  const end = line.send('voice.end'), start = line.send('voice.start', START_BODY);
+  assert.equal((await ackOf(line, start)).ok, true);
+  assert.equal((await ackOf(line, end)).ok, true);
+  await sync(line);
+  assert.equal(R.voice.ears.held, true); assert.equal(count(R, 'releaseFromRemote'), 0);
+  assert.deepEqual(R.turns().map((t) => t.text), ['the first talk']);
+  await sound(line, 1);
+});
+
+test('Talk, Done, Talk before the first answer: the last one holds', async () => {
+  const R = await rig(), line = await phone(R);
+  line.send('voice.start', START_BODY); line.send('voice.end');
+  const last = line.send('voice.start', START_BODY);
+  assert.equal((await ackOf(line, last)).ok, true);
+  await line.until(() => line.of('ack').length === 3, 'all three answered');
+  await sync(line);
+  assert.equal(R.voice.ears.held, true);
+  await sound(line, 1);
+});
+
+test('a LocAI Voice that cannot start is said as that; only minutes are somebody having her ears', async () => {
+  const R = await rig(), line = await phone(R);
+  R.voice.mode.fail = (op) => (op === 'holdForRemote' ? 'recognizer-not-ready' : null);
+  const a = await line.ask('voice.start', START_BODY);
+  assert.deepEqual([a.ok, a.code], [false, 'failed']); assert.match(a.reason, /made-up recognizer-not-ready/);
+  await sync(line); assert.equal(line.of('voice.busy').length, 0);
+  R.voice.mode.fail = (op) => (op === 'holdForRemote' ? 'scribing' : null);
+  const b = await line.ask('voice.start', START_BODY);
+  assert.equal(b.ok, false);
+  assert.deepEqual(bodies(line, 'voice.busy').map((x) => [x.input, x.code]), [['minutes', 'scribing']]);
+});
+
+test('a capture LocAI Voice ended by itself is begun again once; a second failure is said', async () => {
+  const R = await rig(), line = await phone(R);
+  await hold(line); await sound(line, 1);
+  R.voice.ears.recognizerStopped();
+  await sound(line, 2);
+  assert.equal(count(R, 'remoteAudioStart'), 2); assert.equal(line.of('voice.busy').length, 0);
+  R.voice.mode.fail = (op) => (op === 'remoteAudioChunk' ? 'not-started' : null);
+  line.send('voice.sound', { seq: 3, pcm: PCM });
+  const busy = (await line.until((m) => m.type === 'voice.busy', 'voice.busy')).body;
+  assert.equal(busy.code, 'not-started');
+  await sync(line);
+  assert.equal(count(R, 'remoteAudioStart'), 3); assert.equal(count(R, 'remoteAudioChunk'), 5);
+  assert.ok(!line.of('voice.ack').some((m) => m.body.seq === 3));
+});
+
+test('pieces of sound and keepalives are quiet; hold, start, end and release are not', async () => {
+  const R = await rig(), line = await phone(R);
+  await hold(line); await sound(line, 1);
+  line.send('voice.keepalive');
+  await until(() => count(R, 'holdForRemote') === 2, 'held again');
+  assert.equal((await line.ask('voice.end')).ok, true);
+  assert.deepEqual(R.voice.calls, [['holdForRemote', false], ['remoteAudioStart', false], ['remoteAudioChunk', true], ['holdForRemote', true], ['remoteAudioEnd', false], ['releaseFromRemote', false]]);
+});
+
+test('a second spoken message before the first reply began: only the second is said; Done while she thinks: nothing is made', async () => {
+  const R = await rig(), line = await phone(R);
+  await hold(line, { aloud: true });
+  const turns = [];
+  for (const k of [1, 2]) { R.hear('final', { turnId: `v${k}`, text: `question ${k}` }); turns.push((await heard(line, k - 1)).turn); }
+  turns.forEach((asked, i) => R.say('turn.user', { turnId: `u${i + 1}`, text: `question ${i + 1}`, where: 'home', asked }));
+  for (const k of [1, 2]) { R.say('response.started', { responseId: `r${k}`, turnId: `u${k}`, where: 'home' }); sentence(R, `r${k}`, 0, `Answer ${k}.`); R.say('response.completed', { responseId: `r${k}`, text: `Answer ${k}.` }); }
+  await over(line, 'r2'); await sync(line);
+  assert.equal(said(line, 'r1').length, 0); assert.deepEqual(R.made.map((c) => c.text), ['Answer 2.']);
+  R.hear('final', { turnId: 'v3', text: 'question 3' });
+  const asked = (await heard(line, 2)).turn;
+  R.say('turn.user', { turnId: 'u3', text: 'question 3', where: 'home', asked });
+  assert.equal((await line.ask('voice.end')).ok, true);
+  R.say('response.started', { responseId: 'r3', turnId: 'u3', where: 'home' }); sentence(R, 'r3', 0); R.say('response.completed', { responseId: 'r3', text: 'x' });
+  await sync(line);
+  assert.equal(said(line, 'r3').length, 0); assert.equal(R.made.length, 1);
+});
+
+test('stop {asked} stops his own message, before her reply began and while it runs; another phone’s is not found', async () => {
+  const R = await rig(), line = await phone(R), other = await phone(R, 'iPad');
+  R.mind.turn = () => ({ ok: true });
+  const asked = (await line.ask('say', { text: 'a long one' })).result.turn;
+  const stops = () => R.asked.filter((a) => a.kind === 'stop').map((a) => a.body);
+  const no = await other.ask('stop', { asked });
+  assert.deepEqual([no.ok, no.code], [false, 'not-found']); assert.equal(stops().length, 0);
+  assert.equal((await line.ask('stop', { asked })).ok, true);
+  R.say('turn.user', { turnId: 'u1', text: 'a long one', where: 'home', asked });
+  R.say('response.started', { responseId: 'r1', turnId: 'u1', where: 'home' });
+  assert.equal((await line.ask('stop', { asked })).ok, true);
+  assert.deepEqual(stops(), [{ remoteTurn: asked }, { remoteTurn: asked }]);
+});
+
+test('after LocAI Voice exits, a remote capture is forgotten: the Mac’s own events go to the window', async () => {
+  const R = await rig();
+  assert.equal(R.hear('micStarted', { remote: true }), true); R.hear('helperExited');
+  assert.equal(R.hear('micStopped'), false);
+  assert.equal(R.hear('micStarted', { remote: true }), true); R.hear('helperExited');
+  assert.equal(R.hear('micStarted', { input: { name: 'Mic' } }), false); assert.equal(R.hear('micStopped'), false);
+});
+
+test('a sentence reopened inside a word sends only the whole new words', async () => {
+  const R = await rig(), line = await phone(R);
+  await hold(line);
+  R.hear('final', { turnId: 'v1', text: 'Call Ann' });
+  R.hear('turnReopened', { turnId: 'v1' });
+  R.hear('final', { turnId: 'v1', text: 'Call Anna tomorrow' });
+  await heard(line, 1); await sync(line);
+  assert.deepEqual(R.turns().map((t) => t.text), ['Call Ann', 'tomorrow']);
+});
+
+/* ── pairing ── */
+const pairStatus = (port, id) => http(port, `/link/v1/pair?id=${id}`, { headers: phoneHeaders({ Origin: null }) }).then((r) => r.json.status);
+const cancel = (R, id) => http(R.port, '/link/v1/pair', { method: 'POST', headers: phoneHeaders(), body: { cancel: true, id } });
+
+test('“the words differ” after the Mac said yes removes that device', async () => {
+  const R = await rig(), line = await phone(R), id = line.device.id;
+  assert.equal(await pairStatus(R.port, id), 'paired');
+  assert.equal((await cancel(R, id)).json.status, 'refused');
+  await line.closed;
+  assert.ok((await R.mac('state')).body.devices.find((d) => d.id === id).revokedAt);
+  const again = await phoneLine(R.port, line.device).then((l) => l, (e) => ({ refused: e.message }));
+  assert.ok(!again.welcome, 'its key opens nothing now'); if (again.status === 101) R.lines.push(again);
+  assert.equal(await pairStatus(R.port, id), 'refused');
+});
+
+test('a confirmed phone is still “paired” after LocAI started again; an unknown id is not, and cancelling it changes nothing', async () => {
+  const R = await rig(), line = await phone(R), id = line.device.id, unknown = `dev-${'0'.repeat(32)}`;
+  assert.equal((await cancel(R, unknown)).json.status, 'refused');
+  assert.equal(await pairStatus(R.port, unknown), 'refused');
+  assert.deepEqual((await R.mac('state')).body.devices.map((d) => [d.id, d.revokedAt]), [[id, null]]);
+  await R.remote.shutdown();
+  const port = await freePort(), after = createRemoteTai({ dir: R.dir, port, egress: () => null, now: () => START });
+  try {
+    await until(() => after.view().listening, 'listening again');
+    assert.equal(await pairStatus(port, id), 'paired');
+    assert.equal(await pairStatus(port, unknown), 'refused');
+  } finally { await after.shutdown(); }
 });

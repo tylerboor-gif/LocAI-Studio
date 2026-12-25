@@ -20,12 +20,12 @@ export function InstallGuide({ ios, onAnyway }: { ios: boolean; onAnyway: () => 
 
 type Stage = { at: 'code'; error?: string; warn?: boolean } | { at: 'words'; device: PocketDevice };
 export function PairScreen({ pending, notice, onPaired, onStage }: { pending: PocketDevice | null; notice?: string | null; onPaired: (d: PocketDevice) => void; onStage?: (s: Stage['at']) => void }) {
-  const [stage, setStage] = useState<Stage>(pending ? { at: 'words', device: pending } : { at: 'code', ...(notice ? { error: notice } : {}) }), [code, setCode] = useState(''), [name, setName] = useState('iPhone'), [busy, setBusy] = useState(false), ended = useRef(false);
+  const [stage, setStage] = useState<Stage>(pending ? { at: 'words', device: pending } : { at: 'code', ...(notice ? { error: notice } : {}) }), [code, setCode] = useState(''), [name, setName] = useState('iPhone'), [busy, setBusy] = useState(false);
   useEffect(() => { onStage?.(stage.at); }, [stage.at, onStage]);
-  const waiting = stage.at === 'words' ? stage.device : null;
+  const waiting = stage.at === 'words' ? stage.device : null, poll = useRef<AbortController | null>(null);
   useEffect(() => {
-    if (!waiting) return; const ac = new AbortController(); ended.current = false;
-    void finishPairing(waiting, { signal: ac.signal }).then(onPaired, (e: unknown) => { if (ac.signal.aborted || ended.current) return; setStage({ at: 'code', warn: true, error: e instanceof Error ? e.message : String(e) }); });
+    if (!waiting) return; const ac = poll.current = new AbortController();
+    void finishPairing(waiting, { signal: ac.signal }).then(d => { if (!ac.signal.aborted) onPaired(d); }, (e: unknown) => { if (!ac.signal.aborted) setStage({ at: 'code', warn: true, error: e instanceof Error ? e.message : String(e) }); });
     return () => ac.abort();
   }, [waiting, onPaired]);
   async function begin(e: React.FormEvent) {
@@ -35,9 +35,9 @@ export function PairScreen({ pending, notice, onPaired, onStage }: { pending: Po
   }
   /** Whatever stood between them, nothing of this pairing stays, and he is back where it starts, told why. */
   async function different() {
-    if (!waiting) return; ended.current = true; setBusy(true);
-    const { told } = await abortPairing(waiting).catch(() => ({ told: false }));
-    setBusy(false); setStage({ at: 'code', warn: true, error: `Stopped. This phone was not paired, and the key it made is deleted.${told ? '' : ' Your Mac could not be told: if it still asks about these words, press “They differ” there too.'} Different words mean something stood between this phone and your Mac, or a mistyped code. Start a new code on your Mac.` });
+    if (!waiting) return; poll.current?.abort(); setBusy(true);   // nothing that answers from here on can pair it
+    const r = await abortPairing(waiting).catch((e: unknown) => String((e as Error)?.message ?? e)), kept = typeof r === 'string', told = kept || r.told;
+    setBusy(false); setStage({ at: 'code', warn: true, error: `Stopped. This phone was not paired${kept ? `, but the key it made could not be deleted here: ${r} It opens nothing.` : ', and the key it made is deleted.'}${told ? '' : ' Your Mac could not be told: if it still asks about these words, press “They differ” there, and if it lists this phone, remove it.'} Different words mean something stood between this phone and your Mac, or a mistyped code. Start a new code on your Mac.` });
   }
   if (stage.at === 'words') return <section className="view pair" data-view="words"><div className="body">
     <Hers>Same three words on your Mac?</Hers>

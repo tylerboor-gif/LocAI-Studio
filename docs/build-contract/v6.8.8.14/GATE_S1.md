@@ -14,21 +14,21 @@ Kickoff: [SESSION_1](SESSION_1.md). Plan: [PLAN](PLAN.md). Branch `claude/zealou
 | A1 The older page at `/remote/legacy`; every `/remote/api` route as it was | DONE | `scripts/remote/remote-tai.mjs:200` |
 | A2 No key in Safari; the three-step guide; the hatch only off iOS | DONE | `src/pocket/prefs.ts:11`, `src/pocket/Pair.tsx:8` |
 | A2 A P-256 key that cannot be exported, in IndexedDB; its signature | DONE | `src/pocket/deviceKey.ts:19`, `:26` |
-| A2 Three words; "They're different" stops it and wipes | DONE | `src/pocket/pairing.ts:24`, `:54` |
+| A2 Three words; "They're different" stops it and wipes | DONE | `src/pocket/pairing.ts:24`, `:55` |
 | A2 Unpair and wipe | DONE | `src/pocket/main.tsx:68` |
 | B1 Her body: 240 nodes, five lobes, two icosahedra, photon ring, altitude, daylight, Calm, Reduce Motion, a pause while hidden, a flat fallback | DONE | `src/pocket/tiaBody.ts:20`, `:29`, `:102`, `:194` |
 | B1 Two typefaces, iOS's own text size | DONE | `src/pocket/pocket.css` |
 | B1.1 Now | DONE | `src/pocket/screens.tsx:17`, `src/pocket/app.ts:30` |
 | B1.2 Thread | DONE | `src/pocket/screens.tsx:48`, `src/pocket/state.ts:101` |
-| B1.3 Talk: Home asked first, busy, pieces, watchdog, keepalive | DONE; not proven on a Mac | `src/pocket/talk.ts:71`, `:59`, `scripts/remote/link-voice.mjs:33` |
-| B1.3 Mute ends the microphone's track | DONE | `src/pocket/talk.ts:83`, `src/pocket/sound.ts:47` |
+| B1.3 Talk: Home asked first, busy, pieces, watchdog, keepalive | DONE; not proven on a Mac | `src/pocket/talk.ts:76`, `:63`, `scripts/remote/link-voice.mjs:33` |
+| B1.3 Mute ends the microphone's track | DONE | `src/pocket/talk.ts:89`, `src/pocket/sound.ts:49` |
 | B1.3 Dictation when the microphone fails | DONE | `src/pocket/screens.tsx:75` |
-| B1.3 Her voice on the phone, never late | DONE with a Pocket voice | `scripts/remote/link-speech.mjs:27`, `src/pocket/sound.ts:59` |
+| B1.3 Her voice on the phone, never late | DONE with a Pocket voice | `scripts/remote/link-speech.mjs:27`, `src/pocket/sound.ts:65` |
 | B1.4 Today and memory, with Undo and Stop | DONE | `src/pocket/screens.tsx:102`, `src/utils/tai/link/mindSide.ts:76` |
 | B1.5 Brains, the day's spend, Abilities, tightening only | DONE | `src/pocket/settings.tsx:9`, `:33` |
-| B1.5 A yes is a hold, with a tap and confirm for VoiceOver; send, delete and spend on the Mac | DONE; VoiceOver itself not tried | `src/pocket/parts.tsx:39`, `src/pocket/screens.tsx:119`, `src/pocket/link.ts:70` |
+| B1.5 A yes is a hold, with a tap and confirm for VoiceOver; send, delete and spend on the Mac | DONE; VoiceOver itself not tried | `src/pocket/parts.tsx:39`, `src/pocket/screens.tsx:119`, `src/pocket/link.ts:72` |
 | B Generate, Interact, Gallery, Hub Review | Hidden until session 2, so nothing on the screen lies | |
-| C The five checks | DONE; Ty runs them | `src/pocket/checks.ts:20`, `:47`, `:73`, `:96`, `:106`, `src/pocket/settings.tsx:67` |
+| C The five checks | DONE; Ty runs them | `src/pocket/checks.ts:20`, `:50`, `:76`, `:99`, `:109`, `src/pocket/settings.tsx:67` |
 
 ## What was missing under it, and is there now
 
@@ -63,11 +63,35 @@ Also: `sleep`, `memory` and finished sentences were in the contract and nothing 
 
 ## The review
 
-REVIEW
+An independent reviewer, given the code and not my conclusions, tried to break it by running it. It confirmed fourteen faults. All are fixed at their cause, and each that a test can hold has one.
+
+1. Two quick presses on Unmute opened two microphones, and one stayed open after Mute and End, while the screen said it was shut.
+2. "They're different", pressed after the Mac had said yes, left the phone paired there. It now undoes that yes, and nothing that answers later can pair it.
+3. A sentence could cross over when the phone took or gave back her ears: said twice, lost, or answered by the wrong body. A sentence now belongs to whoever had her ears when it began.
+4. End, then Talk again at once: the old End ended the new talk.
+5. A second question before the first answer began: the second answer was made and never heard.
+6. Stop did nothing while she was still thinking about something he had said aloud.
+7. A LocAI Voice that could not start was shown as "Your Mac is listening".
+8. "Listening" stayed on when iOS held the microphone back (a call, Siri).
+9. After LocAI Voice crashed during a phone's talk, the Mac's next conversation was not told that its microphone had stopped.
+10. "Call Ann", then "Anna tomorrow", sent "a tomorrow".
+11. An app reopened long after he had said yes at the Mac forgot that pairing.
+12. A notice opened during Talk left the microphone open with no sign of it.
+13. The microphone check went on after he left its screen.
+14. Every tenth of a second of sound wrote a receipt, and pushed the real ones out of the list.
+
+It also checked and found sound: Zero-egress, odd paths, another login, a hostile address, what an approval signs, and what the service worker keeps.
+
+**Known and left:** starting a conversation at the Mac while the phone is talking says "Microphone already captured". End the phone's talk first.
 
 ## Tests
 
-TESTS
+New: 5 test files. Changed by rule 19: 3, and the four recorded sessions. None deleted. Each is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md).
+
+- `scripts/remote/`: `pocket-serve` (13 cases), `phone-voice` (29) and `phone-chain` (one question through the real launcher, TIA Home and back, with the launcher's own stand-ins for LocAI Voice and her voice model).
+- `tests/live-session/v68814-s1-pocket-link.ts` (25 cases): the app's own logic against the real launcher.
+- `tests/mounted-ui/v68814-s1-pocket-ui.tsx` (32 cases, about 20 s): the app in a real browser at 440 by 956 and 375 by 812, night and day.
+- Also run here: the typecheck, the design check (no new allowlist entry), the artifact check, the boot check (56 views, 0 problems), and the push check: PUSHCHECK
 
 ## Not done, not proven
 

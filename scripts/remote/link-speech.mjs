@@ -54,7 +54,12 @@ export function createLinkSpeech({ synthesize = null, log = () => {} } = {}) {
       else if (type === 'response.cancelled') over(r);
     },
     /** She stops talking on this phone, this reply or all of it. True: she was. */
-    hush(c, responseId = null) { let any = false; for (const r of [...replies.values()]) if (r.c === c && (!responseId || r.id === responseId)) { over(r); any = true; } return any; },
+    hush(c, responseId = null) {
+      let any = false;
+      if (!responseId) for (const m of [asked, turns]) for (const [k, v] of m) if (v === c) m.delete(k);   // also one that has not begun
+      for (const r of [...replies.values()]) if (r.c === c && (!responseId || r.id === responseId)) { over(r); any = true; }
+      return any;
+    },
     /** Its line ended: nothing more is made for it. */
     gone(c) { for (const r of [...replies.values()]) if (r.c === c) { r.over = true; r.ac.abort('gone'); replies.delete(r.id); } for (const m of [asked, turns]) for (const [k, v] of m) if (v === c) m.delete(k); },
   };

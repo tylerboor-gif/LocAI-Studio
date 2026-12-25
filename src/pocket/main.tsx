@@ -53,7 +53,7 @@ function Home({ device, body, prefs, setPrefs, onGone }: { device: PocketDevice;
   useEffect(() => { if (!ready) talk.broke(); }, [ready, talk]);
   const say = useCallback((line: string) => setToast(line), []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 5200); return () => clearTimeout(t); }, [toast]);
-  const go = useCallback((s: Screen, what?: string) => { if (s === 'yes') setAbout(what ?? null); if (s !== 'thread') setDictate(null); setScreen(s); }, []);
+  const go = useCallback((s: Screen, what?: string) => { if (s !== 'talk' && talk.state().phase !== 'off') void talk.end(); /* the microphone never outlives the screen that shows it */ if (s === 'yes') setAbout(what ?? null); if (s !== 'thread') setDictate(null); setScreen(s); }, [talk]);
   const back = useCallback(() => go(BACK[screen][0]), [go, screen]);
   /** A notice was tapped: to the thing itself, or a word that it is settled. */
   const open = useCallback((id: string) => { const v = link.view(); if (v.approvals.some(a => a.requestId === id)) go('yes', id); else if (v.needs.some(n => n.id === id)) go('today'); else if (id === 'phone-check') go('checks'); else say('Already handled.'); }, [go, link, say]);
@@ -81,7 +81,7 @@ function tellWorker(m: unknown) { try { navigator.serviceWorker?.controller?.pos
 type Phase = { at: 'opening' } | { at: 'install' } | { at: 'pair'; pending: PocketDevice | null; notice?: string } | { at: 'home'; device: PocketDevice } | { at: 'broken'; why: string };
 /** Paired, half paired, or neither. */
 async function whatIsHere(): Promise<Phase> {
-  try { const d = await loadDevice(); return d?.state === 'paired' ? { at: 'home', device: d } : { at: 'pair', pending: d && (d.until ?? 0) + 60_000 > Date.now() ? d : null }; } catch (e) { return { at: 'broken', why: String((e as Error)?.message ?? e) }; }
+  try { const d = await loadDevice(); return d?.state === 'paired' ? { at: 'home', device: d } : { at: 'pair', pending: d }; } catch (e) { return { at: 'broken', why: String((e as Error)?.message ?? e) }; }
 }
 export function PocketApp() {
   const where = useMemo(() => whereAmI(window), []), [phase, setPhase] = useState<Phase>(() => ({ at: where.standalone ? 'opening' : 'install' })), [prefs, keep] = useState<PocketPrefs>(loadPrefs), day = useDay(prefs.sky), { host, body } = useBody(prefs, day);

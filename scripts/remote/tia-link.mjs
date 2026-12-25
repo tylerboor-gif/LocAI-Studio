@@ -69,7 +69,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, ...(T.approval ? { ttlMs: T.approval } : {}) });
   /* v6.8.8.14 s1: his spoken words are that phone's message, by the same rules as one he typed there, and her answer is said where he spoke. */
   const speech = createLinkSpeech({ synthesize, log });
-  const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords } : {}), submit: (c, text, { aloud }) => {
+  const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords, firstWordMs: T.lastWords } : {}), now, submit: (c, text, { aloud }) => {
     speech.hush(c);   // he went on talking: she does not talk on over him
     const d = liveDevice(c.deviceId); if (!d || !remoteAllowed()) return no('refused', 'Your phone’s line to your Mac ended.');
     if (!mindReady()) return nobodyHome();
@@ -305,6 +305,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
           const hushed = speech.hush(c, body.responseId), r = await askMind('stop', { responseId: body.responseId }, 10_000);
           return !r.ok && hushed ? { ok: true, result: { stopped: body.responseId } } : r;
         }
+        // v6.8.8.14 s1: by the name Home gave his message, typed or spoken (its `turn`), also before she has begun to answer it.
+        if (body.asked) { if (!d || !remote.owns(body.asked, d.id)) return no('not-found', 'That message is not here any more.'); speech.hush(c); return remote.cancelQueued(body.asked) ? { ok: true, result: { stopped: 'before it began' } } : askMind('stop', { remoteTurn: body.asked }, 10_000); }
         return no('invalid', 'Name the reply to stop.');
       }
       case 'heard': return { ok: true };

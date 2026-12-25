@@ -612,7 +612,8 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
         const jetsam = platform === 'darwin' && exit?.launchedAt ? jetsamSince(APPS.voice.exe, exit.launchedAt) : null;
         const cause = exitCauseOf({ lastExit: exit, jetsam, memory });
         lastVoiceExit = { at, ...cause };
-        deliver({ type: 'helperExited', code: cause.code, signal: cause.signal, reason: brokerError, at, exit: lastVoiceExit });
+        const ended = { type: 'helperExited', code: cause.code, signal: cause.signal, reason: brokerError, at, exit: lastVoiceExit };
+        voiceFirst?.(ended); deliver(ended);
       })();
     }
     voiceWasReady = s.state === 'ready';

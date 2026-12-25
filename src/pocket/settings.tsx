@@ -76,7 +76,7 @@ export function Checks() {
   async function run(i: number, take = false) {
     setRunning(i); setStep(''); setLevel(0); const ac = stop.current = new AbortController(); let r: CheckResult;
     try {
-      r = i === 0 ? await checkMicrophone({ link: p.link as never, floor: () => p.link.view().floor.holder, sound: p.makeSound, take, onLevel: setLevel, bind: p.borrowVoice }) : i === 1 ? await checkPasskey() : i === 2 ? await checkLine({ link: p.link, view: () => p.link.view(), signal: ac.signal, onStep: setStep }) : i === 3 ? await sealedCheck() : await checkNotices();
+      r = i === 0 ? await checkMicrophone({ link: p.link as never, floor: () => p.link.view().floor.holder, sound: p.makeSound, take, signal: ac.signal, onLevel: setLevel, bind: p.borrowVoice }) : i === 1 ? await checkPasskey() : i === 2 ? await checkLine({ link: p.link, view: () => p.link.view(), signal: ac.signal, onStep: setStep }) : i === 3 ? await sealedCheck() : await checkNotices();
     } catch (e) { r = { verdict: 'fail', line: `The check itself failed: ${String((e as Error)?.message ?? e).slice(0, 200)}`, facts: [] }; }
     setRunning(null); setResults(x => x.map((y, k) => (k === i ? r : y)));
   }

@@ -22,10 +22,11 @@ const freePort = async () => { const s = createServer(); const port = await list
 /** `pocket`: the packed app, shared by the rigs of one run so it is packed once. */
 export async function startRig({ pocket } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'locai-pocket-app-')), inner = await freePort();
-  const S = { zero: null, mac: null, settled: [], controls: [] }, cards = new Map(), ears = createRemoteEars();
+  const S = { zero: null, mac: null, voiceDead: false, settled: [], controls: [] }, cards = new Map(), ears = createRemoteEars();
   let link, remote, heard = 0;
   const invoke = async (op, a) => {
     const bad = c => { if (c) throw Object.assign(new Error(REMOTE_PROBLEMS[c]), { code: c }); }, now = Date.now();
+    if (S.voiceDead && op === 'holdForRemote') throw Object.assign(new Error('It did not start.'), { code: 'unavailable' });
     if (op === 'holdForRemote') { ears.hold(a.reason, 'idle', now); heard = 0; }
     else if (op === 'releaseFromRemote') return { next: ears.release(true), macWas: 'idle' };
     else if (op === 'remoteAudioStart') bad(ears.startAudio(a.sampleRate, a.channels, now));
@@ -90,6 +91,7 @@ export async function startRig({ pocket } = {}) {
     confirm: id => mac('pair/confirm', { id, match: true }),
     card(id, kind = 'plain') { const c = CARDS[kind]; cards.set(id, c); const at = Date.now(); link.fromHome('approval.asked', { requestId: id, ...c, shown: '', tier: 'unknown', macOnly: true, at, expiresAt: at }); },
     settleElsewhere: id => link.fromHome('approval.settled', { requestId: id, outcome: 'approved', by: 'your Mac' }),
+    earsHeld: () => ears.held,
     zero(on) { S.zero = on ? 'switch' : null; link.enforceRemote(); },
     macListening(on) { S.mac = on ? { ambient: false } : null; if (on) link.voiceEvent({ type: 'micStarted', input: { name: 'MacBook Pro Microphone' } }); },
     async close() {

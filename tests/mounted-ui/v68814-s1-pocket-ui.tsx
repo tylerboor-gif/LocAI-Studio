@@ -39,6 +39,10 @@ sees('the_three_words_are_the_macs_and_different_ones_leave_nothing', ['pairing'
   assert.match(x.refused.alert, /not paired/i); assert.deepEqual(x.refused.databases, [], 'no key is left'); assert.equal(x.refused.pairs, 0); assert.equal(x.refused.devices, 0, 'the Mac has no device');
   assert.deepEqual(x.second.phone, x.second.mac); assert.equal(x.devices, 1);
 });
+sees('different_words_after_the_macs_yes_take_the_key_back', ['pairing'], 'pocket/Pair.tsx different; scripts/remote/remote-tai.mjs POST /link/v1/pair cancel', x => {
+  assert.equal(x.late.letIn, 1, 'the Mac had let it in'); assert.equal(x.late.active, 0, 'and lists no active device'); assert.match(x.late.alert, /not paired/i); assert.deepEqual(x.late.databases, []);
+});
+sees('an_old_shortcut_link_goes_to_the_older_page', ['oldShortcut'], 'pocket/main.tsx #turn=', o => { assert.equal(o.at, '/remote/legacy#turn=rt-0123456789ab'); });
 
 const SCREENS = ['now', 'thread', 'talk', 'today', 'brains', 'abilities', 'phone', 'checks', 'yes'];
 const VIEWS = ['440x956 night', '440x956 day', '375x812 night', '375x812 day'];
@@ -79,6 +83,14 @@ sees('talking_asks_first_listens_speaks_and_mute_ends_the_microphone_track', ['t
   assert.match(t.muted.words, /Muted/); assert.deepEqual(t.muted.tracks, ['ended']);
   assert.deepEqual(t.after, { view: 'now', tracks: ['ended'] });
 });
+const ALL_ENDED = (t: string[]) => assert.ok(t.length > 0 && t.every(x => x === 'ended'), JSON.stringify(t));
+sees('two_quick_taps_on_unmute_leave_no_microphone_open', ['unmuteTwice'], 'pocket/talk.ts mute, openMic', u => { assert.ok(u.opened >= 1); ALL_ENDED(u.tracks); });
+sees('leaving_talk_by_a_notice_or_type_instead_shuts_the_microphone', ['leaving'], 'pocket/main.tsx go', l => {
+  for (const how of ['notice', 'typed']) assert.deepEqual(l[how], { live: 1, stillLive: 0 }, how);
+});
+sees('a_locai_voice_that_cannot_start_is_said_as_that', ['voiceDead'], 'scripts/remote/link-voice.mjs start; screens.tsx TalkScreen', v => {
+  assert.match(v.words, /LocAI Voice on your Mac could not listen/); assert.equal(v.again, 1); assert.ok(!/Your Mac is listening/.test(v.words), v.words);
+});
 sees('when_the_mac_is_listening_the_microphone_stays_shut_until_he_says_here', ['macListening'], 'pocket/talk.ts voice.busy; screens.tsx TalkScreen', m => {
   assert.match(m.busy.words, /Your Mac is listening through MacBook Pro Microphone/); assert.equal(m.busy.calls, 0, 'getUserMedia was not called');
   assert.equal(m.then.calls, 1, '“Talk here instead” goes on');
@@ -89,6 +101,9 @@ sees('a_refused_microphone_says_why_and_offers_the_keyboard', ['denied'], 'pocke
 sees('a_held_yes_approves_and_a_short_press_does_not', ['hold'], 'pocket/parts.tsx HoldToConfirm; link.ts approve', h => {
   assert.equal(h.short.settled, 0); assert.equal(h.short.button, 1, 'the card is still there'); assert.equal(h.short.asked, false);
   assert.ok(h.took >= 850, `approved after ${h.took} ms`); assert.deepEqual(h.settled, [{ requestId: 'card-hold', approved: true }]);
+});
+sees('a_hold_completes_when_frames_are_slow', ['slowFrames'], 'pocket/parts.tsx HoldToConfirm step', s => {
+  assert.ok(s.took >= 850 && s.took < 3000, `approved after ${s.took} ms at a frame each 200 ms`); assert.deepEqual(s.settled, [{ requestId: 'card-slow', approved: true }]);
 });
 sees('a_click_without_a_hold_asks_once_more_in_words', ['voiceover'], 'pocket/parts.tsx HoldToConfirm onClick', v => {
   assert.equal(v.asked.settled, 0); assert.equal(v.asked.buttons, 1); assert.deepEqual(v.settled, [{ requestId: 'card-tap', approved: true }]);

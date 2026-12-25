@@ -78,7 +78,7 @@ export interface IntentBodies {
   proof: { signature: string };
   say: { text: string };
   heard: { responseId: string; ms: number; chars?: number };
-  stop: { responseId?: string; say?: string };
+  stop: { responseId?: string; say?: string; /** v6.8.8.14 s1: his message, by the name Home gave it */ asked?: string };
   'floor.take': Record<never, never>;
   look: { source: 'screen' | 'camera' | 'desk' };
   'approval.challenge': { requestId: string };

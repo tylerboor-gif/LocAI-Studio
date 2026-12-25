@@ -33,7 +33,7 @@ For check 3, turn Wi-Fi off in Control Centre, wait for the line to come back, a
 - **Her voice reaches the phone only if it is a Kyutai Pocket voice** (Paul and the others). One of Apple's voices can only be played by the Mac; the phone then shows her words and says why.
 - **A free brain picked on the phone changes the Mac's too,** as before. A paid one is the phone's own.
 - **Sending, deleting and spending** are still answered at the Mac.
-- Your **Ask TAI Shortcut** works as it did. Its page moved to `/remote/legacy`, and its answers link there.
+- Your **Ask TAI Shortcut** works as it did. Its page moved to `/remote/legacy`; the links in its answers still lead to it.
 
 ## Status and links
 

@@ -25,6 +25,8 @@ export function micError(e: unknown): MicError {
 export function pcmToBase64(pcm: Int16Array): string { const b = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength); let s = ''; for (let i = 0; i < b.length; i += 8192) s += String.fromCharCode(...b.subarray(i, i + 8192)); return btoa(s); }
 export function base64ToFloats(text: string): Float32Array<ArrayBuffer> { const s = atob(text), n = s.length >> 1, out = new Float32Array(n); for (let i = 0; i < n; i++) { const v = s.charCodeAt(i * 2) | (s.charCodeAt(i * 2 + 1) << 8); out[i] = (v > 32767 ? v - 65536 : v) / 32768; } return out; }
 
+/** iOS has kept the microphone from TIA for this long: it is not hers any more. */
+export const MUTED_MS = 1500;
 export interface SoundParts { AudioContext?: typeof AudioContext; AudioWorkletNode?: typeof AudioWorkletNode; media?: Pick<MediaDevices, 'getUserMedia'>; hidden?: () => boolean; worklet?: string }
 export function createSound(p: SoundParts = {}): Sound {
   const Ctx = p.AudioContext ?? globalThis.AudioContext, hidden = p.hidden ?? (() => document.visibilityState === 'hidden');
@@ -44,7 +46,7 @@ export function createSound(p: SoundParts = {}): Sound {
       try { stream = await media.getUserMedia({ audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }, video: false }); } catch (e) { throw micError(e); }
       const tracks = stream.getAudioTracks();
       let open = true, node: AudioWorkletNode | null = null, source: MediaStreamAudioSourceNode | null = null;
-      const close = () => { if (!open) return; open = false; for (const t of tracks) { t.onended = null; t.stop(); } try { source?.disconnect(); node?.port.close(); node?.disconnect(); } catch { /* gone */ } };
+      const close = () => { if (!open) return; open = false; for (const t of tracks) { t.onended = t.onmute = null; t.stop(); } try { source?.disconnect(); node?.port.close(); node?.disconnect(); } catch { /* gone */ } };
       try {
         await (loaded ??= c.audioWorklet.addModule(p.worklet ?? '/remote/ears.js').catch((e) => { loaded = null; throw e; }));
         if (c.state !== 'running') await c.resume();
@@ -53,7 +55,11 @@ export function createSound(p: SoundParts = {}): Sound {
         source.connect(node);
         const still = c.createGain(); still.gain.value = 0; node.connect(still).connect(c.destination);   // Safari runs a worklet only while it leads somewhere; nothing of it is heard
       } catch (e) { close(); throw micError(e); }
-      for (const t of tracks) t.onended = () => { if (open) { close(); lost(); } };   // a call came in, or iOS took it
+      for (const t of tracks) {
+        const gone = () => { if (open) { close(); lost(); } };
+        t.onended = gone;   // iOS took it for good
+        t.onmute = () => { setTimeout(() => { if (t.muted) gone(); }, MUTED_MS); };   // a call or Siri: iOS holds it back, and may give it again at once
+      }
       return { close, rate: c.sampleRate, label: tracks[0]?.label ?? '' };
     },
     play(pcm, rate) {

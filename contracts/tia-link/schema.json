@@ -105,7 +105,7 @@
       "proof": { "type": "object", "required": ["signature"], "properties": { "signature": { "type": "string", "minLength": 80, "maxLength": 200 } } },
       "say": { "type": "object", "required": ["text"], "properties": { "text": { "type": "string", "minLength": 1, "maxLength": 4000 } } },
       "heard": { "type": "object", "required": ["responseId", "ms"], "properties": { "responseId": { "$ref": "#/$defs/id" }, "ms": { "type": "number", "minimum": 0 }, "chars": { "type": "integer", "minimum": 0 } } },
-      "stop": { "type": "object", "properties": { "responseId": { "$ref": "#/$defs/id" }, "say": { "$ref": "#/$defs/intentId" } } },
+      "stop": { "type": "object", "properties": { "responseId": { "$ref": "#/$defs/id" }, "asked": { "$ref": "#/$defs/id" }, "say": { "$ref": "#/$defs/intentId" } } },
       "floor.take": { "type": "object", "properties": {} },
       "look": { "type": "object", "required": ["source"], "properties": { "source": { "type": "string", "enum": ["screen", "camera", "desk"] } } },
       "approval.challenge": { "type": "object", "required": ["requestId"], "properties": { "requestId": { "$ref": "#/$defs/id" } } },

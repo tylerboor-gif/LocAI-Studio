@@ -24,8 +24,8 @@ import { KEY_DB, loadDevice, makeKeys, publicHalf, signText, type PocketDevice }
 import { PairError, abortPairing, beginPairing, finishPairing } from '../../src/pocket/pairing';
 import { createPocketLink, type PocketLink } from '../../src/pocket/link';
 import { EMPTY, fromWords, lookOf, reduce } from '../../src/pocket/state';
-import { KEEP_MS, STALL_MS, createTalk, type Talk } from '../../src/pocket/talk';
-import { MicError, base64ToFloats, createSound, pcmToBase64, type Sound } from '../../src/pocket/sound';
+import { KEEP_MS, STALL_MS, createTalk, type Talk, type TalkLink } from '../../src/pocket/talk';
+import { MUTED_MS, MicError, base64ToFloats, createSound, pcmToBase64, type Sound } from '../../src/pocket/sound';
 import { PIECE, Pieces } from '../../src/pocket/earsWorklet';
 import { SEALED, checkMicrophone, judgeSealed, type SealedReport } from '../../src/pocket/checks';
 import { whereAmI } from '../../src/pocket/prefs';
@@ -47,6 +47,7 @@ async function rig({ dir, setup = true }: { dir?: string; setup?: boolean } = {}
   const now = () => R.t, egress = zeroEgressReader(() => R.prefs);
   const ears = createRemoteEars(); R.ears = ears;
   const invoke = async (op: string, args: any) => {
+    if (op === 'holdForRemote' && R.voiceFails) throw Object.assign(new Error('made-up LocAI Voice trouble'), { code: R.voiceFails });
     const bad = (code: string | null) => { if (code) throw Object.assign(new Error((REMOTE_PROBLEMS as any)[code]), { code }); };
     if (op === 'holdForRemote') ears.hold(args.reason, 'conversation', now());
     else if (op === 'releaseFromRemote') ears.release(true);
@@ -237,6 +238,7 @@ await proof('say_reply_failure_and_stop', 'pocket/link.ts say/stopReply; state.t
   assert.deepEqual([reply().text, reply().label, reply().done], ['It is blue.', 'Made-up brain', false]);
   await link.stopReply('resp-1');
   assert.deepEqual(w!.asked('stop').map((r: any) => r.body), [{ responseId: 'resp-1' }]);
+  assert.equal(link.replyOf(asked), 'resp-1');
   await w!.publish('response.completed', { responseId: 'resp-1', text: 'It is blue.' });
   await until(() => reply().done, 'the end of it');
   assert.equal(reply().thought, 'Thinking of kettles.'); assert.equal(link.view().turns.length, 2); assert.equal(link.view().missed, 0);
@@ -349,7 +351,8 @@ await proof('talk_one_pair_of_ears', 'pocket/talk.ts createTalk; link-voice.mjs;
   const { R, net, link } = await connected({ onVoice: e => talk.voice(e) });
   let clock = 1_000_000, tick: (() => void) | null = null, made = fakeSound(net.log);
   const acks: number[] = [];
-  talk = createTalk({ link, sound: () => made.sound, onChange: () => {}, onAck: s => acks.push(s), now: () => clock, every: f => { tick = f; return 1; }, stopEvery: () => { tick = null; } });
+  // The real line; only the name of the reply to the hand-made message below is answered here.
+  talk = createTalk({ link: { ...link, replyOf: (a: string) => (a === 'rt-made-up' ? 'resp-1' : link.replyOf(a)) }, sound: () => made.sound, onChange: () => {}, onAck: s => acks.push(s), now: () => clock, every: f => { tick = f; return 1; }, stopEvery: () => { tick = null; } });
   const count = (type: string) => net.sent.filter(m => m.type === type).length;
   const barrier = () => link.send('spend', {});
   // The Mac is listening: nothing is opened here.
@@ -367,7 +370,9 @@ await proof('talk_one_pair_of_ears', 'pocket/talk.ts createTalk; link-voice.mjs;
   made.x.give(piece(), 0.1); made.x.give(piece(), 0.1); made.x.give(piece(), 0.1);
   await until(() => acks.length === 3, 'three acknowledgments');
   assert.deepEqual(net.sent.filter(m => m.type === 'voice.sound').map(m => m.body.seq), [1, 2, 3]); assert.deepEqual(acks, [1, 2, 3]);
-  clock += STALL_MS + 1; tick!(); assert.equal(talk.state().phase, 'listening', 'all acknowledged: nothing stalls');
+  clock += STALL_MS + 1; made.x.give(piece(), 0.1);
+  await until(() => acks.length === 4, 'the fourth acknowledgment');
+  tick!(); assert.equal(talk.state().phase, 'listening', 'all acknowledged: nothing stalls');
   // Mute closes the microphone and keeps her ears.
   const oldGive = made.x.give, keeps = count('voice.keepalive');
   await talk.mute(true);
@@ -377,7 +382,7 @@ await proof('talk_one_pair_of_ears', 'pocket/talk.ts createTalk; link-voice.mjs;
   oldGive(piece(), 0.1);
   clock += KEEP_MS - 1; tick!(); assert.equal(count('voice.keepalive'), atMute);
   clock += 1; tick!(); assert.equal(count('voice.keepalive'), atMute + 1);
-  assert.equal(count('voice.sound'), 3);
+  assert.equal(count('voice.sound'), 4);
   await talk.mute(false);
   assert.equal(made.x.opened, 2); assert.equal(talk.state().open, true); assert.equal(talk.state().muted, false);
   // Nothing of her is played while he is only listened to.
@@ -388,7 +393,7 @@ await proof('talk_one_pair_of_ears', 'pocket/talk.ts createTalk; link-voice.mjs;
   talk.voice({ type: 'voice.said', body: { responseId: 'resp-1', index: 0, sampleRate: 24_000, pcm: pcmToBase64(piece()) } } as any);
   assert.equal(talk.state().phase, 'speaking'); assert.equal(made.x.played, 1);
   made.x.give(piece(), 0.1); await barrier();
-  assert.equal(count('voice.sound'), 3);
+  assert.equal(count('voice.sound'), 4);
   // Locked.
   talk.hidden();
   assert.equal(talk.state().phase, 'lost'); assert.equal(made.x.closedMics, 2); assert.equal(talk.state().open, false);
@@ -402,9 +407,10 @@ await proof('talk_one_pair_of_ears', 'pocket/talk.ts createTalk; link-voice.mjs;
   await talk.start();
   assert.equal(talk.state().phase, 'listening');
   made.x.give(piece(), 0.1);
-  clock += STALL_MS - 1; tick!(); assert.equal(talk.state().phase, 'listening');
+  // The microphone goes on giving; only Home's answers are missing.
+  clock += STALL_MS - 1; made.x.give(piece(), 0.1); tick!(); assert.equal(talk.state().phase, 'listening');
   clock += 2; tick!();
-  assert.equal(talk.state().phase, 'lost'); assert.equal(made.x.closedMics, 1);
+  assert.equal(talk.state().phase, 'lost'); assert.equal(made.x.closedMics, 1); assert.match(talk.state().why!, /stopped answering/);
   await until(() => count('voice.end') === 2 && !R.ears.held, 'voice.end after the stall');
   net.incoming = null;
   // A microphone that fails.
@@ -516,6 +522,205 @@ await proof('microphone_check_passes_and_no_sound_becomes_a_message', 'pocket/ch
   assert.ok(net.got.some(m => m.type === 'voice.heard' && m.body.code === 'check' && !m.body.turn));
   await link.send('spend', {});
   assert.equal(w!.asked('turn').length, 0); assert.equal(link.view().sending.length, 0); assert.equal(R.ears.held, false);
+  link.stop();
+});
+
+/* ── talk, by hand: Home and the microphone answer only when told to ── */
+function byHand() {
+  const starts: Array<(a: any) => void> = [], mics: Array<{ closed: number; arrive: () => void; give: (p: Int16Array, l: number) => void }> = [];
+  const x = { ends: 0, stopReply: [] as string[], stopAsked: [] as string[], played: 0, heardAsked: 0, replies: new Map<string, string>(), clock: 1_000_000, tick: null as (() => void) | null, starts, mics };
+  const ok = { id: 'x', ok: true } as any;
+  const link: TalkLink = {
+    send: (type) => (type === 'voice.start' ? new Promise(r => { starts.push(r); }) : (x.ends++, Promise.resolve(ok))),
+    tell: () => true, spoken() {}, stopReply: async id => { x.stopReply.push(id); return ok; }, stopAsked: async a => { x.stopAsked.push(a); return ok; }, replyOf: a => x.replies.get(a) ?? null,
+  };
+  const sound: Sound = {
+    unlock() {}, openMic(give) { return new Promise(res => { const m = { closed: 0, give, arrive: () => res({ rate: 48_000, label: 'made-up mic', close() { m.closed++; } }) }; mics.push(m); }); },
+    play() { x.played++; return true; }, whenHeard(f) { x.heardAsked++; f(); }, quiet() {}, level: () => 0, close() {},
+  };
+  const talk = createTalk({ link, sound: () => sound, onChange: () => {}, now: () => x.clock, every: f => { x.tick = f; return 1; }, stopEvery: () => { x.tick = null; } });
+  const yes = async (i = starts.length - 1) => { starts[i]!(ok); await new Promise(r => setImmediate(r)); };
+  const arrive = async (i = mics.length - 1) => { mics[i]!.arrive(); await new Promise(r => setImmediate(r)); };
+  const listening = async () => { void talk.start(); await yes(); await arrive(); assert.equal(talk.state().phase, 'listening'); };
+  const open = () => mics.filter(m => !m.closed).length;
+  return { x, talk, yes, arrive, listening, open };
+}
+
+await proof('two_quick_unmutes_open_once_and_end_closes_every_microphone', 'pocket/talk.ts mute/openMic/shutMic', async () => {
+  const h = byHand(); await h.listening();
+  await h.talk.mute(true); assert.equal(h.open(), 0);
+  void h.talk.mute(false); void h.talk.mute(false);
+  assert.equal(h.x.mics.length, 2, 'one more opening, not two');
+  await h.arrive(); assert.equal(h.talk.state().open, true); assert.equal(h.open(), 1);
+  await h.talk.mute(true); await h.talk.end();
+  assert.equal(h.talk.state().phase, 'off'); assert.equal(h.x.mics.length, 2); assert.equal(h.open(), 0);
+});
+
+await proof('mute_while_opening_or_unanswered_keeps_the_microphone_shut', 'pocket/talk.ts start/mute', async () => {
+  const a = byHand(); void a.talk.start(); await a.yes();
+  assert.equal(a.x.mics.length, 1);
+  await a.talk.mute(true); await a.arrive();
+  assert.equal(a.open(), 0);
+  assert.deepEqual([a.talk.state().phase, a.talk.state().muted, a.talk.state().open], ['listening', true, false]);
+  const b = byHand(); void b.talk.start();
+  assert.equal(b.talk.state().phase, 'asking');
+  await b.talk.mute(true); await b.yes();
+  assert.equal(b.x.mics.length, 0, 'never opened');
+  assert.deepEqual([b.talk.state().phase, b.talk.state().muted, b.talk.state().open], ['listening', true, false]);
+});
+
+await proof('a_microphone_that_arrives_late_is_closed', 'pocket/talk.ts openMic', async () => {
+  const a = byHand(); void a.talk.start(); await a.yes();
+  await a.talk.end(); await a.arrive();
+  assert.equal(a.open(), 0); assert.equal(a.talk.state().phase, 'off');
+  const b = byHand(); void b.talk.start(); await b.yes();
+  await b.talk.end(); void b.talk.start(); await b.yes();
+  assert.equal(b.x.mics.length, 2);
+  await b.arrive(0); assert.equal(b.x.mics[0]!.closed, 1); assert.equal(b.talk.state().open, false);
+  await b.arrive(1); assert.equal(b.x.mics[1]!.closed, 0); assert.equal(b.talk.state().open, true); assert.equal(b.talk.state().phase, 'listening');
+  await b.talk.end(); assert.equal(b.open(), 0);
+});
+
+await proof('an_open_microphone_that_gives_nothing_is_lost', 'pocket/talk.ts look', async () => {
+  const h = byHand(); await h.listening();
+  h.x.clock += STALL_MS; h.x.tick!(); assert.equal(h.talk.state().phase, 'listening');
+  h.x.clock += 1; h.x.tick!();
+  assert.equal(h.talk.state().phase, 'lost'); assert.equal(h.talk.state().open, false); assert.equal(h.open(), 0); assert.equal(h.x.ends, 1);
+});
+
+await proof('a_track_that_stays_muted_is_lost_once_and_stopped', 'pocket/sound.ts openMic onmute/MUTED_MS', async () => {
+  const tracks: any[] = [];
+  class Ctx {
+    state = 'running'; sampleRate = 48_000; destination = {}; audioWorklet = { addModule: async () => {} };
+    createAnalyser() { return { fftSize: 0, connect() {} }; }
+    createMediaStreamSource() { return { connect() {}, disconnect() {} }; }
+    createGain() { return { gain: { value: 1 }, connect: (x: unknown) => x }; }
+    async close() {}
+  }
+  class Node { port = { onmessage: null, close() {} }; connect(x: unknown) { return x; } disconnect() {} }
+  const media = { getUserMedia: async () => { const t = { label: 'made-up mic', muted: false, onended: null as any, onmute: null as any, stopped: 0, stop() { this.stopped++; } }; tracks.push(t); return { getAudioTracks: () => [t] } as any; } };
+  const make = () => createSound({ AudioContext: Ctx as any, AudioWorkletNode: Node as any, media, hidden: () => false, worklet: '/made-up.js' });
+  let kept = 0, lost = 0;
+  const a = await make().openMic(() => {}, () => { kept++; });
+  await make().openMic(() => {}, () => { lost++; });
+  const [back, gone] = tracks;
+  back.muted = true; back.onmute(); back.muted = false;
+  gone.muted = true; const began = Date.now(); gone.onmute(); gone.onmute();   // set after the first, so the first's time is over by then
+  await until(() => lost > 0, 'the muted track to be given up');
+  assert.ok(Date.now() - began >= MUTED_MS - 50);
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual([lost, gone.stopped, kept, back.stopped], [1, 1, 0, 0]);
+  a.close();
+});
+
+await proof('a_late_first_answer_never_ends_the_newer_talk', 'pocket/talk.ts start', async () => {
+  for (const newerAnswered of [false, true]) {
+    const h = byHand(); void h.talk.start(); await h.talk.end(); void h.talk.start();
+    assert.equal(h.x.starts.length, 2);
+    if (newerAnswered) { await h.yes(1); await h.arrive(); }
+    await h.yes(0);
+    assert.equal(h.x.ends, 0, `newer ${newerAnswered ? 'held' : 'pending'}`);
+    assert.equal(h.talk.state().phase, newerAnswered ? 'listening' : 'asking');
+  }
+  const h = byHand(); void h.talk.start(); await h.talk.end(); assert.equal(h.x.ends, 0);
+  await h.yes(0);
+  assert.equal(h.x.ends, 1); assert.equal(h.talk.state().phase, 'off'); assert.equal(h.x.mics.length, 0);
+});
+
+await proof('cut_stops_the_right_thing_and_an_older_reply_is_ignored', 'pocket/talk.ts cut/voice.said', async () => {
+  const h = byHand(); await h.listening();
+  const heard = (turn: string) => h.talk.voice({ type: 'voice.heard', body: { text: 'made-up words', final: true, turn } } as any);
+  const said = (responseId: string, more: object = { sampleRate: 24_000, pcm: pcmToBase64(piece()) }) => h.talk.voice({ type: 'voice.said', body: { responseId, index: 0, ...more } } as any);
+  heard('rt-1'); assert.equal(h.talk.state().phase, 'thinking');
+  h.talk.cut();
+  assert.deepEqual([h.x.stopAsked, h.x.stopReply, h.talk.state().phase], [['rt-1'], [], 'listening']);
+  heard('rt-2'); h.x.replies.set('rt-2', 'resp-2'); said('resp-2'); assert.equal(h.talk.state().phase, 'speaking');
+  h.talk.cut();
+  assert.deepEqual([h.x.stopAsked, h.x.stopReply, h.talk.state().phase], [['rt-1'], ['resp-2'], 'listening']);
+  heard('rt-3'); const played = h.x.played;
+  said('resp-2'); said('resp-2', { over: true });   // before she began the new one
+  h.x.replies.set('rt-3', 'resp-3');
+  said('resp-2'); said('resp-2', { over: true });
+  assert.deepEqual([h.talk.state().phase, h.talk.state().asked, h.x.played, h.x.heardAsked], ['thinking', 'rt-3', played, 0]);
+  said('resp-3'); assert.equal(h.talk.state().phase, 'speaking'); assert.equal(h.x.played, played + 1);
+  await h.talk.end();
+});
+
+await proof('who_has_her_ears_and_a_start_that_failed', 'pocket/talk.ts busy.kind; link-voice.mjs start', async () => {
+  let talk: Talk, other: Talk | null = null;
+  const { R, link } = await connected({ window: false, onVoice: e => talk.voice(e) });
+  talk = createTalk({ link, sound: () => fakeSound([]).sound, onChange: () => {} });
+  const busy = async (kind: string) => { await talk.start(); assert.equal(talk.state().phase, 'busy', `${kind}: ${talk.state().phase} ${talk.state().why}`); assert.equal(talk.state().busy!.kind, kind); };
+  R.macMic = { ambient: false }; await busy('mac');
+  R.macMic = { ambient: true }; await busy('ambient');
+  R.macMic = null; R.voiceFails = 'scribing'; await busy('minutes');
+  R.voiceFails = 'unavailable';
+  await talk.start();
+  assert.equal(talk.state().phase, 'blocked'); assert.equal(talk.state().busy, null); assert.match(talk.state().why!, /could not listen: made-up LocAI Voice trouble/);
+  R.voiceFails = null;
+  // Another phone has them.
+  const second = await pairPhone(R, 'Other'), net = newNet();
+  const link2 = createPocketLink({ device: second, version: '1.0.0', host: 'mac.tailnet-1234.ts.net', secure: false, f: fetchFor(() => R.port), onVoice: e => other?.voice(e), client: { WebSocketImpl: socketFor(() => R, net) as any } });
+  closers.unshift(() => link2.stop()); link2.start();
+  await until(() => link2.view().line.state === 'ready', 'the second line');
+  other = createTalk({ link: link2, sound: () => fakeSound([]).sound, onChange: () => {} });
+  await other.start(); assert.equal(other.state().phase, 'listening');
+  await busy('phone'); assert.equal(talk.state().busy!.owner, 'Other');
+  await other.end(); link.stop(); link2.stop();
+});
+
+await proof('pairing_left_mid_answer_undone_after_yes_and_patient_offline', 'pocket/pairing.ts finishPairing/abortPairing; remote-tai.mjs cancel after yes', async () => {
+  const R = await rig(), f = fetchFor(() => R.port), begin = async () => beginPairing((await R.mac('pair/start', {})).body.code, 'iPhone', f);
+  const live = () => R.remote.view().devices.filter((d: any) => !d.revokedAt).map((d: any) => d.id);
+  const a = await begin();
+  assert.equal((await R.mac('pair/confirm', { id: a.id, match: true })).code, 200);
+  const leave = new AbortController();
+  let status = '';
+  const late = (async (i: any, o: any) => { const r = await f(i, o); status = (await r.clone().json() as any).status; leave.abort(); return r; }) as typeof fetch;
+  await assert.rejects(finishPairing(a, { f: late, every: 5, signal: leave.signal }), { name: 'AbortError' });
+  assert.equal(status, 'paired'); assert.equal((await loadDevice())!.state, 'pending');
+  assert.deepEqual(live(), [a.id]);
+  assert.deepEqual(await abortPairing(a, f), { told: true });
+  assert.deepEqual(live(), []);
+  assert.ok(!(await indexedDB.databases()).some(d => d.name === KEY_DB), 'the key store is still there');
+  // Offline, long after the code's time: nothing is given up.
+  const b = await begin();
+  let down = true, tries = 0, over = false;
+  const done = finishPairing(b, { every: 5, now: () => b.until! + 10 * 60_000, f: (async (i: any, o: any) => { tries++; if (down) throw new TypeError('no network'); return f(i, o); }) as typeof fetch });
+  void done.then(() => { over = true; }, () => { over = true; });
+  R.t = b.until! + 10 * 60_000;
+  await until(() => tries >= 4 || over, 'a few tries');
+  assert.equal(over, false); assert.equal((await loadDevice())!.id, b.id);
+  R.t = START;
+  assert.equal((await R.mac('pair/confirm', { id: b.id, match: true })).code, 200);
+  down = false;
+  assert.equal((await done).state, 'paired'); assert.deepEqual(live(), [b.id]);
+});
+
+await proof('microphone_check_left_midway_closes_the_microphone', 'pocket/checks.ts checkMicrophone signal', async () => {
+  let voice: Talk['voice'] | null = null;
+  const { R, net, link } = await connected({ window: false, onVoice: e => voice?.(e) });
+  const leave = new AbortController(), made = fakeSound(net.log);
+  let pieces = 0, timer: ReturnType<typeof setInterval> | undefined, closedAtLeave = -1;
+  const sound: Sound = { ...made.sound, async openMic(give, lost) { const m = await made.sound.openMic(give, lost); timer = setInterval(() => { give(piece(), 0.05); if (++pieces === 3) { leave.abort(); closedAtLeave = made.x.closedMics; } }, 15); return { ...m, close() { clearInterval(timer); m.close(); } }; } };
+  const r = await checkMicrophone({ link, floor: () => link.view().floor.holder, sound: () => sound, runMs: 100, signal: leave.signal, bind: v => { voice = v; } });
+  clearInterval(timer);
+  assert.equal(closedAtLeave, 1, 'closed as he left'); assert.equal(made.x.opened, 1); assert.notEqual(r.verdict, 'pass');
+  await until(() => !R.ears.held, 'her ears given back');
+  assert.equal(net.sent.filter(m => m.type === 'voice.end').length, 1);
+  link.stop();
+});
+
+await proof('stop_by_the_message_reaches_her_mind', 'pocket/link.ts stopAsked; tia-link.mjs stop asked; remote-tai.mjs owns/cancelQueued', async () => {
+  const { w, link } = await connected();
+  const a = await link.say('a made-up thing to stop');
+  const asked = a.result!.turn as string;
+  await until(() => w!.asked('turn').length === 1, 'the window to be asked');
+  const r = await link.stopAsked(asked);
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(w!.asked('stop').map((x: any) => x.body), [{ remoteTurn: asked }]);
+  const none = await link.stopAsked('rt-nobodys');
+  assert.deepEqual([none.ok, none.code], [false, 'not-found']); assert.equal(w!.asked('stop').length, 1);
   link.stop();
 });
 

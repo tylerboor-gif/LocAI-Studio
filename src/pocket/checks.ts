@@ -17,14 +17,17 @@ const wait = (t: number) => new Promise<void>(r => setTimeout(r, t));
 /* ── 1. the microphone ── */
 export const MIC_CHECK_MS = 3000;
 /** Three seconds of sound to LocAI Voice and back, by the same code as Talk; then the Mac's own microphone must have her ears again. */
-export async function checkMicrophone(o: { link: TalkLink; floor: () => string; sound: () => Sound; take?: boolean; runMs?: number; onLevel?: (n: number) => void; bind: (voice: ReturnType<typeof createTalk>['voice'] | null) => void }): Promise<CheckResult> {
+export async function checkMicrophone(o: { link: TalkLink; floor: () => string; sound: () => Sound; take?: boolean; runMs?: number; onLevel?: (n: number) => void; signal?: AbortSignal; bind: (voice: ReturnType<typeof createTalk>['voice'] | null) => void }): Promise<CheckResult> {
   const sent = new Map<number, number>(), rtts: number[] = []; let pieces = 0, live = 0, samples = 0, peak = 0, n = 0;
   const talk = createTalk({ link: o.link, sound: o.sound, check: true, onChange: () => undefined, onAck: seq => { const at = sent.get(seq); if (at !== undefined) { rtts.push(performance.now() - at); sent.delete(seq); } },
     onPiece: (pcm, level) => { sent.set(++n, performance.now()); pieces++; samples += pcm.length; if (pcm.some(v => v !== 0)) live++; for (const v of pcm) peak = Math.max(peak, Math.abs(v)); o.onLevel?.(level); } });
   o.bind(e => talk.voice(e));
+  const left = () => talk.hidden(), away = () => { if (document.visibilityState === 'hidden') left(); };   // he left the screen, or the phone was locked: the microphone goes with him
+  o.signal?.addEventListener('abort', left); globalThis.document?.addEventListener?.('visibilitychange', away);
   try {
     await talk.start({ take: o.take === true });
     const s = talk.state();
+    if (s.phase === 'busy' && s.busy!.kind !== 'mac' && s.busy!.kind !== 'ambient') return { verdict: 'unknown', line: `Her ears are taken now (${s.busy!.kind === 'minutes' ? 'minutes at your Mac' : s.busy!.owner}), so the microphone here stayed shut. Try again later.`, facts: [['Your Mac said', s.busy!.why || 'busy']], next: 'again' };
     if (s.phase === 'busy') return { verdict: 'unknown', line: `Your Mac is listening through ${s.busy!.input}, so this iPhone’s microphone stayed shut. That is right. Run it here instead?`, facts: [['Your Mac said', s.busy!.why || 'busy'], ['Microphone here', 'not opened']], next: 'take' };
     if (s.phase !== 'listening') return { verdict: 'fail', line: s.why ?? 'It did not start.', facts: [['What failed', s.mic ? `the microphone (${s.mic})` : 'the start']] };
     await wait(o.runMs ?? MIC_CHECK_MS);
@@ -37,7 +40,7 @@ export async function checkMicrophone(o: { link: TalkLink; floor: () => string; 
     if (!pieces || !heard) return { verdict: 'fail', line: pieces ? 'The microphone opened and gave only silence.' : 'The microphone opened and gave nothing.', facts };
     if (!rtts.length) return { verdict: 'fail', line: 'Sound went out, and LocAI Voice on your Mac did not answer.', facts };
     return back ? { verdict: 'pass', line: 'Your Mac heard this iPhone, and has its own microphone back.', facts } : { verdict: 'fail', line: 'Your Mac heard this iPhone, but did not say that it has its microphone back.', facts };
-  } finally { o.bind(null); if (talk.state().phase !== 'off') void talk.end(); }
+  } finally { o.bind(null); o.signal?.removeEventListener('abort', left); globalThis.document?.removeEventListener?.('visibilitychange', away); if (talk.state().phase !== 'off') void talk.end(); }
 }
 
 /* ── 2. a passkey ── */
