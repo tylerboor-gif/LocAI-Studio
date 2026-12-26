@@ -592,7 +592,7 @@ test('a found file says its size, date and kind, and an empty query gives the ne
   const newest = (await line.ask('file.find', { query: '', limit: 2 })).result;
   assert.deepEqual(newest.files.map((f) => [f.name, f.modifiedAt, f.size, f.kind]), [['new.md', 3e9, 8, 'markdown'], ['notes.txt', 2e9, 10, 'text']]);
   assert.deepEqual([newest.folders, newest.more], [1, 1]);
-  for (const f of newest.files) assert.deepEqual(Object.keys(f).sort(), ['fileId', 'folder', 'kind', 'modifiedAt', 'name', 'size']);
+  for (const f of newest.files) assert.deepEqual(Object.keys(f).sort(), ['fileId', 'folder', 'kind', 'matchedBy', 'modifiedAt', 'name', 'size']);
   assert.deepEqual((await line.ask('file.find', { query: 'old' })).result.files.map((f) => f.kind), ['markdown']);
   assert.ok(!JSON.stringify(newest).includes(s.home) && !JSON.stringify(newest).includes('sub/'));
   const page = (await line.ask('file.open', { fileId: newest.files[0].fileId })).result;

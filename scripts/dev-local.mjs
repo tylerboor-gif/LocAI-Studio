@@ -862,7 +862,7 @@ function startLauncher() {
   // v6.8.6.5 Gate 6 — the Shelf: Ty's chosen folders, preview, scan and contained reads (no indexing or network here).
   // v6.8.6.6 Gate 3a: on macOS the folder's volume is classified by LocAI Senses (macOS itself); unknown is refused.
   const sensesVolume = async (path) => { const tai = localServices?.tai ?? await localServices?.taiReady; if (!tai?.native) throw Object.assign(new Error('LocAI Senses unavailable'), { code: 'senses-unavailable' }); await tai.native.ready('senses'); return (await tai.native.supervisor.invoke('senses', 'volume', 'classify', { path }, { deadlineMs: 5000 })).result; };
-  shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)),
+  shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)), phoneChanged: () => tiaLink?.shelfChanged(),
     volumeCheck: (real) => classifyVolume(real, { senses: process.platform === 'darwin' ? sensesVolume : null }) });
   // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
   // v6.8.8.13 s4 (Gate A) — TIA Link: the one live line to her, for this Mac's windows (here, /tai/link/v1) and paired phones (8891, /link/v1).
@@ -874,7 +874,8 @@ function startLauncher() {
     // v6.8.8.14 s1: is the Mac's own microphone open now (never starts LocAI Voice to ask), and her own voice, for the phone he spoke to.
     macListening: async () => { const v = await (await localServices.taiReady).voiceLevels(); return (v.capturing === true || v.ambient === true) && v.remoteEars?.held !== true ? { ambient: v.ambient === true } : null; },
     synthesize: async (what, onChunk, signal, info) => (await localServices.taiReady).pocket.synthesize(what, onChunk, signal, info),
-    shelf: { folders: () => shelf.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => shelf.scan(id), read: (id, rel) => shelf.read(id, rel) },
+    shelf: { folders: () => shelf.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => shelf.scanForPhone(id), read: (id, rel) => shelf.read(id, rel, { forPhone: true }),
+      phone: () => shelf.phone(), search: (id, words) => shelf.searchForPhone(id, words), turnOff: (which) => shelf.setPhone({ [which]: false }, { from: 'phone' }) },   // v6.9 S1 (C2): on only at this Mac
     activity: async ({ kind, name, device }) => { const tai = await localServices.taiReady; tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: `link.${kind}.open`, title: kind === 'run' ? 'Showed a finished result on your phone' : 'Opened a file on your phone', method: 'tia-link', effect: 'send', status: 'ran', reason: '', why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); } });
   localServices.home.onLink(({ type, body, ended }) => (ended ? tiaLink.homeEnded() : tiaLink.fromHome(type, body)));
   void localServices.taiReady.then((tai) => { tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value)); tai.onVoiceEvent((e) => tiaLink.voiceEvent(e)); }).catch(() => undefined);

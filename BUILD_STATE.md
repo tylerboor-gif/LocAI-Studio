@@ -1,13 +1,16 @@
-# v6.9 "First Light" session 1 (under way; NOT RELEASED; `claude/loving-wright-aojtfz`, from `main` `992bd7eb`)
+# v6.9 "First Light" session 1 (NOT RELEASED; `claude/loving-wright-aojtfz`, from `main` `992bd7eb`)
 
-Kickoff: [SESSION_1](docs/build-contract/v6.9/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.9/PLAN.md). v6.8.8.14 is merged (PR #133, merge `992bd7eb`). The builder has not seen the result of Ty's milestone grid for it. `package.json` stays 6.8.8.14.
+Report: [GATE_S1](docs/build-contract/v6.9/GATE_S1.md). Kickoff: [SESSION_1](docs/build-contract/v6.9/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.9/PLAN.md), the full one as Ty sent it. v6.8.8.14 is merged (PR #133, merge `992bd7eb`); its milestone grid was green, by Ty's plan. `package.json` stays 6.8.8.14. CI: the session's one run is on its last code push; its result is recorded here when it ends. No provider was called; $0. **Swift changed: LocAI Voice and LocAI Senses are rebuilt; sessions 2 to 4 change none.**
 
 | Gate | State |
 |---|---|
-| Gate 0: `archive/build-contracts-to-v6.8.8.14` made from merged `main` before the trim; .13's folder and .14's first two sessions trimmed; links rewritten; the plan and the kickoff | Done (skip marker) |
-| Gate A: the one Swift pass (the interruption window; the Desktop Bridge with several Chrome windows) | Under way |
-| Gate B: one truth for Today and Needs you, on the Mac and the iPhone | Not started |
-| Gate C: the Hub's Revise on the Mac only; Shelf pictures and standing Spotlight search on the iPhone | Not started |
+| Gate 0: `archive/build-contracts-to-v6.8.8.14` made from merged `main` before the trim; .13's folder and .14's first two sessions trimmed; links rewritten; the plan and the kickoff | `2df66d19` (skip marker) |
+| Gate A: words up to 3.5 s after his sound interrupt her, and how long he counts as speaking stays 1.5 s; the Desktop Bridge looks through Chrome's windows and tabs and says where the page was | `530d890f` (skip marker) |
+| Gate B: one count of what waits for him on Today, her network and his iPhone; Hub jobs on Today, archived or dismissed in one press; the watch line follows TIA Home | `0b646dc8` (skip marker) |
+| Gate C: the Hub's Revise on the Mac only; Shelf pictures and Spotlight in approved folders on the iPhone, each off until he turns it on at the Mac | The Revise lock: `0b646dc8` (skip marker); the rest: the session's CI push |
+| What an independent review found, all fixed; the records | the same two |
+
+Not done and not claimed: anything on Ty's Mac or a real iPhone; Chrome's answer to the new script; `mdfind` on real files; HEIC drawn by iOS; barge-in by ear; the milestone grid; the merge.
 
 # v6.8.8.14 Gate Z.1: what Ty's iPhone found after the close (merged as pull request #133, `992bd7eb`)
 

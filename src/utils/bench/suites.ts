@@ -1141,6 +1141,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68814-s3-pocket-files-review.tsx',
   // v6.9 s1 A1: words that come 3.5 s after his sound still interrupt her; a cough or her own echo does not (swiftc)
   'tests/live-session/v69-s1-late-words.ts',
+  // v6.9 s1 Gate B, C1: what waits for him is one count on Today, in what her Mac sends and on his iPhone; a Hub job can leave that list; a phone revises nothing
+  'tests/live-session/v69-s1-today-and-files.ts',
+  // v6.9 s1 Gate B: Today on the Mac holds what waits for a decision, counted once; a Hub job opens or is cleared there; the watch line follows TIA Home
+  'tests/mounted-ui/v69-s1-today-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

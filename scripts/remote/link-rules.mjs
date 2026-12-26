@@ -11,6 +11,9 @@ export const SWITCH_KINDS = Object.freeze(['cap', 'own', 'cloud', 'realtime', 'p
 const SWITCH = new RegExp(`^(${SWITCH_KINDS.join('|')}):[A-Za-z0-9_.-]{1,100}$`);
 const wholeCents = (n) => Math.round(n * 100) / 100;
 const LOOSER = Object.freeze({ ok: false, code: 'mac-only-loosen', reason: 'That would let more happen, so it is done at your Mac.' });
+/** v6.9 S1 (C2): what a phone may find of his Shelf beyond documents by name. The launcher keeps both (scripts/tai-store/shelf.mjs); off until he turns one on at the Mac. */
+export const SHELF_SWITCHES = Object.freeze({ 'shelf:pictures': Object.freeze({ key: 'pictures', label: 'Shelf pictures on your phone' }), 'shelf:spotlight': Object.freeze({ key: 'spotlight', label: 'Search approved folders with Spotlight' }) });
+export const SHELF_GROUP = 'Files on your phone';
 /** May a phone make this change, and who does it? `capUsd`: the daily limit now (0: none). Pure. */
 export function classifyControl(control, value, { capUsd = 0 } = {}) {
   const no = (code, reason) => ({ ok: false, code, reason });
@@ -25,6 +28,7 @@ export function classifyControl(control, value, { capUsd = 0 } = {}) {
   if (typeof value !== 'boolean') return no('invalid', 'A switch is on or off.');
   if (control === 'zero-egress') return value ? { ok: true, by: 'launcher', control, value } : LOOSER;
   if (control === 'remote-access' || control === 'remote-look' || /^device:[A-Za-z0-9_-]{1,60}$/.test(control)) return value ? LOOSER : { ok: true, by: 'launcher', control, value };
+  if (Object.hasOwn(SHELF_SWITCHES, control)) return value ? LOOSER : { ok: true, by: 'launcher', control, value };
   if (SWITCH.test(control) && control !== 'master:zero-egress') return value ? LOOSER : { ok: true, by: 'mind', control, value };
   return no('unknown-control', 'LocAI does not know that setting.');
 }

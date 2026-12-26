@@ -36,6 +36,11 @@ function Pdf({ file }: { file: File }) {
   return why ? <p className="why" role="alert">{why}</p> : !doc ? <p className="none" role="status">Opening the PDF…</p> : <>{Array.from({ length: doc.pages }, (_, i) => <PdfPage key={i} doc={doc} n={i + 1} />)}</>;
 }
 
+/** A picture, or why there is none: a kind this phone's browser cannot draw is said, never left as a blank. */
+function Shown({ src, name }: { src: string; name: string }) {
+  const [cannot, setCannot] = useState(false);
+  return cannot ? <p className="why" role="alert">This picture could not be shown here. Share it to open it in another app.</p> : <img className="picture" src={src} alt={name} onError={() => setCannot(true)} />;
+}
 /** `open`: asks the Mac for the file's address (`file.open`). It is asked once; "Try again" asks anew. */
 export function Reader({ name, about, open, onClose, backTo }: { name: string; about?: string; open: () => Promise<Ack>; onClose: () => void; backTo: string }) {
   const p = usePocket(), [seen, setSeen] = useState<Seen>({ at: 'getting' }), [round, again] = useState(0), [kept, setKept] = useState<'no' | 'asking' | 'done'>('no'), h = useRef<HTMLHeadingElement>(null), ask = useRef(open); ask.current = open;
@@ -62,7 +67,7 @@ export function Reader({ name, about, open, onClose, backTo }: { name: string; a
       {seen.at === 'getting' ? <p className="none" role="status">Getting it from your Mac…</p>
         : seen.at === 'failed' ? <><p className="why" role="alert">{seen.why}</p><button type="button" className="act alt" onClick={() => again(n => n + 1)}>Try again</button></>
           : seen.kind === 'markdown' ? <div className="read"><Markdown text={seen.text!} /></div> : seen.kind === 'text' ? <pre className="read plain" tabIndex={0}>{seen.text}</pre>
-            : seen.kind === 'image' ? <img className="picture" src={seen.url} alt={name} /> : seen.kind === 'pdf' ? <Pdf file={seen.file} />
+            : seen.kind === 'image' ? <Shown src={seen.url!} name={name} /> : seen.kind === 'pdf' ? <Pdf file={seen.file} />
               : <><Hers>{seen.kind === 'word' ? 'A Word document, boss.' : 'I can’t show this kind here, boss.'}</Hers><p className="none">{sizeWords(seen.file.size)}. {can ? 'Share it, and iOS opens it in the app you choose.' : 'Open it on your Mac.'}</p></>}
       {seen.at === 'here' && seen.cut ? <p className="none">The rest is not shown here: it is {sizeWords(seen.file.size)}. {can ? 'Share it to read all of it.' : 'Read it on your Mac.'}</p> : null}
     </div></section>;

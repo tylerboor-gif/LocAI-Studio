@@ -2085,10 +2085,23 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | Test file | Disposition | What it holds |
 |---|---|---|
 | `tests/live-session/v69-s1-late-words.ts` | Keep (new), Pause and Stop | The interruption rules are one in both Swift files, compiled and run: words up to 3.5 s after his sound interrupt her, later ones do not; a later cough and her own echo do not. NOT RUN without swiftc. |
+| `tests/live-session/v69-s1-today-and-files.ts` | Keep (new), security, privacy, money | What waits for him is counted once: the same numbers on Today, in what her Mac sends and on his iPhone; a Hub job can leave the list and comes back when it changes; an errand and its booking are one; a phone's revise is refused for every kind and nothing is sent back. |
+| `tests/live-session/v68814-s3-files-review-push.ts` | Rewrite (revise), rule 19, security, money | A phone's revise is refused as the Mac's; at the Mac it still needs words and goes back. |
+| `tests/live-session/v6886-s3-today-rules.ts` | Rewrite (two lines), rule 19 | The counts and the hint have a decisions part. |
+| `tests/live-session/v68812-a3-needs.ts` | Rewrite (one proof), rule 19, security | A card that is up is a need under its own id, whoever raised it, until he answers, stops it or its chat closes. The dispatcher's own note is gone. |
+| `tests/live-session/v68812-s3-notices.ts` | Rewrite (one import), rule 19 | `lineOfNeeds` lives in `standing/todayTruth.ts`. |
+| `scripts/remote/pocket-serve.test.mjs` | Extended (one path), rule 19 | The phone's bundle may carry `standing/todayTruth.ts`, so it counts with the Mac's own file. |
 | `tests/support/apple-interruption-policy.swift`, `tests/support/voice-bargein/scenarios.swift` | Extended; one claim rewritten, rule 19 | Words 1,501 ms after his sound now interrupt (3,501 expire); four L scenarios; the retune scenario runs 2 s longer. |
 | `scripts/tai-native/desktop-bridge.test.mjs` | Rewrite (the next-page proofs), rule 19, privacy | The page he most likely means among Chrome's windows and tabs, incognito left out, and each stand-in arrangement of them. |
 | `tests/live-session/v68810-s2-gate-a-swift.ts` (with `tests/support/desktop-bridge-rules/main.swift`) | Rewrite (one comparison), rule 19 | Swift and JS choose the same page, reason and count from the same tab lines. |
 | `tests/live-session/v68813-s1-desktop-media.ts` | Rewrite (one line), rule 19; extended | A page in another tab, a minimized window or behind a tools window is said as such, with codes only on the record. |
 | `tests/live-session/v68813-s3-desktop-why.ts` | Extended (three cases), privacy | Where the page was found is a code, never an address or title. |
 | `tests/live-session/v68811-s2-gate-c.ts` | Extended (one proof) | A web errand starts only from a page he has on screen. |
-
+| `tests/live-session/v69-s1-today-and-files.ts`, files half | Extended (new, eight proofs), privacy | His phone's two Shelf switches are off until turned on at the Mac; a phone only turns them off; six kinds of picture and no other; Spotlight only in approved folders, only for files the scan lists, with no path to the phone. |
+| `tests/mounted-ui/v6865-shelf-panel.tsx` | Extended (one proof) | Both phone switches render Off; a press posts only that one and shows what the launcher holds. |
+| `scripts/remote/tia-link.test.mjs`, `tests/live-session/v68814-s3-files-review-push.ts` | Rewrite (one key list each), rule 19 | A found file also says whether its name or Spotlight found it. |
+| `tests/mounted-ui/v69-s1-today-ui.tsx` | Keep (new) | Today's number, its parts and the chips agree; a decision opens where it is; a Hub job is archived or dismissed in one press, a refusal is said on its row; a waiting errand is listed once; the watch line follows TIA Home; While you were away is in no number. |
+| `tests/mounted-ui/v68814-s3-pocket-files-review.tsx` (with `tests/support/pocket-app/mac.mjs`) | Rewrite (revise), rule 19 | No Revise button or box for any kind of result; the screen says revise or reject on the Mac. |
+| `tests/support/pocket-app/rig.mjs` | Rewrite (one need), rule 22 | A result that waits is named as the Hub names it (`:result`); `:finished` is only news. |
+| `tests/mounted-ui/v6886-s5a-today-errand.tsx` | Rewrite (one proof), rule 19 | An errand that waits for him is in Needs you; one she is finding stays under her work; none twice. |
+| `tests/mounted-ui/v6874-today.tsx`, `tests/mounted-ui/v6886-s3-today.tsx` | Rewrite (one line each), rule 19 | With TIA Home unknown the watch line does not say "only". |

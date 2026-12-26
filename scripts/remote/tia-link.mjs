@@ -15,7 +15,7 @@ import { join } from 'node:path';
 import { LINK, canonicalJson, commonVersion, parseMessage, proofText, readBody, readIntent } from './tia-link-protocol.mjs';
 import { acceptUpgrade, refuseUpgrade, upgradeProblem } from './ws-frame.mjs';
 import { signedBy } from './link-identity.mjs';
-import { brainsFor, classifyControl, phoneBrain, pickApplies } from './link-rules.mjs';
+import { brainsFor, classifyControl, phoneBrain, pickApplies, SHELF_GROUP, SHELF_SWITCHES } from './link-rules.mjs';
 import { createIntentTable } from './link-intents.mjs';
 import { createLinkApprovals } from './link-approvals.mjs';
 import { createTickets, kindOfFile, typeOfFile, TICKET_PATH } from './link-tickets.mjs';
@@ -119,6 +119,15 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   function noteTurn(id, patch) { const t = { ...(turns.get(id) ?? { id, role: 'assistant', text: '', at: now(), where: 'window' }), ...patch }; turns.set(id, t); while (turns.size > TURNS) turns.delete(turns.keys().next().value); return t; }
   const replyId = (responseId) => `reply:${responseId}`;
 
+  /* v6.9 S1 (C2): the Shelf's two switches for phones are the launcher's own, so they are added to the ones her mind says. */
+  let mindControls = null;
+  const shelfMay = () => shelf?.phone?.() ?? { pictures: false, spotlight: false };
+  function tellControls(b, but) {
+    mindControls = b; const may = shelfMay(), all = shelf?.phone ? { ...b, switches: [...b.switches, ...Object.entries(SHELF_SWITCHES).map(([id, s]) => ({ id, label: s.label, on: may[s.key] === true, group: SHELF_GROUP }))] } : b;
+    if (state.has('controls') && canonicalJson(state.get('controls')) === canonicalJson(all)) return;
+    state.set('controls', all); emit('controls', all, but);
+  }
+
   /** What a mind says happened. `who`: {id, primary, conn, live, settle}. Checked against the contract like anything else. */
   function published(who, type, raw) {
     if (!PUBLISHED.has(type)) return `${String(type).slice(0, 40)} is not said by a mind`;
@@ -129,6 +138,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (STATE.has(type)) {
       if (!who.primary()) return null;   // several windows: the one he looks at says how things stand
       if (type === 'needs') { needsOf[who.id === 'home' ? 'home' : 'window'] = b.needs; tellNeeds(); return null; }
+      if (type === 'controls') { tellControls(b, who.conn); return null; }
       if (type === 'composer') { const { contract, ...rest } = b; if (sha256(canonicalJson(rest)) !== contract) return 'the composer contract is not what its hash says'; }
       if (state.has(type) && canonicalJson(state.get(type)) === canonicalJson(b)) return null;
       state.set(type, b); emit(type, b, who.conn); return null;
@@ -393,6 +403,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const r = classifyControl(name, value, { capUsd: remote.spend.view().capUsd });
     if (!r.ok) { remote.refused(`control:${r.code}`); return no(r.code, r.reason); }
     if (r.by === 'mind') return askMind('control', { control: name, value });
+    if (Object.hasOwn(SHELF_SWITCHES, name)) { if (!shelf?.turnOff || shelf.turnOff(SHELF_SWITCHES[name].key).code !== 200) return no('failed', 'That could not be turned off.'); return { ok: true, result: { control: name, value: false } }; }
     if (name === 'zero-egress') { await setZeroEgress(); return { ok: true, result: { control: name, value: true } }; }   // `prefChanged` then ends every phone's line
     if (name === 'phone-spend-cap') { if (!remote.spend.setCap(r.value)) return no('invalid', 'That limit cannot be set.'); return { ok: true, result: { control: name, value: r.value } }; }
     if (name === 'remote-look') remote.stopLooking();
@@ -450,11 +461,18 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   }
   async function find(d, { query, limit = 20 }) {
     if (!shelf) return no('not-found', 'No Shelf folder is set up on your Mac.');
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = [];
-    for (const f of shelf.folders()) { const s = await shelf.scan(f.id); if (s.code !== 200) continue; for (const x of s.body.files) { const name = x.rel.split('/').pop(); if (words.every((w) => x.rel.toLowerCase().includes(w))) found.push({ shelfId: f.id, rel: x.rel, name, folder: f.name, size: x.size, mtimeMs: x.mtimeMs }); } }
-    const out = found.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ shelfId, rel, mtimeMs, ...x }) => { const fileId = `file-${random(12).toString('hex')}`; files.set(fileId, { deviceId: d.id, shelfId, rel, name: x.name }); return { fileId, ...x, modifiedAt: mtimeMs, kind: kindOfFile(x.name) }; });
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = [], may = shelfMay(), ask = may.spotlight && words.length > 0; let missed = false;
+    /* v6.9 S1 (C2): with his standing yes, Spotlight looks in each of the same folders too. What it names is only ever a file the scan lists, and a file whose name
+       has his words is found by its name, as before. */
+    await Promise.all(shelf.folders().map(async (f) => {
+      const [s, hits] = await Promise.all([shelf.scan(f.id), ask ? shelf.search(f.id, words) : null]); if (s.code !== 200) return;
+      if (hits && hits.code !== 200) missed = true;
+      const inside = new Set(hits?.code === 200 ? hits.body.rels : []);
+      for (const x of s.body.files) { const named = words.every((w) => x.rel.toLowerCase().includes(w)); if (named || inside.has(x.rel.normalize('NFC'))) found.push({ shelfId: f.id, rel: x.rel, name: x.rel.split('/').pop(), folder: f.name, size: x.size, mtimeMs: x.mtimeMs, matchedBy: named ? 'name' : 'spotlight' }); }
+    }));
+    const out = found.sort((a, b) => Number(a.matchedBy === 'spotlight') - Number(b.matchedBy === 'spotlight') || b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ shelfId, rel, mtimeMs, ...x }) => { const fileId = `file-${random(12).toString('hex')}`; files.set(fileId, { deviceId: d.id, shelfId, rel, name: x.name }); return { fileId, ...x, modifiedAt: mtimeMs, kind: kindOfFile(x.name) }; });
     while (files.size > 1000) files.delete(files.keys().next().value);
-    return { ok: true, result: { files: out, folders: shelf.folders().length, ...(found.length > out.length ? { more: found.length - out.length } : {}) } };   // names and ids of this device's own, never a path
+    return { ok: true, result: { files: out, folders: shelf.folders().length, may, ...(missed ? { spotlightMissed: true } : {}), ...(found.length > out.length ? { more: found.length - out.length } : {}) } };   // names and ids of this device's own, never a path
   }
   async function openFile(c, d, { fileId, run, check }) {
     if (check) return { ok: true, result: { ...tickets.run({ deviceId: d.id, address: c.address, html: CHECK_PAGE, name: 'Phone check', check: true }), kind: 'run' } };
@@ -473,7 +491,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     }
     const f = fileId ? files.get(fileId) : null;
     if (!f || f.deviceId !== d.id) return no('not-found', 'Look for that file again.');
-    return { ok: true, result: { ...tickets.file({ deviceId: d.id, address: c.address, shelfId: f.shelfId, rel: f.rel, name: f.name }), kind: 'file', name: f.name, as: kindOfFile(f.name) } };
+    return { ok: true, result: { ...tickets.file({ deviceId: d.id, address: c.address, shelfId: f.shelfId, rel: f.rel, name: f.name, ...(kindOfFile(f.name) === 'image' ? { still: () => shelfMay().pictures } : {}) }), kind: 'file', name: f.name, as: kindOfFile(f.name) } };
   }
 
   /* ── the two doors ── */
@@ -528,6 +546,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     /** A phone's message got no answer: its lines are told, or it would wait for ever. */
     turnFailed(deviceId, asked, reason, cancelled = false) { for (const c of conns) if (isRemote(c) && c.ready && c.deviceId === deviceId) tell(c, 'turn.failed', { asked, reason: String(reason ?? 'TIA did not answer that.').slice(0, 400), ...(cancelled ? { cancelled: true } : {}) }); },
     /** A preference changed anywhere: the windows follow at once, and Zero-egress ends every phone's line. */
+    /** v6.9 S1 (C2): one of the Shelf's switches for phones moved, here or from a phone. */
+    shelfChanged() { if (mindControls) tellControls(mindControls); },
     prefChanged(key, value) { for (const c of windows()) tell(c, 'tab.pref', { key: String(key), value: value ?? null }); setImmediate(() => { enforceRemote(); if (remoteAllowed()) alerts.allowed(); }); },
     /** Remote access was turned on. */ remoteOpened() { alerts.allowed(); },
     closeRemote(code = CLOSE.off) { for (const c of [...conns]) if (isRemote(c)) shut(c, code); tickets.dropDevice(null); looks.dropDevice(null); },

@@ -173,7 +173,7 @@ await proof('files.find_gives_names_and_ids_newest_first_and_never_a_path', 'tia
   assert.equal(all.ok, true, JSON.stringify(all)); NO_PATH(all);
   const list = all.result!.files as any[];
   assert.deepEqual(list.map(f => f.name), ['notes.md', 'middle.txt', 'oldest.txt'], 'the newest first');
-  assert.deepEqual(Object.keys(list[0]).sort(), ['fileId', 'folder', 'kind', 'modifiedAt', 'name', 'size']);
+  assert.deepEqual(Object.keys(list[0]).sort(), ['fileId', 'folder', 'kind', 'matchedBy', 'modifiedAt', 'name', 'size']);
   assert.deepEqual([list[0].folder, list[0].size, list[0].modifiedAt, list[0].kind], ['Made Up Papers', Buffer.byteLength(NOTES), 3_000_000_000, 'markdown']);
   assert.deepEqual(list.map(f => f.kind), ['markdown', 'text', 'text']);
   const one = await files.link.send('file.find', { query: 'NOTES' });
@@ -317,12 +317,16 @@ await proof('review.accept_goes_through_the_hubs_own_command_and_the_need_clears
   }
 });
 
-await proof('review.revise_with_a_note_goes_back_and_without_one_is_refused_in_words', 'hostApp.ts linkDesk.verdict; hubCommands sendBack', async () => {
+await proof('review.revise_is_the_macs_from_a_phone_and_at_the_mac_needs_words', 'hostApp.ts linkDesk.verdict mac-only, sendBack', async () => {
   for (const make of [web, doc, answer]) {
     const j = await make(); await give([j]);
-    const before = snapshot(), none = await rv.link.send('verdict', { ...ref(only(J(j.id))), action: 'revise' });
-    assert.equal(none.ok, false); assert.match(none.reason ?? '', /Say what should change/); assert.equal(snapshot(), before);
-    const calls = held.calls.length, a = await rv.link.send('verdict', { ...ref(only(J(j.id))), action: 'revise', note: 'A bigger made-up title.' });
+    const before = snapshot(), calls = held.calls.length;
+    const no = await rv.link.send('verdict', { ...ref(only(J(j.id))), action: 'revise', note: 'A bigger made-up title.' });
+    assert.equal(no.ok, false); assert.equal(no.code, 'mac-only', `${j.name}: ${JSON.stringify(no)}`); assert.match(no.reason!, /stays on your Mac/);
+    const none = await linkDesk(commands).verdict({ ...ref(only(J(j.id))), action: 'revise', remote: false });
+    assert.equal(none.ok, false); assert.match(none.reason ?? '', /Say what should change/);
+    assert.equal(snapshot(), before); assert.equal(held.calls.length, calls);
+    const a = await linkDesk(commands).verdict({ ...ref(only(J(j.id))), action: 'revise', note: 'A bigger made-up title.', remote: false });
     assert.equal(a.ok, true, `${j.name}: ${JSON.stringify(a)}`);
     assert.ok(JSON.stringify(J(j.id)).includes('A bigger made-up title.'), 'the note is on the job');
     /* the job goes on by itself with the stand-in engine, which holds the call; it is stopped there */
@@ -399,8 +403,7 @@ await proof('review.an_answer_the_phone_is_shown_only_part_of_is_accepted_at_the
   const before = snapshot(), no = await rv.link.send('verdict', { ...ref(shown), action: 'accept' });
   assert.equal(no.ok, false); assert.equal(no.code, 'mac-only', JSON.stringify(no)); assert.equal(snapshot(), before);
   const calls = held.calls.length, back = await rv.link.send('verdict', { ...ref(shown), action: 'revise', note: 'A shorter made-up one.' });
-  assert.equal(back.ok, true, JSON.stringify(back)); assert.equal(J(j.id).tasks[0]!.revisionRequest, 'A shorter made-up one.');
-  await until(() => held.calls.length > calls, 'the run to reach the engine'); commands.stop(j.id); await until(() => !isJobBusy(j.id), 'stopped'); await sleep(30);
+  assert.equal(back.code, 'mac-only', JSON.stringify(back)); assert.equal(snapshot(), before); assert.equal(held.calls.length, calls);
   const m = long(); await give([m]);
   const mac = await linkDesk(commands).verdict({ ...ref(only(J(m.id))), action: 'accept', remote: false });
   assert.equal(mac.ok, true, JSON.stringify(mac)); assert.equal(J(m.id).tasks[0]!.finalOutcome, 'accepted');
