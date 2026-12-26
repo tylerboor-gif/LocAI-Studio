@@ -24,7 +24,9 @@ Your iPhone found three things after the close, and all three are fixed: Apple r
 1. GitHub › Actions › **LocAI milestone full grid (manual only, NOT release)** › Run workflow.
 2. Branch `claude/zealous-tesla-023iat`. Type `AUTHORIZE_FULL_GRID`. Runner: **`locai-sandbox`** (the VM must be on). The SHA:
 
-_Named here once this gate's CI run is green._
+```
+ce2eed177cc444608a7d5cc216824e3afa4f68ef
+```
 
 3. When it is green, merge [pull request #133](https://github.com/tylerboor-gif/LocAI-Studio/pull/133) into `main`. If it is not, give Claude the run's link: `node scripts/grid-diagnose.mjs --run <run id>` names the step.
 
@@ -37,7 +39,7 @@ _Named here once this gate's CI run is green._
 
 ## Status and links
 
-- CI: this gate's run is on its way.
+- CI: green, [51996937955](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51996937955) on `ce2eed17`; 81 of 81 test files. The commit after it changes only papers.
 - Close report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md), with Gate Z.1 first. Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 
 ## Continue here (v6.9 "First Light")

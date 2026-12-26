@@ -30,7 +30,15 @@ Three things from his iPhone 16 Pro Max (iOS 27.2). No Swift, no provider call, 
 
 ### CI and the SHA for the grid
 
-_Named here once this gate's CI run is green._
+Green on the first try: [51996937955](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51996937955), 3 min 38 s on the sandbox Mac, receipt valid (9 passed, 0 failed); 81 of 81 test files, none on a second try. It is shorter than the earlier runs because the lane measured from this branch's last green run (`8f247836`), so it ran only the files this gate reaches; one more is left to the milestone grid, which runs everything.
+
+The SHA for `milestone-full-grid.yml` (branch `claude/zealous-tesla-023iat`, runner `locai-sandbox`):
+
+```
+ce2eed177cc444608a7d5cc216824e3afa4f68ef
+```
+
+The commit after it changes only these papers.
 
 ## What was built, by session
 
@@ -98,6 +106,7 @@ _Named here once this gate's CI run is green._
 | [51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553) | `18ff9127` (S2) | Red; 1 of 470 test files, and three that failed only beside others |
 | [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) | `b5d2c055` (S2) | Green |
 | [51843464791](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51843464791) | `8f247836` (this close) | Green; 630 test files, one of them on its second try; the lane's verdict E1, for the grid |
+| [51996937955](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51996937955) | `ce2eed17` (Gate Z.1) | Green; 81 of 81 test files (measured from `8f247836`), one more left to the grid |
 
 ## Proven on Ty's real iPhone 16 Pro Max (iOS 27.2, Safari, the Home Screen app)
 
