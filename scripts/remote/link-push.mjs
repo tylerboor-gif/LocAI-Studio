@@ -12,7 +12,6 @@ import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSy
 import { join } from 'node:path';
 
 export const PUSH_KINDS = Object.freeze(['approval', 'review', 'need', 'check']);
-export const VAPID_SUBJECT = 'mailto:tia@locai.local';
 /** Every notice is this long before it is sealed, so its length says nothing of what it is. */
 const PADDED = 256, RECORD = 4096, PASS_S = 12 * 3600, KEEP_S = 3600;
 const b64 = (b) => Buffer.from(b).toString('base64url');
@@ -54,18 +53,37 @@ export function sealFor(keys, text, test = {}) {
 }
 
 /* ── RFC 8292: who sends ── */
-/** This Mac's key for notices, made once. One that cannot be read is said, never quietly replaced: every phone's notices hang on it. */
-export function vapidKeys(dir) {
-  const file = join(dir, 'vapid.json');
+/* v6.8.8.14 Z.1. Cause of `403 {"reason":"BadJwtToken"}` on Ty's iPhone: the pass named `mailto:tia@locai.local` as its contact, and Apple takes only one the
+   public internet could reach. So a contact is a mailbox at a public domain or a public https address; every name that means something at home alone is refused. */
+const HOME_ONLY = new Set(['localhost', 'local', 'localdomain', 'internal', 'intranet', 'lan', 'home', 'corp', 'private', 'arpa', 'test', 'example', 'invalid', 'onion']);
+const publicHost = (h) => h.length <= 253 && /^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+(?:[a-z]{2,63}|xn--[a-z0-9-]{2,59})$/.test(h) && !HOME_ONLY.has(h.slice(h.lastIndexOf('.') + 1));
+/** The contact as a pass may carry it (`mailto:<user>@<public domain>` or `https://<public host>`), or null. Pure. */
+export function validVapidSubject(raw) {
+  if (typeof raw !== 'string' || raw.length > 320) return null;
+  const mail = /^mailto:([a-z0-9.!#$%&'*+/=?^_`{|}~-]{1,64})@([^@\s]+)$/i.exec(raw.trim());
+  if (mail) { const host = mail[2].toLowerCase(); return publicHost(host) ? `mailto:${mail[1]}@${host}` : null; }
+  if (!/^https:\/\//i.test(raw.trim())) return null;
+  let u; try { u = new URL(raw.trim()); } catch { return null; }
+  return !u.username && !u.password && publicHost(u.hostname) ? `https://${u.hostname}` : null;
+}
+/** The first of these that is one: what he set himself (LOCAI_VAPID_SUBJECT), this Mac's own address on his tailnet, his Tailscale login. Pure. */
+export const vapidSubjectOf = ({ set, host, ownerLogin }) => validVapidSubject(set) ?? (host ? validVapidSubject(`https://${host}`) : null) ?? (ownerLogin ? validVapidSubject(`mailto:${ownerLogin}`) : null);
+export const NO_CONTACT = 'Apple takes a notice only from a Mac that names a public contact, and this one has none yet. Open TIA on your iPhone at your Mac’s own https://….ts.net address once, or put LOCAI_VAPID_SUBJECT=mailto:you@your-domain.com in LocAI’s .env, then try again.';
+/** This Mac's key for notices, made once. One that cannot be read is said, never quietly replaced: every phone's notices hang on it. `subject`: the contact as it
+ *  stands now. It may change; the key never does with it, so a phone that turned notices on before goes on getting them. */
+export function vapidKeys(dir, subject = null) {
+  const file = join(dir, 'vapid.json'), write = (v) => { const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(v, null, 2), { mode: 0o600 }); renameSync(tmp, file); };
   if (existsSync(file)) {
     let v; try { v = JSON.parse(readFileSync(file, 'utf8')); } catch { v = null; }
-    if (!bytesOf(v?.publicKey, 65) || !bytesOf(v?.privateKey, 32) || typeof v.subject !== 'string') throw new Error('This Mac’s key for notices (vapid.json) could not be read, so none are sent. Delete that file, and turn notices on again on each phone.');
-    chmodSync(file, 0o600); return v;
+    if (!bytesOf(v?.publicKey, 65) || !bytesOf(v?.privateKey, 32)) throw new Error('This Mac’s key for notices (vapid.json) could not be read, so none are sent. Delete that file, and turn notices on again on each phone.');
+    chmodSync(file, 0o600);
+    const now = validVapidSubject(subject) ?? validVapidSubject(v.subject);
+    if (now && now !== v.subject) { v = { ...v, subject: now }; try { write(v); } catch { /* a full disk: this run still has it, and the key on the disk is whole */ } }
+    return { ...v, subject: now };
   }
   const jwk = generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ format: 'jwk' });
-  const v = { publicKey: b64(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')])), privateKey: jwk.d, subject: VAPID_SUBJECT };
-  mkdirSync(dir, { recursive: true, mode: 0o700 });
-  const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify(v, null, 2), { mode: 0o600 }); renameSync(tmp, file);
+  const v = { publicKey: b64(Buffer.concat([Buffer.from([4]), Buffer.from(jwk.x, 'base64url'), Buffer.from(jwk.y, 'base64url')])), privateKey: jwk.d, subject: validVapidSubject(subject) };
+  mkdirSync(dir, { recursive: true, mode: 0o700 }); write(v);
   return v;
 }
 /** The pass for one push service: good for twelve hours, and for that service alone. */
@@ -75,9 +93,9 @@ export function vapidHeader(v, endpoint, now = Date.now()) {
   return `vapid t=${said}.${b64(sign('sha256', Buffer.from(said), { key, dsaEncoding: 'ieee-p1363' }))}, k=${v.publicKey}`;
 }
 
-/** `blocked()`: why nothing may be sent now, or null (Remote access off, Zero-egress on). */
-export function createPushSender({ dir, blocked, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), log = () => {}, withinMs = 15_000 }) {
-  let keys = null; const mine = () => (keys ??= vapidKeys(dir));
+/** `blocked()`: why nothing may be sent now, or null (Remote access off, Zero-egress on). `subject()`: this Mac's contact as it stands now, or null. */
+export function createPushSender({ dir, blocked, subject = () => null, now = () => Date.now(), fetchImpl = (...a) => fetch(...a), log = () => {}, withinMs = 15_000 }) {
+  let keys = null; const mine = () => { const s = subject(); if (!keys || (s && s !== keys.subject)) keys = vapidKeys(dir, s); return keys; };
   return {
     publicKey: () => mine().publicKey,
     /** One notice to one phone. `gone`: the push service says that phone is no longer there. */
@@ -85,7 +103,8 @@ export function createPushSender({ dir, blocked, now = () => Date.now(), fetchIm
       const why = blocked(); if (why) return { ok: false, code: 'blocked', reason: why };
       const to = subscriptionOf(sub); if (!to) return { ok: false, code: 'refused-address', reason: 'That is not the address of a push service LocAI knows, so nothing was sent.' };
       let r; try {
-        const text = payloadOf(id, kind), pass = vapidHeader(mine(), to.endpoint, now());
+        const text = payloadOf(id, kind), me = mine(); if (!me.subject) return { ok: false, code: 'no-contact', reason: NO_CONTACT };   // never sent to be refused
+        const pass = vapidHeader(me, to.endpoint, now());
         r = await fetchImpl(to.endpoint, { method: 'POST', redirect: 'manual', signal: AbortSignal.timeout(withinMs), body: sealFor(to.keys, text),
           headers: { Authorization: pass, 'Content-Encoding': 'aes128gcm', 'Content-Type': 'application/octet-stream', TTL: String(KEEP_S), Urgency: urgent ? 'high' : 'normal', Topic: createHash('sha256').update(text).digest('base64url').slice(0, 32) } });
       } catch (e) { log(`[remote] a notice was not sent: ${e?.name === 'TimeoutError' ? 'the push service did not answer' : e?.message ?? e}`); return { ok: false, code: 'failed', reason: e?.name === 'TimeoutError' ? 'The push service did not answer.' : String(e?.message ?? e).slice(0, 200) }; }
@@ -119,7 +138,7 @@ export function createAlerts({ phones, looking, waits, send, now = () => Date.no
     s.sent.push(now());
     void Promise.resolve(send(phone, { id, kind: kinds.get(id) ?? 'need' })).then((r) => {
       if (r?.ok) { s.tries.delete(id); return; }
-      if (!r || r.code === 'blocked') { s.told.delete(id); return; }   // `allowed` asks again
+      if (!r || r.code === 'blocked' || r.code === 'no-contact') { s.told.delete(id); return; }   // `allowed` asks again
       const n = (s.tries.get(id) ?? 0) + 1; if (!passing(r) || n > T.tries) return;
       s.tries.set(id, n); later(Math.min(T.retryMost, T.retryMs * 2 ** (n - 1)), () => { s.told.delete(id); tell(phone, id); });
     }, () => {});

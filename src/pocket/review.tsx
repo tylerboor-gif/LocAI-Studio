@@ -9,7 +9,7 @@ import { Hers, Icon, money, Row, Top, type IconName } from './parts';
 import { Reader } from './reader';
 import { Markdown } from './words';
 import { shut } from './worlds';
-import type { ReviewCard, ReviewKind } from '../utils/hubReviewCard';
+import type { ReviewCard, ReviewKind, ReviewSettled } from '../utils/hubReviewCard';
 
 export const cardKey = (c: Pick<ReviewCard, 'jobId' | 'artifactId'>): string => `${c.jobId}|${c.artifactId}`;
 /** It waits for his word now. */
@@ -17,16 +17,19 @@ export const waitsForHim = (c: ReviewCard): boolean => c.actions.includes('accep
 /** The card of a Hub job that a need points at: the one that waits, else its first. */
 export const cardOfJob = (cards: readonly ReviewCard[], jobId: string): ReviewCard | null => { const mine = cards.filter(c => c.jobId === jobId); return mine.find(waitsForHim) ?? mine[0] ?? null; };
 const ICON: Record<ReviewKind, IconName> = { 'interactive-web': 'play', document: 'note', code: 'keys', answer: 'pen' }, KIND: Record<ReviewKind, string> = { 'interactive-web': 'Something to use', document: 'Files', code: 'Code', answer: 'An answer' };
+/** How it ended, for one that is over. */
+const ENDED: Record<ReviewSettled, string> = { accepted: 'Accepted', rejected: 'Rejected', finished: 'Finished', archived: 'Archived' };
 export const checksLine = (c: Pick<ReviewCard, 'checks'>): string => (c.checks.of ? `${c.checks.passed} of ${c.checks.of} checks passed` : 'Not checked');
 const Asleep = ({ p, said }: { p: Pick<Pocket, 'view'>; said?: boolean }) => { const s = shut(p); return s ? <div className={`banner ${s.tone}`} role="status"><Icon name={s.tone === 'shut' ? 'mac' : 'wait'} /><div><b>{s.title}</b><span>{said ? `${s.line} Nothing was changed.` : s.line}</span></div></div> : null; };
 
 export function Reviews() {
-  const p = usePocket(), cards = p.view.reviews, wait = cards.filter(waitsForHim), rest = cards.filter(c => !waitsForHim(c));
-  const row = (c: ReviewCard) => <Row key={cardKey(c)} icon={ICON[c.kind]} tone={waitsForHim(c) ? 'warn' : undefined} title={c.title} sub={`${KIND[c.kind]} · ${checksLine(c)}`} end={<Icon name="go" />} onClick={() => p.go('review', cardKey(c))} />;
+  const p = usePocket(), cards = p.view.reviews, wait = cards.filter(waitsForHim), over = cards.filter(c => c.settled), rest = cards.filter(c => !waitsForHim(c) && !c.settled), ready = p.view.line.state === 'ready' && p.view.chrome.awake;
+  const row = (c: ReviewCard) => <Row key={cardKey(c)} icon={ICON[c.kind]} tone={waitsForHim(c) ? 'warn' : undefined} title={c.title} sub={`${KIND[c.kind]} · ${checksLine(c)}`} end={<>{c.settled ? <span className={`ended ${c.settled}`}>{ENDED[c.settled]}</span> : null}<Icon name="go" /></>} onClick={() => p.go('review', cardKey(c))} />;
   return <section className="view list" data-view="reviews"><Top title="Results" back={p.back} backTo={p.backTo} /><div className="scroll"><Asleep p={p} />
-    {wait.length ? <><h2>For you to judge</h2>{wait.map(row)}</> : <Hers>Nothing waits for your word, boss.</Hers>}
+    {wait.length ? <><h2>For you to judge</h2>{wait.map(row)}</> : p.view.reviewsTold || !ready ? <Hers>Nothing waits for your word, boss.</Hers> : <p className="none" role="status">Getting them from your Mac…</p>}
     {rest.length ? <><h2>Others</h2>{rest.map(row)}</> : null}
-    {!cards.length ? <p className="none">What the Hub finishes on your Mac is listed here.</p> : null}
+    {over.length ? <><h2>Finished on your Mac</h2>{over.map(row)}</> : null}
+    {!cards.length && (p.view.reviewsTold || !ready) ? <p className="none">What the Hub finishes on your Mac is listed here.</p> : null}
   </div></section>;
 }
 
@@ -49,7 +52,7 @@ export function Review() {
   const p = usePocket(), now = p.view.reviews.find(c => cardKey(c) === p.about) ?? null, [card, keep] = useState<ReviewCard | null>(now), [open, setOpen] = useState<{ page: true } | { file: string } | null>(null), [writing, setWriting] = useState(false), [note, setNote] = useState(''), [busy, setBusy] = useState<'accept' | 'revise' | null>(null), [why, setWhy] = useState<string | null>(null), [untouched, setUntouched] = useState(false), [done, setDone] = useState<'accept' | 'revise' | null>(null);
   if (!card) { if (now) keep(now); return <section className="view list" data-view="review"><Top title="Result" back={p.back} backTo={p.backTo} /><div className="scroll"><Hers>That result isn’t here any more, boss.</Hers><p className="none">It was judged, or its job went away. Look in the Hub on your Mac.</p></div></section>; }
   /** The job went on while he was reading: what he sees is not what he would judge. */
-  const moved = !done && (!now || now.revision !== card.revision || now.contentHash !== card.contentHash), off = !!shut(p) || busy !== null, cut = card.body.kind === 'answer' && !!card.body.cut, may = (a: 'accept' | 'revise') => !done && !moved && (now ?? card).actions.includes(a), here = may('accept') && card.kind !== 'code' && !cut;
+  const moved = !done && (!now || now.revision !== card.revision || now.contentHash !== card.contentHash), off = !!shut(p) || busy !== null, cut = card.body.kind === 'answer' && !!card.body.cut, may = (a: 'accept' | 'revise') => !done && !moved && (now ?? card).actions.includes(a), here = may('accept') && card.kind !== 'code' && !cut, ended = (now ?? card).settled;
   const answer = async (action: 'accept' | 'revise') => {
     setBusy(action); setWhy(null); const a = await p.link.send('verdict', { jobId: card.jobId, artifactId: card.artifactId, revision: card.revision, contentHash: card.contentHash, action, ...(action === 'revise' ? { note: note.trim() } : {}) }); setBusy(null);
     if (a.ok) { setDone(action); setWriting(false); p.body?.ripple(); } else { setUntouched(a.code === 'tab-not-awake'); setWhy(`${a.reason ?? 'Your Mac did not take that.'}${a.code === 'failed' || a.code === 'interrupted' ? ' Look on your Mac whether it was taken.' : ''}`); }
@@ -59,6 +62,7 @@ export function Review() {
   return <section className="view list review" data-view="review" data-kind={card.kind}><Top title={card.title} back={p.back} backTo={p.backTo} /><div className="scroll"><Asleep p={p} said={!!why && untouched} />
     {done ? <Hers>{done === 'accept' ? 'Accepted. Thank you, boss.' : 'It goes back with your words, boss.'}</Hers> : null}
     {moved ? <div className="banner shut" role="alert"><Icon name="warn" /><div><b>{now ? `This is revision ${card.revision}. The job has gone on to ${now.revision === card.revision ? 'other content' : `revision ${now.revision}`}.` : 'This result is not waiting any more.'}</b><span>{now ? 'Look at the new one before you judge it.' : 'It was judged, or its job went away.'}</span>{now ? <button type="button" className="undo" onClick={() => { keep(now); setWhy(null); setWriting(false); }}>Show me the new one</button> : null}</div></div> : null}
+    {!done && ended ? <Row icon={ended === 'rejected' ? 'x' : 'check'} title={ENDED[ended]} sub="Nothing is asked of you. It is here to look at." /> : null}
     <Row icon={card.checks.of && card.checks.passed === card.checks.of ? 'check' : 'gauge'} tone={card.checks.of && card.checks.passed === card.checks.of ? undefined : 'warn'} title={checksLine(card)} sub={card.checks.notes.length ? card.checks.notes.slice(0, 4).join(' · ') : `Revision ${card.revision}`} />
     <Body card={card} off={off || moved} onOpen={() => setOpen({ page: true })} onRead={file => setOpen({ file })} />
     <h2>Who worked on it</h2>{card.workers.length ? card.workers.map((w, i) => <Row key={i} icon="person" title={w.role} sub={w.model} />) : <p className="none">Nobody is named.</p>}

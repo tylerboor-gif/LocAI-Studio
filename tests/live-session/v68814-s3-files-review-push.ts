@@ -33,10 +33,12 @@ import { setHubLinkDesk } from '../../src/utils/tai/controls/seam';
 import { hubCommands } from '../../src/utils/hubCommands';
 import { watchHubNeeds } from '../../src/utils/hubNeeds';
 import { activeNeeds, resetNeedsForTests } from '../../src/utils/needsTy';
-import { ensureJobsLoaded, setJobs, getJobs, newJob, jobReviewRecords, isJobBusy, type HubJob, type HubTask } from '../../src/utils/hub';
+import { ensureJobsLoaded, jobsReady, setJobs, getJobs, newJob, jobReviewRecords, isJobBusy, type HubJob, type HubTask } from '../../src/utils/hub';
 import { ensureProjectsLoaded, setProjects } from '../../src/utils/projectStore';
 import { newBuildRecord } from '../../src/utils/hubBuild';
 import { reviewCards, type ReviewCard } from '../../src/utils/hubReviewCard';
+import { LEGACY_KEY } from '../../src/utils/hubJobStore';
+import { idbPutStrict } from '../../src/utils/idb';
 import { putJobFile } from '../../src/utils/jobFiles';
 import { pinArtifactSnapshot } from '../../src/utils/artifactSnapshots';
 import { composeSrcdoc, defaultManifest, encodeManifestNote, interactiveRef, mergeArtifactNote } from '../../src/utils/interactiveArtifact';
@@ -204,7 +206,7 @@ await proof('files.open_is_a_ticket_for_this_phone_for_two_minutes_with_one_acti
 files.link.stop(); await phonesGone();
 
 /* ═══════════════════════════════ A2: review ═══════════════════════════════ */
-await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]); resetNeedsForTests();
+resetNeedsForTests();   // nothing has read the Hub's saved jobs yet, as after LocAI was reloaded
 const held = heldEngine(), commands = hubCommands(held.deps);
 const offDesk = setHubLinkDesk(linkDesk(commands)), offNeeds = watchHubNeeds(0);
 const J = (id: string) => getJobs().find(j => j.id === id)!;
@@ -248,8 +250,44 @@ const ref = (c: ReviewCard) => ({ jobId: c.jobId, artifactId: c.artifactId, revi
 const snapshot = () => JSON.stringify(getJobs());
 const needsOf = (id: string) => activeNeeds().filter(n => n.id.startsWith(`hub:${id}:`)).map(n => n.id);
 
+/* v6.8.8.14 Z.1. On Ty's iPhone Results was empty while his Hub held finished jobs: after LocAI was reloaded nothing had opened the Hub, so none were read, and an archived one was left out. */
+const kept = { pending: answer(), accepted: await web(), archived: await doc(), rejected: await web(), stillOpen: await doc() };
+{
+  const settle = (j: HubJob, more: Partial<HubJob>) => Object.assign(j, { status: 'done', finalReview: undefined, startedAt: 1 }, more);
+  const end = (j: HubJob, acceptance: 'accepted' | 'rejected') => { const a = j.artifacts![0]! as { note?: string; title: string }; a.note = mergeArtifactNote(a.note, { acceptance }, a.title); };
+  Object.assign(kept.pending, { updatedAt: 10 });
+  settle(kept.accepted, { name: 'Accepted job', finishedAt: 5000, objectiveDisposition: 'accepted' }); end(kept.accepted, 'accepted');
+  settle(kept.archived, { name: 'Archived job', finishedAt: 4000, archivedAt: 9000, updatedAt: 9000 }); kept.archived.tasks[0] = { ...kept.archived.tasks[0]!, status: 'done', finalOutcome: 'accepted' };
+  settle(kept.rejected, { name: 'Rejected job', finishedAt: 3000, objectiveDisposition: 'rejected' }); end(kept.rejected, 'rejected');
+  Object.assign(kept.stillOpen, { name: 'Archived while it waited', archivedAt: 8000, updatedAt: 2000, startedAt: 1 });
+  const older = Array.from({ length: 24 }, (_, i) => settle(job(`Older job ${i}`, { tasks: [task('t1', { result: `Made-up answer ${i}.` })] }), { finishedAt: 100 + i, updatedAt: 100 + i }));
+  await idbPutStrict(LEGACY_KEY, JSON.stringify([...older, ...Object.values(kept)]));
+}
 await openWindow();
+await proof('review.with_no_phone_the_saved_jobs_are_not_read_and_nothing_is_said_of_them', 'desktopLink.ts readDesk, tellCards; hostApp.ts linkCards null', async () => {
+  await sleep(700); assert.equal(jobsReady(), false); assert.equal(linkDesk(commands).cards(), null, 'not read is not "none"');
+});
 const rv = await connectPhone();
+await proof('review.a_phone_that_comes_gets_his_finished_and_accepted_jobs_though_nobody_opened_the_hub', 'desktopLink.ts tab.phones readDesk; hostApp.ts linkCards; hubReviewCard.ts settled', async () => {
+  await until(() => rv.link.view().reviewsTold, 'the Hub’s results at the phone');
+  assert.ok(rv.got.filter(m => m.type === 'review').every(m => m.body.cards.length), 'it was never told that there are none');
+  const cards = rv.link.view().reviews as ReviewCard[]; assert.equal(cards.length, 20, 'the newest twenty');
+  assert.deepEqual(cards.map(c => c.jobId).slice(0, 5), [kept.pending, kept.accepted, kept.archived, kept.rejected, kept.stillOpen].map(j => j.id), 'what waits first, though it is the oldest; then the newest');
+  assert.deepEqual(cards[0]!.actions, ['accept', 'revise']); assert.equal(cards[0]!.settled, undefined);
+  assert.deepEqual(cards.slice(1).map(c => c.actions).flat(), [], 'what is over asks for nothing'); assert.deepEqual(cards.slice(1, 6).map(c => c.settled), ['accepted', 'accepted', 'rejected', 'archived', 'finished']);
+  assert.equal(activeNeeds().filter(n => n.id.startsWith('hub:') && !n.old).length, 0, 'reading them notifies nobody');
+});
+await proof('review.an_accepted_page_and_an_archived_jobs_file_open_and_take_no_verdict', 'hostApp.ts linkDesk open, verdict (settled); link-tickets.mjs run', async () => {
+  const cards = rv.link.view().reviews as ReviewCard[], pageOf = cards.find(c => c.jobId === kept.accepted.id)!, fileOf = cards.find(c => c.jobId === kept.archived.id)!;
+  const o = await rv.link.send('file.open', { run: ref(pageOf) }); assert.equal(o.ok, true, JSON.stringify(o)); assert.match(String(o.result!.url), /^\/link\/v1\/run\//);
+  const got = await door(o.result!.url as string); assert.equal(got.status, 200); assert.equal(got.bytes.toString(), sealPage(composeSrcdoc(PAGE_FILES, 'index.html')));
+  const f = await rv.link.send('file.open', { run: { ...ref(fileOf), file: 'report.md' } }); assert.equal(f.ok, true, JSON.stringify(f)); assert.equal((await door(f.result!.url as string)).bytes.toString(), REPORT);
+  const before = snapshot(), calls = held.calls.length;
+  for (const c of [pageOf, fileOf]) for (const a of [{ action: 'accept' }, { action: 'revise', note: 'Made-up words.' }]) { const no = await rv.link.send('verdict', { ...ref(c), ...a } as never); assert.equal(no.ok, false); assert.equal(no.code, 'already-settled', JSON.stringify(no)); }
+  assert.equal(snapshot(), before); assert.equal(held.calls.length, calls);
+});
+await ensureJobsLoaded(); await ensureProjectsLoaded(); setProjects([]); setJobs([]); await until(() => !activeNeeds().some(n => n.id.startsWith('hub:')), 'those jobs’ needs to go');
+
 const published = () => (rv.got.filter(m => m.type === 'review').at(-1)?.body.cards ?? []) as ReviewCard[];
 const cleared = () => rv.got.filter(m => m.type === 'needs.cleared').flatMap(m => m.body.ids as string[]);
 /** The Hub holds these, and the phone has their cards and needs. */

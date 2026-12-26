@@ -13,7 +13,7 @@ import { picture, wallOf, openWindow } from './window.mjs';
 const say = o => { console.log(JSON.stringify(o)); };
 if (!exe) { say({ notRun: 'no Playwright and no Chrome, Chromium or Edge found here (set CHROME_PATH to one)' }); process.exit(0); }
 const K = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-const VIEWS = [['440x956', 440, 956], ['375x812', 375, 812]], SCHEMES = [['night', 'dark'], ['day', 'light']];
+const VIEWS = [['440x956', 440, 956], ['440x894', 440, 894], ['375x812', 375, 812]], SCHEMES = [['night', 'dark'], ['day', 'light']];
 const out = {}, looks = {}, big = {}, csp = [], windows = [], rigs = [];
 const dir = mkdtempSync(join(tmpdir(), 'locai-pocket-mac-'));
 async function step(name, fn) { const t = Date.now(); try { out[name] = await fn(); } catch (e) { out[name] = { error: String(e?.message ?? e).slice(0, 600) }; } if (process.env.POCKET_TIMES) console.error(name, Date.now() - t, out[name]?.error ?? ''); }
@@ -156,6 +156,9 @@ const CARDS = () => [
   card('j3', 'code', 'Faster search', { files: ['src/utils/search.ts', 'tests/search.test.ts'], added: 120, removed: 33, pullRequest: 140 }, { checks: { passed: 4, of: 5, notes: ['lint: one warning stands'] } }),
   card('j5', 'answer', 'A very long answer', { text: 'The first part of it.', cut: true }),
   card('j4', 'answer', 'What the lease says', { text: '## Short answer\n\nYou may leave with **two months** of notice.\n\n1. Write it down.\n2. Send it.' }, { checks: { passed: 0, of: 0, notes: [] }, spendOpen: true }),
+  /* v6.8.8.14 Z.1: what he settled before */
+  card('j6', 'interactive-web', 'Mileage log', { entry: 'index.html', files: ['index.html'] }, { actions: [], settled: 'accepted' }),
+  card('j7', 'document', 'Packing list', { files: [{ name: 'plan.md' }] }, { actions: [], settled: 'finished' }),
 ];
 async function reviewPass(b) {
   const rig = await startRig({ pocket: POCKET, times: { tabAck: 1500 } }); rigs.push(rig);
@@ -210,6 +213,15 @@ async function reviewPass(b) {
   });
   await step('answer', async () => {
     await toList(); await openCard('What the lease says'); const seen = { words: await text(p), strong: await p.eval(() => document.querySelectorAll('.read strong').length), verbs: await verbs() }; await look(p, 'review-answer'); return seen;
+  });
+  await step('history', async () => {
+    await toList(); await p.eval(() => { window.__sealed = null; });
+    const groups = await p.eval(() => [...document.querySelectorAll('[data-view=reviews] .scroll > *')].reduce((g, e) => { if (e.matches('h2')) g.push([e.innerText]); else if (e.matches('.row')) g.at(-1)?.push(e.innerText.replace(/\s+/g, ' ').trim()); return g; }, []));
+    await openCard('Mileage log'); const seen = { groups, words: await text(p), verbs: await verbs(), buttons: await p.count({ name: '^(Accept|Revise|Reject)' }) }; await look(p, 'review-settled');
+    await p.click({ name: '^Try it here$' }); await p.screen('page'); await p.until('the page’s own report', () => !!window.__sealed, [], 15_000);
+    seen.sealed = await p.eval(() => window.__sealed); seen.src = await p.eval(() => document.querySelector('iframe').getAttribute('src')); await p.click({ name: '^Close$' }); await p.screen('review');
+    await toList(); await openCard('Packing list'); seen.finished = await text(p); await p.click({ css: '.row', name: '^plan.md' }); await p.until('its words', () => !!document.querySelector('.read h2')); await p.click({ css: '.bar .pill', name: '^Result' }); await p.screen('review');
+    seen.sent = win.verdicts.filter(v => ['j6', 'j7'].includes(v.jobId)).length; return seen;
   });
   await step('cut', async () => {
     await toList(); await openCard('A very long answer'); const seen = { words: await text(p), verbs: await verbs(), accept: await p.count({ name: '^Accept' }) }; await look(p, 'review-cut');

@@ -878,7 +878,7 @@ function startLauncher() {
     activity: async ({ kind, name, device }) => { const tai = await localServices.taiReady; tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: `link.${kind}.open`, title: kind === 'run' ? 'Showed a finished result on your phone' : 'Opened a file on your phone', method: 'tia-link', effect: 'send', status: 'ran', reason: '', why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); } });
   localServices.home.onLink(({ type, body, ended }) => (ended ? tiaLink.homeEnded() : tiaLink.fromHome(type, body)));
   void localServices.taiReady.then((tai) => { tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value)); tai.onVoiceEvent((e) => tiaLink.voiceEvent(e)); }).catch(() => undefined);
-  remoteTai = createRemoteTai({ triggers, link: tiaLink, egress, dir: remoteDir, port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
+  remoteTai = createRemoteTai({ vapidSubject: () => envValue('LOCAI_VAPID_SUBJECT'), triggers, link: tiaLink, egress, dir: remoteDir, port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
     activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
   // v6.8.8.2 Gate A: Apple's private cloud through macOS 27's own `fm serve`, supervised while LocAI runs (LOCAI_PCC_SERVE=off
   // leaves it alone). On a Mac without `fm` it reports "missing" and the "TAI Cloud" shortcut lane stays as it was.

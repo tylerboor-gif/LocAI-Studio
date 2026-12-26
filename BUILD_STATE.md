@@ -1,3 +1,15 @@
+# v6.8.8.14 Gate Z.1: what Ty's iPhone found after the close (NOT RELEASED; candidate on `claude/zealous-tesla-023iat`, pull request #133)
+
+Report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md), "Gate Z.1". CI: this gate's run is on its way. **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` 6.8.8.14.
+
+| Item | State |
+|---|---|
+| Z.1.1 Apple refused notices (`BadJwtToken`): the pass names a public contact; the key pair stays | Built; Apple's service was not asked |
+| Z.1.2 One top offset for every screen; the whole height of the screen; Now's balance | Built; not seen on an iPhone |
+| Z.1.3 The Hub's finished, accepted and archived results on the phone, to look at | Built |
+
+Not done and not claimed: Ty's re-check on the iPhone; the milestone grid; the merge.
+
 # v6.8.8.14: session 3 and the close (his Mac's files, the Hub's results and notices on his iPhone; then Gate Z; NOT RELEASED; candidate on `claude/zealous-tesla-023iat`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.14/SESSION_3.md). CI: green on the first try, [51843464791](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51843464791) on `8f247836`, 11 min 52 s, receipt valid (8 passed, 0 failed); 630 test files, 629 passed and 1 passed on its second try. That one was this session's own browser test, which looked for a notice before the app had tidied; the test is mended. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 14 more files wait for the milestone grid. **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` 6.8.8.14.

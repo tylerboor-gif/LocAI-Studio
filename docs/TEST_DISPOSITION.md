@@ -2058,6 +2058,16 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `scripts/quick-lane.mjs` `SERIAL_TESTS` | Lane | `v68814-s2-pocket-composer.tsx` runs alone: beside the phone's other browser test it starved three files elsewhere in the lane (run 51833536553). |
 | `tests/support/pocket-app/browser.mjs` | Harness | The browser part of `run.mjs`, shared by both drives. Now's two shoulder buttons lie on "Tap to talk" on purpose, as the round ones do. |
 
+## v6.8.8.14 Gate Z.1
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `scripts/remote/link-push.test.mjs` | Extended (four proofs); one claim rewritten, rule 19 | A contact is a public mailbox or https address, never a name of home or an IP address; the order they are taken in; a `vapid.json` with the contact Apple refused keeps its key pair and gets the new one, mode 600; with none nothing is sent; over Remote access the pass names the Mac's own address. The proof that pinned `mailto:tia@locai.local` pins the new contact. |
+| `tests/live-session/v68814-s3-files-review-push.ts` | Extended (three proofs), money, privacy | With no phone the saved jobs are not read and "none" is not said; a phone that comes gets twenty results, what waits first, accepted and archived ones without a verdict; those open, sealed, and refuse accept and revise. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx` (with `tests/support/pocket-app/run.mjs`) | Extended (two proofs, one more size) | Every bar begins at one offset and her canvas reaches every edge, now also at 440 by 894; with an iPhone's safe areas, a page of 894 points on a screen of 956 is drawn 956 high and does not move. |
+| `tests/mounted-ui/v68814-s3-pocket-files-review.tsx` (with `tests/support/pocket-app/mac.mjs`) | Extended (two proofs, one more size); "now stands lower than the other screens" rewritten, rule 19 | A settled result stands under Finished on your Mac, opens and has no button. Now and the other screens begin at the same height. |
+| `tests/live-session/v68814-s2-pocket-worlds.ts`, `zero_egress_shuts_the_line_and_nothing_passes` | Rewrite (one wait) | It asked in the 15 ms before Home's last look, when an open connection is cut instead of answered (seen on `1252aed7` too, 1 run of 12). It asks after that look; what it claims is unchanged. |
+
 ## v6.8.8.14 session 3 and the close
 
 | Test file | Disposition | What it holds |

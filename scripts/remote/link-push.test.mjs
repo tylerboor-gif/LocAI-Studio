@@ -9,15 +9,16 @@ import { createDecipheriv, createECDH, createHash, createPublicKey, hkdfSync, ra
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { PUSH_KINDS, VAPID_SUBJECT, createAlerts, createPushSender, payloadOf, pushAddress, sealFor, vapidHeader, vapidKeys } from './link-push.mjs';
+import { NO_CONTACT, PUSH_KINDS, createAlerts, createPushSender, payloadOf, pushAddress, sealFor, validVapidSubject, vapidHeader, vapidKeys, vapidSubjectOf } from './link-push.mjs';
 import { createTiaLink } from './tia-link.mjs';
 import { createRemoteTai } from './remote-tai.mjs';
 import { LINK, requestText } from './tia-link-protocol.mjs';
 import { ingressDecision } from '../launcher-boundary.mjs';
 import { guardRequest } from '../locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
-import { OWNER, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { OWNER, PHONE_HOST, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
+const CONTACT = 'https://mac-mini.tailnet-1234.ts.net', OLD_CONTACT = 'mailto:tia@locai.local';
 const START = Date.UTC(2031, 0, 5, 12), PAGE = 'http://localhost:5173';
 const open = [];
 afterEach(async () => { while (open.length) await open.pop().close(); });
@@ -74,7 +75,7 @@ test('the Mac’s key is made once, kept private and kept, and a damaged one is 
   const before = readFileSync(file, 'utf8');
   assert.equal(createPushSender({ dir, blocked: () => null }).publicKey(), one);
   assert.equal(readFileSync(file, 'utf8'), before);
-  for (const damaged of ['{ not json', JSON.stringify({ publicKey: one, privateKey: 'short', subject: VAPID_SUBJECT })]) {
+  for (const damaged of ['{ not json', JSON.stringify({ publicKey: one, privateKey: 'short', subject: CONTACT })]) {
     writeFileSync(file, damaged);
     assert.throws(() => createPushSender({ dir, blocked: () => null }).publicKey(), /could not be read, so none are sent/);
     assert.equal(readFileSync(file, 'utf8'), damaged);
@@ -82,7 +83,7 @@ test('the Mac’s key is made once, kept private and kept, and a damaged one is 
 });
 test('each request carries a pass the push service can check, for that service alone', async () => {
   const dir = tmp(), calls = [], b = browser('https://fcm.googleapis.com/fcm/send/abc'), now = START;
-  const sender = createPushSender({ dir, blocked: () => null, now: () => now, fetchImpl: async (url, o) => { calls.push({ url, ...o }); return new Response(null, { status: 201 }); } });
+  const sender = createPushSender({ dir, blocked: () => null, subject: () => CONTACT, now: () => now, fetchImpl: async (url, o) => { calls.push({ url, ...o }); return new Response(null, { status: 201 }); } });
   assert.deepEqual(await sender.send(b.subscription, { id: 'need-1', kind: 'need' }), { ok: true });
   const [c] = calls, m = /^vapid t=([\w-]+)\.([\w-]+)\.([\w-]+), k=([\w-]+)$/.exec(c.headers.Authorization);
   assert.ok(m, c.headers.Authorization);
@@ -92,12 +93,39 @@ test('each request carries a pass the push service can check, for that service a
   const read = (s) => JSON.parse(Buffer.from(s, 'base64url'));
   assert.equal(read(m[1]).alg, 'ES256');
   const claims = read(m[2]);
-  assert.deepEqual([claims.aud, claims.sub], ['https://fcm.googleapis.com', 'mailto:tia@locai.local']);
+  assert.deepEqual([claims.aud, claims.sub], ['https://fcm.googleapis.com', CONTACT]);
   assert.ok(claims.exp > now / 1000 && claims.exp <= now / 1000 + 24 * 3600, `exp ${claims.exp}`);
   assert.deepEqual([c.url, c.method, c.redirect, c.headers['Content-Encoding']], [b.subscription.endpoint, 'POST', 'manual', 'aes128gcm']);
   assert.ok(Number(c.headers.TTL) > 0);
   assert.deepEqual(JSON.parse(openSealed(b, c.body)), { id: 'need-1', kind: 'need' });
   assert.ok(vapidHeader(vapidKeys(dir), 'https://web.push.apple.com/x', now) !== c.headers.Authorization);
+});
+
+/* ── v6.8.8.14 Z.1: the contact in the pass. Apple refused `mailto:tia@locai.local` on Ty's iPhone (403 BadJwtToken) ── */
+const claimsOf = (push) => JSON.parse(Buffer.from(/^vapid t=[\w-]+\.([\w-]+)\./.exec(push.headers.Authorization)[1], 'base64url'));
+test('a contact is a mailbox or an https address the public internet knows, and nothing that means something at home alone', () => {
+  for (const [raw, is] of [['mailto:tia@tyboor.com', 'mailto:tia@tyboor.com'], [`mailto:${OWNER}`, `mailto:${OWNER}`], [' MAILTO:Tia@Mail.Example.COM ', 'mailto:Tia@mail.example.com'], [CONTACT, CONTACT], ['https://Mac-Mini.Tailnet-1234.ts.net:8443/remote/', CONTACT]]) assert.equal(validVapidSubject(raw), is, raw);
+  for (const raw of [OLD_CONTACT, 'mailto:tia@localhost', 'mailto:tia@mac.localhost', 'mailto:tia@home.internal', 'mailto:tia@nas.lan', 'mailto:tia@router.home.arpa', 'mailto:tia@127.0.0.1', 'mailto:tia@[::1]', 'mailto:tia@', 'mailto:@tyboor.com', 'mailto:a b@tyboor.com', 'mailto:a@b@tyboor.com', 'tia@tyboor.com',
+    'https://localhost', 'https://localhost:8891', 'https://mac-mini.local', 'https://app.localhost', 'https://mac.internal', 'https://mac.lan', 'https://192.168.1.20', 'https://100.64.0.7', 'https://2130706433', 'https://[::1]', 'https://[fd7a:115c::1]', 'https://mac-mini', 'https://user:pw@tyboor.com', 'http://tyboor.com', 'https://', 'https://-a.com', '', null, undefined, 7, {}]) assert.equal(validVapidSubject(raw), null, String(raw));
+});
+test('the contact is what he set, else this Mac’s own address, else his Tailscale login', () => {
+  const host = 'mac-mini.tailnet-1234.ts.net';
+  assert.equal(vapidSubjectOf({ set: 'mailto:tia@tyboor.com', host, ownerLogin: OWNER }), 'mailto:tia@tyboor.com');
+  for (const set of [undefined, null, '', OLD_CONTACT]) assert.equal(vapidSubjectOf({ set, host, ownerLogin: OWNER }), CONTACT);
+  for (const h of [null, '127.0.0.1:8891', 'localhost:8891', 'mac-mini.local']) assert.equal(vapidSubjectOf({ host: h, ownerLogin: OWNER }), `mailto:${OWNER}`);
+  assert.equal(vapidSubjectOf({ host: null, ownerLogin: 'ty@github' }), null); assert.equal(vapidSubjectOf({}), null);
+});
+test('a vapid.json with the contact Apple refused keeps its key pair and gets the new contact, on disk and in the pass', async () => {
+  const dir = tmp(), file = join(dir, 'vapid.json'), calls = [], b = browser(), { subject: _none, ...pair } = vapidKeys(dir);
+  writeFileSync(file, JSON.stringify({ ...pair, subject: OLD_CONTACT }), { mode: 0o644 });
+  let contact = null; const sender = createPushSender({ dir, blocked: () => null, now: () => START, subject: () => contact, fetchImpl: async (url, o) => { calls.push({ url, ...o }); return new Response(null, { status: 201 }); } });
+  assert.deepEqual(await sender.send(b.subscription, { id: 'a', kind: 'need' }), { ok: false, code: 'no-contact', reason: NO_CONTACT });
+  assert.equal(calls.length, 0, 'the old contact is never sent'); assert.match(NO_CONTACT, /LOCAI_VAPID_SUBJECT/);
+  contact = CONTACT; assert.deepEqual(await sender.send(b.subscription, { id: 'a', kind: 'need' }), { ok: true });
+  assert.equal(claimsOf(calls[0]).sub, CONTACT); assert.ok(calls[0].headers.Authorization.endsWith(`k=${pair.publicKey}`), 'the key his phone turned notices on with');
+  assert.deepEqual(JSON.parse(readFileSync(file, 'utf8')), { ...pair, subject: CONTACT }); assert.equal(statSync(file).mode & 0o777, 0o600);
+  contact = null; await sender.send(b.subscription, { id: 'b', kind: 'need' }); assert.equal(claimsOf(calls[1]).sub, CONTACT, 'a good one is kept while no other is known');
+  assert.equal(vapidKeys(dir, OLD_CONTACT).subject, CONTACT, 'and never made worse');
 });
 
 /* ── where a notice may go ── */
@@ -166,7 +194,7 @@ async function rig({ alerts = {}, testNoticeMs = 5 } = {}) {
   R.link = createTiaLink({ dir: R.dir, version: '1.0.0', now, egress, shelf: null, times: { pingEvery: 60_000, egressLook: 15, tabAck: 1500, alerts: { settleMs: 30, most: 100, retryMs: 30, ...alerts } },
     invokeVoice: async () => ({}), activity: async () => {}, guard: (req) => { const g = ingressDecision(req, { port: localPort }); return g.ok ? guardRequest(req) : g; }, setZeroEgress: async () => {} });
   R.port = await freePort();
-  R.remote = createRemoteTai({ dir: R.dir, port: R.port, link: R.link, egress, now, testNoticeMs, pushFetch: async (url, o) => { R.pushes.push({ url, ...o }); return new Response(R.status >= 300 ? 'no thanks' : null, { status: R.status }); } });
+  R.remote = createRemoteTai({ dir: R.dir, port: R.port, link: R.link, egress, now, testNoticeMs, vapidSubject: () => R.contact, pushFetch: async (url, o) => { R.pushes.push({ url, ...o }); return new Response(R.status >= 300 ? 'no thanks' : null, { status: R.status }); } });
   const sockets = new Set();
   const server = createServer((req, res) => { const json = (c, b) => { res.writeHead(c, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); }; if (!R.link.handleLocal(new URL(req.url, 'http://127.0.0.1'), req, json)) json(404, {}); });
   server.on('upgrade', (req, socket, head) => R.link.handleLocalUpgrade(req, socket, head));
@@ -225,6 +253,17 @@ test('a phone asks for the key, turns notices on and off, and gets its test noti
   assert.deepEqual(to(R, b), [{ id: 'mac-test', kind: 'check' }]);
   const off = await ask(R, d, OFF, {});
   assert.deepEqual([off.status, off.json.on, stateOf(R, d).push], [200, false, undefined]);
+});
+test('over Remote access the pass names the address his phone reached the Mac at, with the key pair it had; what he set comes first; a local name is never kept', async () => {
+  const R = await rig(), d = await pair(R), b = browser(), { subject: _none, ...was } = vapidKeys(R.dir); writeFileSync(join(R.dir, 'vapid.json'), JSON.stringify({ ...was, subject: OLD_CONTACT })); await turnOn(R, d, b);
+  const sub = async () => { const n = R.pushes.length; assert.equal((await ask(R, d, TEST, {})).status, 202); await until(() => R.pushes.length > n, 'the test notice'); return claimsOf(R.pushes.at(-1)).sub; };
+  const kept = () => JSON.parse(readFileSync(join(R.dir, 'state.json'), 'utf8')).publicHost;
+  assert.equal(await sub(), `https://${PHONE_HOST}`); assert.equal(kept(), PHONE_HOST);
+  assert.deepEqual(JSON.parse(readFileSync(join(R.dir, 'vapid.json'), 'utf8')), { ...was, subject: `https://${PHONE_HOST}` });
+  for (const Host of ['localhost', '127.0.0.1:8891', 'mac-mini.local']) await http(R.port, '/link/v1', { headers: phoneHeaders({ Host, Origin: null }) });
+  await http(R.port, '/link/v1', { headers: phoneHeaders({ Host: 'someone-else.example.org', Origin: null, 'Tailscale-User-Login': 'other@example.com' }) });
+  assert.equal(kept(), PHONE_HOST, 'a name of home, and a stranger’s, change nothing');
+  R.contact = 'mailto:tia@tyboor.com'; assert.equal(await sub(), 'mailto:tia@tyboor.com');
 });
 test('a refused address answers 422, is not kept and gets nothing', async () => {
   const R = await rig(), d = await pair(R);

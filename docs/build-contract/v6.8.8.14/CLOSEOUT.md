@@ -4,6 +4,34 @@
 
 **Zero Swift changed in the whole build. All five Mac apps are untouched, and none is rebuilt.** No provider was called by the builder; $0. Built and checked on Linux in Chromium and, by CI, on the sandbox Mac. **What session 3 added has not run on an iPhone, in Safari, over Tailscale or with Apple's push service.** Kickoff: [SESSION_3](SESSION_3.md). Plan: [PLAN](PLAN.md).
 
+## Gate Z.1: what Ty's iPhone found after the close, fixed
+
+Three things from his iPhone 16 Pro Max (iOS 27.2). No Swift, no provider call, `package.json` still 6.8.8.14.
+
+| What he saw | Cause | Now | Where |
+|---|---|---|---|
+| Send test notice from Mac: `403 {"reason":"BadJwtToken"}` | The pass named `mailto:tia@locai.local` as this Mac's contact. Apple takes only a contact the public internet knows | The contact is, in this order: `LOCAI_VAPID_SUBJECT` in LocAI's `.env`; this Mac's own `https://….ts.net` address, as his phone reaches it; his Tailscale login as a `mailto:`. **The key pair stays, so notices need not be turned on again.** With no contact nothing is sent, and This iPhone says how to set one | `scripts/remote/link-push.mjs` `validVapidSubject`, `vapidSubjectOf`, `vapidKeys`; `scripts/remote/remote-tai.mjs` `noteHost` |
+| Only Now stood clear of the Dynamic Island | Now had an offset of its own | One `--top-offset` (the safe area and 18 points) for every screen's bar; no screen has a number of its own | `src/pocket/pocket.css` |
+| A flat dark strip under the planet; unused room under Now's buttons | His phone checks said 440 by 894 on a screen of 440 by 956. iOS had counted its 62-point status bar out of the page's height, though the page is drawn behind that bar; `100%` and `100dvh` were both the 894 | From the Home Screen on iOS, and only when it is short by no more than the safe areas, the height is the screen's own | `src/pocket/screenFit.ts` |
+| Now's balance | | An eighth more of her stands over the edge; Generate and Interact sit on her rim; the buttons stand 10 points over the home indicator's area | `src/pocket/tiaBody.ts` `ALTITUDE.now`, `src/pocket/pocket.css` `.limb`, `.side` |
+| Results was empty though his Hub holds finished jobs | LocAI reads the Hub's saved jobs when something first opens the Hub. After a reload nothing had, and "not read" was told to the phone as "none". Archived jobs were left out as well | They are read once a phone is there, and the phone is never told "none" before that. Archived jobs are included. The newest twenty results: what waits first, then the newest | `src/utils/tai/controls/hostApp.ts` `linkCards`, `src/utils/tai/link/desktopLink.ts` `readDesk` |
+| Old results | | Under **Finished on your Mac**, marked Accepted, Finished, Rejected or Archived. They open (Try it here, files, answers) and have no buttons; the Mac refuses a verdict on one too | `src/utils/hubReviewCard.ts` `settled`, `src/pocket/review.tsx` |
+
+**What Apple's push service, and any push service, now learns:** this Mac's `ts.net` name (or the contact he sets), in the pass of each notice. The words of a notice stay sealed.
+
+**Not proven here:** that Apple takes the new contact, and that iOS 27.2 draws into the strip. Both were built on Linux; the browser drive gives Chromium his phone's numbers (440 by 894 on 440 by 956, 62 and 34 points of safe area). Phone checks › Copy the results now also says the screen's own size and the height that is drawn.
+
+### The 3-minute re-check
+
+1. Pull `claude/zealous-tesla-023iat` in GitHub Desktop, restart LocAI's launcher, reload LocAI in Chrome and leave the tab open. **Do not open the Hub.** On the iPhone, open TIA and tap "App updated" if it is offered.
+2. **Notice (1 minute).** Brain button › This iPhone › Send test notice from Mac › lock the phone at once. About 8 seconds later the notice comes. No `BadJwtToken`, and nothing to turn on again.
+3. **Look (1 minute).** Now, Generate, Results, This iPhone: the top bar stands at the same height on each, the planet runs to the very bottom, and there is no strip.
+4. **Results (1 minute).** Today › Results › Finished on your Mac › an accepted page › Try it here. It runs, and there is no Accept or Revise.
+
+### CI and the SHA for the grid
+
+_Named here once this gate's CI run is green._
+
 ## What was built, by session
 
 **Session 1** ([GATE_S1](GATE_S1.md)): the free Home Screen app, served by the Mac over the tailnet he has; a key of the phone's own and three words; her body, Now, the conversation, Talk with one pair of ears, Today, Brains, Abilities, one yes; five checks for a real iPhone.
@@ -14,7 +42,7 @@
 
 | Item | State | Where |
 |---|---|---|
-| 0.1 Now stands 16 points lower | DONE | `src/pocket/pocket.css:152` |
+| 0.1 Now stands 16 points lower | DONE; since Z.1 every screen begins at one offset | `src/pocket/pocket.css` `--top-offset` |
 | 0.1 Swipe back from Generate (left) and Interact (right); not from a slider, a choice or a sideways row | DONE | `src/pocket/swipe.ts:16`, `src/pocket/worlds.tsx:32` |
 | 0.1 "App updated. Tap to refresh" on Now; by itself when he comes back to an idle Now; "Reload app"; the microphone tip | DONE | `src/pocket/update.ts:6`, `src/pocket/main.tsx:86`, `src/pocket/settings.tsx:72` |
 | 0.2 A conversation only a phone began ends by itself: 8 seconds after the last phone has gone, or after 75 quiet seconds | DONE | `src/utils/tai/remote/phoneSettle.ts:22` |
@@ -44,7 +72,7 @@
 | At most three notices a minute; the newest of a burst stands for the rest | His lock screen |
 | What the phone was told in its last minute is told again by notice if its line ends without a word | iOS can stop the app before it says that it was put away, and an approval raised just then would be missed |
 | Every notice is the same length before it is sealed | Its length would have said which kind it is |
-| The contact in the pass is `mailto:tia@locai.local`, as the kickoff says | Apple can be strict about it. If it refuses, This iPhone shows Apple's own words |
+| The contact in the pass was `mailto:tia@locai.local`, as the kickoff said | Apple refused it on Ty's iPhone; Gate Z.1 changed it |
 
 ## What an independent review and the new tests found, all fixed before the push
 

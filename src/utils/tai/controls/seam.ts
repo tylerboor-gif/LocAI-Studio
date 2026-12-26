@@ -60,7 +60,8 @@ export const hubVoice = (): HubVoice | null => voice;
 /** v6.8.8.13 s4 (Gate B2): what TIA Link asks of the Hub's own page: its result cards, his answer to one, and a finished page to look at.
  *  Registered with the rest (hostApp.ts); without the Hub's engine there is none. */
 export interface HubLinkDesk {
-  cards(): import('../../hubReviewCard').ReviewCard[]; subscribe(f: () => void): () => void;
+  /** v6.8.8.14 Z.1: null while the Hub's saved jobs have not been read, which is not the same as none. `load` reads them. */
+  cards(): import('../../hubReviewCard').ReviewCard[] | null; load?(): Promise<void>; subscribe(f: () => void): () => void;
   verdict(a: { jobId: string; artifactId: string; revision: number; contentHash: string; action: string; note?: string; remote?: boolean }): Promise<{ ok: boolean; code?: string; reason?: string }>;
   /** The page itself; with `file`, one of the result's own files as its bytes (v6.8.8.14 s3, A2). */
   open(a: { jobId: string; artifactId: string; revision: number; contentHash: string; file?: string }): Promise<{ html: string; title: string } | { base64: string; name: string } | { reason: string; code?: 'stale' | 'not-found' }>;

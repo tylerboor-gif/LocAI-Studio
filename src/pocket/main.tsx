@@ -21,6 +21,7 @@ import { cardKey, cardOfJob, Review, Reviews } from './review';
 import { keepNotices } from './notices';
 import { watchUpdates } from './update';
 import { Icon } from './parts';
+import { fitScreen } from './screenFit';
 import { resetComposers } from './composer';
 import { forgetWall } from './gallery';
 import { bloops } from './goo';
@@ -135,7 +136,7 @@ if (root) {
   // The sealed page of check 4 came out of its frame: that must never happen, and is said if it does.
   else if (location.hash === '#escaped') { root.textContent = 'FAIL: a sealed page took TIA’s place. Do not open results here, and tell Claude: “sealed preview escaped”.'; history.replaceState(null, '', location.pathname); }
   else {
-    createRoot(root).render(<PocketApp />);
+    fitScreen(whereAmI(window)); createRoot(root).render(<PocketApp />);
     if (window.isSecureContext && 'serviceWorker' in navigator) void navigator.serviceWorker.register('/remote/sw.js', { scope: '/remote/' }).catch(() => undefined);   // without it TIA still works; only notices and opening offline do not
   }
 }

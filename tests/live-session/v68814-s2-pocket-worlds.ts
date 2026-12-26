@@ -634,6 +634,7 @@ await proof('zero_egress_shuts_the_line_and_nothing_passes', 'tia-link.mjs enfor
     assert.equal(line.of('ack').find((m: any) => m.body.id === id), undefined, `${type}: no answer`);
   }
   assert.equal(reached.length, count, 'the window heard none of it');
+  await new Promise(r => setTimeout(r, 40));   // Home looks once more after the last line has ended (`egressLook`, 15 ms) and cuts whatever is open: a request made in that moment is reset, not answered
   assert.equal((await door(R, slot.result.url, { method: 'POST', body: pic, headers: { 'Content-Type': 'image/jpeg' } })).status, 503);
   assert.equal((await door(R, opened.result.url)).status, 503);
   const shut: any = await openLine({ port: R.port, headers: phoneHeaders() });

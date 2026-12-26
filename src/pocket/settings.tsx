@@ -102,7 +102,7 @@ export function Checks() {
     setRunning(null); setResults(x => x.map((y, k) => (k === i ? r : y)));
   }
   const at = whereAmI(window), done = results.filter(Boolean).length;
-  const report = () => reportText(results, [['Opened from', at.standalone ? 'the Home Screen' : 'a browser'], ['Browser', navigator.userAgent], ['Screen', `${window.innerWidth} by ${window.innerHeight}`], ['LocAI on the Mac', v.home ?? 'not connected']]);
+  const report = () => reportText(results, [['Opened from', at.standalone ? 'the Home Screen' : 'a browser'], ['Browser', navigator.userAgent], ['Screen', `${window.innerWidth} by ${window.innerHeight} of ${screen.width} by ${screen.height}, drawn ${document.getElementById('tia')?.clientHeight ?? 0} high`], ['LocAI on the Mac', v.home ?? 'not connected']]);
   return <section className="view list" data-view="checks"><Top title="Phone checks" back={p.back} backTo="This iPhone" /><div className="scroll">
     <p className="none">Five things only this iPhone can answer. Run each once, then copy the results.</p>
     {CHECK_NAMES.map((n, i) => { const r = results[i]; return <div key={n} className={`check ${r?.verdict ?? ''}`} role="group" aria-label={`Check ${i + 1}: ${n}`}>

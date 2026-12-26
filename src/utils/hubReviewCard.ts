@@ -48,8 +48,11 @@ export interface ReviewCard {
   /** A call whose price is not settled: `spentUsd` is the known part. */
   spendOpen?: true;
   actions: ReviewAction[];
+  /** v6.8.8.14 Z.1: nothing about it is open any more, and how it ended. Then `actions` is empty: it is there to be looked at. */
+  settled?: ReviewSettled;
   body: ReviewBody;
 }
+export type ReviewSettled = 'accepted' | 'rejected' | 'finished' | /** put away before he had answered it, or before it was done */ 'archived';
 export interface CardRuntime { busy?: boolean }
 
 const ANSWER_MAX = 20_000;
@@ -87,22 +90,27 @@ function workersOf(job: HubJob): ReviewWorker[] {
   return [...out.values()];
 }
 const spendOf = (job: HubJob): Pick<ReviewCard, 'spentUsd' | 'spendOpen'> => { const t = jobSpendTruth(job); return { spentUsd: t.knownUsd, ...(t.unresolved ? { spendOpen: true as const } : {}) }; };
+/** How a job's result ended where the result itself does not say: his word on the whole job, else that the job is done, or was put away. */
+const jobEnd = (job: HubJob): ReviewSettled => (job.objectiveDisposition?.startsWith('accepted') ? 'accepted' : job.objectiveDisposition === 'rejected' ? 'rejected' : job.status === 'done' && !job.finalReview?.artifactIds.length ? 'finished' : 'archived');
+/** Over: a job that is done with nothing asked of him, or one he archived. */
+const over = (job: HubJob) => !!job.archivedAt || isHistoricalJob(job);
 const checksWord = (c: ReviewChecks) => (c.of ? `${c.passed} of ${c.of} checks passed` : 'not checked');
 
 function cardOfRecord(job: HubJob, r: ReviewRecord, rt: CardRuntime): ReviewCard {
   const busy = rt.busy ?? isJobBusy(job.id), ready = artifactReviewReadiness(job, r, { running: busy }), producer = ready.producer;
   const code = r.kind === 'code-change', checks = code ? codeChecks(job) : checksOf(producer?.checkResults);
-  const open = !busy && r.acceptance !== 'accepted' && !isHistoricalJob(job);
+  const open = !busy && r.acceptance !== 'accepted' && !over(job);
   const actions: ReviewAction[] = [
     ...(open && ready.ready ? ['accept' as const] : []),
     ...(open && producer && producer.status !== 'todo' && producer.status !== 'doing' ? ['revise' as const] : []),
     ...(open && r.acceptance !== 'rejected' ? ['reject' as const] : []),
   ];
+  const settled = busy ? undefined : r.acceptance === 'accepted' ? 'accepted' as const : over(job) ? (r.acceptance === 'rejected' ? 'rejected' as const : jobEnd(job)) : undefined;
   const stands = r.acceptance === 'accepted' ? `accepted${r.acceptedDespiteWarning ? ' despite warnings' : ''}` : ready.ready ? 'ready for your review' : (ready.reasons[0] ?? 'not ready yet').replace(/\.$/, '');
   const change = job.codeJob?.change, entry = code ? '' : jobArtifactRecords(job).find(a => a.id === r.id)?.entry ?? 'index.html';
   return {
     jobId: job.id, artifactId: r.id, revision: r.revision, contentHash: recordHash(r, job), kind: code ? 'code' : 'interactive-web', title: r.title,
-    line: `${r.title} r${r.revision}: ${stands} · ${checksWord(checks)}`, checks, workers: workersOf(job), ...spendOf(job), actions,
+    line: `${r.title} r${r.revision}: ${stands} · ${checksWord(checks)}`, checks, workers: workersOf(job), ...spendOf(job), actions, ...(settled ? { settled } : {}),
     body: code ? { kind: 'code', files: [...r.files], ...(change?.totals ? { added: change.totals.adds, removed: change.totals.dels } : {}), ...(job.build?.pr?.number ? { pullRequest: job.build.pr.number } : {}) }
       : { kind: 'interactive-web', entry, files: [...r.files] },
   };
@@ -116,12 +124,13 @@ function cardOfTask(job: HubJob, t: HubTask, rt: CardRuntime): ReviewCard | null
   if (names.length === 1 && !sha.has(names[0]!) && t.artifactStatus?.contentSha256) sha.set(names[0]!, t.artifactStatus.contentSha256);
   const files = names.map(name => ({ name, ...(sha.get(name) ? { sha256: sha.get(name)! } : {}) }));
   const contentHash = !names.length ? hashText('answer', text) : files.every(f => f.sha256) ? hashText('files', files.map(f => `${f.name}\u0000${f.sha256}`).sort().join('\n')) : unpinned(names);
-  const busy = rt.busy ?? isJobBusy(job.id), waiting = !busy && t.status === 'review', checks = checksOf(t.checkResults);
+  const busy = rt.busy ?? isJobBusy(job.id), waiting = !busy && t.status === 'review' && !over(job), checks = checksOf(t.checkResults);
   const what = names.length ? (names.length === 1 ? names[0]! : `${names.length} files`) : 'The answer';
+  const settled = busy || !over(job) ? undefined : t.finalOutcome === 'accepted' ? 'accepted' as const : jobEnd(job);
   const stands = waiting ? 'ready for your review' : t.finalOutcome === 'accepted' || t.finalOutcome === 'verified' || job.status === 'done' ? 'finished' : 'not finished yet';
   return {
     jobId: job.id, artifactId: `${TASK_CARD}${t.id}`, revision: t.artifactStatus?.revision ?? Math.max(1, t.attempts ?? 1), contentHash, kind: names.length ? 'document' : 'answer', title: job.name,
-    line: `${what}: ${stands} · ${checksWord(checks)}`, checks, workers: workersOf(job), ...spendOf(job), actions: waiting ? ['accept', 'revise'] : [],
+    line: `${what}: ${stands} · ${checksWord(checks)}`, checks, workers: workersOf(job), ...spendOf(job), actions: waiting ? ['accept', 'revise'] : [], ...(settled ? { settled } : {}),
     body: names.length ? { kind: 'document', files } : { kind: 'answer', text: text.slice(0, ANSWER_MAX), ...(text.length > ANSWER_MAX ? { cut: true as const } : {}) },
   };
 }

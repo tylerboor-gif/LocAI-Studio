@@ -23,12 +23,12 @@ export interface PocketState {
   notices: LinkNotice[]; chrome: ChromeStatus; floor: Floor;
   today: LinkToday['items']; errands: EventBodies['errand']['errands']; sleep: { at: number | null; changes: SleepChangeLine[]; looked?: { turns: number; memories: number } } | null; memory: { count: number } | null;
   brains: LinkBrains | null; controls: LinkControls | null;
-  /** v6.8.8.14 s3 (A2): what the Hub finished, as Mission Control shows it */ reviews: ReviewCard[];
+  /** v6.8.8.14 s3 (A2): what the Hub finished, as Mission Control shows it */ reviews: ReviewCard[]; /** Z.1: the Mac has said so; before that, nothing here is not "none" */ reviewsTold: boolean;
 }
 export const EMPTY: PocketState = Object.freeze({
   composer: null, works: {},
   epoch: null, seq: 0, missed: 0, device: null, home: null, features: [], upgrade: null, turns: [], sending: [], visual: 'rest', needs: [], approvals: [], settled: {}, notices: [],
-  chrome: { awake: false, capabilities: [] }, floor: { holder: 'mac' }, today: [], errands: [], sleep: null, memory: null, brains: null, controls: null, reviews: [],
+  chrome: { awake: false, capabilities: [] }, floor: { holder: 'mac' }, today: [], errands: [], sleep: null, memory: null, brains: null, controls: null, reviews: [], reviewsTold: false,
 }) as PocketState;
 const TURNS = 200, replyId = (id: string) => `reply:${id}`;
 const sleepOf = (b: EventBodies['sleep']): PocketState['sleep'] => ({ at: b.at, changes: ((b.changes ?? []) as unknown as SleepChangeLine[]).filter(c => c && typeof c.id === 'string'), ...((b as { looked?: { turns: number; memories: number } }).looked ? { looked: (b as { looked?: { turns: number; memories: number } }).looked! } : {}) });
@@ -51,7 +51,7 @@ function stateOf(s: PocketState, type: string, b: unknown): PocketState {
     case 'brains': return { ...s, brains: b as LinkBrains };
     case 'controls': return { ...s, controls: b as LinkControls };
     case 'composer': return { ...s, composer: b as ComposerContract };
-    case 'review': return { ...s, reviews: (b as EventBodies['review']).cards };
+    case 'review': return { ...s, reviews: (b as EventBodies['review']).cards, reviewsTold: true };
     default: return s;
   }
 }
@@ -83,7 +83,7 @@ function step(s: PocketState, e: LinkEvent): PocketState {
     case 'welcome': return reconciled({ ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}), ...(s.epoch && s.epoch !== e.epoch ? { works: abandoned(s.works) } : {}) }, e.body.works ?? []);
     case 'snapshot': {
       const b = e.body, had = new Map(s.turns.map(t => [t.id, t]));
-      const base: PocketState = { ...s, epoch: e.epoch, seq: e.seq, turns: b.turns.map(t => ({ ...(had.get(t.id)?.asked ? { asked: had.get(t.id)!.asked } : {}), ...t })), needs: b.needs, approvals: b.approvals, notices: b.notices ?? [], chrome: b.chrome, floor: b.floor, brains: null, controls: null, today: [], errands: [], sleep: null, memory: null, reviews: [] };
+      const base: PocketState = { ...s, epoch: e.epoch, seq: e.seq, turns: b.turns.map(t => ({ ...(had.get(t.id)?.asked ? { asked: had.get(t.id)!.asked } : {}), ...t })), needs: b.needs, approvals: b.approvals, notices: b.notices ?? [], chrome: b.chrome, floor: b.floor, brains: null, controls: null, today: [], errands: [], sleep: null, memory: null, reviews: [], reviewsTold: false };
       // A message Home has in the picture has arrived.
       const here = new Set(b.turns.filter(t => t.role === 'user').map(t => t.text.trim()));
       return Object.entries(b.state).reduce((x, [k, v]) => stateOf(x, k, v), { ...base, sending: s.sending.filter(m => m.state !== 'sent' || !here.has(m.text.trim())) });

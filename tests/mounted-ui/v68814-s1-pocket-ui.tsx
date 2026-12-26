@@ -20,6 +20,7 @@ try { r = line ? JSON.parse(line) : { failed: `no result: ${String(run.stderr).s
 function sees(name: string, keys: string[], sourceRef: string, check: (...seen: Any[]) => void) {
   const what = { claim: undefined as never, id: `v68814.s1.pocket_ui.${name}`, evidence: 'production-mount' as const, sourceRef };
   if (r.notRun) { notRun(what, `headless browser not available: ${r.notRun}`); return; }
+  const older = keys.map(k => r[k]?.notRun).find(Boolean); if (older) { notRun(what, `this browser cannot stand in for an iPhone's safe areas: ${older}`); return; }
   proves(what, () => {
     assert.equal(r.failed, undefined, r.failed);
     for (const k of keys) { assert.ok(r[k], `the drive never reached ${k}`); assert.equal(r[k].error, undefined, `${k}: ${r[k].error}`); }
@@ -45,7 +46,7 @@ sees('different_words_after_the_macs_yes_take_the_key_back', ['pairing'], 'pocke
 sees('an_old_shortcut_link_goes_to_the_older_page', ['oldShortcut'], 'pocket/main.tsx #turn=', o => { assert.equal(o.at, '/remote/legacy#turn=rt-0123456789ab'); });
 
 const SCREENS = ['now', 'thread', 'talk', 'today', 'brains', 'abilities', 'phone', 'checks', 'yes'];
-const VIEWS = ['440x956 night', '440x956 day', '375x812 night', '375x812 day'];
+const VIEWS = ['440x956 night', '440x956 day', '440x894 night', '440x894 day', '375x812 night', '375x812 day'];
 const FAULTS: Array<[string, string, string]> = [['sideways', 'no_screen_scrolls_sideways', 'something is wider than the screen'], ['outside', 'no_control_reaches_outside_the_window', 'outside the window'],
   ['overlaps', 'no_two_buttons_overlap', 'one button on another'], ['unnamed', 'every_control_has_a_name', 'without a name'], ['small', 'every_enabled_button_is_40_points', 'under 40 CSS px'], ['faint', 'small_text_reads_at_4_5_to_1', 'under 4.5:1 on the ground']];
 for (const [field, name, words] of FAULTS) sees(name, ['layout'], 'pocket/pocket.css; screens.tsx; settings.tsx', () => {
@@ -57,6 +58,14 @@ for (const [field, name, words] of FAULTS) sees(name, ['layout'], 'pocket/pocket
   }
   assert.ok(VIEWS.every(v => r.screens[`today ${v}`].checked.texts > 3 && r.screens[`phone ${v}`].checked.controls > 3), 'there was something to measure');
   assert.equal(bad.length, 0, `${bad.length} ${words}: ${bad.slice(0, 8).join(' | ')}`);
+});
+/* v6.8.8.14 Z.1 */
+sees('every_bar_begins_at_the_one_offset_and_she_fills_every_edge', ['layout'], 'pocket/pocket.css --top-offset, .sky', () => {
+  for (const screen of SCREENS) for (const view of VIEWS) { const m = r.screens[`${screen} ${view}`]; assert.equal(m.bar, 18, `${screen} ${view}: the bar`); assert.deepEqual(m.ground, [0, 0, 0, 0, 0], `${screen} ${view}: her canvas`); }
+});
+sees('on_an_iphone_whose_page_ends_above_the_screens_edge_the_app_does_not', ['fit'], 'pocket/screenFit.ts fitScreen; pocket.css --full, .limb --rest', f => {
+  for (const at of ['now', 'generate', 'interact', 'today', 'brains', 'thread', 'moved', 'whole']) { assert.deepEqual([f[at].app, f[at].ground], [{ top: 0, bottom: 956 }, { top: 0, bottom: 956 }], at); assert.equal(f[at].bar.top, 80, `${at}: 62 of safe area and 18`); }
+  assert.equal(f.moved.scrolled, 0, 'a push from below does not move it'); assert.equal(f.now.full, '956px'); assert.equal(f.whole.full, '100dvh'); assert.equal(f.now.round.bottom, 956 - 34 - 10, 'ten points over the home indicator’s area');
 });
 sees('every_screen_has_its_heading', ['layout'], 'pocket/parts.tsx Top; screens.tsx', () => {
   for (const screen of SCREENS) for (const view of VIEWS) assert.equal(r.screens[`${screen} ${view}`]?.heading, true, `${screen} ${view}`);
@@ -134,7 +143,7 @@ sees('without_webgl2_she_is_still_drawn', ['bodyNoGl'], 'pocket/tiaBody.ts pickP
 sees('no_page_error_anywhere', [], 'every pass of the drive', () => { assert.deepEqual(r.errors, []); });
 /* The app is packed from its sources as the Mac serves it, so nothing here imports them. These are the files that were driven; a new one is named here. */
 const DRIVEN = ['src/pocket/Pair.tsx', 'src/pocket/app.ts', 'src/pocket/camera.ts', 'src/pocket/checks.ts', 'src/pocket/composer.ts', 'src/pocket/deviceKey.ts', 'src/pocket/dom.ts', 'src/pocket/earsWorklet.ts', 'src/pocket/gallery.ts', 'src/pocket/goo.ts',
-  'src/pocket/link.ts', 'src/pocket/main.tsx', 'src/pocket/offer.ts', /* v6.8.8.14 s3 */ 'src/pocket/files.tsx', 'src/pocket/notices.ts', 'src/pocket/pdf.ts', 'src/pocket/reader.tsx', 'src/pocket/review.tsx', 'src/pocket/swipe.ts', 'src/pocket/update.ts', 'src/pocket/words.tsx', 'src/pocket/pairing.ts', 'src/pocket/parts.tsx', 'src/pocket/pocket.css', 'src/pocket/prefs.ts', 'src/pocket/rim.ts', 'src/pocket/screens.tsx', 'src/pocket/settings.tsx', 'src/pocket/sound.ts',
+  'src/pocket/link.ts', 'src/pocket/main.tsx', 'src/pocket/offer.ts', /* v6.8.8.14 s3 */ 'src/pocket/files.tsx', 'src/pocket/notices.ts', 'src/pocket/pdf.ts', 'src/pocket/reader.tsx', 'src/pocket/review.tsx', 'src/pocket/swipe.ts', 'src/pocket/update.ts', 'src/pocket/words.tsx', 'src/pocket/pairing.ts', 'src/pocket/parts.tsx', 'src/pocket/pocket.css', 'src/pocket/prefs.ts', 'src/pocket/rim.ts', 'src/pocket/screenFit.ts', 'src/pocket/screens.tsx', 'src/pocket/settings.tsx', 'src/pocket/sound.ts',
   'src/pocket/state.ts', 'src/pocket/sw.ts', 'src/pocket/talk.ts', 'src/pocket/tiaBody.ts', 'src/pocket/worlds.tsx'];
 sees('the_app_that_was_driven_is_every_source_of_it', [], 'scripts/remote/pocket-assets.mjs bundlePocket; src/pocket/index.html', () => { assert.deepEqual(r.sources, [...DRIVEN].sort()); });
 

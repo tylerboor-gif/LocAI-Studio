@@ -66,7 +66,7 @@ sees('a_long_pdf_read_back_and_forth_has_the_pages_in_view_drawn', ['longPdf'], 
 
 /* ── the Hub's results ── */
 sees('now_offers_the_waiting_result_and_the_list_has_them_all', ['nowResult'], 'pocket/screens.tsx Now; review.tsx Reviews', n => {
-  assert.match(n.need, /Tip calculator.*Look at it here/s); assert.equal(n.tapped.title, 'Tip calculator'); assert.equal(n.tapped.backTo, 'TIA'); assert.equal(n.list.length, 5, JSON.stringify(n.list));
+  assert.match(n.need, /Tip calculator.*Look at it here/s); assert.equal(n.tapped.title, 'Tip calculator'); assert.equal(n.tapped.backTo, 'TIA'); assert.equal(n.list.length, 7, JSON.stringify(n.list));
 });
 sees('a_finished_page_runs_sealed_in_its_frame', ['sealed'], 'pocket/review.tsx Page; scripts/remote/link-tickets.mjs run', s => {
   assert.equal(s.frame.sandbox, 'allow-scripts allow-forms'); assert.match(s.frame.src, /^\/link\/v1\/run\//); assert.deepEqual(s.sealed, { ran: true, fetch: 'refused', storage: 'refused', rtc: 'refused' });
@@ -86,6 +86,13 @@ sees('code_is_accepted_on_the_mac_and_has_no_accept_button', ['code'], 'pocket/r
   assert.match(c.words, /Accept code on your Mac/); assert.match(c.words, /Reject on your Mac/); assert.equal(c.accept, 0); assert.equal(c.reject, 0); assert.deepEqual(c.verbs, ['Revise']);
 });
 sees('an_answer_is_read_as_words', ['answer'], 'pocket/review.tsx Body', a => { assert.equal(a.strong, 1); assert.match(a.words, /Not checked/); assert.match(a.words, /not settled/); assert.deepEqual(a.verbs, ['Accept', 'Revise']); });
+sees('a_result_he_settled_before_stands_under_finished_on_your_mac_opens_and_asks_nothing', ['history'], 'pocket/review.tsx Reviews (settled), Review ended', h => {
+  const [judge, over] = [h.groups.find((g: string[]) => g[0] === 'For you to judge'), h.groups.find((g: string[]) => g[0] === 'Finished on your Mac')];
+  assert.equal(h.groups.indexOf(judge), 0, 'what waits comes first'); assert.equal(judge.length - 1, 5); assert.equal(over.length - 1, 2, JSON.stringify(h.groups));
+  assert.match(over[1], /^Mileage log.*Accepted$/); assert.match(over[2], /^Packing list.*Finished$/); assert.ok(!judge.some((x: string) => /Accepted|Finished/.test(x)));
+  assert.match(h.words, /Accepted Nothing is asked of you/); assert.deepEqual(h.verbs, []); assert.equal(h.buttons, 0); assert.doesNotMatch(h.words, /Reject on your Mac|Accept (it|code) on your Mac/);
+  assert.match(h.src, /^\/link\/v1\/run\//); assert.deepEqual(h.sealed, { ran: true, fetch: 'refused', storage: 'refused', rtc: 'refused' }); assert.match(h.finished, /Finished Nothing is asked of you/); assert.equal(h.sent, 0);
+});
 sees('an_answer_too_long_to_be_shown_is_accepted_on_the_mac', ['cut'], 'pocket/review.tsx cut; utils/hubReviewCard.ts body.cut', c => {
   assert.match(c.words, /The rest of it is on your Mac/); assert.match(c.words, /Accept it on your Mac/); assert.equal(c.accept, 0); assert.deepEqual(c.verbs, ['Revise']);
 });
@@ -102,7 +109,7 @@ sees('with_the_window_shut_it_says_why_and_the_buttons_are_off', ['asleep'], 'po
 });
 
 /* ── notices, a tapped notice, a new TIA ── */
-sees('now_stands_lower_than_the_other_screens', ['now'], 'pocket/pocket.css .view.now', n => { assert.ok(n.now - n.other >= 14, `${n.now} against ${n.other}`); });
+sees('now_and_the_other_screens_begin_at_the_same_height', ['now'], 'pocket/pocket.css --top-offset', n => { assert.equal(n.now, n.other); assert.equal(n.now, 18); });
 sees('notices_are_turned_on_with_a_signed_subscription_the_mac_takes_and_off_again', ['noticesOn', 'noticesOff'], 'pocket/notices.ts; settings.tsx Notices; scripts/remote/remote-tai.mjs noticeRoute', (on, off) => {
   assert.deepEqual(on.off, { checked: 'false', test: 0, mac: false }); assert.equal(on.on.mac, true); assert.deepEqual(on.on.subscribed, { userVisibleOnly: true, key: 65 }); assert.equal(on.on.pushed, 0); assert.equal(off.mac, false);
 });
@@ -141,13 +148,16 @@ sees('a_slider_and_a_sideways_row_keep_their_own_movement', ['keeps'], 'pocket/s
 sees('the_gallerys_open_picture_still_pages_by_swiping', ['pager'], 'pocket/swipe.ts KEEPS; gallery.ts step', g => { assert.equal(g.view, 'gallery'); assert.equal(g.open, 1); assert.notEqual(g.after, g.before); });
 
 /* ── how it looks ── */
-const SCREENS = ['files-no-shelf', 'files-nothing-to-read', 'files', 'files-nothing-found', 'reader-markdown', 'reader-text', 'reader-picture', 'reader-pdf', 'reader-word', 'now-result', 'reviews', 'review-interactive', 'page-sealed', 'review-document', 'review-revise', 'review-code', 'review-answer', 'review-cut', 'review-moved', 'review-asleep', 'phone-notices-off', 'phone-notices-on', 'phone-notices-refused', 'now-updated'];
-const SIZES = ['440x956 night', '440x956 day', '375x812 night', '375x812 day'];
+const SCREENS = ['files-no-shelf', 'files-nothing-to-read', 'files', 'files-nothing-found', 'reader-markdown', 'reader-text', 'reader-picture', 'reader-pdf', 'reader-word', 'now-result', 'reviews', 'review-interactive', 'page-sealed', 'review-document', 'review-revise', 'review-code', 'review-answer', 'review-settled', 'review-cut', 'review-moved', 'review-asleep', 'phone-notices-off', 'phone-notices-on', 'phone-notices-refused', 'now-updated'];
+const SIZES = ['440x956 night', '440x956 day', '440x894 night', '440x894 day', '375x812 night', '375x812 day'];
 const FAULTS: Array<[string, string]> = [['sideways', 'nothing_scrolls_sideways'], ['outside', 'no_control_reaches_outside_the_window'], ['overlaps', 'no_two_buttons_overlap'], ['unnamed', 'every_control_has_a_name'], ['small', 'every_enabled_button_is_40_points'], ['faint', 'small_text_reads_at_4_5_to_1']];
 for (const [field, name] of FAULTS) sees(name, ['looks'], 'pocket/pocket.css', looks => {
   const bad: string[] = [];
   for (const s of SCREENS) for (const v of SIZES) { const m = looks[`${s} ${v}`]; assert.ok(m, `${s} ${v} was not measured`); assert.equal(m.sky, v.split(' ')[1], `${s} ${v}: the sky`); for (const f of m[field]) bad.push(`${s} ${v}: ${f}`); }
   assert.equal(bad.length, 0, `${bad.length}: ${bad.slice(0, 10).join(' | ')}`);
+});
+sees('every_bar_begins_at_the_one_offset_and_she_fills_every_edge', ['looks'], 'pocket/pocket.css --top-offset, .sky', looks => {
+  for (const s of SCREENS) for (const v of SIZES) { const m = looks[`${s} ${v}`]; assert.equal(m.bar, 18, `${s} ${v}: the bar`); assert.deepEqual(m.ground, [0, 0, 0, 0, 0], `${s} ${v}: her canvas`); }
 });
 sees('text_at_24px_neither_scrolls_sideways_nor_piles_buttons_up', ['big'], 'pocket/pocket.css (sizes in rem)', big => {
   const bad: string[] = [];

@@ -39,7 +39,7 @@ export function helpers(opts) {
   const lum = c => [c.r, c.g, c.b].map(v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }).reduce((s, v, i) => s + v * [0.2126, 0.7152, 0.0722][i], 0);
   window.__t = {
     name, find,
-    where(q) { const e = find(q)[q.nth ?? 0]; if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'nearest' }); const s = seen(e), x = (s.l + s.r) / 2, y = (s.t + s.b) / 2, hit = document.elementFromPoint(x, y); return hit && (e === hit || e.contains(hit) || (q.under && hit.closest('button'))) ? { x, y } : null; },
+    where(q) { const e = find(q)[q.nth ?? 0]; if (!e) return null; e.scrollIntoView({ block: 'center', inline: 'nearest' }); if (window.scrollY) window.scrollTo(0, 0); /* the page itself never moves (src/pocket/screenFit.ts): not between looking and pressing either */ const s = seen(e), x = (s.l + s.r) / 2, y = (s.t + s.b) / 2, hit = document.elementFromPoint(x, y); return hit && (e === hit || e.contains(hit) || (q.under && hit.closest('button'))) ? { x, y } : null; },
     measure() {
       const W = window.innerWidth, out = { sideways: [], outside: [], overlaps: [], unnamed: [], small: [], faint: [], heading: !!document.querySelector('.view h1'), checked: { controls: 0, texts: 0 } };
       const say = e => `${e.tagName.toLowerCase()}.${String(e.className).split(' ')[0]} "${name(e).slice(0, 40)}"`;
@@ -67,6 +67,9 @@ export function helpers(opts) {
         const [hi, lo] = [lum(mix), lum(ground)].sort((p, q) => q - p), ratio = (hi + 0.05) / (lo + 0.05);
         if (ratio < 4.5) out.faint.push(`${e.className || e.tagName} "${e.textContent.slice(0, 30)}" ${ratio.toFixed(2)}`);
       }
+      // v6.8.8.14 Z.1: where the bar begins, and whether her canvas reaches every edge.
+      const bar = document.querySelector('.view .bar'), sky = document.querySelector('.sky canvas').getBoundingClientRect();
+      out.bar = bar ? Math.round(bar.getBoundingClientRect().top * 10) / 10 : null; out.ground = [sky.left, sky.top, sky.right - W, sky.bottom - document.getElementById('tia').clientHeight, Math.min(0, sky.bottom - window.innerHeight)].map(Math.round);
       out.sky = document.documentElement.dataset.sky;
       return out;
     },
@@ -109,8 +112,9 @@ export async function newPage(b, rig, { width = 440, height = 956, ua, standalon
   await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${helpers})(${JSON.stringify({ standalone, noGl })})` });
   const page = {
     cdp, sessionId,
-    async view(w, h, scheme) {
-      await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile });
+    /** `screenHeight`: a screen higher than the page iOS gives it (src/pocket/screenFit.ts). */
+    async view(w, h, scheme, { screenHeight = h } = {}) {
+      await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile, screenWidth: w, screenHeight });
       await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }, { name: 'prefers-reduced-motion', value: reduced ? 'reduce' : 'no-preference' }] });
     },
     async eval(fn, ...args) {

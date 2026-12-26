@@ -27,7 +27,7 @@ export type BodyLook = keyof typeof LOOKS;
 /** Where she sits on each screen: centre and radius, in points of a screen `w` by `h`. */
 export type Altitude = 'now' | 'talk' | 'thread' | 'yes' | 'list' | 'pair' | /** v6.8.8.14 s2: under a composer */ 'world' | /** round what the camera sees */ 'show';
 export const ALTITUDE: Record<Altitude, (w: number, h: number) => readonly [number, number, number]> = {
-  now: (w, h) => [w / 2, h * 0.985, Math.min(w * 0.76, h * 0.38)], talk: (w, h) => [w / 2, h * 0.305, Math.min(w * 0.335, h * 0.165)], thread: (w, h) => [w / 2, h + w * 1.02 - 76, w * 1.02],
+  /* Z.1: an eighth more of her stands over the edge; Generate and Interact sit on her rim (pocket.css .side) */ now: (w, h) => [w / 2, h * 0.94, Math.min(w * 0.76, h * 0.38)], talk: (w, h) => [w / 2, h * 0.305, Math.min(w * 0.335, h * 0.165)], thread: (w, h) => [w / 2, h + w * 1.02 - 76, w * 1.02],
   yes: (w, h) => [w / 2, h * 0.175, Math.min(w * 0.23, h * 0.105)], list: (w, h) => [w / 2, h + w * 0.9 - 74, w * 0.9], pair: (w, h) => [w / 2, h * 0.27, Math.min(w * 0.3, h * 0.14)],
   world: (w, h) => [w / 2, h + w * 1.02 - Math.max(60, Math.min(90, h * 0.092)), w * 1.02], show: (w, h) => [w / 2, h * 0.36, Math.min(w * 0.4, h * 0.21)],
 };

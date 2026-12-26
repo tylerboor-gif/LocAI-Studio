@@ -4,7 +4,7 @@
 // them), the Hub's own reading of a job (the phase the screen shows and what "Needs you" lists), the crew the "What do
 // you want?" box would pick, and the two things a Hub row on Today can do. Nothing here decides anything.
 import { hubCommands } from '../../hubCommands';
-import { deriveJobPhase, ensureJobsLoaded, getJobs, getPresets, isJobPlanning, isJobRunning, subscribeJobs, type HubEngineDeps, type HubJob } from '../../hub';
+import { deriveJobPhase, ensureJobsLoaded, getJobs, getPresets, isJobPlanning, isJobRunning, jobsReady, subscribeJobs, type HubEngineDeps, type HubJob } from '../../hub';
 import { needsYou } from '../../hubShell';
 import { watchHubNeeds } from '../../hubNeeds';
 import { pickCrew, type CrewInputs } from '../../hubBrief';
@@ -13,6 +13,7 @@ import { hubVoice, requestOpenHubJob, setHubHistory, setHubLinkDesk, setHubRowAc
 import { cardIsStale, hasFinishedResult, reviewCardOf, reviewCards, type ReviewCard } from '../../hubReviewCard';
 import { loadArtifactSnapshot } from '../../artifactSnapshots';
 import { artifactPreviewAllowed, jobArtifactRecords, outputFilesOf } from '../../hub';
+import { ensureProjectsLoaded, isProjectsLoaded } from '../../projectStore';
 import { fileBytes, binaryFile } from '../../executionFiles';
 import { sha256Hex } from '../../sourceCapture';
 import { composeSrcdoc } from '../../interactiveArtifact';
@@ -65,17 +66,31 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
  *  From a phone, a code change is accepted at the Mac (it can go on to a pull request), and so is a rejection (it asks who is to blame).
  *  v6.8.8.14 s3 (A2): what should change may be said from a phone about any result, and one of a result's own files can be read there. */
 const LINK_CARDS = 20;
+/** What waits for him is told first, then what is open for another reason, then what is over. */
+const rank = (c: ReviewCard) => (c.actions.includes('accept') ? 0 : c.actions.length ? 1 : c.settled ? 3 : 2);
+/** v6.8.8.14 Z.1. Causes of an empty Results on Ty's iPhone with finished jobs in his Hub: the saved jobs are read when something first opens the Hub (hub.ts `jobsReady`), so after
+ *  LocAI was reloaded there were none to tell and that was told as "none"; and a job he had archived was left out. The newest twenty results, a job that waits before any that is over. */
+function linkCards(): ReviewCard[] | null {
+  if (!jobsReady() || !isProjectsLoaded()) return null;
+  const waits = (j: HubJob) => !j.archivedAt && (!!j.finalReview?.artifactIds.length || j.tasks.some(t => t.status === 'review')), at = (j: HubJob) => j.finishedAt ?? j.updatedAt;
+  const jobs = getJobs().filter(hasFinishedResult).sort((a, b) => Number(waits(b)) - Number(waits(a)) || at(b) - at(a)), cards: ReviewCard[] = [];
+  for (const j of jobs) { if (cards.length >= LINK_CARDS) break; cards.push(...reviewCards(j)); }
+  return cards.map((c, i) => ({ c, i })).sort((a, b) => rank(a.c) - rank(b.c) || a.i - b.i).slice(0, LINK_CARDS).map(x => x.c);
+}
+const readHub = async () => { await Promise.all([ensureJobsLoaded(), ensureProjectsLoaded()]); };
 /** The largest file a phone is given of a result (it crosses LocAI's own line to the launcher in one piece). */
 export const LINK_FILE_BYTES = 8 * 1024 * 1024;
 export function linkDesk(commands: Pick<ReturnType<typeof hubCommands>, 'accept' | 'sendBack'>): HubLinkDesk {
   const jobOf = (id: string) => getJobs().find(j => j.id === id);
   return {
-    cards: () => getJobs().filter(j => !j.archivedAt && hasFinishedResult(j)).sort((a, b) => b.updatedAt - a.updatedAt).slice(0, LINK_CARDS).flatMap(j => reviewCards(j)).slice(0, LINK_CARDS),
+    cards: linkCards, load: readHub,
     subscribe: subscribeJobs,
     async verdict(a) {
+      await readHub();
       const job = jobOf(a.jobId), card = job ? reviewCardOf(job, a.artifactId) : null;
       if (!job || !card) return { ok: false, code: 'not-found', reason: 'That result is no longer in the Hub.' };
       const stale = cardIsStale(job, a.artifactId, a); if (stale) return { ok: false, code: 'stale', reason: stale };
+      if (card.settled) return { ok: false, code: 'already-settled', reason: 'That result is settled already. Nothing was changed.' };
       if (a.remote && a.action === 'reject') return { ok: false, code: 'mac-only', reason: 'A result is rejected at your Mac, where you say why.' };
       if (a.remote && a.action === 'accept' && card.kind === 'code') return { ok: false, code: 'mac-only', reason: 'A code change is accepted at your Mac.' };
       if (a.remote && a.action === 'accept' && card.body.kind === 'answer' && card.body.cut) return { ok: false, code: 'mac-only', reason: 'This answer is longer than your phone shows, so it is accepted at your Mac.' };
@@ -84,6 +99,7 @@ export function linkDesk(commands: Pick<ReturnType<typeof hubCommands>, 'accept'
       return a.action === 'revise' ? commands.sendBack(a.jobId, a.note ?? '', { artifactId: a.artifactId, expect }) : { ok: false, code: 'mac-only', reason: 'A result is rejected in the Hub, where you say why.' };
     },
     async open(a) {
+      await readHub();
       const job = jobOf(a.jobId), card = job ? reviewCardOf(job, a.artifactId) : null, rec = job ? jobArtifactRecords(job).find(r => r.id === a.artifactId) : undefined;
       if (job && card && a.file) return fileOf(job, card, a);
       if (!job || !card || !rec || card.kind !== 'interactive-web') return { reason: 'That result is not a page that can be opened.', code: 'not-found' };

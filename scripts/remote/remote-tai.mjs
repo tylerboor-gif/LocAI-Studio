@@ -41,7 +41,7 @@ import { LINK, requestText } from './tia-link-protocol.mjs';
 import { TICKET_PATH } from './link-tickets.mjs';
 import { LOOK_MAX_BYTES, LOOK_PATH } from './link-look.mjs';
 import { POCKET_FILES, createPocket } from './pocket-assets.mjs';
-import { createPushSender, subscriptionOf } from './link-push.mjs';
+import { createPushSender, subscriptionOf, validVapidSubject, vapidSubjectOf } from './link-push.mjs';
 
 export const REMOTE_PORT = 8891;
 export const REMOTE_ROUTES = Object.freeze([
@@ -79,9 +79,9 @@ const LOGIN = /^[^\s@]{1,64}@[^\s@]{1,190}$/;
 const NO_APP_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TIA</title><body style="font:18px/1.5 -apple-system,system-ui,sans-serif;margin:3rem 1.5rem"><h1>TIA’s app did not start</h1><p>Your Mac could not pack it. Restart LocAI there, and look at the lines marked [remote] in its window.</p><p><a href="/remote/legacy">Open the older page</a></p></body></html>';
 
 export const remoteDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'remote');
-const DEFAULT_STATE = Object.freeze({ schema: 'locai-remote/1', enabled: false, ownerLogin: null, lookSenses: false, devices: [], killedAt: null, changedAt: null });
+const DEFAULT_STATE = Object.freeze({ schema: 'locai-remote/1', enabled: false, ownerLogin: null, publicHost: null, lookSenses: false, devices: [], killedAt: null, changedAt: null });
 
-export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {}, triggers = null, link = null, egress = () => null, /** tests: the push service, and how long a test notice waits */ pushFetch, testNoticeMs = TEST_NOTICE_MS, pocket = createPocket({ selfRoot: join(import.meta.dirname, '..', '..'), log }) }) {
+export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {}, triggers = null, link = null, egress = () => null, /** what he set as this Mac's contact for notices (LOCAI_VAPID_SUBJECT), read when one goes */ vapidSubject = () => process.env.LOCAI_VAPID_SUBJECT, /** tests: the push service, and how long a test notice waits */ pushFetch, testNoticeMs = TEST_NOTICE_MS, pocket = createPocket({ selfRoot: join(import.meta.dirname, '..', '..'), log }) }) {
   const file = join(dir, 'state.json');
   let state = load();
   let pairing = null;                           // { codeHash, expiresAt, tries }
@@ -116,7 +116,12 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   /** The one that answers this phone's messages now, or null (link-rules.mjs `pickApplies`). */
   const pickFor = (d) => { const p = picks.get(d.id); return p && link?.pickCounts(p) ? p : null; };
   /* v6.8.8.14 s3 (Gate B): each phone's address for notices is kept with that phone (state.json), and goes with it. */
-  const pusher = createPushSender({ dir, now, log, ...(pushFetch ? { fetchImpl: pushFetch } : {}), blocked: () => { const why = egress(); return why ? zeroEgressLine(why) : !state.enabled || state.loadError ? 'Remote access is off.' : null; } });
+  /** v6.8.8.14 Z.1: this Mac's name on his tailnet, as his own phone asked for it. A push service is told it as the contact for notices (link-push.mjs). */
+  function noteHost(req) {
+    const at = validVapidSubject(`https://${String(req.headers.host ?? '')}`), host = at?.slice('https://'.length) ?? null; if (!host || host === state.publicHost) return;
+    state.publicHost = host; try { save(); } catch (e) { log(`[remote] this Mac's address could not be written down: ${e.message}`); }
+  }
+  const pusher = createPushSender({ dir, now, log, subject: () => vapidSubjectOf({ set: vapidSubject(), host: state.publicHost, ownerLogin: state.ownerLogin }), ...(pushFetch ? { fetchImpl: pushFetch } : {}), blocked: () => { const why = egress(); return why ? zeroEgressLine(why) : !state.enabled || state.loadError ? 'Remote access is off.' : null; } });
   const lastNotice = new Map(), testTimers = new Set(), usedSignatures = new Map();   // phone → { at, ok, reason? }
   const phonesWithNotices = () => state.devices.filter((x) => !x.revokedAt && x.publicKey && x.push);
   async function sendNotice(id, what) {
@@ -194,6 +199,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     if (!state.ownerLogin || !login || login !== state.ownerLogin) return no(403, 'identity', 'Only the owner’s tailnet identity can use Remote TIA.');
     if (h['tailscale-funnel-request'] !== undefined) return no(403, 'funnel', 'Public (Funnel) requests are refused.');
     if (h.origin !== undefined) { let o; try { o = new URL(String(h.origin)); } catch { return no(403, 'origin', 'Malformed Origin.'); } if (o.host.toLowerCase() !== String(h.host ?? '').toLowerCase()) return no(403, 'origin', 'Cross-site request refused.'); }
+    noteHost(req);
     if (NO_DEVICE_ROUTES.has(route) || SIGNED_ROUTES.has(route)) return { ok: true, device: null };   // a signed one is judged with its body (`signer`)
     const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(String(h.authorization ?? ''));
     if (!m) return no(401, 'device', 'This device is not paired.');

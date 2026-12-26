@@ -207,7 +207,23 @@ async function talkPass(b, rig) {
   });
 }
 
-const VIEWS = [['440x956', 440, 956], ['375x812', 375, 812]], SCHEMES = [['night', 'dark'], ['day', 'light']];
+const VIEWS = [['440x956', 440, 956], ['440x894', 440, 894], ['375x812', 375, 812]], SCHEMES = [['night', 'dark'], ['day', 'light']];
+/** v6.8.8.14 Z.1: Ty's iPhone 16 Pro Max as its phone checks told of it: a page of 440 by 894 on a screen of 440 by 956, with its safe areas. */
+async function fitPass(b, rig) {
+  await step('fit', async () => {
+    const p = await newPage(b, rig, { ...CALM, ua: IOS_UA });
+    try { await p.cdp('Emulation.setSafeAreaInsetsOverride', { insets: { top: 62, topMax: 62, bottom: 34, bottomMax: 34, left: 0, right: 0 } }); } catch (e) { return { notRun: String(e.message) }; }
+    await p.view(440, 894, 'dark', { screenHeight: 956 }); await p.load(); await enterCode(p, rig); await accept(p, rig);
+    const at = async () => { await pause(120); return p.eval(() => { const box = q => { const r = document.querySelector(q)?.getBoundingClientRect(); return r ? { top: Math.round(r.top), bottom: Math.round(r.bottom) } : null; }; return { full: getComputedStyle(document.documentElement).getPropertyValue('--full'), app: box('#tia'), ground: box('.sky canvas'), bar: box('.view .bar'), round: box('.limb .round'), side: box('.side.l') }; }); };
+    const now = await at(), go = async (q, view) => { await p.click(q); await p.screen(view); const r = await at(); await p.shot(`fit-${view}`); await p.click(BACK); await home(p); return r; };
+    await p.shot('fit-now');
+    const seen = { now, generate: await go({ name: '^Generate$' }, 'generate'), interact: await go({ name: '^Interact$' }, 'interact'), today: await go({ css: '.bar .pill', name: '^Today' }, 'today'), brains: await go({ name: '^Brains, abilities' }, 'brains'), thread: await go({ name: '^Type to TIA$' }, 'thread') };
+    await p.eval(() => window.scrollTo(0, 62)); seen.moved = await at(); seen.moved.scrolled = await p.eval(() => scrollY);
+    // The same phone once iOS gives the whole height: nothing is added.
+    await p.view(440, 956, 'dark'); await p.until('the whole height', () => innerHeight === 956); await pause(120); seen.whole = await at();
+    return seen;
+  });
+}
 async function layoutPass(b, rig) {
   let p; const screens = {}, big = {};
   const measureAll = async name => {
@@ -255,7 +271,7 @@ try {
   const pocket = createPocket({ selfRoot, bundle: async () => { const made = await bundlePocket({ selfRoot }); out.sources = made.inputs.filter(f => f.startsWith('src/pocket/')).sort(); return made; } });
   await pocket.ready();
   b = await browser(dir);
-  await Promise.all([guidePass, flowPass, talkPass, layoutPass].map(async pass => { const rig = await startRig({ pocket }); rigs.push(rig); await pass(b, rig); }));
+  await Promise.all([guidePass, flowPass, talkPass, layoutPass, fitPass].map(async pass => { const rig = await startRig({ pocket }); rigs.push(rig); await pass(b, rig); }));
   say({ ...out, errors });
 } catch (e) {
   say({ failed: String(e?.message ?? e).split('\n').slice(0, 3).join(' · ') });

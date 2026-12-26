@@ -96,9 +96,11 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
 
   /* The Hub's result cards, as Mission Control shows them. */
   let cardsTold = '', cardsTimer: ReturnType<typeof setTimeout> | null = null, offDesk: (() => void) | null = null;
-  const tellCards = (again = false) => { cardsTimer = null; const cards = hubLinkDesk()?.cards() ?? [], now = canonicalJson(cards); if (!again && now === cardsTold) return; cardsTold = now; publish('review', { cards }); };
+  const tellCards = (again = false) => { cardsTimer = null; const cards = hubLinkDesk()?.cards(); if (!cards) return; /* the Hub is not here yet, or not read: not "none" */ const now = canonicalJson(cards); if (!again && now === cardsTold) return; cardsTold = now; publish('review', { cards }); };
   const cardsSoon = () => { cardsTimer ??= setTimeout(tellCards, 500); };
-  const watchDesk = () => { offDesk?.(); offDesk = hubLinkDesk()?.subscribe(cardsSoon) ?? null; cardsSoon(); };
+  const watchDesk = () => { offDesk?.(); offDesk = hubLinkDesk()?.subscribe(cardsSoon) ?? null; cardsSoon(); readDesk(); };
+  /** v6.8.8.14 Z.1: a phone is there, so the Hub's saved jobs are read, once. LocAI opened with no phone and no Hub on screen reads none, as before. */
+  let phones = 0; const readDesk = () => { const desk = hubLinkDesk(); if (phones && desk?.load && !desk.cards()) void desk.load().then(cardsSoon, e => console.warn('[link] the Hub’s results could not be read', e)); };
   offs.push(subscribeHubLinkDesk(watchDesk), () => offDesk?.(), () => { if (cardsTimer) clearTimeout(cardsTimer); });
 
   const seenAt = () => Number(store.get(SEEN_KEY)) || 0;
@@ -111,7 +113,7 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
       if (kind === 'state') tellCards(true);
       return;
     }
-    if (e.type === 'tab.phones') { settle?.phones(e.body.count); return; }
+    if (e.type === 'tab.phones') { phones = e.body.count; readDesk(); settle?.phones(e.body.count); return; }
     if (e.type === 'snapshot' || e.type === 'floor') settle?.talking((e.type === 'floor' ? e.body : e.body.floor).holder === 'phone');
     if (e.type === 'tab.pref') { taiPrefChangedElsewhere(e.body.key, e.body.value); return; }
     if (e.type === 'snapshot') show({ chrome: e.body.chrome, awayNotices: (e.body.notices ?? []).filter(n => n.at > seenAt()) });
