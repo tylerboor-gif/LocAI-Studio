@@ -28,7 +28,9 @@ export function setHubSense(s: HubSense | null): () => void { sense = s; return 
 export const hubSense = (): HubSense | null => sense;
 
 /** What a Hub row on Today can do: open the job in the Hub, or stop it (through the Hub's own Stop). */
-export interface HubRowActions { open(jobId: string): void; stop(jobId: string): { ok: boolean; text: string } }
+/** `clear` (v6.9 S1, Gate B): off the list of what waits for him, in one press. A job that has run is archived (kept whole, in the Hub's archive); one that
+ *  cannot be is only left off the list, until what it waits for changes. `archives`: which of the two it would be. */
+export interface HubRowActions { open(jobId: string): void; stop(jobId: string): { ok: boolean; text: string }; archives?(jobId: string): boolean; clear?(jobId: string): { ok: boolean; text: string } }
 let rowActions: HubRowActions | null = null;
 export function setHubRowActions(a: HubRowActions | null): () => void { rowActions = a; return () => { if (rowActions === a) rowActions = null; }; }
 export const hubRowActions = (): HubRowActions | null => rowActions;

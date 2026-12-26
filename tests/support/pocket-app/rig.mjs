@@ -112,7 +112,7 @@ function fill(link) {
   say('errand', { errands: [{ id: 'e1', line: 'Watching for Sam’s reply', state: 'finding' }] });
   say('sleep', { at: n - 8 * 3600e3, looked: { turns: 14, memories: 212 }, changes: [{ id: 'c1', at: n - 8 * 3600e3, kind: 'memory-rewrite', text: 'You take your coffee black now', reason: 'Was: with oat milk. You said so twice.' }] });
   say('memory', { count: 212 });
-  say('needs', { needs: [{ id: 'hub:j1:finished', kind: 'hub-finished', urgency: 'soon', line: '“Tip calculator” is finished and waits for your look.', target: { space: 'hub', view: 'hub', id: 'j1' }, at: n - 1200e3 }] });
+  say('needs', { needs: [{ id: 'hub:j1:result', kind: 'hub-finished', urgency: 'soon', line: '“Tip calculator” has a result ready for your review.', target: { space: 'hub', view: 'hub', id: 'j1' }, at: n - 1200e3 }] });
   say('visual', { state: 'idle' });
   say('turn.user', { turnId: 'm1', text: 'Remind me what I said about the parking', where: 'window', startedAt: n - 5 * 3600e3 });
   say('response.started', { responseId: 'mr1', turnId: 'm1', where: 'window', startedAt: n - 5 * 3600e3 });

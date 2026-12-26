@@ -34,7 +34,8 @@ import { triggersView, triggerNotices, consumeTriggerNotice } from '../triggers/
 import { waitingLabel } from '../delivery/waiting';
 import { recordNotify, recordWithdrawn } from './notifyActivity';
 import { nativeInvoke } from '../nativeClient';
-import { activeNeeds, lineOfNeeds, noticeIdOf, subscribeNeeds, targetOfNotice, type Need, type NeedTarget } from '../../needsTy';   // v6.8.8.12 s1 (A3)
+import { activeNeeds, noticeIdOf, subscribeNeeds, targetOfNotice, type Need, type NeedTarget } from '../../needsTy';   // v6.8.8.12 s1 (A3)
+import { lineOfNeeds } from './todayTruth';
 import { providerCompanyName } from '../../providerNames';   // v6.8.8.5 session 4 (Gate D): one name table for every provider
 import { setIdleWorkAllowed, standingCount, boardNote, idleCheck, macReading, notifyClicksPoll, pageHostApps, setConversationLive, standingPrefsGet, standingStateGet, standingStatePatch, type StandingPrefs } from './client';
 

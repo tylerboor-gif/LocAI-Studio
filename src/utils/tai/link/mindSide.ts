@@ -27,8 +27,11 @@ import { resolveOrigin } from '../origin/turnOrigin';
 import { personaVoice } from '../personaRecord';
 import { loadVoicePrefs } from '../voicePrefs';
 import { fetchPocketRoster, resolveEffectiveVoice, type PocketRoster } from '../effectiveVoice';
-import { errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
-import { subscribeBeat } from '../standing/live';
+import { bookingsList, errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
+import { cardsNow, needsNow, proposalsNow, subscribeToday, suggestionsNow } from '../standing/todayNow';   // v6.9 S1 (Gate B)
+import { tiaLoops, todayTruth } from '../standing/today';
+import { loadAnalyst } from '../analyst/store';
+import { taiJobs } from '../jobs/client';
 
 type Fields = Record<string, unknown>;
 export interface LinkMindDeps {
@@ -73,14 +76,19 @@ export function brainsNow(mode?: string): LinkBrains {
   if (paidBrainAllowed()) for (const m of paidModels()) if (!list.some(b => b.id === paidBrainId(m.id))) list.push({ id: paidBrainId(m.id), name: m.label, kind: 'paid', tint: m.provider === 'anthropic' ? 'claude' : 'gemini', paid: true, sees: picturesGoTo(mode, m.id) });
   return { chosen: { id, name: brainName(id) ?? id, paid: live ? live.paid : !!paid, ...(paid && !live ? { settings: { level: paid.level, maxOutput: paid.maxOutput, ...(paid.fast ? { fast: true } : {}), ...(paid.tools?.length ? { tools: paid.tools } : {}) } } : {}) }, ...(mode !== undefined && mode !== 'qwen-apple' ? { fixed: true } : {}), sees: picturesGoTo(mode, live ? null : paid?.model ?? null), list };
 }
-/** Today, in one line a thing: what is owed and what she noted. */
+/** Today, in one line a thing: what is owed, what she offers and thinks of, and what she noted. v6.9 S1 (Gate B): sorted and counted by the same reading as Today
+ *  on the Mac (standing/today.ts `todayTruth`), so his phone's list is that list. What waits for his decision is not here: it goes as `needs`, the moment it changes. */
+const LISTED = { yours: 20, hers: 10, suggestion: 5, idea: 10, noted: 15 };   // together the contract's sixty
 export async function todayNow(): Promise<LinkToday> {
-  const s = await standingStateGet();
-  return { items: [...(s.loops ?? []).filter(l => l.state === 'open').slice(0, 20).map(l => ({ id: l.id, kind: l.owner === 'ty' ? 'yours' : 'hers', line: l.what.slice(0, 400), at: l.createdAt })),
-    ...(s.board ?? []).slice(-20).reverse().map(n => ({ id: n.id, kind: n.kind, line: n.text.slice(0, 400), at: n.at }))] };
+  const [s, unseen] = await Promise.all([standingStateGet(), sleepChanges({ unseen: true }).catch(() => []), loadAnalyst().catch(() => undefined)]);
+  const loops = s.loops ?? [], jobs = taiJobs.jobs(), t = todayTruth({ needs: needsNow(), cards: cardsNow(), loops, suggestions: suggestionsNow(), proposals: proposalsNow(), jobs, away: unseen.length, now: Date.now() });
+  const of = (kind: 'yours' | 'suggestion' | 'idea') => t.items.filter(i => i.kind === kind).slice(0, LISTED[kind]).map(i => ({ id: i.loop?.id ?? i.id, kind, line: i.title.slice(0, 400), ...(i.loop ? { at: i.loop.createdAt } : i.finding ? { at: i.finding.createdAt } : {}) }));
+  return { items: [...of('yours'), ...tiaLoops(loops, jobs).slice(0, LISTED.hers).map(l => ({ id: l.id, kind: 'hers', line: l.what.slice(0, 400), at: l.createdAt })), ...of('suggestion'), ...of('idea'),
+    ...(s.board ?? []).slice(-LISTED.noted).reverse().map(n => ({ id: n.id, kind: n.kind, line: n.text.slice(0, 400), at: n.at }))], counts: t.counts };
 }
 async function errandsNow(): Promise<EventBodies['errand']> {
-  const { errands } = await errandsList();
+  // With what is booked for them: an errand whose booking goes on does not wait itself (standing/needs.ts), also when no window ever read the bookings.
+  const [{ errands }] = await Promise.all([errandsList(), bookingsList().catch(() => null)]);
   return { errands: errands.filter(e => e.state !== 'closed').slice(0, 60).map(e => ({ id: e.id, line: e.goal.slice(0, 400), state: e.state })) };
 }
 /** v6.8.8.14 s1: when she last slept, and what she changed then, so a phone can show it and undo it. A change is said in the words his Mac shows. */
@@ -211,7 +219,7 @@ let roster: PocketRoster | null = null, asking = false;
       offs.push(d.subscribe(() => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); })), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
         onApprovalSettled((id, o) => { if (up.delete(id)) d.publish('approval.settled', { requestId: id, outcome: o.approved ? 'approved' : 'declined', by: o.by ?? 'owner on this Mac' }); }),
         subscribeControls(() => soon('controls', STATE_SOON_MS, controls)), subscribePaidChoice(() => soon('brains', STATE_SOON_MS, brains)), subscribePaidSight(() => soon('brains', STATE_SOON_MS, brains)), subscribeCloudPrefs(() => soon('brains', STATE_SOON_MS, brains)), subscribeDeepBrain(() => soon('brains', STATE_SOON_MS, brains)),
-        subscribeErrands(() => soon('today', STATE_SOON_MS, today)), subscribeBeat(() => soon('today', STATE_SOON_MS, today)));
+        subscribeErrands(() => soon('today', STATE_SOON_MS, today)), subscribeToday(() => soon('today', STATE_SOON_MS, today)));
       if (d.subscribeComposer) offs.push(d.subscribeComposer(() => soon('composer', STATE_SOON_MS, composer)));
     },
     /** Something of hers that is said to him as a notice (a heartbeat's line, an automation's result). */

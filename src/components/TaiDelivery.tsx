@@ -47,7 +47,7 @@ import { TAI_BASE_COLOR } from './tai/taiModel';
 import { findingsNow, findingsRevision, loadAnalyst, reopenSnoozed, snoozeFinding, subscribeFindings } from '../utils/tai/analyst/store';
 import { openProposals, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
 import { actOnProposal, liveActionHost } from '../utils/tai/analyst/actions';
-import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../utils/tai/sleep/client';
+import { sleepChanges, sleepSeen, sleepUndo, subscribeSleepChanges, type SleepChange } from '../utils/tai/sleep/client';
 import { taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import { STATE_WORD } from './BrowserLiveView';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
@@ -59,8 +59,11 @@ import { desktopLink, dismissAway, subscribeDesktopLink } from '../utils/tai/lin
 import type { ThoughtNow } from '../utils/tai/turn/thoughtNow';
 import { BACKGROUND_LABEL } from './tai/backgroundLook';
 import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
+import { BUCKET_WORD } from '../utils/tai/standing/todayTruth';
 
 export const RIBBON_FADE_MS = 8000;
+/** v6.9 S1 (Gate B): the two neurons are lights, not a list of what he must do. Each says which part of Today it is, by the name it has there (todayTruth.ts). */
+export const NODE_ON_TODAY: Readonly<Record<OpenNodeKind, string>> = { ideas: `“${BUCKET_WORD.ideas}” on Today. Nothing here is waiting for a decision.`, changes: `“${BUCKET_WORD.away}” on Today. Nothing here is waiting for a decision.` };
 /** The room kept from the screen's edge. */
 export const EDGE = 8;
 /** E2: the drawer's width and its gap from the orb (or from the pill on the same side). v6.8.8.4 Gate B (5): the transcript
@@ -146,11 +149,12 @@ export function changePitch(c: SleepChange): { pitch: string; why: string } {
 }
 const DO_IT: FindingAction[] = ['open-in-work-queue', 'make-draft-job', 'file-as-ticket'];
 
-function useSleepChanges(firstReadMs: number): [SleepChange[], () => void] {
+function useSleepChanges(firstReadMs: number): SleepChange[] {
   const [changes, setChanges] = useState<SleepChange[]>([]);
   const read = useCallback(() => { void sleepChanges({ unseen: true }).then(c => setChanges(Array.isArray(c) ? c : []), () => setChanges([])); }, []);
   useEffect(() => { let i: ReturnType<typeof setInterval> | undefined; const t = setTimeout(() => { read(); i = setInterval(read, SLEEP_POLL_MS); }, firstReadMs); return () => { clearTimeout(t); if (i) clearInterval(i); }; }, [read, firstReadMs]);
-  return [changes, read];
+  useEffect(() => subscribeSleepChanges(read), [read]);   // v6.9 S1 (Gate B): kept or undone, here or on Today, or from his phone
+  return changes;
 }
 
 export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
@@ -256,7 +260,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   /** E2: a running simulation's line ("Simulation · acting"), from the host. */ hands?: string | null; /** U4: the browser task's live view is in Mini TIA's conversation (MiniConversation) now; kept for callers */ liveView?: ReactNode }) {
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
   const still = useSyncExternalStore(subscribeHorizon, horizonStill, horizonStill);   // v6.8.8.7 s5 (U4): Calm motion or reduced motion, for the countdown's rim
-  const [changes, rereadChanges] = useSleepChanges(firstReadMs);
+  const changes = useSleepChanges(firstReadMs);
   const [jobs, setJobs] = useState(() => unseenJobs(taiJobs));
   useEffect(() => taiJobs.subscribe(() => { setJobs(unseenJobs(taiJobs)); }), []);
   useEffect(() => { void loadAnalyst(); }, []);
@@ -373,8 +377,8 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const doIt = (p: Finding) => act(p.id, async () => { const a = DO_IT.find(x => p.actions.includes(x)); if (!a) return 'Nothing to run for this one.'; return (await actOnProposal(p, a, await liveActionHost())).text; });
   const dismiss = (p: Finding) => act(p.id, async () => (await actOnProposal(p, 'dismiss', await liveActionHost())).text);
   const later = (p: Finding) => act(p.id, async () => { await snoozeFinding(p.id); return 'It will be back at your next conversation.'; });
-  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); rereadChanges(); const learned = c.kind === 'routing-pin' || c.kind === 'decision-lesson'; if (c.kind === 'working-habit') return r.ok ? 'Undone: the habit is gone, and TIA won’t pick it up again.' : 'Not undone.'; return r.ok ? (learned ? 'Undone: routing is back as it was, and TIA won’t learn that again.' : 'Undone: the memory is back as it was.') : r.code === 'changed-since' ? (learned ? 'Not undone: you pinned that yourself since.' : 'Not undone: that memory changed since.') : 'Not undone.'; });
-  const keep = (c: SleepChange) => act(c.id, async () => { await sleepSeen([c.id]); rereadChanges(); });
+  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); const learned = c.kind === 'routing-pin' || c.kind === 'decision-lesson'; if (c.kind === 'working-habit') return r.ok ? 'Undone: the habit is gone, and TIA won’t pick it up again.' : 'Not undone.'; return r.ok ? (learned ? 'Undone: routing is back as it was, and TIA won’t learn that again.' : 'Undone: the memory is back as it was.') : r.code === 'changed-since' ? (learned ? 'Not undone: you pinned that yourself since.' : 'Not undone: that memory changed since.') : 'Not undone.'; });
+  const keep = (c: SleepChange) => act(c.id, async () => { await sleepSeen([c.id]); });
 
   if (typeof document === 'undefined' || !anchor) return null;
   const style = { ['--tai-ring' as string]: ring };
@@ -400,7 +404,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
     <TaiCountdowns anchor={anchor} still={still} />
     {(['ideas', 'changes'] as const).map(kind => nodeLabel[kind] && (
       <button key={kind} ref={el => { nodeEls.current[kind] = el; }} type="button" className="tai-open-node" data-tai-open-node={kind} data-anchor={where} style={style}
-        aria-expanded={open === kind} aria-label={`${nodeLabel[kind]}. Open ${kind === 'ideas' ? 'her ideas' : 'what changed'}`} onClick={() => toggle(kind)}>
+        aria-expanded={open === kind} aria-label={`${nodeLabel[kind]}. Open ${kind === 'ideas' ? 'her ideas' : 'what changed'}`} title={NODE_ON_TODAY[kind]} onClick={() => toggle(kind)}>
         <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{nodeLabel[kind]}</span>
       </button>
     ))}

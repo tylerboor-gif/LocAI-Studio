@@ -68,7 +68,7 @@ try {
     assert.ok(lastBeat(), 'the start-up beat ran');
     const m = await mount();
     try {
-      assert.match(text(m.host), /TIA keeps an eye on things only while LocAI is open\./);
+      assert.match(text(m.host), /TIA keeps an eye on things while LocAI is open\./);
       assert.match(text(q(m.host, '[data-tai-today-checked]')), /^Last checked \d{1,2}:\d{2}/);
       // v6.8.8.6 s3 Gate T: the jobs board is "TIA is working on"; a job a restart interrupted is one row, in Needs you (Yours), never also on the board.
       assert.ok(q(m.host, '[data-tai-today-working]'), 'TIA is working on is on Today');

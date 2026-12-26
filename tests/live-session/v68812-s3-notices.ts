@@ -6,7 +6,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { mock } from 'node:test';
-import { activeNeeds, emitNeed, clearNeed, lineOfNeeds, noticeIdOf, targetOfNotice, resetNeedsForTests, type Need, type NeedInput } from '../../src/utils/needsTy';
+import { activeNeeds, emitNeed, clearNeed, noticeIdOf, targetOfNotice, resetNeedsForTests, type Need, type NeedInput } from '../../src/utils/needsTy';
+import { lineOfNeeds } from '../../src/utils/tai/standing/todayTruth';
 import { watchHubNeeds } from '../../src/utils/hubNeeds';
 import { ensureJobsLoaded, setJobs, flushJobs, jobsReady, newJob, __reloadJobsForTests, type HubJob, type HubTask } from '../../src/utils/hub';
 import * as standing from '../../src/utils/tai/standing/client';
@@ -56,7 +57,7 @@ function job(name: string, over: Partial<HubJob> = {}): HubJob {
 const patch = (id: string, over: Partial<HubJob>) => setJobs(prev => prev.map(j => (j.id === id ? { ...j, ...over } : j)));
 const question = (id: string) => [{ id, at: 1, kind: 'question', roleId: 'w', taskId: 'A', text: 'Which colour?', status: 'open' }] as never;
 
-proves({ ...C, id: 'v68812.s3.notices.several_reasons_of_one_thing_read_as_one_line', sourceRef: 'utils/needsTy.ts lineOfNeeds' }, () => {
+proves({ ...C, id: 'v68812.s3.notices.several_reasons_of_one_thing_read_as_one_line', sourceRef: 'standing/todayTruth.ts lineOfNeeds' }, () => {
   const n = (says: string | undefined, line = `“Atlas” ${says}.`) => ({ ...need('Atlas', 'x', says ?? ''), says, line, at: 1 }) as Need;
   const a = n('has a plan ready for your Go'), b = n('waits for your decision on its checks'), c = n('has a question for you');
   assert.equal(lineOfNeeds([]), '');

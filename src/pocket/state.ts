@@ -21,14 +21,14 @@ export interface PocketState {
   turns: PocketTurn[]; sending: Sending[];
   visual: string; needs: Need[]; approvals: LinkApproval[]; /** how each was answered, for one that was open when it ended */ settled: Record<string, { outcome: string; by?: string }>;
   notices: LinkNotice[]; chrome: ChromeStatus; floor: Floor;
-  today: LinkToday['items']; errands: EventBodies['errand']['errands']; sleep: { at: number | null; changes: SleepChangeLine[]; looked?: { turns: number; memories: number } } | null; memory: { count: number } | null;
+  today: LinkToday['items']; /** v6.9 S1: how many there are of each part of his day, as the Mac counts them */ counts: LinkToday['counts'] | null; errands: EventBodies['errand']['errands']; sleep: { at: number | null; changes: SleepChangeLine[]; looked?: { turns: number; memories: number } } | null; memory: { count: number } | null;
   brains: LinkBrains | null; controls: LinkControls | null;
   /** v6.8.8.14 s3 (A2): what the Hub finished, as Mission Control shows it */ reviews: ReviewCard[]; /** Z.1: the Mac has said so; before that, nothing here is not "none" */ reviewsTold: boolean;
 }
 export const EMPTY: PocketState = Object.freeze({
   composer: null, works: {},
   epoch: null, seq: 0, missed: 0, device: null, home: null, features: [], upgrade: null, turns: [], sending: [], visual: 'rest', needs: [], approvals: [], settled: {}, notices: [],
-  chrome: { awake: false, capabilities: [] }, floor: { holder: 'mac' }, today: [], errands: [], sleep: null, memory: null, brains: null, controls: null, reviews: [], reviewsTold: false,
+  chrome: { awake: false, capabilities: [] }, floor: { holder: 'mac' }, today: [], counts: null, errands: [], sleep: null, memory: null, brains: null, controls: null, reviews: [], reviewsTold: false,
 }) as PocketState;
 const TURNS = 200, replyId = (id: string) => `reply:${id}`;
 const sleepOf = (b: EventBodies['sleep']): PocketState['sleep'] => ({ at: b.at, changes: ((b.changes ?? []) as unknown as SleepChangeLine[]).filter(c => c && typeof c.id === 'string'), ...((b as { looked?: { turns: number; memories: number } }).looked ? { looked: (b as { looked?: { turns: number; memories: number } }).looked! } : {}) });
@@ -44,7 +44,7 @@ const grow = (was: string | undefined, text: string, replace?: boolean) => (repl
 function stateOf(s: PocketState, type: string, b: unknown): PocketState {
   switch (type) {
     case 'visual': return { ...s, visual: (b as EventBodies['visual']).state };
-    case 'today': return { ...s, today: (b as EventBodies['today']).items };
+    case 'today': return { ...s, today: (b as EventBodies['today']).items, counts: (b as EventBodies['today']).counts ?? null };
     case 'errand': return { ...s, errands: (b as EventBodies['errand']).errands };
     case 'sleep': return { ...s, sleep: sleepOf(b as EventBodies['sleep']) };
     case 'memory': return { ...s, memory: { count: (b as EventBodies['memory']).count } };
@@ -83,7 +83,7 @@ function step(s: PocketState, e: LinkEvent): PocketState {
     case 'welcome': return reconciled({ ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}), ...(s.epoch && s.epoch !== e.epoch ? { works: abandoned(s.works) } : {}) }, e.body.works ?? []);
     case 'snapshot': {
       const b = e.body, had = new Map(s.turns.map(t => [t.id, t]));
-      const base: PocketState = { ...s, epoch: e.epoch, seq: e.seq, turns: b.turns.map(t => ({ ...(had.get(t.id)?.asked ? { asked: had.get(t.id)!.asked } : {}), ...t })), needs: b.needs, approvals: b.approvals, notices: b.notices ?? [], chrome: b.chrome, floor: b.floor, brains: null, controls: null, today: [], errands: [], sleep: null, memory: null, reviews: [], reviewsTold: false };
+      const base: PocketState = { ...s, epoch: e.epoch, seq: e.seq, turns: b.turns.map(t => ({ ...(had.get(t.id)?.asked ? { asked: had.get(t.id)!.asked } : {}), ...t })), needs: b.needs, approvals: b.approvals, notices: b.notices ?? [], chrome: b.chrome, floor: b.floor, brains: null, controls: null, today: [], counts: null, errands: [], sleep: null, memory: null, reviews: [], reviewsTold: false };
       // A message Home has in the picture has arrived.
       const here = new Set(b.turns.filter(t => t.role === 'user').map(t => t.text.trim()));
       return Object.entries(b.state).reduce((x, [k, v]) => stateOf(x, k, v), { ...base, sending: s.sending.filter(m => m.state !== 'sent' || !here.has(m.text.trim())) });

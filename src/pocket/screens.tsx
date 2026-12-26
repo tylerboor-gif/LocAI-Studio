@@ -1,16 +1,17 @@
 // ── pocket/screens.tsx (v6.8.8.14 session 1, Gate B1) — Now, Thread, Talk, Today and one yes ──
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePocket, lineWords, part, type Pocket } from './app';
 import { fromWords, liveReply, type PocketTurn } from './state';
 import { clock, Hers, HoldToConfirm, Icon, Row, Sure, Top, when, type IconName } from './parts';
 import type { LinkApproval } from '../utils/tai/link/protocol';
 import { cardKey, cardOfJob, waitsForHim } from './review';
+import { BUCKET_HEAD, decisionsOf, type Decision } from '../utils/tai/standing/todayTruth';
 
-/** What waits for him: the cards he may answer here, and what only points at a place on the Mac. A card is said twice by the Mac (as a
- *  card and as a need); it counts once. */
-export const waitingFor = (v: Pocket['view']) => { const elsewhere = v.needs.filter(n => n.kind !== 'approval' || !v.approvals.length); return { cards: v.approvals, elsewhere, count: v.approvals.length + elsewhere.length }; };
+/** What waits for his decision: the cards he may answer here, and what only points at a place on the Mac. v6.9 S1 (Gate B): counted by the file Today on his Mac
+ *  counts with (standing/todayTruth.ts), from the same list, so the two numbers are one. `finished`: Hub jobs that ended with nothing to judge; they are not in it. */
+export const waitingFor = (v: Pocket['view']) => { const { decisions, finished } = decisionsOf(v.needs, v.approvals.map(a => ({ id: a.requestId, at: a.at }))), elsewhere = decisions.filter(d => !d.cardId); return { cards: v.approvals, elsewhere, finished, count: decisions.length }; };
 /** A thing of the Hub's that can be looked at here: the result it points at. */
-const resultOf = (v: Pocket['view'], n: { kind: string; target: { id: string } } | undefined) => (n?.kind === 'hub-finished' ? cardOfJob(v.reviews, n.target.id) : null);
+const resultOf = (v: Pocket['view'], d: Decision | undefined) => (d?.needs.some(n => n.kind === 'hub-finished') ? cardOfJob(v.reviews, d.target.id) : null);
 const titleOf = (a: LinkApproval) => a.shown.split('\n')[0] || 'Something of hers';
 const TIER: Record<string, IconName> = { spend: 'cash', send: 'share', delete: 'warn' };
 
@@ -21,10 +22,10 @@ export function Now() {
   const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], made = resultOf(v, other), drag = useRef<{ x: number; y: number } | null>(null), main = useRef<HTMLDivElement>(null), [tall, setTall] = useState(false);
   // With large text the words can be more than the room above her: then they scroll, and a swipe there is a scroll.
   useLayoutEffect(() => { const e = main.current; if (!e) return; const look = () => setTall(e.scrollHeight > e.clientHeight + 1); look(); if (typeof ResizeObserver === 'undefined') return; const r = new ResizeObserver(look); r.observe(e); for (const c of e.children) r.observe(c); return () => r.disconnect(); });
-  const next = v.today[0], busyMac = ready && v.floor.holder === 'mac' && ['listening', 'transcribing'].includes(v.visual);
-  const line = !ready ? (l.tone === 'shut' ? 'I can’t reach home from here, boss.' : v.home ? 'One moment. I’m finding home again.' : 'One moment. I’m finding home.') : w.count === 1 ? `${hello}, boss. One thing needs you.` : w.count > 1 ? `${hello}, boss. ${COUNT[w.count] ?? w.count} things need you.` : liveReply(v) ? 'I’m in the middle of an answer.' : `${hello}, boss.`;
+  const next = v.today.find(x => x.kind !== 'idea' && x.kind !== 'suggestion'), busyMac = ready && v.floor.holder === 'mac' && ['listening', 'transcribing'].includes(v.visual);
+  const line = !ready ? (l.tone === 'shut' ? 'I can’t reach home from here, boss.' : v.home ? 'One moment. I’m finding home again.' : 'One moment. I’m finding home.') : w.count === 1 ? `${hello}, boss. One thing needs your decision.` : w.count > 1 ? `${hello}, boss. ${COUNT[w.count] ?? w.count} things need your decision.` : liveReply(v) ? 'I’m in the middle of an answer.' : `${hello}, boss.`;
   return <section className="view now" data-view="now" onPointerDown={e => { drag.current = { x: e.clientX, y: e.clientY }; }} onPointerUp={e => { const d = drag.current; drag.current = null; if (!d) return; const dy = e.clientY - d.y, dx = e.clientX - d.x; if (Math.abs(dy) > 70 && Math.abs(dx) < 60) go(dy > 0 ? 'today' : 'thread'); else if (Math.abs(dx) > 80 && Math.abs(dy) < 60) go(dx > 0 ? 'generate' : 'interact'); }}>
-    <div className="bar"><button type="button" className="pill" onClick={() => go('today')}>Today{w.count ? <span className="n" aria-label={`${w.count} waiting`}>{w.count}</span> : null}</button>
+    <div className="bar"><button type="button" className="pill" onClick={() => go('today')}>Today{w.count ? <span className="n" aria-label={`${w.count} ${w.count === 1 ? 'needs' : 'need'} your decision`}>{w.count}</span> : null}</button>
       <button type="button" className={`pill line ${l.tone}`} onClick={() => go('brains')} aria-label={`${l.pill}. Brains and settings`}><i className="dot" aria-hidden="true" /><span>{l.pill}</span></button></div>
     <h1 className="sr">TIA</h1><div className={`now-main ${tall ? 'tall' : ''}`} ref={main}><Hers className="hello">{line}</Hers>
     {l.why ? <p className="why" role="status">{l.why}{l.removed ? <button type="button" className="pill" onClick={() => go('phone')}>This iPhone</button> : null}</p> : null}
@@ -102,19 +103,27 @@ export function TalkScreen() {
 }
 
 /* ── Today and what she keeps ── */
-const NEED_ICON: Record<string, IconName> = { 'hub-decision': 'brain', 'hub-finished': 'check', trigger: 'wait', booking: 'cash', approval: 'shield' };
+const NEED_ICON: Record<string, IconName> = { hub: 'brain', trigger: 'wait', booking: 'cash', errand: 'mac', approval: 'shield' };
+/** The parts of his list that are his or hers to think about, under the names the Mac uses. More of them than are listed is said. */
+const PARTS = [['yours', 'yours', 'person'], ['suggestion', 'suggestions', 'note'], ['idea', 'ideas', 'brain']] as const;
 export function Today() {
   const p = usePocket(), { view: v } = p, w = waitingFor(v), ready = v.line.state === 'ready', [closing, setClosing] = useState<string | null>(null), [busy, setBusy] = useState<string | null>(null), [undone, setUndone] = useState<Record<string, string>>({});
   const act = async (id: string, f: () => Promise<{ ok: boolean; reason?: string }>, done?: string) => { setBusy(id); const a = await f(); setBusy(null); if (!a.ok) p.say(a.reason ?? 'Your Mac did not do that.'); else if (done) setUndone(x => ({ ...x, [id]: done })); };
+  // An errand that waits for him stands with his decisions, whole; the rest is what she is doing. Each once.
+  const errand = (e: Pocket['view']['errands'][number]) => closing === e.id ? <Sure key={e.id} ask={`Stop this: “${e.line}”?`} yes="Stop it" onYes={() => { setClosing(null); void act(e.id, () => p.link.send('errand.close', { errandId: e.id })); }} onNo={() => setClosing(null)} /> : <Row key={e.id} icon="mac" title={e.line} sub={e.state ? e.state.charAt(0).toUpperCase() + e.state.slice(1).replace(/-/g, ' ') : undefined} end={<button type="button" className="undo" disabled={busy === e.id || !ready} onClick={() => setClosing(e.id)}>Stop</button>} />, asks = new Set(w.elsewhere.map(d => d.id)), hers = v.errands.filter(e => !asks.has(`errand:${e.id}`));
+  const mine = v.today.filter(x => x.kind === 'hers'), noted = v.today.filter(x => !['yours', 'hers', 'suggestion', 'idea'].includes(x.kind));
   const waits = v.reviews.filter(waitsForHim).length, s = v.sleep, notices = [...v.notices].reverse().slice(0, 6);
   return <section className="view list" data-view="today"><Top title="Today" back={p.back} /><div className="scroll">
     {!ready ? <p className="why">{v.home ? 'This is how it stood when the line broke.' : 'Your day is on your Mac. It’s here when the line is.'}</p> : null}
-    {w.count ? <><h2>Needs you</h2>{w.cards.map(a => <Row key={a.requestId} icon={TIER[a.tier] ?? 'shield'} tone="warn" title={titleOf(a)} sub={a.macOnly ? 'Answered on your Mac' : 'You can say yes here'} end={<Icon name="go" />} onClick={() => p.go('yes', a.requestId)} />)}{w.elsewhere.map(n => { const c = resultOf(v, n); return <Row key={n.id} icon={NEED_ICON[n.kind] ?? 'note'} tone="warn" title={n.line} sub={`${c ? 'Look at it here' : 'Open it on your Mac'} · since ${when(n.at)}`} end={c ? <Icon name="go" /> : null} onClick={c ? () => p.go('review', cardKey(c)) : undefined} />; })}</> : null}
+    {w.count ? <><h2>{BUCKET_HEAD.decisions}</h2>{w.cards.map(a => <Row key={a.requestId} icon={TIER[a.tier] ?? 'shield'} tone="warn" title={titleOf(a)} sub={a.macOnly ? 'Answered on your Mac' : 'You can say yes here'} end={<Icon name="go" />} onClick={() => p.go('yes', a.requestId)} />)}{w.elsewhere.map(n => { const c = resultOf(v, n), e = v.errands.find(x => `errand:${x.id}` === n.id); return e ? errand(e) : <Row key={n.id} icon={c ? 'check' : NEED_ICON[n.kind] ?? 'note'} tone="warn" title={n.line} sub={`${c ? 'Look at it here' : 'Open it on your Mac'} · since ${when(n.at)}`} end={c ? <Icon name="go" /> : null} onClick={c ? () => p.go('review', cardKey(c)) : undefined} />; })}</> : null}
     <h2>On your Mac</h2><Row icon="note" title="Files" sub="What is on your Shelf, to read here" end={<Icon name="go" />} onClick={() => p.go('files')} /><Row icon="check" title="Results" sub={waits ? `${waits} for you to judge` : 'What the Hub made'} end={<Icon name="go" />} onClick={() => p.go('reviews')} />
-    <h2>What I’m doing</h2>{v.errands.length ? v.errands.map(e => closing === e.id ? <Sure key={e.id} ask={`Stop this: “${e.line}”?`} yes="Stop it" onYes={() => { setClosing(null); void act(e.id, () => p.link.send('errand.close', { errandId: e.id })); }} onNo={() => setClosing(null)} /> : <Row key={e.id} icon="mac" title={e.line} sub={e.state ? e.state.charAt(0).toUpperCase() + e.state.slice(1).replace(/-/g, ' ') : undefined} end={<button type="button" className="undo" disabled={busy === e.id || !ready} onClick={() => setClosing(e.id)}>Stop</button>} />) : <p className="none">Nothing on the go.</p>}
-    <h2>On the list</h2>{v.today.length ? v.today.map(x => <Row key={x.id} icon={x.kind === 'yours' ? 'person' : x.kind === 'hers' ? 'check' : 'note'} title={x.line} sub={`${x.kind === 'yours' ? 'Yours' : x.kind === 'hers' ? 'Hers' : 'She noted it'}${x.at ? ` · ${when(x.at)}` : ''}`} />) : <p className="none">Nothing open.</p>}
+    <h2>What I’m doing</h2>{hers.length ? hers.map(errand) : <p className="none">Nothing on the go.</p>}
+    {PARTS.map(([kind, bucket, icon]) => { const of = v.today.filter(x => x.kind === kind), all = Math.max(of.length, v.counts?.[bucket] ?? 0); return kind === 'suggestion' && !all ? null : <Fragment key={kind}><h2>{BUCKET_HEAD[bucket]}{all ? ` · ${all}` : ''}</h2>{of.map(x => <Row key={x.id} icon={icon} title={x.line} sub={x.at ? `Since ${when(x.at)}` : undefined} />)}{all > of.length ? <p className="none">{`And ${all - of.length} more on your Mac.`}</p> : !all ? <p className="none">Nothing open.</p> : null}</Fragment>; })}
+    {mine.length ? <><h2>On my list</h2>{mine.map(x => <Row key={x.id} icon="check" title={x.line} sub={x.at ? `Since ${when(x.at)}` : undefined} />)}</> : null}
+    {noted.length ? <><h2>What I noted</h2>{noted.map(x => <Row key={x.id} icon="note" title={x.line} sub={x.at ? when(x.at) : undefined} />)}</> : null}
     {notices.length ? <><h2>From TIA</h2>{notices.map(n => <Row key={n.id} icon="note" title={n.text} sub={when(n.at)} />)}</> : null}
-    <h2>While you slept</h2>{s?.at ? <><Hers>{`I last slept ${when(s.at)}${s.looked ? ` and went over ${s.looked.turns} ${s.looked.turns === 1 ? 'thing you said' : 'things you said'}` : ''}.`}</Hers>
+    <h2>{BUCKET_HEAD.away}</h2>{w.finished.map(d => { const c = resultOf(v, d); return <Row key={d.id} icon="check" title={d.line} sub={`${c ? 'Look at it here' : 'Open it on your Mac'} · ${when(d.at)}`} end={c ? <Icon name="go" /> : null} onClick={c ? () => p.go('review', cardKey(c)) : undefined} />; })}
+    {s?.at ? <><Hers>{`I last slept ${when(s.at)}${s.looked ? ` and went over ${s.looked.turns} ${s.looked.turns === 1 ? 'thing you said' : 'things you said'}` : ''}.`}</Hers>
       {s.changes.length ? s.changes.map(c => { const gone = c.undoneAt || undone[c.id]; return <Row key={c.id} icon="moon" tone={gone ? 'off' : undefined} title={c.text || c.reason} sub={gone ? 'Undone. She leaves it as it was.' : c.text ? c.reason : when(c.at)} end={gone ? null : <button type="button" className="undo" disabled={busy === c.id || !ready} onClick={() => void act(c.id, () => p.link.send('sleep.undo', { changeId: c.id }), 'undone')}>Undo</button>} />; }) : <p className="none">I changed nothing.</p>}</> : <p className="none">{s ? 'I have not slept yet.' : 'Your Mac has not said.'}</p>}
     {v.memory ? <p className="none">I keep {v.memory.count} memories, all on your Mac.</p> : null}
   </div></section>;

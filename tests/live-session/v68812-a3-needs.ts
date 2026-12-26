@@ -3,6 +3,7 @@
 // on scripted transports; one notice while he is not looking, and a click that opens the exact thing; and the Hub's screen keeping an
 // open request made before its jobs are read. The native stand-in takes its operations from the launcher's own list. $0.
 import '../support/setup';
+import { cancelAllApprovals, cancelApprovalsFor, getPendingApprovals, requestToolApproval, settleApproval } from '../../src/utils/toolApproval';
 import { strict as assert } from 'node:assert';
 import { act, createElement } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -118,31 +119,36 @@ const mod = (id: string, extra: Record<string, unknown> = {}) => ({ id, version:
 const inputs = (): ResolverInputs => ({ asOf: Date.now(), native: { apps: { senses: { state: 'ready', modules: [mod('calendar', { permission: { calendar: 'granted' } })] } } } as never,
   consent: { capabilities: [{ id: 'calendar-read', kind: 'standing', armed: true }] as never[] }, shortcuts: loadShortcutPrefs(), cloud: { ...CLOUD_PREF_DEFAULTS }, reserved: {}, navigator: true });
 
-await provesAsync({ claim: undefined as never, id: 'v68812.a3.an_action_on_its_card_needs_him_until_the_wait_ends', evidence: E, sourceRef: 'capabilities/dispatch.ts asked()' }, async () => {
+// v6.9 s1 (rule 19): the card itself says that it waits (toolApproval.ts), under its own id, whoever raised it; the dispatcher says nothing of its own.
+await provesAsync({ claim: undefined as never, id: 'v68812.a3.an_action_on_its_card_needs_him_until_the_wait_ends', evidence: E, sourceRef: 'toolApproval.ts requestToolApproval, settleApproval, cancelApprovalsFor, cancelAllApprovals; capabilities/dispatch.ts' }, async () => {
   resetNeedsForTests();
-  const ends: Array<[string, (a: { yes: (v: ApprovalAnswer) => void; no: (e: Error) => void; stop: AbortController }) => void, string]> = [
-    ['yes', a => a.yes({ approved: true }), 'ran'],
-    ['no', a => a.yes({ approved: false }), 'declined'],
-    ['the card failing', a => a.no(new Error('card closed')), 'threw'],
-    ['Stop', a => { a.stop.abort(); a.yes({ approved: false }); }, 'cancelled'],
+  const ends: Array<[string, (a: { id: string; stop: AbortController }) => void, string]> = [
+    ['yes', a => settleApproval(a.id, { approved: true, args: {} }), 'ran'],
+    ['no', a => settleApproval(a.id, { approved: false, args: {} }), 'declined'],
+    ['its chat closing', () => cancelApprovalsFor('tai-local'), 'declined'],
+    ['everything closing', () => cancelAllApprovals(), 'declined'],
+    ['Stop', a => a.stop.abort(), 'cancelled'],
   ];
   for (const [what, end, status] of ends) {
     resetDispatcherForTests(); setDispatchInputsForTests(inputs);
     const stop = new AbortController();
-    let yes!: (v: ApprovalAnswer) => void, no!: (e: Error) => void, open = false;
     const run = dispatchCapability({ id: 'sense.calendar.create', args: { title: `Lunch ${what}`, start: '2026-11-05T12:00:00Z', end: '2026-11-05T13:00:00Z' }, requestedBy: 'owner-intent', signal: stop.signal,
-      approve: () => new Promise<ApprovalAnswer>((res, rej) => { yes = res; no = rej; open = true; }), exec: async () => ({ value: { created: true } }) })
+      approve: async () => ({ approved: (await requestToolApproval({ name: 'tai_new_event', args: {}, provider: 'tai-local', providerLabel: 'TIA · your calendar', signal: stop.signal })).approved }), exec: async () => ({ value: { created: true } }) })
       .then(o => o.status, () => 'threw');
-    await until(() => open, `the card for ${what}`);
-    const [n] = activeNeeds();
-    assert.equal(activeNeeds().length, 1, what);
-    assert.deepEqual([n!.kind, n!.urgency, n!.target.view], ['approval', 'now', 'tai-companion']);
-    assert.match(n!.id, /^approval:/); assert.match(n!.line, /: TIA waits for your yes\.$/);
-    end({ yes, no, stop });
+    await until(() => getPendingApprovals().length === 1, `the card for ${what}`);
+    const card = getPendingApprovals()[0]!, [n] = activeNeeds();
+    assert.deepEqual(ids(), [`approval:${card.id}`], `${what}: once, under the card's own id`);
+    assert.deepEqual([n!.kind, n!.urgency, n!.target.view, n!.at], ['approval', 'now', 'tai-companion', card.at]);
+    assert.equal(n!.line, 'TIA · your calendar: “new event” waits for your yes.');
+    end({ id: card.id, stop });
     assert.equal(await run, status, what);
     assert.deepEqual(ids(), [], `cleared after ${what}`);
   }
   resetDispatcherForTests(); setDispatchInputsForTests(null);
+  // Another chat's card waits for him too; it is answered in that chat, not on her page.
+  const other = requestToolApproval({ name: 'generate_image', args: {}, provider: 'gpt', providerLabel: 'GPT' });
+  assert.deepEqual(activeNeeds().map(n => [n.line, n.target.view]), [['GPT: “generate image” waits for your yes.', '']]);
+  cancelApprovalsFor('gpt'); assert.equal((await other).approved, false); assert.deepEqual(ids(), []);
 });
 
 const json = (b: unknown) => ({ ok: true, status: 200, json: async () => b }) as Response;

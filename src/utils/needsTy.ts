@@ -9,7 +9,7 @@
 //   · Nothing here decides anything: a need is a pointer. Approving still happens on the thing itself (house rule 2).
 //   · It imports nothing, so TIA's mind and the Hub can both hold it.
 
-export type NeedKind = 'approval' | 'hub-decision' | 'hub-finished' | 'trigger' | 'booking';
+export type NeedKind = 'approval' | 'hub-decision' | 'hub-finished' | 'trigger' | 'booking' | /** v6.9 S1 (Gate B) */ 'errand';
 export type NeedUrgency = 'now' | 'soon';
 /** Where the thing is: a space, a page in it, and the thing's own id there. */
 export interface NeedTarget { space: string; view: string; id: string }
@@ -21,10 +21,12 @@ export interface Need {
   line: string;
   target: NeedTarget;
   at: number;
-  /** The words after the thing's name, so several reasons of one thing can be said in one line (`lineOfNeeds`). */
+  /** The words after the thing's name, so several reasons of one thing can be said in one line (todayTruth.ts `lineOfNeeds`). */
   says?: string;
   /** v6.8.8.12 s3 (0.1): it was already waiting when LocAI read it: listed like any other, never a notice. */
   old?: boolean;
+  /** v6.9 S1 (Gate B): the thing it is about, when another need may be about it too (an errand and its booking): together they are one. */
+  about?: string;
 }
 export type NeedInput = Omit<Need, 'at'> & { at?: number };
 
@@ -36,7 +38,7 @@ function changed(): void {
   list = Object.freeze([...needs.values()].sort((a, b) => RANK[a.urgency] - RANK[b.urgency] || a.at - b.at));
   for (const f of [...listeners]) { try { f(); } catch { /* one reader never stops the others */ } }
 }
-const same = (a: Need, b: NeedInput) => a.kind === b.kind && a.urgency === b.urgency && a.line === b.line && a.target.space === b.target.space && a.target.view === b.target.view && a.target.id === b.target.id;
+const same = (a: Need, b: NeedInput) => a.kind === b.kind && a.urgency === b.urgency && a.line === b.line && a.target.space === b.target.space && a.target.view === b.target.view && a.target.id === b.target.id && a.about === b.about;
 /** Put one in the list without telling anyone yet; false when it is already there as it is. It keeps when it began. */
 function put(n: NeedInput): boolean {
   const had = needs.get(n.id);
@@ -61,13 +63,6 @@ export function syncNeeds(source: string, now: readonly NeedInput[]): void {
 /** What waits now: "now" before "soon", then the one that has waited longest. The same array until something changes. */
 export const activeNeeds = (): readonly Need[] => list;
 export function subscribeNeeds(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
-
-/** Several reasons of ONE thing in one line: "“Atlas” has a plan ready for your Go and waits for your decision on its checks." */
-export function lineOfNeeds(of: readonly Need[]): string {
-  const [first, ...rest] = of, more = rest.map(n => n.says).filter((s): s is string => !!s && s !== first?.says);
-  if (!first || !more.length) return first?.line ?? '';
-  return `${[first.line.replace(/\.$/, ''), ...more.slice(0, -1)].join(', ')} and ${more[more.length - 1]}.`;
-}
 
 /* A notice about a need carries its id, so a click on it can open the thing itself. A Hub need's id names its job, so the
    click finds it also when the page (and this list) is newer than the notice. */

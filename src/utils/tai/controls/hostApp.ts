@@ -6,7 +6,8 @@
 import { hubCommands } from '../../hubCommands';
 import { deriveJobPhase, ensureJobsLoaded, getJobs, getPresets, isJobPlanning, isJobRunning, jobsReady, subscribeJobs, type HubEngineDeps, type HubJob } from '../../hub';
 import { needsYou } from '../../hubShell';
-import { watchHubNeeds } from '../../hubNeeds';
+import { dismissHubNeed, lookAtHubNeeds, watchHubNeeds } from '../../hubNeeds';
+import { canArchiveJob } from '../../hubMissionControl';
 import { pickCrew, type CrewInputs } from '../../hubBrief';
 import { nativeInvoke } from '../nativeClient';
 import { hubVoice, requestOpenHubJob, setHubHistory, setHubLinkDesk, setHubRowActions, setHubSense, type HubLinkDesk } from './seam';
@@ -26,15 +27,23 @@ import { pokeTaiHub, startTaiHubBridge } from './bridge';
 const phaseOf = (j: HubJob) => deriveJobPhase(j, { running: isJobRunning(j.id), planning: isJobPlanning(j.id) });
 
 export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInputs, 'catalogs' | 'connections'>, showHub: () => void): () => void {
+  const commands = hubCommands(engine);
   const offHost = setTaiHubHost({
-    commands: hubCommands(engine),
+    commands,
     jobs: getJobs,
     subscribe: subscribeJobs,
     crew: () => { const picked = pickCrew({ presets: getPresets().roles, ...crew() }); return { roles: picked.roles, ...(picked.problem ? { problem: picked.problem } : {}) }; },
     view: job => ({ phase: phaseOf(job), needs: needsYou([job], phaseOf).map(n => n.kind) }),
   });
   const offSense = setHubSense(taiHubSense);
+  const rowJob = (id: string) => getJobs().find(j => j.id === id);
   const offRows = setHubRowActions({
+    archives: jobId => { const job = rowJob(jobId); return !!job && canArchiveJob(job); },
+    clear: jobId => {
+      const job = rowJob(jobId); if (!job) return { ok: false, text: 'That job is no longer in the Hub.' };
+      if (canArchiveJob(job) && commands.archive(jobId).ok) { lookAtHubNeeds(); return { ok: true, text: `“${job.name}” is archived. Everything it made is kept, in the Hub’s archive.` }; }
+      return dismissHubNeed(jobId) ? { ok: true, text: `“${job.name}” is off this list. It still waits in the Hub, and comes back here when something about it changes.` } : { ok: false, text: 'That job does not wait for you any more.' };
+    },
     open: jobId => { requestOpenHubJob(jobId); showHub(); },
     stop: jobId => { const job = getJobs().find(j => j.id === jobId); const r = job ? stopHubJob(job) : { ok: false, text: 'That job no longer exists.' }; pokeTaiHub(); return r; },
   });
@@ -48,7 +57,7 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
       return t.length ? t : null;
     },
   });
-  const offDesk = setHubLinkDesk(linkDesk(hubCommands(engine)));
+  const offDesk = setHubLinkDesk(linkDesk(commands));
   const offNeeds = watchHubNeeds();   // v6.8.8.12 s1 (A3): what waits for Ty in the Hub (needsTy.ts)
   // One job, two views: the row on Today, and what TAI does and says between turns. TAI's host lends its voice through
   // the seam; while it has none, the row carries the line.
@@ -64,7 +73,8 @@ export function registerTaiHub(engine: HubEngineDeps, crew: () => Pick<CrewInput
 /** v6.8.8.13 s4 (Gate B2): the Hub on TIA Link. The cards are the ones Mission Control shows (hubReviewCard.ts), an answer is held to the
  *  revision and content he saw, by the Hub's own commands, and what opens is that revision's pinned bytes, never a later file of the same name.
  *  From a phone, a code change is accepted at the Mac (it can go on to a pull request), and so is a rejection (it asks who is to blame).
- *  v6.8.8.14 s3 (A2): what should change may be said from a phone about any result, and one of a result's own files can be read there. */
+ *  v6.8.8.14 s3 (A2): one of a result's own files can be read there. v6.9 S1 (C1; Ty, 12-26): nothing of the Hub's is revised from a phone, whatever
+ *  kind it is, until the Hub's harness is rebuilt after v6.9. */
 const LINK_CARDS = 20;
 /** What waits for him is told first, then what is open for another reason, then what is over. */
 const rank = (c: ReviewCard) => (c.actions.includes('accept') ? 0 : c.actions.length ? 1 : c.settled ? 3 : 2);
@@ -91,6 +101,7 @@ export function linkDesk(commands: Pick<ReturnType<typeof hubCommands>, 'accept'
       if (!job || !card) return { ok: false, code: 'not-found', reason: 'That result is no longer in the Hub.' };
       const stale = cardIsStale(job, a.artifactId, a); if (stale) return { ok: false, code: 'stale', reason: stale };
       if (card.settled) return { ok: false, code: 'already-settled', reason: 'That result is settled already. Nothing was changed.' };
+      if (a.remote && a.action === 'revise') return { ok: false, code: 'mac-only', reason: 'Revising a Hub job stays on your Mac for now.' };
       if (a.remote && a.action === 'reject') return { ok: false, code: 'mac-only', reason: 'A result is rejected at your Mac, where you say why.' };
       if (a.remote && a.action === 'accept' && card.kind === 'code') return { ok: false, code: 'mac-only', reason: 'A code change is accepted at your Mac.' };
       if (a.remote && a.action === 'accept' && card.body.kind === 'answer' && card.body.cut) return { ok: false, code: 'mac-only', reason: 'This answer is longer than your phone shows, so it is accepted at your Mac.' };

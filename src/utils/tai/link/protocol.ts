@@ -23,7 +23,9 @@ export interface Floor { holder: 'mac' | 'phone'; device?: string }
 export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
 export interface LinkBrains { chosen: { id: string; name: string; paid: boolean; settings?: Fields; /** v6.8.8.13 s5: this phone's own choice, for its own messages only */ yours?: boolean }; /** v6.8.8.14 s1: beside a phone's own choice, who answers at the Mac */ mac?: { id: string; name: string; paid: boolean }; /** v6.8.8.13 s5: her card on the Mac has no deep brain to change (Apple alone, a cloud voice), so no phone's choice applies */ fixed?: boolean; /** v6.8.8.14 s2 (B2): where a picture he shows her goes now, in words, and whether it can */ sees?: { to: string; ready: boolean; why?: string; model?: string }; list: Array<{ id: string; name: string; kind?: string; tint?: string; paid?: boolean; /** where a picture would go if this one answered */ sees?: { to: string; ready: boolean; why?: string; model?: string } }> }
 export interface LinkControls { zeroEgress: boolean; switches: Array<{ id: string; label: string; on: boolean; group?: string }> }
-export interface LinkToday { items: Array<{ id: string; kind: string; line: string; at?: number }> }
+/** `kind`: `yours` (his list), `hers`, `suggestion`, `idea`, or a board note's own kind. `counts` (v6.9 S1, Gate B): how many there are of each part, all of
+ *  them, though only the first of each are listed (standing/todayTruth.ts). */
+export interface LinkToday { items: Array<{ id: string; kind: string; line: string; at?: number }>; counts?: import('../standing/todayTruth').TodayCounts }
 
 /** One picture or clip of LocAI's Gallery, small. */
 export interface LinkPicture { id: string; thumb?: string; /** width over height */ ratio?: number; seconds?: number }

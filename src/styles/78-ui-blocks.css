@@ -838,7 +838,7 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
   .tai-activity-split[data-tai-activity-split="beside"] { grid-template-columns: minmax(0, 1fr); }
   .tai-activity-split[data-tai-activity-split="beside"] > .tai-activity-inspector, .tai-activity-split[data-tai-activity-split="beside"] > .tai-activity-rows { grid-column: auto; grid-row: auto; position: static; }
 }
-.tai-today .ui-list-row, [data-tai-today-kept] .ui-list-row { grid-template-columns: minmax(0, 72ch) auto; justify-content: start; }
+.tai-today .ui-list-row:not(.ui-list-row--stacked), [data-tai-today-kept] .ui-list-row { grid-template-columns: minmax(0, 72ch) auto; justify-content: start; }
 /* C2: the attached file's Remove sits on the composer's first line, where its words are */
 .tl-composer[data-composer-attached] textarea { padding-right: 92px; }
 .tl-composer .tl-composer-remove { position: absolute; top: 2px; right: 2px; min-height: 32px; padding: 0 12px; }
@@ -893,7 +893,7 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-today-tile p { margin: 0; text-wrap: pretty; }
 .tai-today-tile-line { font-size: 13px; }
 .tai-today-counts { display: flex; flex-wrap: wrap; gap: 6px; }
-.tai-need .ui-list-title .ui-badge, .tai-jobs .ui-list-title .ui-badge, [data-tai-today-working] .ui-list-title .ui-badge { margin-right: 6px; vertical-align: 1px; }
+.tai-need .ui-list-title .ui-badge, [data-tai-errand] .ui-list-title .ui-badge, .tai-jobs .ui-list-title .ui-badge, [data-tai-today-working] .ui-list-title .ui-badge { margin-right: 6px; vertical-align: 1px; }
 .tai-work-steps { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 0 0; padding: 0; list-style: none; }
 .tai-day { display: flex; flex-direction: column; margin: 0; padding: 0; list-style: none; }
 .tai-day-row { display: grid; grid-template-columns: 64px 14px minmax(0, 1fr); gap: 10px; align-items: start; padding-bottom: 12px; position: relative; }

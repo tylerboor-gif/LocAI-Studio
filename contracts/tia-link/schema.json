@@ -39,7 +39,7 @@
     },
     "need": {
       "type": "object", "required": ["id", "kind", "urgency", "line", "target", "at"],
-      "properties": { "id": { "type": "string", "maxLength": 200 }, "kind": { "type": "string", "maxLength": 40 }, "urgency": { "type": "string", "enum": ["now", "soon"] }, "line": { "$ref": "#/$defs/short" }, "at": { "type": "number" }, "says": { "$ref": "#/$defs/short" }, "old": { "type": "boolean" },
+      "properties": { "id": { "type": "string", "maxLength": 200 }, "kind": { "type": "string", "maxLength": 40 }, "urgency": { "type": "string", "enum": ["now", "soon"] }, "line": { "$ref": "#/$defs/short" }, "at": { "type": "number" }, "says": { "$ref": "#/$defs/short" }, "old": { "type": "boolean" }, "about": { "type": "string", "maxLength": 200 },
         "target": { "type": "object", "required": ["space", "view", "id"], "properties": { "space": { "$ref": "#/$defs/short" }, "view": { "$ref": "#/$defs/short" }, "id": { "$ref": "#/$defs/short" } } } }
     },
     "approval": {
@@ -74,7 +74,7 @@
       "floor": { "$ref": "#/$defs/floor" },
       "approval.asked": { "$ref": "#/$defs/approval" },
       "approval.settled": { "type": "object", "required": ["requestId", "outcome"], "properties": { "requestId": { "$ref": "#/$defs/id" }, "outcome": { "$ref": "#/$defs/outcome" }, "by": { "$ref": "#/$defs/short" } } },
-      "today": { "type": "object", "additionalProperties": true, "required": ["items"], "properties": { "items": { "type": "array", "maxItems": 60, "items": { "type": "object", "additionalProperties": true, "required": ["id", "kind", "line"], "properties": { "id": { "type": "string", "maxLength": 200 }, "kind": { "$ref": "#/$defs/short" }, "line": { "$ref": "#/$defs/short" } } } } } },
+      "today": { "type": "object", "additionalProperties": true, "required": ["items"], "properties": { "counts": { "type": "object", "required": ["decisions", "yours", "suggestions", "ideas", "away"], "properties": { "decisions": { "type": "number" }, "yours": { "type": "number" }, "suggestions": { "type": "number" }, "ideas": { "type": "number" }, "away": { "type": "number" } } }, "items": { "type": "array", "maxItems": 60, "items": { "type": "object", "additionalProperties": true, "required": ["id", "kind", "line"], "properties": { "id": { "type": "string", "maxLength": 200 }, "kind": { "$ref": "#/$defs/short" }, "line": { "$ref": "#/$defs/short" } } } } } },
       "errand": { "type": "object", "required": ["errands"], "properties": { "errands": { "type": "array", "maxItems": 60, "items": { "type": "object", "additionalProperties": true, "required": ["id", "line"], "properties": { "id": { "type": "string", "maxLength": 200 }, "line": { "$ref": "#/$defs/short" }, "state": { "$ref": "#/$defs/short" } } } } } },
       "memory": { "type": "object", "required": ["count"], "properties": { "count": { "type": "integer", "minimum": 0 }, "changedAt": { "type": ["number", "null"] } } },
       "sleep": { "type": "object", "additionalProperties": true, "required": ["at"], "properties": { "at": { "type": ["number", "null"] }, "changes": { "type": "array", "maxItems": 60, "items": { "type": "object", "additionalProperties": true } } } },

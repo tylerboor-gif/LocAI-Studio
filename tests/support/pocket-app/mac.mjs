@@ -192,13 +192,7 @@ async function reviewPass(b) {
   });
   await step('revise', async () => {
     await toList(); await openCard('The trip plan'); await look(p, 'review-document'); await large(p, 'review-document');
-    await p.click({ name: '^Revise$' }); await p.until('the box', () => !!document.querySelector('.revise textarea'));
-    const empty = await verbs(), n = win.verdicts.length;
-    await p.eval(() => document.querySelector('.revise').requestSubmit()); await p.type('   '); const blank = await verbs(); await p.eval(() => document.querySelector('.revise').requestSubmit()); await pause(150);
-    const unsent = win.verdicts.length - n;
-    await p.type('Add the Sunday train.  '); await look(p, 'review-revise');
-    await p.click({ name: '^Send it back$' }); await p.sees('It goes back with your words');
-    return { empty, blank, unsent, sent: win.verdicts.slice(n) };
+    return { verbs: await verbs(), words: await text(p), revise: await p.count({ name: '^(Revise|Send it back)' }), boxes: await p.count({ css: '[data-view=review] textarea' }), sent: win.verdicts.filter(v => v.action !== 'accept').length };
   });
   await step('documentFiles', async () => {
     const open = async (name, ready) => { await p.click({ css: '.row', name: `^${name}` }); await p.screen('reader'); await p.until(name, ready); };
@@ -346,7 +340,7 @@ async function noticesPass(b) {
     // The app tidies once, a moment after the line is there: when the Mac's picture has come. The notices are put up after that, or the settled one could be gone before it is counted (run 51843464791).
     await p.until('the app has tidied once', () => window.__sent.length > 0, [], 9000);
     await p.eval(() => new Promise(r => { const w = navigator.serviceWorker, on = e => { if (e.data?.tia === 'build') { w.removeEventListener('message', on); setTimeout(r, 200); } }; w.addEventListener('message', on); w.controller.postMessage({ tia: 'build?' }); }));
-    const waiting = ['card-tap', 'hub:j1:finished'], all = [...waiting, 'hub:gone:finished'];
+    const waiting = ['card-tap', 'hub:j1:result'], all = [...waiting, 'hub:gone:finished'];
     const shown = () => p.eval(async () => (await (await navigator.serviceWorker.ready).getNotifications()).map(n => n.data.id).sort());
     await p.eval(async ids => { const r = await navigator.serviceWorker.ready; for (const id of ids) await r.showNotification('TIA', { tag: id, data: { id } }); }, all);
     const before = await shown();
@@ -357,7 +351,7 @@ async function noticesPass(b) {
   });
   await step('tapReview', async () => {
     const win = await openWindow(rig, { composer: K.contract, review: { cards: CARDS(), html: PAGE, files: {} } }); windows.push(win);
-    await tapped('hub:j1:finished'); try { await p.screen('review', 6000); } catch (e) { throw new Error(`${e.message.slice(0, 80)} · what the app did instead: ${JSON.stringify(await sawOnTap())}`); } await p.sees('Try it here');
+    await tapped('hub:j1:result'); try { await p.screen('review', 6000); } catch (e) { throw new Error(`${e.message.slice(0, 80)} · what the app did instead: ${JSON.stringify(await sawOnTap())}`); } await p.sees('Try it here');
     return { title: await p.text('h1') };
   });
   await step('tapSettled', async () => {
