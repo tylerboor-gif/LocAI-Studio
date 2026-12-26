@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>TIA phone intro takes</title>
+<meta name="claude:search" content="Playable takes on the opening animation of a phone app for TIA, a personal AI assistant drawn as a glowing neural planet. The main one starts at a black hole, runs through her visual states and ends on her home screen. Watch it on an iPhone-sized screen with piano and her voice; the app design it lands on can be tapped. Earlier versions are there to compare. Also known as an app intro, launch animation or splash screen prototype.">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<style>
+:root{color-scheme:dark;--ground:#05070f;--g-ink:#eef1fa;--g-soft:#a9b3cf;--g-line:rgba(180,196,240,.16);--ui:-apple-system,BlinkMacSystemFont,"SF Pro Text",Inter,system-ui,sans-serif;--her:ui-serif,"New York",Georgia,"Times New Roman",serif}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--ground);color:var(--g-ink);font:16px/1.5 var(--ui);overflow:hidden;-webkit-font-smoothing:antialiased}
+button,input{font:inherit;color:inherit}button{cursor:pointer;-webkit-tap-highlight-color:transparent;touch-action:manipulation}
+:focus-visible{outline:2px solid #9dbdff;outline-offset:3px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+<link rel="stylesheet" href="../prototype/style.css">
+<link rel="stylesheet" href="takes.css">
+</head>
+<body>
+<main id="stage">
+  <div id="bay"><div id="phone" data-sky="night" data-view="now">
+    <div id="cam" aria-hidden="true"></div>
+    <canvas id="tia" aria-hidden="true"></canvas>
+    <div id="views"></div>
+    <canvas id="goo" aria-hidden="true"></canvas>
+    <div id="skin"></div>
+    <canvas id="film" aria-hidden="true" hidden></canvas><p id="fcap" aria-live="polite"></p><p id="state" aria-hidden="true"></p><svg id="bars" viewBox="0 0 28 22" aria-hidden="true"><rect x="2.0" y="16.0" width="4.4" height="4.0" rx="2.2"/><rect x="8.6" y="11.6" width="4.4" height="8.4" rx="2.2"/><rect x="15.2" y="7.2" width="4.4" height="12.8" rx="2.2"/><rect x="21.8" y="2.8" width="4.4" height="17.2" rx="2.2"/></svg>
+    <div id="face" aria-hidden="true"><svg viewBox="0 0 64 64"><path d="M6 20V12a6 6 0 0 1 6-6h8M44 6h8a6 6 0 0 1 6 6v8M58 44v8a6 6 0 0 1-6 6h-8M20 58h-8a6 6 0 0 1-6-6v-8M22 24v5M42 24v5M33 23v11h-3M22 42c6 5 14 5 20 0"/></svg><span>Face ID</span></div>
+    <div id="status" aria-hidden="true"><b>1:20</b><i id="isle"></i><span><svg viewBox="0 0 18 12"><path d="M1 11V8M6 11V6M11 11V3.500M16 11V1"/></svg><svg class="bat" viewBox="0 0 26 12"><rect x=".5" y=".5" width="22" height="11" rx="3.500"/><rect x="2" y="2" width="16" height="8" rx="2"/><path d="M24.500 4v4"/></svg></span></div>
+    <div id="homebar" aria-hidden="true"></div>
+  </div>
+  <div id="watch" hidden><div class="case"><i class="crown"></i><i class="sidebtn"></i><div class="glass"><canvas id="tiny" aria-hidden="true"></canvas><div id="wrist"></div></div></div><div id="moves" role="group" aria-label="Wrist gestures"></div></div></div>
+  <section id="panel" class="open" aria-label="The takes">
+    <h1>First Light, combined</h1>
+    <p>Play it on the phone. About twelve seconds in, she’s on her live screen and you can tap around. Tap the phone while it plays to skip ahead.</p>
+    <div id="takes"></div>
+    <fieldset id="mac"><legend>Your Mac</legend><label><input type="radio" name="mac" id="mac-quick" value="quick" checked><span>Answers</span></label><label><input type="radio" name="mac" id="mac-slow" value="slow"><span>Slow</span></label><label><input type="radio" name="mac" id="mac-none" value="none"><span>Can’t be reached</span></label></fieldset>
+    <details><summary>The three it came from</summary><div id="first3"></div></details>
+    <div class="more"><button id="old" type="button">Play the old one</button><label><input type="checkbox" id="sound" checked>Sound</label></div>
+    <small>Piano: Salamander Grand Piano V3 by Alexander Holm, CC BY 3.0. Her voice is the recording in Rev 8. The parking and the meeting are made up.</small>
+  </section>
+  <aside id="guide" hidden aria-label="Guide to the design">
+    <header><h1>TIA for iPhone</h1><p>A working design, not the real app. Tap anything on the phone, or play a moment below. Models, controls and prices are LocAI’s own. The people, files and jobs are made up, and nothing here calls a provider.</p></header>
+    <div id="moments" role="group" aria-label="Moments to play"></div>
+    <section id="now-playing" aria-live="polite"><h2 id="m-title"></h2><p id="m-why"></p><div id="extras" hidden></div></section>
+    <section id="lanes" aria-label="Where this is happening"></section>
+    <p id="feel"></p>
+    <div id="looks"><label><input type="checkbox" id="daybox"><span class="sw"></span>Daylight look</label><label><input type="checkbox" id="soundbox" checked><span class="sw"></span>Bloops</label><label><input type="checkbox" id="calmbox"><span class="sw"></span>Calm</label><label><input type="checkbox" id="quickbox" checked><span class="sw"></span>Quick seats</label></div>
+  </aside>
+</main>
+<button id="again" type="button" aria-controls="panel">Takes</button>
+<button id="guidebtn" hidden aria-expanded="false" aria-controls="guide">Guide</button>
+<script src="../prototype/data.js"></script>
+<script src="../prototype/data2.js"></script>
+<script src="../prototype/samples.js"></script>
+<script src="tia.js"></script>
+<script src="../prototype/goo.js"></script>
+<script src="../prototype/art.js"></script>
+<script src="../prototype/rim.js"></script>
+<script src="../prototype/studio.js"></script>
+<script src="../prototype/more.js"></script>
+<script src="../prototype/gallery.js"></script>
+<script src="../prototype/film.js"></script>
+<script src="../prototype/third.js"></script>
+<script src="../prototype/app.js"></script>
+<script src="sound.js"></script>
+<script src="takes.js"></script>
+</body>
+</html>
