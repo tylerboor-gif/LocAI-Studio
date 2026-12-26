@@ -44,10 +44,12 @@ export function smartCloseUnfinished(v: unknown): boolean | null {
 export const FIRST_BREAK_MIN_CHARS = 24;
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
 import type { TaiInterruptionMark, TaiVoiceTiming, TaiVoiceUnsure } from './sessionProtocol';
-import { quietEndLine, replyTurnIdOf, voiceSilenceOf } from './sessionProtocol';
+import { ON_HIS_PHONE, SPEECH_EVENTS_LOST, quietEndLine, replyTurnIdOf, voiceSilenceOf } from './sessionProtocol';
+export { ON_HIS_PHONE };
 import { voiceExitLine, voiceExitOf } from './voiceStartFailure';   // v6.8.8.9 s5 (0.1)
 import { lookState } from './senses/look';
 import { replaySilent, REPLAY_SILENT } from './telemetry/replayGate';
+import { answeredOnPhone } from './origin/turnOrigin';
 import { micStartFields, noteMicCapture, noteMicFallback, noteMicStreaming, type MicCapture } from './micPrefs';
 import { attachScribeTransport, noteScribeEvent } from './scribe/scribeSession';
 import { loadTtsPrefs, noteTtsFallback, voiceMenu, appleRateFor, isGeneratedVoice, isPocketVoice, engineOfVoice, usableVoiceId } from './ttsPrefs';
@@ -420,7 +422,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
   /** v6.8.8.9 s6 (0.4): her one line when her voice is back after a sentence of his was lost with LocAI Voice. */
   const VOICE_LOST_TURN_LINE = 'Sorry, I lost what you just said. Please say it again.';
   const shownOnly = () => opts.textOnly === true || replaySilent(), shownWhy = () => (opts.textOnly ? HOME_TEXT_ONLY : REPLAY_SILENT);
-  const textOnly = () => shownOnly() || voiceDown;
+  const textOnly = (j?: Reply) => shownOnly() || voiceDown || answeredOnPhone(j?.turnId);
   type Reply = { id: string; abort: AbortController; context: TaiAdapterConnectContext; heard: string; heardMs: number; started: boolean; sequence: number; error?: unknown;
     /** v6.8.6.1 Gate F: the reply's sentences in order (for the one-sentence lookahead of a Qwen3-TTS voice). */
     texts?: string[]; prefetched?: Set<number>; basis?: 'proportional-estimate' | 'synthesizer-reported-range';
@@ -731,7 +733,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
   /** v6.8.8.9 s3 (0.2): a sentence of a silent conversation replay is shown, not spoken; the reply ends as text only with
    *  reason REPLAY_SILENT (finishReply), and LocAI Voice is told the reply ended, as for a reply that is only an address. */
   async function silentSentence(j: Reply, final: boolean) {
-    j.held ??= voiceDown ? VOICE_LOST : shownWhy(); j.heldSentences = (j.heldSentences ?? 0) + 1;
+    j.held ??= answeredOnPhone(j.turnId) ? ON_HIS_PHONE : voiceDown ? VOICE_LOST : shownWhy(); j.heldSentences = (j.heldSentences ?? 0) + 1;
     if (voiceDown && j.started) j.voiceLost = true;
     if (final && !helperSkipped && !voiceDown) await command({ cmd: 'replyEnd', replyId: j.id }).catch(() => undefined);
   }
@@ -743,7 +745,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
   async function speakSegment(j: Reply, text: string, final = false) {
     if (!current(j)) return;
     stamp(j, 'firstSentenceWholeMs');   // s8 (0.6): kept once (noteVoiceStart keeps a fact's first value)
-    if (textOnly()) { await silentSentence(j, final); return; }   // 0.2; s5 0.1c: LocAI Voice is down
+    if (textOnly(j)) { await silentSentence(j, final); return; }   // 0.2; s5 0.1c: LocAI Voice is down
     if (j.ack) { await answerSoundDue(j); if (!current(j)) return; }
     // v6.8.7.3 D5: TAI never speaks a web address. LocAI Voice gets the cleaned words; what was heard maps back to the
     // sentence as written, so the transcript and "what you heard" keep the model's text. A sentence with nothing left to
@@ -943,7 +945,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
     // Checkpoint A (C7): one acknowledgment per owner turn. A reply restarted for the same turn (a revised sentence) says none.
     // The line is chosen from what the turn is doing, so the turn gets a moment (ACK_SETTLE_MS) to say so before any line.
     // v6.8.8.4 A3: no acknowledgment before the decision on a turn LocAI Voice did not settle (it may not be finished).
-    if (!ackSaid.has(turnId) && facts.turnSettled !== false && !shownOnly() /* 0.2: a silent replay says no line */) j.ack = scheduleAcknowledgment({ turnId, endedAt: Math.max(j.endedAt ?? now(), now() - ACK_DEADLINE_MS + ACK_SETTLE_MS), ready: line => ackBank.ready(line), speak: choice => playAck(j, turnId, choice),
+    if (!ackSaid.has(turnId) && facts.turnSettled !== false && !shownOnly() /* 0.2: a silent replay says no line */ && !answeredOnPhone(turnId)) j.ack = scheduleAcknowledgment({ turnId, endedAt: Math.max(j.endedAt ?? now(), now() - ACK_DEADLINE_MS + ACK_SETTLE_MS), ready: line => ackBank.ready(line), speak: choice => playAck(j, turnId, choice),
       clock: { now, set: (fn, ms) => setTimeout(fn, ms), clear: id => clearTimeout(id as ReturnType<typeof setTimeout>) } });
     j.abort.signal.addEventListener('abort', () => j.ack?.cancel(), { once: true });   // Stop, talking over, a newer turn
     emit({ type: 'response.started', at: now(), responseId: j.id, source: responder.source, model: responder.model, ...(opts.mode === 'apple-intelligence' || opts.mode === 'qwen-apple' || opts.mode === 'macgpt' ? { speechSource: 'apple-native' as const } : {}) });
@@ -999,7 +1001,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
           finishReply(j);
           return;
         }
-        if (textOnly()) { activeUtterance = null; await silentSentence(j, true); finishReply(j); return; }   // 0.2; s5 0.1c
+        if (textOnly(j)) { activeUtterance = null; await silentSentence(j, true); finishReply(j); return; }   // 0.2; s5 0.1c
         await answerSoundDue(j); if (!current(j)) return;   // v6.8.7.4 D1.2
         markTurn(j.turnId, 'voiceRequest');
         await command({ cmd: 'speak', utteranceId: j.id, text: j.spoken.text, replyId: j.id, final: true, ...voiceFields(false) });
@@ -1733,7 +1735,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
     if (!launched.ok) throw new Error(String(launched.body.error ?? `Speech helper could not start (HTTP ${launched.status})`));
     stream = new AbortController();
     const s = stream;
-    void bridge.events(e => { if (stream === s && !s.signal.aborted) onHelper(e); }, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true }); });
+    void bridge.events(e => { if (stream === s && !s.signal.aborted) onHelper(e); }, s.signal).catch((err) => { if (!s.signal.aborted) emit({ type: 'error', at: now(), reason: `Speech events lost: ${String(err?.message ?? err)}`, retryable: true, code: SPEECH_EVENTS_LOST }); });
     /* v6.8.8.9 s4 (0.2). Cause (Ty's replay of 12-14: "Speech helper did not answer (ready) within 8 s" on its second
        conversation; under memory pressure one start took 15.3 s, others 2.3 to 3.2 s): a start that misses "ready" is asked
        once more (hello again, the same bound) before it fails, and the failure says her voice was slow to start. */

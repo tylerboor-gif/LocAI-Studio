@@ -22,7 +22,10 @@
  *
  * v6.8.8.13 session 4: this listener also carries TIA Link (`GET /link/v1`, tia-link.mjs), the one live line. Zero-egress is the Mac's own
  * switch, so it shuts this whole listener's door too: asked at every request, every opening and every message. A phone's paid calls have a
- * daily limit of their own (link-rules.mjs), kept here. A phone's message goes to her wherever she is: over the link to the window
+ * daily limit of their own (link-rules.mjs), kept here.
+ *
+ * v6.8.8.14 session 1: `/remote/` is TIA's Home Screen app (src/pocket/, packed by pocket-assets.mjs). The page that was there stays at
+ * `/remote/legacy`: the Ask TAI shortcut is paired there, and the app sends the links in its answers on to it. Every /remote/api route is as it was. A phone's message goes to her wherever she is: over the link to the window
  * or to TIA Home, and only when neither is on the link into the older queue that a window polls.
  */
 import { createServer } from 'node:http';
@@ -31,15 +34,19 @@ import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from '
 import { join } from 'node:path';
 import { REMOTE_PAGE } from './remote-page.mjs';
 import { zeroEgressLine } from '../zero-egress.mjs';
-import { homeKey, pairingSeal, pairingWords, publicKeyOf } from './link-identity.mjs';
+import { homeKey, pairingSeal, pairingWords, publicKeyOf, signedBy } from './link-identity.mjs';
 import { PHONE_HOLD_USD, approvalTier, createPhoneSpend } from './link-rules.mjs';
 import { refuseUpgrade } from './ws-frame.mjs';
-import { LINK } from './tia-link-protocol.mjs';
+import { LINK, requestText } from './tia-link-protocol.mjs';
 import { TICKET_PATH } from './link-tickets.mjs';
+import { LOOK_MAX_BYTES, LOOK_PATH } from './link-look.mjs';
+import { POCKET_FILES, createPocket } from './pocket-assets.mjs';
+import { createPushSender, subscriptionOf, validVapidSubject, vapidSubjectOf } from './link-push.mjs';
 
 export const REMOTE_PORT = 8891;
 export const REMOTE_ROUTES = Object.freeze([
-  'GET /remote', 'GET /remote/',
+  // v6.8.8.14 s1: the Home Screen app's own files, each by name, and the older page.
+  ...Object.keys(POCKET_FILES).map((path) => `GET ${path}`), 'GET /remote/legacy',
   'POST /remote/api/pair', 'GET /remote/api/state', 'POST /remote/api/say', 'GET /remote/api/turn',
   'GET /remote/api/approvals', 'POST /remote/api/approve', 'GET /remote/api/activity', 'GET /remote/api/capabilities',
   'POST /remote/api/stop', 'GET /remote/api/devices', 'POST /remote/api/devices/revoke', 'POST /remote/api/kill',
@@ -49,9 +56,14 @@ export const REMOTE_ROUTES = Object.freeze([
   'POST /remote/api/trigger', 'GET /remote/api/notices',
   // v6.8.8.13 s4: TIA Link. The line itself proves its device by signature; pairing and its answer need his login and a code or an
   // unguessable id; a ticket is one file or one finished page for one device, for two minutes.
-  'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>',
+  'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>', 'POST /link/v1/look/<id>',
+  // v6.8.8.14 s3 (Gate B): notices. Each request is signed by the paired phone's own key.
+  'GET /link/v1/push/key', 'POST /link/v1/push/subscribe', 'POST /link/v1/push/unsubscribe', 'POST /link/v1/push/test',
 ]);
-const NO_DEVICE_ROUTES = new Set(['GET /remote', 'GET /remote/', 'POST /remote/api/pair', 'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>']);
+const SIGNED_ROUTES = new Set(['GET /link/v1/push/key', 'POST /link/v1/push/subscribe', 'POST /link/v1/push/unsubscribe', 'POST /link/v1/push/test']), SIGNED_FOR_MS = 5 * 60_000;
+/** He asks for a test notice and puts the phone away: it is sent this much later. */
+export const TEST_NOTICE_MS = 8000;
+const NO_DEVICE_ROUTES = new Set([...Object.keys(POCKET_FILES).map((path) => `GET ${path}`), 'GET /remote/legacy', 'POST /remote/api/pair', 'GET /link/v1', 'POST /link/v1/pair', 'GET /link/v1/pair', 'GET /link/v1/file/<ticket>', 'GET /link/v1/run/<ticket>', 'POST /link/v1/look/<id>']);
 const PAIR_TTL_MS = 5 * 60_000, TURN_TTL_MS = 10 * 60_000, APPROVAL_TTL_MS = 5 * 60_000, RELAY_FRESH_MS = 45_000;
 const MAX_BODY = 16 * 1024, MAX_TEXT = 4000, MAX_DEVICES = 8, ASK_WAIT_MS = 25_000, ASK_REPLY_CHARS = 420, NONCE_TTL_MS = 10 * 60_000;
 const sha = (s) => createHash('sha256').update(String(s)).digest('hex');
@@ -63,10 +75,13 @@ const sameText = (a, b) => a.length === b.length && timingSafeEqual(Buffer.from(
 const MAC_ONLY = new Set(['send', 'delete', 'spend']);
 const LOGIN = /^[^\s@]{1,64}@[^\s@]{1,190}$/;
 
-export const remoteDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'remote');
-const DEFAULT_STATE = Object.freeze({ schema: 'locai-remote/1', enabled: false, ownerLogin: null, lookSenses: false, devices: [], killedAt: null, changedAt: null });
+/** The app could not be packed (the log says why): said plainly, with the page that needs no packing. */
+const NO_APP_PAGE = '<!doctype html><html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>TIA</title><body style="font:18px/1.5 -apple-system,system-ui,sans-serif;margin:3rem 1.5rem"><h1>TIA’s app did not start</h1><p>Your Mac could not pack it. Restart LocAI there, and look at the lines marked [remote] in its window.</p><p><a href="/remote/legacy">Open the older page</a></p></body></html>';
 
-export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {}, triggers = null, link = null, egress = () => null }) {
+export const remoteDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'remote');
+const DEFAULT_STATE = Object.freeze({ schema: 'locai-remote/1', enabled: false, ownerLogin: null, publicHost: null, lookSenses: false, devices: [], killedAt: null, changedAt: null });
+
+export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_PORT, activity = () => [], log = () => {}, triggers = null, link = null, egress = () => null, /** what he set as this Mac's contact for notices (LOCAI_VAPID_SUBJECT), read when one goes */ vapidSubject = () => process.env.LOCAI_VAPID_SUBJECT, /** tests: the push service, and how long a test notice waits */ pushFetch, testNoticeMs = TEST_NOTICE_MS, pocket = createPocket({ selfRoot: join(import.meta.dirname, '..', '..'), log }) }) {
   const file = join(dir, 'state.json');
   let state = load();
   let pairing = null;                           // { codeHash, expiresAt, tries }
@@ -90,7 +105,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     catch { return { ...DEFAULT_STATE, devices: [], loadError: 'The remote access file could not be read, so remote access stays off.' }; }
   }
   function save() { mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify({ ...state, loadError: undefined }, null, 2), { mode: 0o600 }); renameSync(tmp, file); }
-  const publicDevice = (d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeenAt: d.lastSeenAt ?? null, revokedAt: d.revokedAt ?? null, ...(d.publicKey ? { keyed: true } : {}) });
+  const publicDevice = (d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeenAt: d.lastSeenAt ?? null, revokedAt: d.revokedAt ?? null, ...(d.publicKey ? { keyed: true } : {}), ...(d.push && !d.revokedAt ? { notices: true } : {}) });
   /** She can take a phone's message: a window or TIA Home on the link, or a window that polls as before. */
   const relayOnline = () => !!link?.mindReady() || now() - relaySeenAt < RELAY_FRESH_MS;
   /* A3.4: what phones' own paid calls cost today, beside the devices they came from. */
@@ -100,6 +115,47 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   const picks = new Map();
   /** The one that answers this phone's messages now, or null (link-rules.mjs `pickApplies`). */
   const pickFor = (d) => { const p = picks.get(d.id); return p && link?.pickCounts(p) ? p : null; };
+  /* v6.8.8.14 s3 (Gate B): each phone's address for notices is kept with that phone (state.json), and goes with it. */
+  /** v6.8.8.14 Z.1: this Mac's name on his tailnet, as his own phone asked for it. A push service is told it as the contact for notices (link-push.mjs). */
+  function noteHost(req) {
+    const at = validVapidSubject(`https://${String(req.headers.host ?? '')}`), host = at?.slice('https://'.length) ?? null; if (!host || host === state.publicHost) return;
+    state.publicHost = host; try { save(); } catch (e) { log(`[remote] this Mac's address could not be written down: ${e.message}`); }
+  }
+  const pusher = createPushSender({ dir, now, log, subject: () => vapidSubjectOf({ set: vapidSubject(), host: state.publicHost, ownerLogin: state.ownerLogin }), ...(pushFetch ? { fetchImpl: pushFetch } : {}), blocked: () => { const why = egress(); return why ? zeroEgressLine(why) : !state.enabled || state.loadError ? 'Remote access is off.' : null; } });
+  const lastNotice = new Map(), testTimers = new Set(), usedSignatures = new Map();   // phone → { at, ok, reason? }
+  const phonesWithNotices = () => state.devices.filter((x) => !x.revokedAt && x.publicKey && x.push);
+  async function sendNotice(id, what) {
+    const dev = state.devices.find((x) => x.id === id && !x.revokedAt), to = dev?.push; if (!to) return { ok: false, code: 'off', reason: 'Notices are off for that phone.' };
+    const r = await pusher.send(to, what);
+    lastNotice.set(id, { at: now(), ok: r.ok, kind: what.kind, ...(r.ok ? {} : { reason: r.reason }) }); audit('notice', { device: id, reason: r.ok ? what.kind : r.code });
+    if (r.code === 'gone' && dev.push === to) { delete dev.push; save(); }   // the push service let that address go: it is not asked again
+    return r;
+  }
+  /** Who signed this request, or why nobody did. A signature is good once, for five minutes, for exactly this route and body. */
+  function signer(req, route, raw) {
+    const id = clean(req.headers['x-tia-device'], 60), at = Number(req.headers['x-tia-at']), signature = String(req.headers['x-tia-signature'] ?? ''), dev = state.devices.find((x) => x.id === id && !x.revokedAt && x.publicKey);
+    for (const [k, t] of usedSignatures) if (now() - t > 2 * SIGNED_FOR_MS) usedSignatures.delete(k);
+    const asked = requestText(id, at, route, sha(raw)), once = Buffer.from(signature, 'base64url').subarray(0, 32).toString('hex');   // by its first half: the same signature can be written with two second halves
+    if (!dev || !Number.isInteger(at) || Math.abs(now() - at) > SIGNED_FOR_MS || usedSignatures.has(once) || !signedBy(dev.publicKey, asked, signature)) return null;
+    usedSignatures.set(once, now()); return dev;
+  }
+  async function noticeRoute(req, route, raw, body, send) {
+    if (limited(`push:${addressOf(req)}`, 40)) return send(429, { error: 'Too many requests; wait a minute.', reason: 'rate' });
+    const dev = signer(req, route, raw);
+    if (!dev) { audit('refused', { route, reason: 'signature' }); return send(401, { error: 'This phone could not prove that it is paired with your Mac.', reason: 'device' }); }
+    let key; try { key = pusher.publicKey(); } catch (e) { return send(503, { error: String(e?.message ?? e), reason: 'key' }); }
+    const view = () => ({ key, on: !!dev.push, ...(dev.push ? { endpoint: sha(dev.push.endpoint).slice(0, 16) } : {}), last: lastNotice.get(dev.id) ?? null });
+    if (route === 'GET /link/v1/push/key') return send(200, view());
+    if (route === 'POST /link/v1/push/subscribe') {
+      const to = subscriptionOf(body.subscription); if (!to) return send(422, { error: 'That is not the address of a push service LocAI knows.', reason: 'address' });
+      dev.push = { ...to, at: now() }; save(); audit('notices-on', { device: dev.id }); return send(200, view());
+    }
+    if (route === 'POST /link/v1/push/unsubscribe') { delete dev.push; save(); audit('notices-off', { device: dev.id }); return send(200, view()); }
+    if (!dev.push) return send(409, { error: 'Turn notices on first.', reason: 'off' });
+    if (limited(`push-test:${dev.id}`, 5)) return send(429, { error: 'Five test notices a minute are enough. Wait a moment.', reason: 'rate' });
+    const t = setTimeout(() => { testTimers.delete(t); void sendNotice(dev.id, { id: 'mac-test', kind: 'check' }); }, testNoticeMs); testTimers.add(t); t.unref?.();
+    return send(202, { ok: true, inMs: testNoticeMs });
+  }
   const waitingPairs = new Map();               // A3.2: id → { id, name, commit, code, homeNonce, expiresAt, publicKey?, words? }: once it has words they wait for his yes at the Mac
   const pairOutcomes = new Map();               // id → 'paired' | 'refused' (what the phone is told when it asks)
 
@@ -122,7 +178,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     state = { ...state, enabled: !!on, ...(on ? { killedAt: null } : why === 'kill' ? { killedAt: now() } : {}), changedAt: now() };
     if (!on) { cancelDeviceWork(null, 'Remote access was turned off.'); pairing = null; picks.clear(); waitingPairs.clear(); for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
     if (on) save(); else { try { save(); } catch (e) { log(`[remote] turned off, but that could not be written down: ${e.message}`); } }   // off is off, a full disk or not
-    audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener();
+    audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener(); if (on) link?.remoteOpened?.();
   }
 
   /* ── remote request authorization ── */
@@ -143,7 +199,8 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     if (!state.ownerLogin || !login || login !== state.ownerLogin) return no(403, 'identity', 'Only the owner’s tailnet identity can use Remote TIA.');
     if (h['tailscale-funnel-request'] !== undefined) return no(403, 'funnel', 'Public (Funnel) requests are refused.');
     if (h.origin !== undefined) { let o; try { o = new URL(String(h.origin)); } catch { return no(403, 'origin', 'Malformed Origin.'); } if (o.host.toLowerCase() !== String(h.host ?? '').toLowerCase()) return no(403, 'origin', 'Cross-site request refused.'); }
-    if (NO_DEVICE_ROUTES.has(route)) return { ok: true, device: null };
+    noteHost(req);
+    if (NO_DEVICE_ROUTES.has(route) || SIGNED_ROUTES.has(route)) return { ok: true, device: null };   // a signed one is judged with its body (`signer`)
     const m = /^Bearer ([A-Za-z0-9_-]{43})$/.exec(String(h.authorization ?? ''));
     if (!m) return no(401, 'device', 'This device is not paired.');
     const hash = sha(m[1]), d = state.devices.find((x) => sameHash(x.tokenHash, hash));
@@ -158,7 +215,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   function readBody(req) {
     return new Promise((resolve) => { let size = 0, over = false; const chunks = [];
       req.on('data', (c) => { size += c.length; if (size > MAX_BODY) { over = true; return; } chunks.push(c); });
-      req.on('end', () => { if (over) return resolve({ error: 'too-large' }); try { resolve({ body: JSON.parse(Buffer.concat(chunks).toString('utf8') || '{}') }); } catch { resolve({ error: 'invalid-json' }); } });
+      req.on('end', () => { if (over) return resolve({ error: 'too-large' }); try { const raw = Buffer.concat(chunks).toString('utf8'); resolve({ raw, body: JSON.parse(raw || '{}') }); } catch { resolve({ error: 'invalid-json' }); } });
       req.on('error', () => resolve({ error: 'read-failed' })); });
   }
   const SECURITY_HEADERS = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Referrer-Policy': 'no-referrer', 'X-Frame-Options': 'DENY' };
@@ -171,23 +228,35 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       res.end(type === 'application/json' ? JSON.stringify(body) : body);
     };
     let url; try { url = new URL(req.url || '/', 'http://remote.invalid'); } catch { return send(400, { error: 'Bad request.' }); }
-    const path = url.pathname.replace(/\/{2,}/g, '/'), ticket = TICKET_PATH.exec(path), route = `${req.method} ${ticket ? `/link/v1/${ticket[1]}/<ticket>` : path}`;
+    const path = url.pathname.replace(/\/{2,}/g, '/'), ticket = TICKET_PATH.exec(path), route = `${req.method} ${ticket ? `/link/v1/${ticket[1]}/<ticket>` : LOOK_PATH.test(path) ? '/link/v1/look/<id>' : path}`;
     if (url.pathname !== path || path.includes('..') || path.includes('%')) { audit('refused', { route: 'malformed', reason: 'path' }); return send(404, { error: 'Not part of Remote TIA.' }); }
     const gate = authorize(req, route);
     if (!gate.ok) { audit('refused', { route: REMOTE_ROUTES.includes(route) ? route : 'other', reason: gate.reason }); return send(gate.code, { error: gate.error, reason: gate.reason }); }
     const d = gate.device;
+    if (Object.hasOwn(POCKET_FILES, path)) {
+      let f; try { f = await pocket.file(path, { host: String(req.headers.host ?? ''), accepts: String(req.headers['accept-encoding'] ?? ''), has: String(req.headers['if-none-match'] ?? '') }); }
+      catch { return send(503, POCKET_FILES[path] === 'page' ? NO_APP_PAGE : { error: 'TIA’s app could not be packed on your Mac.' }, POCKET_FILES[path] === 'page' ? 'text/html; charset=utf-8' : 'application/json'); }
+      if (egress()) return send(503, { error: zeroEgressLine(egress()), reason: 'zero-egress' });   // looked at once more as it leaves, like every answer here
+      res.writeHead(f.unchanged ? 304 : 200, { ...SECURITY_HEADERS, ...f.headers }); res.end(f.body); return;
+    }
     if (ticket) { if (!link || limited(`ticket:${addressOf(req)}`, 240)) return send(link ? 429 : 404, { error: 'That link has ended. Open it again from TIA.' }); return link.serveTicket(req, res, path, addressOf(req)); }
-    let body = {};
-    if (req.method === 'POST') { const b = await readBody(req); if (b.error) return send(400, { error: 'Bad or oversized request.' }); body = b.body ?? {}; }
+    if (route === 'POST /link/v1/look/<id>') return takePicture(req, send, path);
+    let body = {}, raw = '';
+    if (req.method === 'POST') { const b = await readBody(req); if (b.error) return send(400, { error: 'Bad or oversized request.' }); body = b.body ?? {}; raw = b.raw; }
     // The request body is awaited: revalidate revocation/kill after it arrives, too.
     if (egress()) return send(503, { error: zeroEgressLine(egress()), reason: 'zero-egress' });
     if (d && (!state.enabled || d.revokedAt)) return send(401, { error: 'Remote authority was removed.', reason: 'revoked' });
+    if (SIGNED_ROUTES.has(route)) return state.enabled ? noticeRoute(req, route, raw, body, send) : send(503, { error: 'Remote access is off.', reason: 'off' });
     switch (route) {
-      case 'GET /remote': case 'GET /remote/': return send(200, REMOTE_PAGE, 'text/html; charset=utf-8');
+      case 'GET /remote/legacy': return send(200, REMOTE_PAGE, 'text/html; charset=utf-8');
       case 'GET /link/v1': return send(426, { error: 'This is a WebSocket.' });
       case 'POST /link/v1/pair': case 'POST /remote/api/pair': {
         if (route === 'POST /link/v1/pair' && body.cancel === true) {   // he saw other words on the phone
-          const id = clean(body.id, 60), p = waitingPairs.get(id); if (p) { settlePair(p, false); audit('pair-mismatch', { reason: 'phone' }); } return send(200, { status: 'refused' });
+          const id = clean(body.id, 60), p = waitingPairs.get(id);
+          if (p) { settlePair(p, false); audit('pair-mismatch', { reason: 'phone' }); }
+          // He had said "They match" at the Mac already. The words were different, so the key that was let in is not this phone's: it goes.
+          else if (state.devices.some((x) => x.id === id && !x.revokedAt)) { revoke(id, 'words'); pairOutcomes.set(id, 'refused'); audit('pair-mismatch', { reason: 'phone, after yes' }); }
+          return send(200, { status: 'refused' });
         }
         if (route === 'POST /link/v1/pair' && body.id !== undefined) {   // the second half: the device shows the key it had sealed
           const p = pairWaiting(clean(body.id, 60)), publicKey = publicKeyOf(body.publicKey), nonce = String(body.nonce ?? '');
@@ -218,7 +287,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       case 'GET /link/v1/pair': {
         if (limited('pair-look', 120)) return send(429, { error: 'Too many requests; wait a minute.' });
         const id = String(url.searchParams.get('id') ?? '').slice(0, 60), p = pairWaiting(id);
-        return send(200, { status: p ? 'waiting' : pairOutcomes.get(id) ?? 'refused' });
+        return send(200, { status: p ? 'waiting' : pairOutcomes.get(id) ?? (state.devices.some((x) => x.id === id && !x.revokedAt) ? 'paired' : 'refused') });   // also after LocAI was started again
       }
       case 'GET /remote/api/state': return send(200, { enabled: state.enabled, device: publicDevice(d), macReady: relayOnline(), lookSenses: state.lookSenses, pendingApprovals: [...approvals.values()].filter((a) => !a.decision && visibleTo(a, d)).length });
       case 'POST /remote/api/say': {
@@ -299,16 +368,30 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       default: return send(404, { error: 'Not part of Remote TIA.' });
     }
   }
+  /** v6.8.8.14 s2 (Gate B2): one picture of his, to the address the line gave this phone for it. Its size and kind are looked at before a byte is read, the rest
+   *  after the last. Zero-egress, his login and whether access is on were asked first and are asked again as it lands. */
+  async function takePicture(req, send, path) {
+    const address = addressOf(req), waits = link && !limited(`look:${address}`, 60) ? link.lookWaits(path, address) : null, type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), said = Number(req.headers['content-length']);
+    const refuse = (code, error, reason) => { req.resume(); return send(code, { error, reason }); };
+    if (!waits) return refuse(404, 'That picture’s address has ended. Take it again.', 'gone');
+    if (type !== waits.type) return refuse(415, 'Only a JPEG or PNG picture can be shown to her.', 'invalid');
+    if (Number.isFinite(said) && said > LOOK_MAX_BYTES) return refuse(413, 'That picture is too large to show her (6 MB at most).', 'too-large');
+    const data = await new Promise((resolve) => { let size = 0; const parts = []; req.on('data', (b) => { size += b.length; if (size > waits.bytes) { for (const p of parts) p.fill(0); parts.length = 0; return; } parts.push(b); }); req.on('end', () => { const whole = size === waits.bytes ? Buffer.concat(parts) : null; for (const p of parts) p.fill(0); resolve(whole); }); req.on('error', () => resolve(null)); });
+    if (!state.enabled || egress()) { data?.fill(0); return send(503, { error: egress() ? zeroEgressLine(egress()) : 'Remote access is off.', reason: egress() ? 'zero-egress' : 'off' }); }
+    if (!data) return send(422, { error: 'The picture did not arrive whole. Nothing was shown to her.', reason: 'invalid' });
+    const r = link.pictureCame(path, data, address); audit('look', { device: waits.deviceId, reason: r.ok ? 'taken' : r.code });
+    return send(r.ok ? 202 : r.status ?? 409, r.ok ? r.result : { error: r.reason, reason: r.code });
+  }
   /* A3.4. `paid`: what is known of her brain now: true, false (nothing is billed), or null (it cannot be told, so it is held like a paid one). */
   const GATE = 'gate';
   /** Is there room under today's limit for one more paid turn? Null: yes, or it is not a paid one. */
   function paidGate(d) { return !link || (!pickFor(d) && link.paidNow() === false) ? null : room(); }
   function room() { const over = spend.admit(GATE); if (!over) spend.settle(GATE); else audit('refused', { reason: 'spend-cap' }); return over; }
   /** Queue one remote turn for her mind (the page's Send, the Ask TAI shortcut and TIA Link's `say` share this). */
-  function queueTurn(d, text, via, paid = false) {
+  function queueTurn(d, text, via, paid = false, picture = null) {
     const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued', via }, pick = pickFor(d);
     if (link && (pick || paid !== false)) { spend.admit(t.id); t.held = true; }
-    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}) });
+    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}), ...(picture ? { picture } : {}) });
     audit(via === 'ask' ? 'ask' : 'turn', { device: d.id }); return t;
   }
   /** The turn is over: what it cost is counted, once, held or not (her brain can change between his ask and her answer). Never begun:
@@ -324,7 +407,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     let out = ''; for (const sentence of t.match(/[^.!?]+[.!?]+["”’)]*\s*|[^.!?]+$/g) ?? [t]) { if ((out + sentence).length > ASK_REPLY_CHARS) break; out += sentence; }
     return { text: (out || t.slice(0, ASK_REPLY_CHARS)).trim(), cut: true };
   }
-  const linkFor = (req, turnId) => { const host = String(req.headers.host ?? ''); return /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? `https://${host}/remote/${turnId ? `#turn=${turnId}` : ''}` : '/remote/'; };
+  const linkFor = (req, turnId) => { const host = String(req.headers.host ?? ''); return /^[a-z0-9.-]{1,253}(?::\d{1,5})?$/i.test(host) ? `https://${host}/remote/${turnId ? `#turn=${turnId}` : ''}` : '/remote/'; };   // v6.8.8.14 s1: as it was; the app sends such a link on to the older page, where the shortcut is paired (src/pocket/main.tsx)
   /** May this device see / answer something that belongs to another of the owner's devices? Only Ask TAI turns, whose
    *  shortcut cannot show an approval itself (the owner opens the Remote TAI page, a paired device, to answer). */
   const visibleTo = (rec, d) => rec.deviceId === d.id || rec.anyDevice === true;
@@ -333,7 +416,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const dev = state.devices.find((x) => x.id === id);
     if (!dev) return [404, { error: 'No such device.' }];
     if (!dev.revokedAt) { dev.revokedAt = now(); audit('revoked', { device: id, by }); }
-    picks.delete(id); link?.closeDevice(id);
+    picks.delete(id); delete dev.push; lastNotice.delete(id); link?.closeDevice(id);
     try { save(); } catch (e) { log(`[remote] a phone was removed, but that could not be written down: ${e.message}`); }
     cancelDeviceWork(id, 'This device was removed from Remote TIA.');
     for (const a of approvals.values()) if (a.deviceId === id && !a.decision) settleApproval(a, false, 'device removed');
@@ -353,6 +436,9 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     return !!(state.enabled && t?.status === 'running' && dev && !dev.revokedAt && now() - t.at < TURN_TTL_MS);
   };
   function settleApproval(a, approved, by, deviceId = null) { a.decidedByDeviceId = deviceId; a.decision = approved ? 'approved' : 'declined'; a.by = by; a.decidedAt = now(); for (const w of a.waiters) w(); a.waiters.length = 0; }
+  /** v6.8.8.14 s1. Cause: what became of a phone's message was kept for the older page, which asks for it; over TIA Link nobody asked, so a
+   *  message she never took stood there without a word. */
+  function tellFailed(t) { if (t.via === 'link') link?.turnFailed?.(t.deviceId, t.id, t.reason, t.status === 'cancelled'); }
   /** To her mind over the link, else into the queue an older window polls. */
   function push(item) {
     if (item.kind !== 'turn' || !link?.mindReady()) return enqueue(item);
@@ -360,7 +446,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     void link.askMind('turn', item, TURN_TTL_MS).then((r) => {
       if (r.ok || t.status !== 'running') return;   // its answer came through `outbox`
       settleHeld(t, !t.held || ['tab-not-awake', 'tia-not-available', 'refused'].includes(r.code) ? undefined : null);
-      Object.assign(t, { status: 'failed', reason: r.reason ?? 'TIA did not take the message.', doneAt: now() });
+      Object.assign(t, { status: 'failed', reason: r.reason ?? 'TIA did not take the message.', doneAt: now() }); tellFailed(t);
     });
   }
   function enqueue(item) { inbox.push(item); if (inbox.length > 20) inbox.shift(); for (const w of [...inboxWaiters]) w(true); }
@@ -426,6 +512,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       const status = ['answered', 'refused', 'failed', 'cancelled'].includes(body.status) ? body.status : 'failed';
       if (body.open === true) t.costOpen = true; else settleHeld(t, cost);   // open: what was held stays held; `prune` counts it if nothing more is heard
       Object.assign(t, { status, reply: body.reply == null ? null : String(body.reply).slice(0, 8000), reason: body.reason == null ? null : clean(body.reason, 300), doneAt: now() });
+      if (status !== 'answered') tellFailed(t);
       json(200, { ok: true }); return true;
     }
     if (!get && p === 'approval') {
@@ -485,13 +572,15 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   link?.attachRemote({ enabled: () => state.enabled && !state.loadError, device: (id) => state.devices.find((x) => x.id === id) ?? null, spend,
     seen: (id) => { const d = state.devices.find((x) => x.id === id); if (d) { d.lastSeenAt = now(); save(); audit('link', { device: id }); } }, refused: (reason) => audit('refused', { route: 'GET /link/v1', reason }),
     revoke: (id, by) => revoke(id, by), room, pickOf: (id) => picks.get(id) ?? null, pick: (id, p) => { if (p) picks.set(id, p); else picks.delete(id); }, kill: () => setEnabled(false, 'kill'), stopLooking: () => { state = { ...state, lookSenses: false }; save(); audit('look-senses', { reason: 'false' }); },
-    say(d, text, { paid }) {
+    say(d, text, { paid, picture = null }) {
       const said = clean(text, MAX_TEXT); if (!said) return { ok: false, code: 'invalid', reason: 'Nothing to send.' };
       if (tooMany()) return { ok: false, code: 'busy', reason: 'TIA is still working on your earlier messages.' };
       const over = paid === false && !pickFor(d) ? null : room(); if (over) return { ok: false, code: 'spend-cap', reason: over };
-      return { ok: true, turn: queueTurn(d, said, 'link', paid).id };
+      return { ok: true, turn: queueTurn(d, said, 'link', paid, picture).id };
     },
+    push: { phones: () => phonesWithNotices().map(({ id }) => ({ id })), send: sendNotice },
     /** Zero-egress went on: an answer on its way to a phone does not finish. */
+    owns: (id, deviceId) => turns.get(id)?.deviceId === deviceId,
     cut: () => { if (egress()) server?.closeAllConnections?.(); },
     cancelQueued(id) { const t = turns.get(id); if (!t || t.status !== 'queued') return false; settleHeld(t, undefined); Object.assign(t, { status: 'cancelled', reason: 'Stopped from your phone.', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === id) inbox.splice(i, 1); return true; } });
 
@@ -500,5 +589,5 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     blocked: egress(), spend: spend.view(), pairs: [...waitingPairs.values()].filter((p) => p.words && now() < p.expiresAt).map(({ id, name, words, expiresAt }) => ({ id, name, words, expiresAt })), link: link?.view() ?? null });
 
   void syncListener();
-  return { handleLocal, view, routes: REMOTE_ROUTES, ready: () => syncListener(), shutdown: async () => { link?.closeRemote(LINK.close.closing); if (server) { const s = server; server = null; listening = false; await new Promise((r) => { s.close(() => r()); s.closeAllConnections?.(); }); } } };
+  return { handleLocal, view, routes: REMOTE_ROUTES, ready: () => syncListener(), shutdown: async () => { for (const t of testTimers) clearTimeout(t); link?.closeRemote(LINK.close.closing); if (server) { const s = server; server = null; listening = false; await new Promise((r) => { s.close(() => r()); s.closeAllConnections?.(); }); } } };
 }

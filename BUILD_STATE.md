@@ -1,3 +1,56 @@
+# v6.8.8.14 Gate Z.1: what Ty's iPhone found after the close (NOT RELEASED; candidate on `claude/zealous-tesla-023iat`, pull request #133)
+
+Report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md), "Gate Z.1". CI: green on the first try, [51996937955](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51996937955) on `ce2eed177cc444608a7d5cc216824e3afa4f68ef`, 3 min 38 s, receipt valid (9 passed, 0 failed); 81 of 81 test files, measured from `8f247836`. **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` 6.8.8.14.
+
+| Item | State |
+|---|---|
+| Z.1.1 Apple refused notices (`BadJwtToken`): the pass names a public contact; the key pair stays | Built; Apple's service was not asked |
+| Z.1.2 One top offset for every screen; the whole height of the screen; Now's balance | Built; not seen on an iPhone |
+| Z.1.3 The Hub's finished, accepted and archived results on the phone, to look at | Built |
+
+Not done and not claimed: Ty's re-check on the iPhone; the milestone grid; the merge.
+
+# v6.8.8.14: session 3 and the close (his Mac's files, the Hub's results and notices on his iPhone; then Gate Z; NOT RELEASED; candidate on `claude/zealous-tesla-023iat`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md). Kickoff: [SESSION_3](docs/build-contract/v6.8.8.14/SESSION_3.md). CI: green on the first try, [51843464791](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51843464791) on `8f247836`, 11 min 52 s, receipt valid (8 passed, 0 failed); 630 test files, 629 passed and 1 passed on its second try. That one was this session's own browser test, which looked for a notice before the app had tidied; the test is mended. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 14 more files wait for the milestone grid. **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` 6.8.8.14.
+
+| Gate | State |
+|---|---|
+| The kickoff | `a76bcded` (skip marker) |
+| Gate 0: Now lower, the swipe back, updates in the app; a conversation only a phone began ends by itself; "Answered on iPhone"; a lost speech stream's error goes | `1d512088` (skip marker) |
+| Gate A: the Shelf's files and the Hub's results on the phone | `dc7690ce` (skip marker) |
+| Gate B: notices sent and sealed by this Mac | the same commit |
+| Tests, what the review found, the version in five places, the release entry, the close report, the records | the close's CI push |
+
+All five phone checks passed on Ty's iPhone 16 Pro Max (his report). Not done and not claimed: anything of this session on a real iPhone, in Safari, over Tailscale or with Apple's push service; the milestone grid; the merge.
+
+# v6.8.8.14 session 2: Generate, Interact, the Gallery and the camera on his iPhone (NOT RELEASED; `claude/zealous-tesla-023iat`)
+
+Kickoff: [SESSION_2](docs/build-contract/v6.8.8.14/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.14/GATE_S2.md). CI: green, [51835018577](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51835018577) on `b5d2c055`, after one red run ([51833536553](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51833536553): 1 of 470 test files, fixed). **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
+
+| Gate | State |
+|---|---|
+| Gate 0: the sealed preview shut to WebRTC and every other way out found; the phone's pills, shoulders and camera button; a whole Activity row opens; four signal bars while an iPhone is answered; the milestone grid's Python step | `b2f5a633` (skip marker) |
+| Gate A: `src/pocket/` Generate, Interact, the rim and the Gallery, drawn only from the composer contract | `625ff978` (skip marker); what the review found: `021175b3` |
+| Gate B: `make`, `ask`, `gallery.*` and `look` over TIA Link, done by LocAI's open window; the hold is the real estimate | the same |
+| Tests, paperwork | `021175b3`, `18ff9127`, `b5d2c055` |
+
+Not done and not claimed: anything on a real iPhone, in Safari, over Tailscale or on a Mac; a real provider call from the phone; asking a whole Roundtable from the phone (v6.9); Interact with attachments from the phone; Hub Review and the Mac's files on the phone; Web Push (session 3); the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
+# v6.8.8.14 session 1: TIA on his iPhone, a free Home Screen app (NOT RELEASED; `claude/zealous-tesla-023iat`, from `main` `1cbf1dfd`)
+
+Kickoff: [SESSION_1](docs/build-contract/v6.8.8.14/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Report: [GATE_S1](docs/build-contract/v6.8.8.14/GATE_S1.md). CI: green on the first try, [51816025590](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51816025590) on `4a1aa8f4`, 208 of 208 test files. v6.8.8.13 is merged (PR #132, merge `1cbf1dfd`). **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.13.
+
+| Gate | State |
+|---|---|
+| Gate 0: `archive/build-contracts-to-v6.8.8.13` made from merged `main` before the trim; the older folder and .13's session files trimmed; links rewritten; the plan and the kickoff | `823c9b68` (skip marker) |
+| Gate A: `src/pocket/` packed and served at `/remote/`, by name only; the install guide; the phone's own key; three words | `1223affc` (skip marker) and the CI push |
+| Gate B: her body, Now, Thread, Talk, Today, Brains, Abilities, This iPhone, one yes; his spoken words become his message, her voice goes back to the phone | the same |
+| Gate C: five checks for a real iPhone 16 Pro Max | the same |
+| Tests, the review's fourteen faults, the reports | `31ae54f5`, `916e4be5`, `f39feb5c` (skip marker) and the CI push `4a1aa8f4` |
+
+Not done and not claimed: anything on a real iPhone, in Safari, over Tailscale, or with the real LocAI Voice; the five checks (Ty's, before session 2); Generate, Interact, the Gallery and Hub Review on the phone (session 2); Web Push (session 3); the version bump, CLOSEOUT, pull request, milestone grid and merge.
+
 # v6.8.8.13: the close (Gate Z.0: a neuron for what was said while LocAI was closed, one source ability, GPT Live ready on the first pick; then Gate Z; NOT RELEASED; candidate on `claude/stoic-wright-a45yj5`, continued from `073b8edd`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.8.8.13/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.13/SESSION_Z.md). Starts from session 5's tip (run 51711081401 on `ccd0e12f`, green). CI: green on the first try, [51802383079](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51802383079) on `3a2e05a1`, 6 min 23 s, receipt valid (8 passed, 0 failed); 235 of 235 test files passed. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 9 more files wait for the milestone grid. Pull request: opened from this branch into `main` once the run is green. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0.
@@ -16,7 +69,7 @@ Ty reported every owner-Mac check of sessions 1 to 5 done; the proofs are listed
 
 # v6.8.8.13 session 5: a phone's own paid brain, TIA reads LocAI's code, GPT-6.3 Astra, GPT Live, five page fixes (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_5](docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](docs/build-contract/v6.8.8.13/GATE_S5.md). CI run [51703629585](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51703629585) on `ae899992` was red on 5 test files, all fixed. The fix's run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f`: green. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_5.md). Report: [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S5.md). CI run [51703629585](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51703629585) on `ae899992` was red on 5 test files, all fixed. The fix's run [51711081401](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51711081401) on `ccd0e12f`: green. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
@@ -35,7 +88,7 @@ Not done and not claimed: owner-Mac acceptance; **GPT Live has never spoken to O
 
 # v6.8.8.13 session 4: TIA Link, one live line to TIA for the window, TIA Home and a paired phone (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_4](docs/build-contract/v6.8.8.13/SESSION_4.md). Report: [GATE_S4](docs/build-contract/v6.8.8.13/GATE_S4.md). CI run [51674316628](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51674316628) on `df92ac28` was red on 3 test files, all fixed. The fix's run [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) on `83b5e066`: green, 9 passed, 0 failed. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_4.md). Report: [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S4.md). CI run [51674316628](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51674316628) on `df92ac28` was red on 3 test files, all fixed. The fix's run [51676463817](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51676463817) on `83b5e066`: green, 9 passed, 0 failed. Together they cover every change. **No Swift changed; no Mac app is rebuilt.** No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
@@ -49,7 +102,7 @@ Not done and not claimed: owner-Mac acceptance; anything on a real iPhone or ove
 
 # v6.8.8.13 session 3: TIA Home runs with no window open, and the provider keys can move into the Mac's Keychain (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_3](docs/build-contract/v6.8.8.13/SESSION_3.md). Report: [GATE_S3](docs/build-contract/v6.8.8.13/GATE_S3.md). CI run [51660801347](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51660801347) on `d15ac882` was red on 2 test files, both fixed. The fix's run [51663689270](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51663689270) on `7c1daabf`: green. Together they cover every change. **Swift:** one slot in `Vault/VaultRules.swift`; only LocAI Vault is rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_3.md). Report: [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S3.md). CI run [51660801347](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51660801347) on `d15ac882` was red on 2 test files, both fixed. The fix's run [51663689270](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51663689270) on `7c1daabf`: green. Together they cover every change. **Swift:** one slot in `Vault/VaultRules.swift`; only LocAI Vault is rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
@@ -63,7 +116,7 @@ Not done and not claimed: owner-Mac acceptance; a key in a real Keychain and wha
 
 # v6.8.8.13 session 2: Compare retired, every shown switch sent, honest spend after Stop, Claude's caps and cache, Gallery deletes, archived chats (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_2](docs/build-contract/v6.8.8.13/SESSION_2.md). Report: [GATE_S2](docs/build-contract/v6.8.8.13/GATE_S2.md). CI run [51641278127](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51641278127) on `e18c221b` was red on 2 of 986 test files, both fixed. The fix's run [51643979216](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51643979216) on `8d835e23`: green, 9 passed, 0 failed. Together they cover every change. **No Swift changed.** No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_2.md). Report: [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S2.md). CI run [51641278127](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51641278127) on `e18c221b` was red on 2 of 986 test files, both fixed. The fix's run [51643979216](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51643979216) on `8d835e23`: green, 9 passed, 0 failed. Together they cover every change. **No Swift changed.** No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
@@ -79,7 +132,7 @@ Not done and not claimed: owner-Mac acceptance; a real message to any provider; 
 
 # v6.8.8.13 session 1: the grok.com script, Zero-egress for all of LocAI, and the build's only Swift session (NOT RELEASED; `claude/stoic-wright-a45yj5`, from `main` `4a4e4ff5`)
 
-Kickoff: [SESSION_1](docs/build-contract/v6.8.8.13/SESSION_1.md). Report: [GATE_S1](docs/build-contract/v6.8.8.13/GATE_S1.md). CI run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`: **green**; five Mac apps compiled, 618 of 618 quick-lane files passed, the lane's verdict ESCALATED (E1, `suites.ts`: for the milestone grid). **Swift changed:** LocAI Vault is new; LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
+Kickoff: [SESSION_1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/SESSION_1.md). Report: [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S1.md). CI run [51625025894](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51625025894) on `f674b8e2`: **green**; five Mac apps compiled, 618 of 618 quick-lane files passed, the lane's verdict ESCALATED (E1, `suites.ts`: for the milestone grid). **Swift changed:** LocAI Vault is new; LocAI Voice, LocAI Senses, LocAI Browser and the Shape helper are rebuilt. No provider was called; $0. `package.json` stays 6.8.8.12.
 
 | Gate | State |
 |---|---|
@@ -92,7 +145,7 @@ Not done and not claimed: owner-Mac acceptance; a key in a real Keychain; a macO
 
 # v6.8.8.12: the close (Gate Z.0: Claude Opus 5.6 and Sonnet 5.6, five Hub fixes; then Gate Z; NOT RELEASED; candidate on `claude/friendly-clarke-zbn6z5`, continued from `6cb878fd`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.8.8.12/CLOSEOUT.md). Kickoff: [SESSION_Z](docs/build-contract/v6.8.8.12/SESSION_Z.md). Starts from session 3's tip (run 51437073961 on `c8a3c249`, green). The close's CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here. Pull request: opened from this branch into `main` (its number is on GitHub). No Swift changed. No provider was called; $0.
+Close report: [CLOSEOUT](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.12/CLOSEOUT.md). Kickoff: [SESSION_Z](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.12/SESSION_Z.md). Starts from session 3's tip (run 51437073961 on `c8a3c249`, green). The close's CI: green, [51475577175](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51475577175) on `9500bac6`, 5 min 49 s, receipt valid (9 passed, 0 failed). The run before it, [51473854840](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51473854840) on `73781b7d`, was red on one test file, fixed; together they cover every change here. Pull request: opened from this branch into `main` (its number is on GitHub). No Swift changed. No provider was called; $0.
 
 | Gate | State |
 |---|---|

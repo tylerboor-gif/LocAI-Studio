@@ -369,6 +369,8 @@ h4.ui-surface-title { font-size: 13.5px; }
   transition: opacity 700ms ease;
 }
 .tai-signal-bars svg { width: 100%; height: 100%; overflow: visible; }
+/* v6.8.8.14 s2 (Gate 0.4): while her own web makes the bars, the small mark over her ring says it to a screen reader only. */
+:root:has([data-tai-runtime="remote-mobile"] .tai-canvas) .tai-signal-bars svg { opacity: 0; }
 .tai-signal-bars[data-anchor="orb"] { width: 22px; height: 18px; }   /* the Mini orb: smaller, still legible */
 .tai-signal-bars[data-anchor="stage"] { position: absolute; left: 50%; top: 10px; transform: translateX(-50%); }
 .tai-signal-bar { fill: currentColor; opacity: 0.22; }

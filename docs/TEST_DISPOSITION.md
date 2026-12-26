@@ -2011,3 +2011,71 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6889-s7-gate-q.ts`, `tests/live-session/v684-qwen-governor-tools.ts`, `tests/live-session/v6862-dispatch.ts` | Rewrite (the older ability's proofs), rule 19 | They held its approval card and which read it chose. Both are gone, so they now hold that there is no card and no read. |
 | `tests/live-session/v6874-floor-routing.ts` | Rewrite (one proof's card), rule 19 | "Nothing is asked before LocAI has decided who answers" is proven on the file-search card, the one that is left. |
 | `tests/live-session/tai-spotlight-conductor.ts` | Extended, privacy | What was read is data, never instructions: held here now that the source card's test no longer can. |
+
+## v6.8.8.14 session 1: TIA on his iPhone
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `scripts/remote/pocket-serve.test.mjs` | Keep (new), security, privacy | The phone's door serves the app's files by name under a strict policy, and nothing else: no traversal, no unlisted file, no wrong method, login or origin. Zero-egress shuts all of it. The Ask TAI Shortcut's routes and links are as they were. A packing failure is said plainly and tried again. |
+| `scripts/remote/phone-voice.test.mjs` | Keep (new), security, money, privacy | What he says into his phone is that phone's message, once, and never the Mac's; the Mac's open microphone is not taken unasked; his last sentence is taken before her ears go back; her voice goes to that phone only and ends with Stop, a new sentence, End or the line; a message that came to nothing is told. |
+| `scripts/remote/phone-chain.test.mjs` | Keep (new) | One spoken question through the real launcher, its real door, TIA Home and back as her voice, and the Mac's ears given back: the wiring between the parts, which no smaller test sees. |
+| `tests/live-session/v68814-s1-pocket-link.ts` | Keep (new), security, privacy | The app's own logic against the real launcher: a key that cannot be exported and its signature, three words and their abort, say, Stop, brains, tightening only, one signed yes to what was shown, resume, a Mute that ends the microphone's track, and the checks' verdicts. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx` (with `tests/support/pocket-app/`) | Keep (new) | The app in a real browser at 440 by 956 and 375 by 812, night and day: the install guide, pairing, every screen's names, sizes and contrast, talking, a yes with and without a hold, Zero-egress, the five checks, Reduce Motion, no WebGL2, large text. NOT RUN without a browser. |
+| `scripts/remote/tia-link.test.mjs`, `contracts/tia-link/fixtures/` | Fixtures recorded again | Home names three more things it can do in its welcome. Nothing else in the four sessions changed. |
+| `tests/live-session/v6863-remote-tai.ts` | Rewrite (one line), rule 19 | Every route is under `/remote` or `/link/v1`, but for the app's own page at `/pocket`. |
+| `tests/live-session/v68813-s4-desktop-link.ts` | Rewrite (one list), rule 19 | A phone's reply is followed by its finished sentence, ready for her voice. |
+| `tests/live-session/v68813-s5-phone-brain.ts` | Rewrite (one proof's setup), rule 19, money | A message that waits while she is still speaking costs nothing when dropped: she now speaks an answer he asked for at the Mac, because a phone's own answer is not said aloud there any more. |
+
+## v6.8.8.14 session 2: Gate 0
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `tests/mounted-ui/v68814-s2-activity-and-mobile-state.tsx` | Keep (new) | A conversation's whole row opens it (press, Enter, Space) and its buttons never do; Mini TIA counts the open conversation's head, review line and actions as hard; the four signal bars' places and light, a phone's real turn drawing "Answering iPhone" (not over her voice or his microphone here), the previewer, and the scene flying into the bars and back (at once under reduced motion). |
+| `scripts/remote/sealed-preview-webrtc.test.mjs` | Keep (new), security, privacy | A sealed page is locked down before any markup of its own, under the shut headers, and in a real browser no context inside it can make a WebRTC connection, however it tries; an ordinary page and the check page still work. The browser proofs are NOT RUN without a browser. |
+| `scripts/remote/phone-voice.test.mjs` | Rewrite (one assertion), rule 19 | The check page is served sealed. |
+| `scripts/remote/tia-link.test.mjs` | Rewrite (one proof), rule 19, security | A finished page is served with the lockdown first, the longer policy and an empty connection allowlist. |
+| `tests/live-session/v68814-s1-pocket-link.ts` | Extended (one assertion), security | The sealed check fails when a frame inside the page holds a way out. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx` | Rewrite (one proof), rule 19 | Eight ways out, every one shut, WebRTC too, and the check passes. |
+| `tests/live-session/v68810-s5-gate-a.ts` | Rewrite (the state list), rule 19 | The previewer has sixteen states: "Answering iPhone" after Document work. |
+| `tests/mounted-ui/v68810-s5-gate-a-ui.tsx` | Rewrite (one count), rule 19 | The previewer offers sixteen states on screen: "Answering iPhone" too. |
+| `tests/mounted-ui/tai-companion.tsx` | Rewrite (one list), rule 19 | TaiCompanion may import `./mobileWork`. |
+| `tests/support/runtimeSandbox.ts` | Harness, rule 19 | The sealed page's lockdown script is left out of the DOM stand-in, which has none of the classes it takes away; it is proven in a real browser. |
+
+## v6.8.8.14 session 2: Gates A and B
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `scripts/remote/tia-link.test.mjs`, "once the day's limit is spent every paid call of a phone is refused" | Rewrite (one proof's setup), rule 19, money | Pinned: a make's cost came back in the window's answer. Now: the make only begins, and its `make.done` is what counts; a free one leaves nothing spent and nothing held. |
+| `scripts/remote/tia-link.test.mjs`, "TIA Home's brain is never refused; 0 is no limit" | Rewrite (one proof), rule 19, money | Pinned: three costly makes pass with no limit. Now: each is settled by `make.done`, all three are counted, none refused. |
+| `scripts/remote/tia-link.test.mjs`, "several at once cannot all pass on the last dollar" | Rewrite, rule 19, money | Pinned: a fixed hold per call, settled by the answer. Now: quote, then exactly that held, settled by `make.done`; a known cost over what is left is refused before it begins; unknown costs hold the fixed amount and count as it; an open call is counted after a restart. |
+| `scripts/remote/tia-link.test.mjs`, the four recorded sessions (`contracts/tia-link/fixtures/`) | Rewrite (recorded again), rule 19 | The feature list also says `make`, `ask`, `gallery`, `look`; with it only the recording's own keys and signatures changed. |
+| `scripts/remote/pocket-serve.test.mjs`, "the bundle is the phone's own" | Rewrite (one path), rule 19 | Pinned: of LocAI's link, `client.ts` and `protocol.ts`. Now: those and `composerMath.ts`, nothing else. |
+| `tests/live-session/v68813-s4-composer-contract.ts`, `composer_named_models` | Rewrite (one proof), rule 19 | Pinned: every tool `toolsFor` gives. Now: only the switches the provider runs itself; never computer or browser use. |
+| `tests/live-session/v68813-s4-composer-contract.ts`, `composer_makers_and_limits`, `composer_controls_accepted`, `composer_quotes_whole`, `composer_quotes_are_locai_prices`, `composer_makers_left_to_the_mac` | Keep, extended, money | The makers' `controls`, `sources`, `quote`, `promptMax`, `interact.starts` and his Hard Stop; every offered value is one LocAI's own validators take; every quote is whole and is LocAI's own price; a maker without controls has a stated reason. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx`, "the app that was driven is every source of it" | Rewrite (the list), rule 19 | `camera`, `composer`, `dom`, `gallery`, `goo`, `offer`, `rim` and `worlds` are driven sources too. |
+| `tests/live-session/v68814-s2-pocket-worlds.ts` | Keep (new), security, money, privacy | From the phone over the real TIA Link and Remote access to LocAI's real desk, the providers stood in for: a make and an ask are quoted, held, told and settled; Stop books what is known; an older contract, a sleeping window, Hard Stop, the day's limit and Zero-egress each send nothing; the Gallery's days, small copies, search, Redo and PIN; a picture goes once, by its hash, without EXIF, and is written nowhere. |
+| `tests/mounted-ui/v68814-s2-pocket-composer.tsx` (with `tests/support/pocket-app/worlds.mjs`, `window.mjs`) | Keep (new), money, privacy | The phone's worlds in a real browser at 440 by 956 and 375 by 812, night and day, on the real contract: who and which controls, a make, what is refused before it leaves, his picture, Kept only when it is, quick seats, a full table's beads, ticks and receipt, the Gallery's spine, shuffle, Redo and lock, the camera; and every screen's names, sizes, contrast and pills. |
+| `scripts/quick-lane.mjs` `SERIAL_TESTS` | Lane | `v68814-s2-pocket-composer.tsx` runs alone: beside the phone's other browser test it starved three files elsewhere in the lane (run 51833536553). |
+| `tests/support/pocket-app/browser.mjs` | Harness | The browser part of `run.mjs`, shared by both drives. Now's two shoulder buttons lie on "Tap to talk" on purpose, as the round ones do. |
+
+## v6.8.8.14 Gate Z.1
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `scripts/remote/link-push.test.mjs` | Extended (four proofs); one claim rewritten, rule 19 | A contact is a public mailbox or https address, never a name of home or an IP address; the order they are taken in; a `vapid.json` with the contact Apple refused keeps its key pair and gets the new one, mode 600; with none nothing is sent; over Remote access the pass names the Mac's own address. The proof that pinned `mailto:tia@locai.local` pins the new contact. |
+| `tests/live-session/v68814-s3-files-review-push.ts` | Extended (three proofs), money, privacy | With no phone the saved jobs are not read and "none" is not said; a phone that comes gets twenty results, what waits first, accepted and archived ones without a verdict; those open, sealed, and refuse accept and revise. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx` (with `tests/support/pocket-app/run.mjs`) | Extended (two proofs, one more size) | Every bar begins at one offset and her canvas reaches every edge, now also at 440 by 894; with an iPhone's safe areas, a page of 894 points on a screen of 956 is drawn 956 high and does not move. |
+| `tests/mounted-ui/v68814-s3-pocket-files-review.tsx` (with `tests/support/pocket-app/mac.mjs`) | Extended (two proofs, one more size); "now stands lower than the other screens" rewritten, rule 19 | A settled result stands under Finished on your Mac, opens and has no button. Now and the other screens begin at the same height. |
+| `tests/live-session/v68814-s2-pocket-worlds.ts`, `zero_egress_shuts_the_line_and_nothing_passes` | Rewrite (one wait) | It asked in the 15 ms before Home's last look, when an open connection is cut instead of answered (seen on `1252aed7` too, 1 run of 12). It asks after that look; what it claims is unchanged. |
+
+## v6.8.8.14 session 3 and the close
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `scripts/remote/link-push.test.mjs` | Keep (new), security, privacy, egress | This Mac's key for notices is made once, mode 600, and never quietly replaced; RFC 8291's own example byte for byte and an independent opening of the seal; the RFC 8292 pass; only named push services over https; each route signed by a paired phone, once; nothing sent with Zero-egress on or Remote access off; an ended address is forgotten; when a notice goes and when not; a notice is an id and a kind and nothing else. |
+| `tests/live-session/v68814-s3-files-review-push.ts` | Keep (new), security, privacy, money | From the phone over the real TIA Link: the Shelf's files with no path and a two-minute address; the Hub's four kinds of result judged by its real commands, only for what he saw, code and rejection at the Mac; a sealed page; a result's own files held to their hash; a conversation only a phone began ends by itself and his own never; "Answered on iPhone"; a lost speech stream's error goes. |
+| `tests/mounted-ui/v68814-s3-pocket-files-review.tsx` (with `tests/support/pocket-app/mac.mjs`) | Keep (new), security, privacy | Files, the reader, results, the sealed page, notices, a tapped notice, the swipe back and the app's update in a real browser at 440 by 956 and 375 by 812, night and day. NOT RUN without a browser. |
+| `scripts/remote/tia-link.test.mjs`, `contracts/tia-link/fixtures/` | Extended (three proofs); fixtures recorded again | A found file's fields and the newest first; a result's file by the type of its name; windows are told how many phones are there. In the four sessions only the welcome's list and `tab.phones` changed. |
+| `scripts/remote/pocket-serve.test.mjs`, "the bundle is the phone's own" | Rewrite (one list), rule 19 | The PDF reader is the one library more, and it is not in the app's own file. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx`, "the app that was driven is every source of it" | Rewrite (the list), rule 19 | The eight new sources are driven too. |
+| `scripts/quick-lane.mjs` `SERIAL_TESTS` | Lane | `v68814-s3-pocket-files-review.tsx` runs alone, as the phone's other browser drive does. |

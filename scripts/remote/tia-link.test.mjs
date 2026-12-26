@@ -9,10 +9,11 @@ import { connect } from 'node:net';
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { createHash } from 'node:crypto';
-import { copyFileSync, mkdirSync, rmSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdirSync, rmSync, mkdtempSync, readdirSync, readFileSync, realpathSync, statSync, utimesSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createTiaLink } from './tia-link.mjs';
+import { LOCKDOWN_SCRIPT } from './sealed-lockdown.mjs';
 import { createRemoteTai } from './remote-tai.mjs';
 import { createLinkVoice } from './link-voice.mjs';
 import { createIntentTable, MAX_EACH } from './link-intents.mjs';
@@ -306,17 +307,20 @@ test('the daily limit goes down only; looking, devices and Remote access only of
 
 /* ── 7. the daily limit ── */
 const spent = async (R) => (await R.mac('state')).body.spend;
+/** The window's word that the last thing it was asked to make is done, and what it cost. */
+const made = (w, spentUsd) => w.publish('make.done', { makeId: w.asked('make').at(-1).body.id, ok: true, spentUsd });
 /** Her mind's word on what a phone's message cost. */
 const finish = async (R, w, spentUsd) => { const id = w.asked('turn').at(-1).body.id; assert.equal((await R.mac('outbox', { id, status: 'answered', reply: 'ok', spentUsd })).code, 200); };
 test('once the day’s limit is spent every paid call of a phone is refused, and nothing else', async () => {
   const R = await rig(), d = await pair(R), c = composer();
   const bearer = await startPair(R, { name: 'Shortcut' }, '/remote/api/pair'), auth = phoneHeaders({ Authorization: `Bearer ${bearer.json.token}` });
-  const w = await windowLine(R, { capabilities: ['generate', 'interact'], answers: { make: () => ({ ok: true, result: { spentUsd: 0 } }) } });
+  const w = await windowLine(R, { capabilities: ['generate', 'interact'] });
   await w.publish('brains', brains(true)); await w.publish('composer', c);
   const line = await phone(R, d);
   assert.equal((await spent(R)).capUsd, PHONE_CAP_DEFAULT_USD);
   assert.equal((await line.ask('make', { contract: c.contract, request: {} })).ok, true);
-  assert.equal((await spent(R)).spentUsd, 0, 'free costs nothing');
+  await made(w, 0);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0, 0], 'free costs nothing');
   assert.equal((await line.ask('say', { text: 'hello' })).ok, true); await sync(w);
   await finish(R, w, 5);
   assert.equal((await spent(R)).spentUsd, 5);
@@ -341,29 +345,39 @@ test('TIA Home’s brain is never refused; 0 is no limit', async () => {
   for (let i = 0; i < 2; i++) assert.equal((await line.ask('say', { text: 'at home' })).ok, true);
   assert.equal((await spent(R)).heldUsd, 0);
   await R.mac('settings', { remoteDailySpendCapUsd: 0 });
-  const w = await windowLine(R, { capabilities: ['generate'], answers: { make: () => ({ ok: true, result: { spentUsd: 900 } }) } }), c = composer();
+  const w = await windowLine(R, { capabilities: ['generate'] }), c = composer();
   await w.publish('composer', c);
-  for (let i = 0; i < 3; i++) assert.equal((await line.ask('make', { contract: c.contract, request: {} })).ok, true);
+  for (let i = 0; i < 3; i++) { assert.equal((await line.ask('make', { contract: c.contract, request: {} })).ok, true); await made(w, 900); }
+  assert.equal((await spent(R)).spentUsd, 2700, 'counted, and never limited');
 });
 test('several at once cannot all pass on the last dollar; an unknown cost counts as its hold; open calls are counted after a restart', async () => {
-  const R = await rig(), d = await pair(R), c = composer(), waiting = [];
-  const w = await windowLine(R, { capabilities: ['generate'], answers: { make: () => new Promise((r) => waiting.push(r)) } });
+  const R = await rig(), d = await pair(R), c = composer();
+  let usd = 4.5;
+  const w = await windowLine(R, { capabilities: ['generate'], answers: { 'work.quote': () => ({ ok: true, result: { usd } }) } });
   await w.publish('composer', c);
   const line = await phone(R, d), make = () => line.ask('make', { contract: c.contract, request: {} });
-  const first = make(); await until(() => waiting.length === 1, 'the first'); waiting.shift()({ ok: true, result: { spentUsd: 4.5 } }); await first;
-  const four = [make(), make(), make(), make()];
-  await until(() => waiting.length === 2 && line.of('ack').length === 3, 'two held, two refused');
-  assert.equal((await spent(R)).heldUsd, 0.5);
-  waiting.shift()({ ok: true });   // nobody says what it cost
-  await until(() => line.of('ack').length === 4, 'one settled');
-  assert.equal((await spent(R)).spentUsd, 4.75);
-  assert.equal(line.of('ack').filter((m) => m.body.code === 'spend-cap').length, 2);
+  assert.equal((await make()).ok, true);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [0, 4.5], 'exactly what LocAI says it costs is held, before anything is known');
+  await made(w, 4.5);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [4.5, 0]);
+  usd = 0.75;
+  const over = await make();
+  assert.deepEqual([over.code, /\$0\.75.*\$0\.50 left/.test(over.reason)], ['spend-cap', true], over.reason);
+  assert.equal(w.asked('make').length, 1, 'what does not fit is never begun');
+  usd = null;   // LocAI does not say what these cost
+  const before = line.of('ack').length;
+  for (let i = 0; i < 4; i++) line.send('make', { contract: c.contract, request: {} });
+  await line.until(() => line.of('ack').length === before + 4, 'four answers');
+  assert.deepEqual(line.of('ack').slice(before).map((m) => m.body.code ?? 'begun').sort(), ['begun', 'begun', 'spend-cap', 'spend-cap'], 'two held, two refused');
+  assert.equal(w.asked('make').length, 3);
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [4.5, 0.5]);
+  await w.publish('make.done', { makeId: w.asked('make')[1].body.id, ok: true });   // nobody says what it cost
+  assert.deepEqual([(await spent(R)).spentUsd, (await spent(R)).heldUsd], [4.75, 0.25]);
   assert.equal(JSON.parse(readFileSync(join(R.dir, 'state.json'), 'utf8')).remoteSpend.usd, 4.75);
   // The launcher ends with one still open: the files as they are then are what the next one reads.
   const dir = mkdtempSync(join(tmpdir(), 'tia-link-')); copyFileSync(join(R.dir, 'state.json'), join(dir, 'state.json'));
-  waiting.shift()({ ok: true, result: { spentUsd: 0 } }); await Promise.all(four);
   const R2 = await rig({ dir, setup: false }); R2.t = R.t;
-  assert.equal((await spent(R2)).spentUsd, 5);
+  assert.deepEqual([(await spent(R2)).spentUsd, (await spent(R2)).heldUsd], [5, 0]);
 });
 
 /* ── 8. approvals ── */
@@ -570,6 +584,48 @@ test('a file is found by name, never by path, and opened by a two-minute ticket'
   R.t += LINK.ticketMs;
   assert.equal((await get(R, opened.url)).status, 404);
 });
+test('a found file says its size, date and kind, and an empty query gives the newest', async () => {
+  const s = await shelfRig(), papers = join(s.home, 'Papers');
+  writeFileSync(join(papers, 'old.md'), 'old'); writeFileSync(join(papers, 'sub', 'new.md'), '<p>x</p>'); writeFileSync(join(papers, 'page.html'), 'the Shelf does not read pages');
+  utimesSync(join(papers, 'old.md'), 1_000_000, 1_000_000); utimesSync(join(papers, 'sub', 'notes.txt'), 2_000_000, 2_000_000); utimesSync(join(papers, 'sub', 'new.md'), 3_000_000, 3_000_000);
+  const R = await rig({ shelf: s.shelf }), d = await pair(R), line = await phone(R, d);
+  const newest = (await line.ask('file.find', { query: '', limit: 2 })).result;
+  assert.deepEqual(newest.files.map((f) => [f.name, f.modifiedAt, f.size, f.kind]), [['new.md', 3e9, 8, 'markdown'], ['notes.txt', 2e9, 10, 'text']]);
+  assert.deepEqual([newest.folders, newest.more], [1, 1]);
+  for (const f of newest.files) assert.deepEqual(Object.keys(f).sort(), ['fileId', 'folder', 'kind', 'modifiedAt', 'name', 'size']);
+  assert.deepEqual((await line.ask('file.find', { query: 'old' })).result.files.map((f) => f.kind), ['markdown']);
+  assert.ok(!JSON.stringify(newest).includes(s.home) && !JSON.stringify(newest).includes('sub/'));
+  const page = (await line.ask('file.open', { fileId: newest.files[0].fileId })).result;
+  assert.equal(page.as, 'markdown');
+  const got = await get(R, page.url);
+  assert.deepEqual([got.status, got.headers['content-type'], got.text], [200, 'text/plain; charset=utf-8', '<p>x</p>']);
+});
+test('one of a result’s files is served by its name’s type, and another file in its place is refused', async () => {
+  let swap = false;
+  const R = await rig(), d = await pair(R);
+  await windowLine(R, { capabilities: ['hub-review'], answers: { run: (b) => ({ ok: true, result: { name: swap ? 'other.txt' : b.file, base64: Buffer.from('<script>1</script>').toString('base64') } }) } });
+  const line = await phone(R, d), ask = (file) => line.ask('file.open', { run: { jobId: 'j', artifactId: 'a', revision: 1, contentHash: 'h', file } });
+  for (const [file, name, type, as] of [['out/index.html', 'index.html', 'text/plain; charset=utf-8', 'text'], ['shot.png', 'shot.png', 'image/png', 'image']]) {
+    const opened = (await ask(file)).result;
+    assert.deepEqual([opened.kind, opened.name, opened.as], ['file', name, as]);
+    const got = await get(R, opened.url);
+    assert.deepEqual([got.status, got.headers['content-type'], got.text], [200, type, '<script>1</script>']);
+    assert.ok(opened.url.startsWith('/link/v1/file/'), opened.url);
+  }
+  swap = true;
+  assert.equal((await ask('out/index.html')).code, 'failed');
+});
+test('windows are told how many phones are there, and phones are not', async () => {
+  const R = await rig(), d = await pair(R), other = await pair(R, 'Other'), w = await windowLine(R);
+  const counts = () => w.of('tab.phones').map((m) => m.body.count), is = (n) => w.until(() => counts().at(-1) === n, `${n} phones`);
+  await is(0);
+  const one = await phone(R, d); await is(1);
+  const two = await phone(R, other); await is(2);
+  two.cut(); await is(1);
+  one.cut(); await is(0);
+  assert.deepEqual(counts(), [0, 1, 2, 1, 0]);
+  assert.equal(one.of('tab.phones').length + two.of('tab.phones').length, 0);
+});
 test('a ticket ends with the folder’s consent and with the device', async () => {
   const s = await shelfRig(), R = await rig({ shelf: s.shelf }), d = await pair(R), line = await phone(R, d);
   const id = (await line.ask('file.find', { query: 'notes' })).result.files[0].fileId;
@@ -587,8 +643,9 @@ test('a finished page is served sealed', async () => {
   const line = await phone(R, d);
   const opened = (await line.ask('file.open', { run: { jobId: 'j', artifactId: 'a', revision: 1, contentHash: 'h' } })).result;
   const r = await get(R, opened.url);
-  assert.deepEqual([r.status, r.text], [200, '<p>done</p>']);
-  assert.equal(r.headers['content-security-policy'], "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'");
+  assert.deepEqual([r.status, r.text], [200, `<!doctype html>${LOCKDOWN_SCRIPT}<p>done</p>`]);
+  assert.equal(r.headers['content-security-policy'], "sandbox allow-scripts allow-forms; default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; media-src data: blob:; connect-src 'none'; form-action 'none'; base-uri 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; webrtc 'block'; require-trusted-types-for 'script'; trusted-types default");
+  assert.equal(r.headers['connection-allowlist'], '()');
   assert.equal(r.headers['permissions-policy'], 'camera=(), microphone=(), geolocation=()');
   assert.equal(r.headers['x-frame-options'], undefined); assert.equal(r.headers['cache-control'], 'no-store');
 });
@@ -1272,7 +1329,7 @@ const SESSIONS = {
   } },
   'zero-egress': { about: 'A phone turns Zero-egress on: it is answered, then shut with 4003.', run: async (s) => {
     await s.window(); await s.phone('phone');
-    s.client('phone', 'control.set', { control: 'zero-egress', value: true }); await s.home('phone', 1); await s.home('window', 1);
+    s.client('phone', 'control.set', { control: 'zero-egress', value: true }); await s.home('phone', 1); await s.home('window', 2);
   } },
 };
 /** Plays a session by its script and writes down what went each way. */
@@ -1285,12 +1342,12 @@ async function record(name, { about, run }) {
     client(line, type, body) { const message = { v: 1, id: `${name}-${String(++n).padStart(4, '0')}-client`, type, at: START, tz: 'UTC', body }; messages.push({ from: 'client', line, message }); pending = pending.then(async () => (await R.on(line)).raw(JSON.stringify(message))); },
     async home(line, count) { await pending; for (let i = 0; i < count; i++) { const message = await R.next(line); got[line] = message; messages.push({ from: 'home', line, message: plain(message) }); } },
     last: (line) => got[line],
-    async window() { s.client('window', 'hello', helloBody({ tz: 'UTC', window: { id: 'window-0001', mind: true, visible: true, capabilities: [] } })); await s.home('window', 3); },   // welcome, snapshot, chrome.status
+    async window() { s.client('window', 'hello', helloBody({ tz: 'UTC', window: { id: 'window-0001', mind: true, visible: true, capabilities: [] } })); await s.home('window', 4); },   // welcome, snapshot, chrome.status, tab.phones
     async phone(line, more = {}, missed = null) {
       s.client(line, 'hello', helloBody({ tz: 'UTC', device: device.id, ...more })); await s.home(line, 1);
-      s.client(line, 'proof', { signature: device.proof(got[line]) }); await s.home(line, 1 + (missed ?? 1));
+      s.client(line, 'proof', { signature: device.proof(got[line]) }); await s.home(line, 1 + (missed ?? 1)); await s.home('window', 1);   // tab.phones
     },
-    async drop(line) { await pending; const l = await R.on(line); await l.cut(); messages.push({ from: 'client', line, drop: true }); },
+    async drop(line) { await pending; const l = await R.on(line); await l.cut(); messages.push({ from: 'client', line, drop: true }); await s.home('window', 1); },   // tab.phones
   };
   let pending = Promise.resolve();
   await run(s); await pending;

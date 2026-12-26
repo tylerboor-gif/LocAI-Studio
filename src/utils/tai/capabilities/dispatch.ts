@@ -234,7 +234,7 @@ function staysReason(origin: TurnOrigin): string | null {
 function refusalFor(c: TaiCapability, req: DispatchRequest, origin: TurnOrigin, letTaiDecide: boolean, args = req.args): string | null {
   if (!c.enabled) return `${c.title} is switched off in Abilities.`;
   // v6.8.6.3 Gate D: senses that look at the Mac are off for remote turns unless the owner turned them on for remote use.
-  if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on "Let remote requests look at this Mac" in Native capabilities → Remote access.`;
+  if (req.origin?.startsWith('remote:') && LOOK_SENSE_IDS.has(c.id) && !req.remoteLookAllowed) return `${c.title} is off for requests from your phone. Turn on “Let remote requests view this Mac’s screen or camera” in TIA › Settings › System & Remote.`;
   // Nothing spends, with one exception (v6.8.7.5 Gate 8): the Hub, switched on above, and only while the owner has set
   // both dollar limits. Which limit is missing is said. Each run's own cost is checked against the limits by its binding
   // (controls/taiHub.ts), immediately before it acts. A model never reaches it (not model-callable; refused below).

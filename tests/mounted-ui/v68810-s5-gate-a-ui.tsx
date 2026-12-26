@@ -148,7 +148,7 @@ await provesAsync({ ...C, id: 'v68810.s5.ga.previewer_play_draws_the_state_stop_
     assert.equal(row().getAttribute('data-taui-visual-preview'), 'document-work'); assert.equal(runtime(), 'document-edit', 'the scene is drawn in Document work'); assert.equal(visualPreviewPlaying(), 'document-work');
     assert.ok(stop() && !play(), 'Play becomes Stop');
     // choose another while playing: it plays that one
-    await click(row().querySelector('.ui-select-button'), 'the list'); assert.equal(qa('[role="listbox"] [role="option"]').length, 15, 'every state to choose');
+    await click(row().querySelector('.ui-select-button'), 'the list'); assert.equal(qa('[role="listbox"] [role="option"]').length, 16, 'every state to choose');
     await click(q('[role="listbox"] [data-value="speaking"]'), 'Speaking'); assert.equal(runtime(), 'speaking'); assert.equal(row().getAttribute('data-taui-visual-preview'), 'speaking'); assert.equal(q('.tai-host')!.dataset.taiMic, 'off');
     await click(row().querySelector('.ui-select-button'), 'the list'); await click(q('[role="listbox"] [data-value="listening"]'), 'Listening');
     assert.equal(runtime(), 'listening'); assert.equal(q('.tai-host')!.dataset.taiMic, 'on', 'a previewed listening draws the hot microphone look');

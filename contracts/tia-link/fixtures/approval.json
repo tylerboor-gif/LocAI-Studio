@@ -2,7 +2,7 @@
  "about": "A card her mind raised, challenged and signed on the phone.",
  "device": {
   "id": "dev-fixture-approval",
-  "publicKey": "BJbONDTzS3M4qQUnXKnzwciyAIdJvPhRRRQZpz8XArcMCZQei5SuvPKGS0Amo5pqE9IZ603MtgI7CBBZSi9PuNc"
+  "publicKey": "BNo55cBJexgVkQehe81-zloYQUJHDTk8AXE4ZGvtjlm6W_LciOS-QT_o0ysPfv2AP3oZ-cWcZ_vJl3jGUIo490o"
  },
  "messages": [
   {
@@ -63,7 +63,17 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -97,6 +107,20 @@
      },
      "composer": null,
      "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 0
     }
    }
   },
@@ -166,7 +190,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "hjocmSjF7cl_q9IBy36ndEYSlzKa25ctcYg_UOh-hJxWFW2himc7Rb81k6lGQ3gS_sfnWLxSs0TUV2BdLLaSpw"
+     "signature": "Ni4c1RhkYB6kJ7oJTXaeibKdkqrpG4vCaEJuEKukJk9OA_ZdMWFLa9f_bAbaeUsUcJDxGvU9x6CsqJDSrcFRRA"
     }
    }
   },
@@ -197,7 +221,17 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -230,6 +264,20 @@
      },
      "composer": null,
      "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 1
     }
    }
   },
@@ -429,7 +477,7 @@
      "requestId": "req-1",
      "digest": "580515d57dc2bbe3a9b0f06bc1469aab48c5bb7c81455984c467f2fd2b98e2ef",
      "challenge": "jAmzcSPrDZ3OxjeIFJ5XaxYU7Uga0AJRLQpHoJy_Wfw",
-     "signature": "PteLhErSGUl1IjKfi-gJ3RoLxfyl-NJ8FZC8aj2O6_g0TH1HRcqxx5Z2yAAg4Jis2NpT-p5gH9wViCtpeopjGQ"
+     "signature": "SNlguywtUnkvR2MvN-xqDP2luELRu9IQWuug6d8GQaOxTXjHlNhWQWGhUcDnaqpBR99Ywns8u4ufKuV4gEf13w"
     }
    }
   },

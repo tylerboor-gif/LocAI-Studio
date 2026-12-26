@@ -119,6 +119,11 @@
    (TaiTranscriptHistory.tsx TRANSCRIPT_BESIDE_PX). */
 .tai-history-columns { min-width: 0; }
 .tai-history-row[aria-current="true"] { background: color-mix(in srgb, var(--text) 7%, transparent); }
+/* v6.8.8.14 s2 (Gate 0.3): the row itself opens its conversation. */
+.tai-history-row { cursor: pointer; transition: background-color .14s; }
+.tai-history-row .tai-history-actions { cursor: default; }
+.tai-history-row:focus-visible { outline: 2px solid var(--accent, #3b82f6); outline-offset: -2px; }
+.tai-history-row:active:not(:has(button:active)) { background: color-mix(in srgb, var(--text) 9%, transparent); }
 @container tai-page (min-width: 1180px) {
   .tai-activity-columns { display: grid; grid-template-columns: minmax(330px, 1fr) minmax(0, 2.6fr); gap: var(--ui-gap); align-items: start; }
   .tai-activity-columns:has(.tai-history-reader) { grid-template-columns: minmax(330px, 1fr) minmax(0, 1.7fr) minmax(360px, 1.1fr); }

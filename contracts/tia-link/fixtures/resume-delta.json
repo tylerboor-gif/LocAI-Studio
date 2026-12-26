@@ -2,7 +2,7 @@
  "about": "A phone’s line drops; it comes back with lastSeq and gets what it missed.",
  "device": {
   "id": "dev-fixture-resume-delta",
-  "publicKey": "BKuOeWJ3Z-Aoc76lEeEQ7ujTa5qwFQo-piNlhR5WVf18O0svNR6XDnVZWFQb5KpB8xwD-lwD0i-c59hrF3eadnc"
+  "publicKey": "BBWh2JsQkS8Gh6JFWMt7NHLR2zEpyi4ptOOXLP1GA9oKJCBAkFZx4nAc15JOsjGT0hgzcXoWY78DUML9CMUzohM"
  },
  "messages": [
   {
@@ -63,7 +63,17 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -97,6 +107,20 @@
      },
      "composer": null,
      "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 0
     }
    }
   },
@@ -166,7 +190,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "TqtLZkIA0COz3eP0d2MBDzaeiZce0y4l5IiJADHbxAToD1Y1q2LdGfYFoYIxam5z3AXVcSl9XSJz7fMtYXd6Tg"
+     "signature": "TG-jnz9cfAoJNUGw_JneytJRx5kHJGqqJ8HTUc6oG4FcVo7dmi_hESm3yGMt-4-7vmo9iUlg2PeFOX2QS2y1bw"
     }
    }
   },
@@ -197,7 +221,17 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -230,6 +264,20 @@
      },
      "composer": null,
      "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 1
     }
    }
   },
@@ -272,6 +320,20 @@
    "from": "client",
    "line": "phone",
    "drop": true
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 0
+    }
+   }
   },
   {
    "from": "client",
@@ -385,7 +447,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "VJ9zQ8S5p_F06NsDY533RPMaxKlRfvle0Q0Wlxdt7SHzpvAvvjUMnSzzaCLAVGWoqQfqjiHSCP_CGXd23UHAbg"
+     "signature": "VzoZyDK6GwR1RAPOTCPcO_Ex6VmBF-zx_fqx772L-x1EJULP99mmH6Eof9buwdpRrQJqp-xUN47G1Pc69H_uew"
     }
    }
   },
@@ -416,7 +478,17 @@
       "review",
       "voice",
       "files",
-      "resume"
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files"
      ],
      "resume": "delta",
      "device": "iPhone",
@@ -454,6 +526,20 @@
      "id": "notice-3",
      "text": "note 3",
      "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 1
     }
    }
   }

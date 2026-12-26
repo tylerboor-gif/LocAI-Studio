@@ -10,6 +10,7 @@
  */
 
 export type HorizonState = 'rest' | 'listening' | 'transcribing' | 'processing' | 'deliberating' | 'speaking' | 'interrupted' | 'error' | 'ambient' | 'scribing' | /** v6.8.8.10 s5 (Gate C): a document tool is running */ 'document-edit'
+  | /** v6.8.8.14 s2 (Gate 0.4): a turn from his iPhone (mobileWork.ts) */ 'remote-mobile'
   | /** v6.8.8.11 s2 (Gate A): her background work (backgroundLook.ts) */ 'dreaming' | 'checkup-running' | 'handover-note';
 /** v6.8.5.1 (#59) — TIA's own vision response at her photon ring: the camera lens (v6.8.5.3: TIA is the lens) or a screen frame
  *  and scan. It follows the real look lifecycle (senses/look.ts) and nothing else: no stage means no vision drawn. */
@@ -115,6 +116,9 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
      breathes with the web's two phases (the word, then the cascade: one breath ~ one phase pair, 5.4 s), a warm steady ring
      and a gentle beam; clearly work, quieter than processing. */
   'document-edit': { lens: 1.08, size: 1.03, drag: 1.3, osc: 0.12, ring: 1.14, ringWidth: 1.15, beam: 0.42, inflow: 0.15, breathMs: 5400 },
+  /* v6.8.8.14 s2 (Gate 0.4): she answers his iPhone. One breath to two beams of the bars (mobileWork.ts BEAM_CYCLE_S), an even ring, no pull: she is
+     sending, not thinking. */
+  'remote-mobile': { lens: 1.05, size: 1.02, drag: 1.1, osc: 0.08, ring: 1.2, ringWidth: 1.1, beam: 0.3, inflow: 0, breathMs: 3600 },
   /* v6.8.8.11 s2 (Gate A, Ty 12-22 locked): her background work. Dreaming: the slowest breath she has, a wide dim ring, almost
      no pull. Check-up running: even and watchful, a steady beam in step with the sweep. Handover note: near rest, a soft
      inward draw, as if gathering. */
@@ -125,6 +129,8 @@ export const STATE_PROFILES: Readonly<Record<HorizonState, StateProfile>> = Obje
 });
 /** v6.8.8.10 s5 (Gate C): the Document work tint (warm parchment gold, distinct from speaking amber and scribing rose). */
 export const DOCUMENT_TINT: [number, number, number] = [1.0, 0.82, 0.52];
+/** v6.8.8.14 s2 (Gate 0.4): the phone's tint, between the bars' cyan and blue-violet. */
+export const MOBILE_TINT: [number, number, number] = [0.34, 0.68, 1];
 /** v6.8.8.11 s2 (Gate A): the background work's tints (backgroundLook.ts BACKGROUND_COLOR; a test keeps them equal). */
 export const BACKGROUND_TINT: Readonly<Record<'dreaming' | 'checkup-running' | 'handover-note', [number, number, number]>> = Object.freeze({ dreaming: [0.62, 0.45, 1], 'checkup-running': [0.18, 0.92, 0.54], 'handover-note': [1, 0.6, 0.16] });
 /** v6.8.6.1 — the scribing tint (a soft rose, distinct from listening red, ambient teal, deliberating blue, speaking amber). */
@@ -143,7 +149,7 @@ export function ringTint(state: HorizonState, micOn: boolean): [number, number, 
   // Ambient armed with the microphone off keeps its calm teal. A HOT ambient microphone is shown by the ring itself (a
   // restrained red ring and a 12 o'clock dot, shader `u_hot`); the core stays calm (TaiCompanion), unlike live listening.
   // v6.8.6: the live microphone's red applies only to listening (and rest); every other state shows its own tint.
-  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : state === 'scribing' ? SCRIBING_TINT : state === 'document-edit' ? DOCUMENT_TINT /* s5 (Gate C) */ : state in BACKGROUND_TINT ? BACKGROUND_TINT[state as keyof typeof BACKGROUND_TINT] /* v6.8.8.11 s2 */ : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
+  const rc: [number, number, number] = state === 'ambient' ? [0.25, 0.95, 0.72] : state === 'scribing' ? SCRIBING_TINT : state === 'document-edit' ? DOCUMENT_TINT /* s5 (Gate C) */ : state === 'remote-mobile' ? MOBILE_TINT : state in BACKGROUND_TINT ? BACKGROUND_TINT[state as keyof typeof BACKGROUND_TINT] /* v6.8.8.11 s2 */ : micOn && (state === 'listening' || state === 'rest') ? [1, 0.04, 0.09] : state === 'speaking' ? [1, 0.72, 0.2]
     : state === 'deliberating' ? [0.28, 0.66, 1] : state === 'processing' ? [0.75, 0.4, 1] : state === 'transcribing' ? [0.2, 1, 0.85]
     : state === 'interrupted' ? [1, 0.48, 0.15] : state === 'error' ? [0.4, 0.42, 0.48] : [0.42, 0.62, 1];
   return [0.85 + rc[0] * 0.15, 0.85 + rc[1] * 0.15, 0.85 + rc[2] * 0.15];

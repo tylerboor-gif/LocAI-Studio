@@ -14,7 +14,7 @@ import { localStartLineOf, localStartRevision, seatedLocalModel, subscribeLocalS
 import { deepBrainChangedAt, subscribeDeepChange, deepChangeRevision } from '../../utils/tai/brains/deepChange';   // v6.8.8.9 s6 (0b.5): import-free
 import { realtimeVoicesBlockedReason, realtimeConsentTools, subscribeRealtimePrefs, realtimePrefsRevision } from '../../utils/tai/realtimePrefs';   // v6.8.8.10 s3 (A3): import-light
 import { subscribeCloudPrefs, cloudPrefsRevision } from '../../utils/tai/cloudPrefs';
-import { postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
+import { ON_HIS_PHONE, postureFor, transcriptLines, READINESS_COPY, type TaiReadiness, type TaiSessionMode, type TaiSessionV1, type TaiTurnRoute } from '../../utils/tai/sessionProtocol';
 import {taiRuntimeVisual} from './taiModel';
 import { useStickToBottom } from './stageLayout';
 
@@ -524,7 +524,8 @@ export function useTaiConversationParts(p: TaiConversationProps) {
     {asked && p.renderTurnChip?.(asked.id)}
     {/* v6.8.6.3 Gate A (§3.2b): TIA's chosen voice is still loading for this reply, or this reply stayed text-only. */}
     {turn.responseId === lastReplyId && s.voice.warming && <span className="tai-chip tai-voice-warming" data-state="checking" data-tai-voice-warming role="status">TIA’s voice is warming up</span>}
-    {turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TIA’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TIA Voice.`}>Text only · voice not ready</span>}
+    {/* v6.8.8.14 s3 (0.2, Ty 12-25). Cause: a reply his iPhone gets is held from the Mac's speaker on purpose (D15), and every held reply was said to be one whose voice was not ready. */}
+    {turn.speechPlayback?.held === ON_HIS_PHONE ? <span className="tai-chip" data-tai-on-phone={turn.responseId} title="You asked this from your iPhone, so she answered there. This Mac stays silent on purpose.">Answered on iPhone</span> : turn.speechPlayback?.held && <span className="tai-chip tai-voice-warming" data-state="unknown" data-tai-voice-held={turn.speechPlayback.held} title={`TIA’s voice was not ready in time (${turn.speechPlayback.held}); this reply is text only. An Apple voice stands in only if you turn that on in TIA Voice.`}>Text only · voice not ready</span>}
     {turn.generationReceipt?.image && p.renderVisionEvidence && <button type="button" className="locai-pill tai-vision-turn" data-tai-vision-turn={turn.responseId} aria-haspopup="dialog" onClick={() => setInspect(turn.responseId)}>◉ View vision evidence</button>}
     {/* v6.8.8.9 s3 (D4.2): what her document tool wrote, with Preview and Reveal in Finder. */}
     {turn.route?.document && p.renderDocumentCard?.(turn.route.document, turn.responseId)}

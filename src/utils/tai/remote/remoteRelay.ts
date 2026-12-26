@@ -32,14 +32,16 @@ export interface RemoteRelayDeps {
   /** A short capability summary for the phone's "What TIA can do" (no words, no data). */
   capabilities?: () => Promise<Array<{ id: string; title: string; effect: string; enabled: boolean; readiness: string }>>;
   fetchImpl?: Fetch;
+  /** v6.8.8.14 s2 (Gate B2): puts his picture into LocAI's single-use look slot, for exactly this message (senses/look.ts); gives what lets it go. */
+  show?: (picture: NonNullable<RemoteItem['picture']>, text: string) => Promise<() => void>;
   /** v6.8.8.13 s4: TIA Link is handing this window its items, so nothing is polled for. */
   resting?: () => boolean;
   /** Test seams. */
   replyTimeoutMs?: number; idleRetryMs?: number; approvalMs?: number;
 }
-export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link'; /** v6.8.8.13 s5 (Gate 0): the paid brain this phone chose, for its own messages */ paid?: PaidChoice };
+export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link'; /** v6.8.8.13 s5 (Gate 0): the paid brain this phone chose, for its own messages */ paid?: PaidChoice; /** v6.8.8.14 s2 (Gate B2): what he shows her with it, taken from Home's slot for this message alone */ picture?: { dataUri: string; sha256: string; width: number; height: number } };
 type Item = RemoteItem;
-type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs'> & Partial<Pick<RemoteRelayDeps, 'stop'>>;
+type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs' | 'show'> & Partial<Pick<RemoteRelayDeps, 'stop'>>;
 /** A live cloud voice is billed by the minute, with no figure for one reply. */
 const BY_THE_MINUTE: ReadonlySet<string> = new Set(['xai-realtime', 'gemini-live-paid', 'openai-live']);
 /** What a reply cost him: dollars, null when it was billed and nobody knows how much, undefined when nothing was billed. Pure. */
@@ -72,6 +74,14 @@ const phonesBrain = (item: Item): { paid?: PaidChoice } => {
 
 /** How long the cost of a reply that outlived its phone is waited for (the launcher forgets a message after ten minutes), and how often it is looked at. */
 const COST_WAIT_MS = 7 * 60_000, COST_LOOK_MS = 500;
+/** v6.8.8.14 s2 (Gate B2): his picture takes the way of one he drops on her: the same slot, the same hash check, one turn (senses/look.ts giveLook). The
+ *  phone has drawn and sized it already, so it is not drawn again (TIA Home could not). Its bytes are compared with what the phone said first. */
+async function showPicture(p: NonNullable<RemoteItem['picture']>, text: string): Promise<() => void> {
+  const look = await import('../senses/look');
+  if (await look.previewSha256(p.dataUri) !== p.sha256) throw new Error('The picture that arrived is not the one you took. Nothing was shown to her.');
+  const armed = await look.giveLook({ dataUri: p.dataUri, name: 'from your iPhone', fit: async dataUri => ({ dataUri, width: p.width, height: p.height }), accept: t => t.trim() === text.trim() });
+  return () => { if (look.lookFor(text) === armed) look.discardLook('owner'); };
+}
 /** Runs one phone's message through TIA's normal typed path and posts what came of it. */
 export function createRemoteRunner(d: RunnerDeps) {
   const f: Fetch = d.fetchImpl ?? ((...a) => fetch(...a));
@@ -134,12 +144,13 @@ export function createRemoteRunner(d: RunnerDeps) {
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
     running.add(item.id); names.set(item.deviceId, item.deviceName); setRemotePresence('responding', item.deviceName);   // U.4: from the real remote turn
-    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', lookSenses: item.lookSenses === true, ...phonesBrain(item), approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) { const why = await r.json().catch(() => null) as { code?: string; error?: string } | null; throw new Error(why?.code === 'spend-cap' && why.error ? why.error : 'That remote request was stopped, expired or revoked.'); } } };
-    const from = Date.now();
+    const origin: RemoteTurnContext = { kind: 'remote', deviceId: item.deviceId, deviceName: item.deviceName, via: item.via === 'ask' || item.via === 'link' ? item.via : 'page', item: item.id, lookSenses: item.lookSenses === true, ...phonesBrain(item), approve: item.via === 'link' ? cardFor(item.deviceName) : approverFor(item.deviceId, item.id), validate: async c => { const r = await post('validate', { turnId: item.id, capabilityId: c?.id }); if (!r.ok) { const why = await r.json().catch(() => null) as { code?: string; error?: string } | null; throw new Error(why?.code === 'spend-cap' && why.error ? why.error : 'That remote request was stopped, expired or revoked.'); } } };
+    const from = Date.now(); let letGo: (() => void) | null = null;
     try {
       await origin.validate!();
+      if (item.picture) letGo = await (d.show ?? showPicture)(item.picture, item.text);
       const out = await d.submit(item.text, origin);
-      if (!out.accepted || !out.turnId) { await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
+      if (!out.accepted || !out.turnId) { letGo?.(); await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
       // asked now: the Mac's paid brain may be put away while it writes; and a message dropped before it began (Stop, while she was still speaking) has ended
       const turnId = out.turnId, paid = !!paidChoiceFor({ turnId });
@@ -159,6 +170,7 @@ export function createRemoteRunner(d: RunnerDeps) {
         if (over()) await post('outbox', { id: item.id, cost: true, ...cost() });
       })().catch(() => undefined);
     } catch (e) {
+      letGo?.();
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
     } finally { running.delete(item.id); stopSoon.delete(item.id); setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends
   }

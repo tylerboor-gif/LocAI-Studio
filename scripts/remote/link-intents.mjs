@@ -11,7 +11,7 @@ import { dirname } from 'node:path';
 import { LINK, canonicalJson } from './tia-link-protocol.mjs';
 
 /** Reads, signs of life, and what holds only for the line it came on (her ears): not kept. */
-export const NOT_KEPT = new Set(['hello', 'proof', 'ping', 'pong', 'heard', 'approval.challenge', 'file.find', 'file.open', 'voice.start', 'voice.sound', 'voice.keepalive', 'voice.end', 'tab.publish', 'tab.ack', 'tab.result', 'tab.visible']);
+export const NOT_KEPT = new Set(['hello', 'proof', 'ping', 'pong', 'heard', 'here', 'approval.challenge', 'file.find', 'file.open', 'spend', 'look', 'gallery.days', 'gallery.thumbs', 'gallery.open', 'gallery.redo', 'gallery.find', 'gallery.unlock', 'voice.start', 'voice.sound', 'voice.keepalive', 'voice.end', 'tab.publish', 'tab.ack', 'tab.result', 'tab.visible']);
 /** What only stops or tightens something is done even when nothing can be written down (a full disk): twice does no harm, never might. */
 export const ALWAYS_DONE = new Set(['stop', 'decline', 'control.set', 'floor.take']);
 /** Each device's own share, so one can never push out what another, or the Mac, asked. Over it, its oldest go, many at a time. */

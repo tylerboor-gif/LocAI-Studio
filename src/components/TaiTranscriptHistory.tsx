@@ -86,15 +86,21 @@ export function TaiTranscriptHistory({session,flush,current}:{session:TaiSession
   const entries=pick===ALL_BRAINS||!brains.some(b=>b.id===pick)?kept:kept.filter(e=>(e.brains??[]).some(n=>brainIdOfName(n)===pick));
   const words=query.trim().toLowerCase();
   const matching=entries.filter(e=>!words||`${titleOf(e)} ${e.title} ${e.summaryGist??''}`.toLowerCase().includes(words));
-  const row=(e:Entry)=>{const title=titleOf(e);return <li key={e.id} className="tai-history-row" aria-current={beside&&!closed&&shownId===e.id?'true':undefined} data-tai-history-row={e.id} data-titled={e.summaryTitle?'apple':'first-words'}>
+  /* v6.8.8.14 s2 (Gate 0.3): the whole row opens its conversation, by a press anywhere on it or by Enter or Space on the row itself. Its buttons keep
+     their own work, and words he is marking are left alone. */
+  const opens=(id:string)=>({tabIndex:0,
+    onClick:()=>{if(typeof window!=='undefined'&&window.getSelection?.()?.toString())return;void act(()=>openOne(id));},
+    onKeyDown:(k:React.KeyboardEvent<HTMLElement>)=>{if(k.target!==k.currentTarget||(k.key!=='Enter'&&k.key!==' '))return;k.preventDefault();void act(()=>openOne(id));}});
+  const only=(f:()=>void)=>(k:React.MouseEvent)=>{k.stopPropagation();f();};
+  const row=(e:Entry)=>{const title=titleOf(e);return <li key={e.id} {...opens(e.id)} className="tai-history-row" aria-current={beside&&!closed&&shownId===e.id?'true':undefined} data-tai-history-row={e.id} data-titled={e.summaryTitle?'apple':'first-words'}>
     <div className="tai-history-line"><span className="ui-dot" data-hue={conversationHue(e)} aria-hidden="true"/><strong className="tai-history-title">{title}</strong><time className="tai-history-when" dateTime={new Date(e.updatedAt).toISOString()}>{whenOf(e.updatedAt)}</time></div>
     <p className="tai-history-gist"><span data-tai-history-brains>{conversationLabel(e)}</span>{e.summaryGist?` · ${e.summaryGist}`:''}</p>
-    <div className="tai-history-actions" role="group" aria-label={`Actions for ${title}`}>
+    <div className="tai-history-actions" role="group" aria-label={`Actions for ${title}`} onClick={k=>k.stopPropagation()}>
       {deleting===e.id
-        ?<><span className="tai-fine">Delete this conversation?</span><Button variant="danger" size="sm" onClick={()=>void act(async()=>{await deleteTaiTranscripts([e.id]);setDeleting(null);if(e.id===shownId){setRecord(null);setReviewOpen(false);}/* what he deleted does not stay on screen */})}>Delete</Button><Button variant="quiet" size="sm" onClick={()=>setDeleting(null)}>Keep</Button></>
-        :<><Button variant="primary" size="sm" aria-label={`Open ${title}`} onClick={()=>void act(()=>openOne(e.id))} data-tai-history-open>Open</Button>
-          <Button variant="secondary" size="sm" aria-label={`Export ${title}`} onClick={()=>void act(async()=>exportRecord('json',await selected(e.id)))} data-tai-history-export>Export</Button>
-          <Button variant="danger" size="sm" aria-label={`Delete ${title}`} onClick={()=>setDeleting(e.id)} data-tai-history-delete>Delete</Button></>}
+        ?<><span className="tai-fine">Delete this conversation?</span><Button variant="danger" size="sm" onClick={only(()=>void act(async()=>{await deleteTaiTranscripts([e.id]);setDeleting(null);if(e.id===shownId){setRecord(null);setReviewOpen(false);}/* what he deleted does not stay on screen */}))}>Delete</Button><Button variant="quiet" size="sm" onClick={only(()=>setDeleting(null))}>Keep</Button></>
+        :<><Button variant="primary" size="sm" aria-label={`Open ${title}`} onClick={only(()=>void act(()=>openOne(e.id)))} data-tai-history-open>Open</Button>
+          <Button variant="secondary" size="sm" aria-label={`Export ${title}`} onClick={only(()=>void act(async()=>exportRecord('json',await selected(e.id))))} data-tai-history-export>Export</Button>
+          <Button variant="danger" size="sm" aria-label={`Delete ${title}`} onClick={only(()=>setDeleting(e.id))} data-tai-history-delete>Delete</Button></>}
     </div>
   </li>;};
   return <div className="tai-history-columns" ref={root}><Surface className="tai-history" aria-label="Conversations" data-tai-history>

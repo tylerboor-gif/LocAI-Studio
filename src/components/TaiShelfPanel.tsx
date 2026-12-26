@@ -37,7 +37,7 @@ export function TaiShelfPanel() {
 
   return <div className="tai-shelf" data-tai-shelf>
     <Surface aria-labelledby="shelf-title">
-      <SurfaceHead id="shelf-title" level={2} title="Shelf" help="Folders of your own documents that TIA can read and cite. Read and searched on this Mac only; no cloud model sees them." />
+      <SurfaceHead id="shelf-title" level={2} title="Shelf" help="Folders of your own documents that TIA can read and cite. Read and searched on this Mac only; no cloud model sees them. An iPhone you paired can open them, straight from this Mac." />
       {error && <p className="tai-fine" role="alert">{error}</p>}
       {status?.loadError && <p className="tai-fine" role="alert">{status.loadError}</p>}
       <p className="tai-fine">Ask TIA with the word “Shelf”, for example: “Check my Shelf: when does the warranty end?” Answers cite the file and lines. Search is by words in this build.</p>

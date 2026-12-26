@@ -213,7 +213,7 @@ export async function fitGivenPicture(dataUri: string): Promise<GivenPicture> {
   for (const q of [0.9, 0.8, 0.65]) { const out = canvas.toDataURL('image/jpeg', q); if (dataUriBytes(out) <= GIVEN_PICTURE_MAX_BYTES) return { dataUri: out, width: cw, height: ch }; }
   throw new Error('That picture is too large to show TIA.');
 }
-export async function giveLook(o: { dataUri: string; name?: string; retain?: boolean; fit?: (dataUri: string) => Promise<GivenPicture>; post?: <T>(path: string, body: unknown) => Promise<T>; grant?: () => Promise<{ consentRef: string }> }): Promise<ArmedLook> {
+export async function giveLook(o: { dataUri: string; name?: string; retain?: boolean; /** v6.8.8.14 s2: only this message takes it */ accept?: (userText: string) => boolean; fit?: (dataUri: string) => Promise<GivenPicture>; post?: <T>(path: string, body: unknown) => Promise<T>; grant?: () => Promise<{ consentRef: string }> }): Promise<ArmedLook> {
   const operationId = requestLook('given', null, { direct: true });
   setLookPhase('capturing', { source: 'given' }, operationId);
   try {
@@ -224,7 +224,7 @@ export async function giveLook(o: { dataUri: string; name?: string; retain?: boo
     const capture: LookCapture = { imageRef: held.imageRef, expiresAt: held.expiresAt, sha256: held.sha256, preview: pic.dataUri, source: 'given', width: pic.width, height: pic.height, bytes: held.bytes, captureMs: null, meanLuminance: null, luminanceSpread: null, kept: false, fixture: held.fixture === true };
     if (!showCapture(capture, { operationId, ...(o.name ? { targetLabel: 'your picture' } : {}) })) throw new Error('That picture expired or was replaced; nothing was shown to TIA.');
     const post = o.post;
-    return await (post ? confirmLook({ retain: o.retain === true }, (imageRef, sha256) => post<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })) : confirmLook({ retain: o.retain === true }));
+    return await (post ? confirmLook({ retain: o.retain === true, ...(o.accept ? { accept: o.accept } : {}) }, (imageRef, sha256) => post<{ ok: true; confirmed: true }>('/tai/local/vision/confirm', { imageRef, sha256 })) : confirmLook({ retain: o.retain === true, ...(o.accept ? { accept: o.accept } : {}) }));
   } catch (e) {
     if (lookOperationCurrent(operationId) && (state.phase === 'capturing' || state.phase === 'requested')) setLookPhase('failed', { source: 'given', detail: String((e as Error)?.message ?? e).slice(0, 200) }, operationId);
     throw e;

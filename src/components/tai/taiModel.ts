@@ -39,7 +39,7 @@ export type HandsPresence = 'preparing' | 'observing' | 'planning' | 'acting' | 
 /** s10 (H7): her hands' look over the stage (a caret while she types, a ring while she presses, "Yours" once he took over).
  *  v6.8.8.10 s5: kept here (a pure model module) so the previewer and the stage read one type without importing the stage. */
 export interface HandsActionLook { act: 'type' | 'press'; app: string; state: 'acting' | 'yours'; control?: string }
-export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error'|'scribing'|/** v6.8.8.10 s5 (Gate C): a document tool is running */'document-edit'|/** v6.8.8.11 s2 (Gate A): her background work (backgroundLook.ts), never over anything live */'dreaming'|'checkup-running'|'handover-note';fixture:boolean;
+export interface TaiRuntimeVisual {micOn:boolean;speaking:boolean;state:'rest'|'listening'|'transcribing'|'processing'|'deliberating'|'speaking'|'interrupted'|'error'|'scribing'|/** v6.8.8.10 s5 (Gate C): a document tool is running */'document-edit'|/** v6.8.8.14 s2 (Gate 0.4): she is on a turn from his iPhone (remote/remotePresence.ts): her web as signal bars */'remote-mobile'|/** v6.8.8.11 s2 (Gate A): her background work (backgroundLook.ts), never over anything live */'dreaming'|'checkup-running'|'handover-note';fixture:boolean;
  /** v6.8.6 — a cloud lane or owner shortcut is running for the active reply (real heartbeats), or just failed. */
  escalation?:{lane:'apple-cloud'|'macgpt'|'shortcut';shortcut:string;elapsedMs:number;failed?:string}}
 /** One projection for Apple/Grok and full/mini. Neither permission nor model intent means audio is active.

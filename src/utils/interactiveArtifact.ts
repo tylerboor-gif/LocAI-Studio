@@ -6,6 +6,7 @@
 
 import type { ChatProject, ProjectArtifact } from './projectChat';
 import { findLocalFile } from './localArtifactRef';
+import { sealPage } from '../../scripts/remote/sealed-lockdown.mjs';
 
 export const INTERACTIVE_WEB = 'interactive-web' as const;
 export type ArtifactType = typeof INTERACTIVE_WEB;
@@ -129,7 +130,7 @@ export function filesForManifest(project: ChatProject, manifest: InteractiveWebM
 /* v6.6.6.9 final recovery B1 — `form-action` does NOT fall back to default-src, so it is
    stated explicitly: JS submit handlers run (the sandbox allows forms) while native /
    external form submission (navigation egress) stays blocked. */
-const CSP = "default-src 'none'; img-src data:; media-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
+const CSP = "default-src 'none'; img-src data:; media-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'none'; frame-src 'none'; child-src 'none'; worker-src 'none'; object-src 'none'; form-action 'none'; base-uri 'none'";
 
 /** v6.6.6.9 final recovery B1 — THE artifact sandbox, shared by owner preview AND hidden verification.
     allow-forms lets local submit handlers fire (Chess "Move"); no allow-same-origin / top-navigation / popups. */
@@ -192,8 +193,8 @@ export function composeSrcdoc(files: import('./executionFiles').ExecutionFile[],
     const tail = deferred.join('');
     doc = /<\/body\s*>/i.test(doc) ? doc.replace(/<\/body\s*>(?![\s\S]*<\/body\s*>)/i, `${tail}</body>`) : `${doc}${tail}`;
   }
-  doc = `<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}">${doc.replace(/^\s*<!doctype[^>]*>/i, '')}`;
-  return doc;
+  // v6.8.8.14 s2 (Gate 0.1): the lockdown stands first, here as on a phone. No browser's policy forbids WebRTC yet, so the page loses it itself.
+  return sealPage(`<!doctype html><meta http-equiv="Content-Security-Policy" content="${CSP}">${doc.replace(/^\s*<!doctype[^>]*>/i, '')}`);
 }
 
 export function parseArtifactState(note: string | undefined): { verification: ArtifactCheckState; acceptance: ArtifactAcceptance } {

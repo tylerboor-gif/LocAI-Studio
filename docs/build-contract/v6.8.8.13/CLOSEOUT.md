@@ -6,15 +6,15 @@ Built and checked on Linux and, by CI, on the sandbox Mac. No provider was calle
 
 ## What was built, by session
 
-**Session 1** ([GATE_S1](GATE_S1.md)): the leftover `grok.com` script gone; Zero-egress held for all of LocAI, at the page's one door and at the launcher; LocAI Vault, a fifth Mac app that keeps provider keys in the Keychain and never gives one back; the Desktop Bridge skips LocAI's own tab; Media waits for its first permission; her own words no longer interrupt her; one pair of ears (D56).
+**Session 1** ([GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S1.md)): the leftover `grok.com` script gone; Zero-egress held for all of LocAI, at the page's one door and at the launcher; LocAI Vault, a fifth Mac app that keeps provider keys in the Keychain and never gives one back; the Desktop Bridge skips LocAI's own tab; Media waits for its first permission; her own words no longer interrupt her; one pair of ears (D56).
 
-**Session 2** ([GATE_S2](GATE_S2.md)): Compare retired; one list of tool switches, so every switch shown is sent; a stopped reply is booked; Claude's output caps and prompt cache; Gallery deletes stay; archived chats.
+**Session 2** ([GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S2.md)): Compare retired; one list of tool switches, so every switch shown is sent; a stopped reply is booked; Claude's output caps and prompt cache; Gallery deletes stay; archived chats.
 
-**Session 3** ([GATE_S3](GATE_S3.md)): TIA Home, her mind in a process of its own when no window is open, one mind at a time; the keys move into LocAI Vault on Ty's press; Mac TIA's spend is tracked and never limited.
+**Session 3** ([GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S3.md)): TIA Home, her mind in a process of its own when no window is open, one mind at a time; the keys move into LocAI Vault on Ty's press; Mac TIA's spend is tracked and never limited.
 
-**Session 4** ([GATE_S4](GATE_S4.md)): TIA Link, one live line to TIA for the window, TIA Home and a paired phone; Zero-egress shuts the phone out at once; a phone tightens and never loosens; a daily limit on a phone's paid calls.
+**Session 4** ([GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S4.md)): TIA Link, one live line to TIA for the window, TIA Home and a paired phone; Zero-egress shuts the phone out at once; a phone tightens and never loosens; a daily limit on a phone's paid calls.
 
-**Session 5** ([GATE_S5](GATE_S5.md)): a paired phone's own paid brain; `locai_code`, her read-only look at LocAI's own source; GPT-6.3 Astra; GPT Live 1.2 as a cloud voice; five page fixes.
+**Session 5** ([GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.13/docs/build-contract/v6.8.8.13/GATE_S5.md)): a paired phone's own paid brain; `locai_code`, her read-only look at LocAI's own source; GPT-6.3 Astra; GPT Live 1.2 as a cloud voice; five page fixes.
 
 **Gate Z.0** (below) and **Gate Z**: the version 6.8.8.13 in five places (`package.json`, `package-lock.json` twice, `APP_VERSION`, `DEVELOPMENT_RELEASE` and its release manifest); the release entry; this report; BUILD_STATE, AGENTS, the code map, TEST_DISPOSITION and RESUME.
 
@@ -111,7 +111,7 @@ Gate Z.0, run here on Node 24:
 
 ## The archive (house rule 16)
 
-To be made in the next build's first session from the merged candidate, as v6.8.8.12's was: `archive/build-contracts-to-v6.8.8.13`, with every build folder at the same paths. Until then this folder keeps the kickoffs and every gate report. Earlier folders: `archive/build-contracts-to-v6.8.8.12`.
+Made in v6.8.8.14's first session from the merged `main` (`1cbf1dfd`): `archive/build-contracts-to-v6.8.8.13`, with every build folder at the same paths. This folder keeps the plan, the close's kickoff and this report; the session kickoffs and gate reports are there. Earlier folders: `archive/build-contracts-to-v6.8.8.12`.
 
 ## Questions for Ty
 

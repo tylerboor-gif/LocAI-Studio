@@ -18,15 +18,20 @@ import { signedBy } from './link-identity.mjs';
 import { brainsFor, classifyControl, phoneBrain, pickApplies } from './link-rules.mjs';
 import { createIntentTable } from './link-intents.mjs';
 import { createLinkApprovals } from './link-approvals.mjs';
-import { createTickets, TICKET_PATH } from './link-tickets.mjs';
+import { createTickets, kindOfFile, typeOfFile, TICKET_PATH } from './link-tickets.mjs';
 import { createLinkVoice } from './link-voice.mjs';
+import { createPhoneEars } from './link-ears.mjs';
+import { createLinkSpeech } from './link-speech.mjs';
+import { CHECK_PAGE } from './link-check-page.mjs';
+import { createLookSlots, LOOK_PATH } from './link-look.mjs';
+import { createAlerts } from './link-push.mjs';
 
 const CLOSE = LINK.close, WHY = LINK.closeReasons;
 const PUBLISHED = new Set(LINK.published), STATE = new Set(LINK.state), LOCAL_ONLY = new Set(LINK.localOnly.intents);
 /** What a client loses when its version cannot be spoken any more (the `upgrade` answer). */
-const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume']);
+const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files']);
 /** In the contract for v6.8.8.14's phone and answered honestly until then: nothing is started for them. */
-export const NOT_YET = Object.freeze(['look', 'voice.token', 'voice.tool', 'handover']);
+export const NOT_YET = Object.freeze(['voice.token', 'voice.tool', 'handover']);
 /** A hello and a proof are small; nothing larger is read from someone who has not said who they are. */
 const FIRST_BYTES = 8192;
 const TAB_ASLEEP = 'LocAI tab isn’t awake on your Mac';
@@ -36,12 +41,13 @@ const loopbackHost = (h) => /^(?:localhost|127\.0\.0\.1|\[::1\])$/i.test(h);
 
 export function createTiaLink({ dir, version = '0', now = () => Date.now(), random = randomBytes, log = () => {}, times = {},
   egress = () => null, setZeroEgress = async () => { throw new Error('Zero-egress cannot be set here.'); }, invokeVoice = async () => { throw Object.assign(new Error('LocAI Voice is not available.'), { code: 'unavailable' }); },
-  home = null, shelf = null, activity = async () => {}, guard = () => ({ ok: true }), ring = { events: 2000, bytes: 8 * 1024 * 1024 } }) {
-  const T = { pingEvery: LINK.pingEveryMs, pongWithin: LINK.pongWithinMs, handshake: LINK.handshakeWithinMs, tabAck: LINK.tabAckWithinMs, voice: LINK.voiceTimeoutMs, egressLook: 1000, approval: undefined, answer: 60_000, windowBack: 5000, ...times };
+  home = null, shelf = null, macListening = undefined, synthesize = null, activity = async () => {}, guard = () => ({ ok: true }), ring = { events: 2000, bytes: 8 * 1024 * 1024 } }) {
+  const T = { work: 20 * 60_000, pingEvery: LINK.pingEveryMs, pongWithin: LINK.pongWithinMs, handshake: LINK.handshakeWithinMs, tabAck: LINK.tabAckWithinMs, voice: LINK.voiceTimeoutMs, egressLook: 1000, approval: undefined, answer: 60_000, windowBack: 5000, ...times };
   const epoch = random(9).toString('base64url');
   let seq = 0, kept = [], keptBytes = 0, asked = 0, closed = false, remote = null, watch = null;
   const conns = new Set(), localTickets = new Map(), waitingFor = new Map();
   const state = new Map(), turns = new Map(), notices = [], files = new Map();
+  const startedAt = now();
   let needs = [], floor = { holder: 'mac' }, chrome = { awake: false, capabilities: [], at: now(), why: TAB_ASLEEP }, intents = null, intentsError = null;
   try { intents = createIntentTable({ file: join(dir, 'link-intents.jsonl'), now, log }); } catch (e) { intentsError = `The list of what your phone asked could not be read, so TIA Link is off for phones: ${e.message}`; log(`[link] ${intentsError}`); }
 
@@ -58,15 +64,45 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   }
   /** v6.8.8.13 s5 (Gate 0): a phone that chose its own brain is told that one answers it. Null: the same words as everyone. */
   const pickOf = (c) => (isRemote(c) ? remote?.pickOf(c.deviceId) ?? null : null);
-  const asToldTo = (c, type, body, n, at) => { if (type !== 'brains') return null; const mine = brainsFor(body, pickOf(c)); return mine === body ? null : JSON.stringify(wrap(type, mine, n, at)); };
+  const asToldTo = (c, type, body, n, at) => {
+    // Pictures of the Gallery go to the phone that asked for them: another of his phones hears that something was made, not what.
+    if (type === 'make.done') return isRemote(c) && body.pictures?.length && ended.get(body.makeId)?.device !== c.deviceId ? JSON.stringify(wrap(type, { ...body, pictures: [] }, n, at)) : null;
+    if (type !== 'brains') return null; const mine = brainsFor(body, pickOf(c)); return mine === body ? null : JSON.stringify(wrap(type, mine, n, at)); };
   /** Said to one client only: it carries the number of the last event and takes none of its own. A phone is told nothing it may not hear
    *  now, however long the answer took; `last`: the one answer that says Zero-egress is on. */
   const tell = (c, type, body, { last = false } = {}) => { if (isRemote(c) && !last && !remoteAllowed()) { enforceRemote(); return false; } return c.ws.send(JSON.stringify(wrap(type, body))); };
 
   const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, ...(T.approval ? { ttlMs: T.approval } : {}) });
-  const voice = createLinkVoice({ invoke: invokeVoice, timeoutMs: T.voice, log, floor: (holder, device) => { floor = { holder, ...(device ? { device } : {}) }; emit('floor', floor); } });
+  /* v6.8.8.14 s1: his spoken words are that phone's message, by the same rules as one he typed there, and her answer is said where he spoke. */
+  const speech = createLinkSpeech({ synthesize, log });
+  const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords, firstWordMs: T.lastWords } : {}), now, submit: (c, text, { aloud }) => {
+    speech.hush(c);   // he went on talking: she does not talk on over him
+    const d = liveDevice(c.deviceId); if (!d || !remoteAllowed()) return no('refused', 'Your phone’s line to your Mac ended.');
+    if (!mindReady()) return nobodyHome();
+    const r = remote.say(d, text, { paid: paidNow() }); if (r.ok && aloud) speech.expect(r.turn, c); return r;
+  } });
+  const voice = createLinkVoice({ invoke: invokeVoice, timeoutMs: T.voice, log, ears, ...(macListening ? { macListening: async () => { const m = await macListening(); return m ? { ambient: m.ambient === true, input: ears.mac.input } : null; } } : {}), floor: (holder, device) => { floor = { holder, ...(device ? { device } : {}) }; emit('floor', floor); } });
   const tickets = createTickets({ now, readFile: (id, rel) => shelf.read(id, rel), deviceOk: (id) => !!remote && remoteAllowed() && !!liveDevice(id),
-    opened: (t) => void Promise.resolve(activity({ kind: t.kind, name: t.name, device: remote?.device(t.deviceId)?.name ?? 'phone' })).catch((e) => log(`[link] the Activity row was not written: ${e?.message ?? e}`)) });
+    opened: (t) => t.check || void Promise.resolve(activity({ kind: t.kind, name: t.name, device: remote?.device(t.deviceId)?.name ?? 'phone' })).catch((e) => log(`[link] the Activity row was not written: ${e?.message ?? e}`)) });
+
+  /* v6.8.8.14 s2 (Gate B2): the pictures phones show her, each held once. */
+  const looks = createLookSlots({ now, random, deviceOk: (id) => !!remote && remoteAllowed() && !!liveDevice(id) });
+  /* v6.8.8.14 s3 (Gate B): what waits for him, to a phone that is not showing TIA now. The phone's address for notices is Remote access's (remote-tai.mjs);
+     here is only when: a card of hers, a result of the Hub's, or something that waits for him now. */
+  const alerts = createAlerts({ now, times: T.alerts, phones: () => (remote && remoteAllowed() ? remote.push?.phones() ?? [] : []), looking: (id) => [...conns].some((c) => isRemote(c) && c.ready && c.deviceId === id && c.visible),
+    waits: (id) => approvals.pending().some((a) => a.requestId === id) || needs.some((n) => n.id === id), send: (id, what) => (remoteAllowed() ? remote.push.send(id, what) : null) });
+  const alertOf = (n) => (n.old || n.kind === 'approval' || n.at < startedAt ? null : n.kind === 'hub-finished' ? 'review' : n.urgency === 'now' ? 'need' : null);
+  /* v6.8.8.14 s2 (Gate B1): what a phone has being made or answered now, by the id it asked with: which window does it, and what is held for it. It
+     ends with that window's word, or with the window. */
+  const work = new Map();   // id → { hold, conn, window, device, type, timer }
+  /** How each ended, for a phone that was away when it did, and so that nothing ends twice. The newest forty. */
+  const ended = new Map(), ID_OF = { 'make.done': 'makeId', 'ask.done': 'askId' };   // id → { type, body, device, lost }
+  function noteEnd(type, body, lost = false) { const id = body[ID_OF[type]], device = work.get(id)?.device ?? ended.get(id)?.device ?? null; ended.delete(id); ended.set(id, { type, body, device, lost }); while (ended.size > 40) ended.delete(ended.keys().next().value); }
+  /** Stopped before they had begun. */
+  const halted = new Set();
+  function workEnds(id, usd) { const w = work.get(id); if (!w) return; clearTimeout(w.timer); work.delete(id); if (w.hold) remote?.spend.settle(w.hold, usd); }
+  function workLost(id, line) { const w = work.get(id); if (!w) return; const type = `${w.type}.done`, body = w.type === 'make' ? { makeId: id, ok: false, line, spentUsd: null } : { askId: id, ok: false, text: '', line, spentUsd: null }; noteEnd(type, body, true); workEnds(id, null); emit(type, body); }
+  const worksOf = (c, ids) => ids.map((id) => { const w = work.get(id), e = ended.get(id); return w && w.device === c.deviceId ? { id, state: 'running' } : e && e.device === c.deviceId ? { id, state: 'ended', type: e.type, body: e.body } : { id, state: 'unknown' }; });
 
   /* What needs him, as each mind says it. A closed window can answer nothing, so its cards are gone with it; but a Hub job that waited for
      him still waits, so it stays in the list until a window says otherwise. */
@@ -76,7 +112,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const before = new Set(needs.map((n) => n.id)), here = new Set(next.map((n) => n.id)), gone = [...before].filter((id) => !here.has(id));
     if (canonicalJson(needs) === canonicalJson(next)) return;
     needs = next; emit('needs', { needs });
-    if (gone.length) emit('needs.cleared', { ids: gone });
+    if (gone.length) { alerts.cleared(gone); emit('needs.cleared', { ids: gone }); }
+    for (const n of next) { const kind = before.has(n.id) ? null : alertOf(n); if (kind) alerts.raise(n.id, kind); }
   }
   const TURNS = 40;
   function noteTurn(id, patch) { const t = { ...(turns.get(id) ?? { id, role: 'assistant', text: '', at: now(), where: 'window' }), ...patch }; turns.set(id, t); while (turns.size > TURNS) turns.delete(turns.keys().next().value); return t; }
@@ -87,7 +124,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (!PUBLISHED.has(type)) return `${String(type).slice(0, 40)} is not said by a mind`;
     const r = readBody(type, raw); if (!r.ok) return r.error;
     const b = r.body;
-    if (type === 'approval.asked') { approvals.ask({ ...b, effect: raw.effect }, who); return null; }
+    if (type === 'approval.asked') { approvals.ask({ ...b, effect: raw.effect }, who); if (b.at >= startedAt) alerts.raise(b.requestId, 'approval'); return null; }
     if (type === 'approval.settled') { approvals.settled(b.requestId, b.outcome, b.by, who.id); return null; }
     if (STATE.has(type)) {
       if (!who.primary()) return null;   // several windows: the one he looks at says how things stand
@@ -106,7 +143,10 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     else if (type === 'response.completed') noteTurn(replyId(b.responseId), { responseId: b.responseId, text: b.text, done: true, ...(b.spentUsd !== undefined ? { spentUsd: b.spentUsd } : {}) });
     else if (type === 'response.cancelled') noteTurn(replyId(b.responseId), { responseId: b.responseId, done: true, cancelled: true, ...(b.text !== undefined ? { text: b.text } : {}) });
     else if (type === 'notice') { if (notices.some((n) => n.id === b.id && n.text === b.text)) return null; notices.push(b); if (notices.length > 50) notices.shift(); }
+    if (ID_OF[type]) { const was = ended.get(b[ID_OF[type]]); if (was && !was.lost) return null; noteEnd(type, b); }   // said again after a broken line
     emit(type, b, who.conn);
+    if (type === 'make.done') workEnds(b.makeId, 'spentUsd' in b ? b.spentUsd : b.ok ? null : undefined); else if (type === 'ask.done') workEnds(b.askId, 'spentUsd' in b ? b.spentUsd : b.ok ? null : undefined);
+    speech.event(type, b);
     return null;
   }
   const snapshot = () => ({ turns: [...turns.values()], needs, approvals: approvals.pending(), notices: notices.slice(-20), chrome, floor, composer: state.get('composer')?.contract ?? null, state: Object.fromEntries([...state].filter(([k]) => k !== 'composer')) });
@@ -164,7 +204,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   function enforceRemote() {
     const phones = [...conns].filter(isRemote), code = egress() !== null ? CLOSE.zeroEgress : !remote?.enabled() ? CLOSE.off : null;
     for (const c of phones) { const why = code ?? (c.ready && !liveDevice(c.deviceId) ? CLOSE.revoked : null); if (why) shut(c, why); }
-    if (code) { tickets.dropDevice(null); remote?.cut(); }
+    if (code) { tickets.dropDevice(null); looks.dropDevice(null); remote?.cut(); }
   }
   /** `cut`: what is still waiting to go out to it does not go (Zero-egress, a removed phone, access turned off). */
   const CUT = new Set([CLOSE.zeroEgress, CLOSE.revoked, CLOSE.off]);
@@ -172,11 +212,16 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   function gone(c) {
     if (!conns.delete(c)) return;
     for (const t of [c.pingTimer, c.pongTimer, c.helloTimer]) clearTimeout(t);
-    void voice.release(c, 'its line ended');
+    void voice.release(c, 'its line ended'); speech.gone(c);
     for (const w of [...waitingFor.values()]) if (w.c === c) w.done(w.begun ? no('failed', 'LocAI’s window closed before it said how that ended.') : no('tab-not-awake', TAB_ASLEEP));
+    // A line that only broke is back in a moment, with the same window at its end, which went on meanwhile (`welcome` gives it its works back).
+    for (const [id, w] of [...work]) if (w.conn === c) { w.conn = null; const t = setTimeout(() => { if (!w.conn) workLost(id, 'LocAI’s window on your Mac closed before this was finished. What was made may still be billed; look in the Gallery there.'); }, T.windowBack); t.unref?.(); }
     if (c.local && c.window) { if (c.window.mind) approvals.dropMind(c.key); chromeIs(); if (mindWindow()) askNextToSay(); else tellNeeds(); }
-    if (isRemote(c)) { approvals.dropDevice(c.deviceId); for (const [k, f] of files) if (f.deviceId === c.deviceId) files.delete(k); }
+    if (isRemote(c)) { if (c.wasReady) { if (![...conns].some((o) => isRemote(o) && o.ready && o.deviceId === c.deviceId)) alerts.lost(c.deviceId); tellPhones(); } approvals.dropDevice(c.deviceId); for (const [k, f] of files) if (f.deviceId === c.deviceId) files.delete(k); }
   }
+  /** v6.8.8.14 s3 (0.2): the windows know whether a phone is there: what a phone alone began at the Mac settles once it has gone (remote/phoneSettle.ts). */
+  const phonesNow = () => [...conns].filter((c) => isRemote(c) && c.ready).length;
+  function tellPhones() { for (const c of windows()) tell(c, 'tab.phones', { count: phonesNow() }); }
   /** Another window became the one that speaks for her: it says how things stand. */
   const askNextToSay = () => { const c = mindWindow(); if (c) void askWindow(c, 'state', {}); };
 
@@ -202,14 +247,16 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     }, T.pingEvery); c.pingTimer.unref?.();
   }
   function welcome(c, hello) {
-    clearTimeout(c.helloTimer); c.ready = true; c.ws.trust();
+    clearTimeout(c.helloTimer); c.ready = c.wasReady = true; c.visible = true; c.ws.trust();
     const first = kept.length ? kept[0].seq : seq + 1, delta = hello.epoch === epoch && hello.lastSeq !== null && hello.lastSeq <= seq && hello.lastSeq >= first - 1;
-    tell(c, 'welcome', { protocol: LINK.version, home: { version, epoch }, features: [...FEATURES], resume: delta ? 'delta' : 'snapshot', device: c.name, pingEveryMs: T.pingEvery, pongWithinMs: T.pongWithin });
-    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send(e.type === 'brains' && pickOf(c) ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
+    if (c.window) for (const w of work.values()) if (!w.conn && w.window === c.window.id) w.conn = c;
+    tell(c, 'welcome', { ...(isRemote(c) && hello.works?.length ? { works: worksOf(c, hello.works) } : {}), protocol: LINK.version, home: { version, epoch }, features: [...FEATURES], resume: delta ? 'delta' : 'snapshot', device: c.name, pingEveryMs: T.pingEvery, pongWithinMs: T.pongWithin });
+    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send((e.type === 'brains' && pickOf(c)) || e.type === 'make.done' ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
     // A phone's own brain is told with no number, so what it missed of it is not among the kept events: it is told again.
     if (delta && isRemote(c) && state.get('brains')) tell(c, 'brains', brainsFor(state.get('brains'), pickOf(c)));
     const composer = state.get('composer'); if (composer && hello.composer !== composer.contract) tell(c, 'composer', composer);
     keepPinging(c);
+    if (isRemote(c)) tellPhones(); else if (c.window) tell(c, 'tab.phones', { count: phonesNow() });
   }
 
   const RATE = { windowMs: 60_000, messages: 600, sound: 3000 };
@@ -288,10 +335,23 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'stop': {
         // One reply, never "whatever is running": a phone's Stop must not cut off what he asked her at the Mac.
         if (body.say) { const turn = says.get(`${d?.id ?? 'mac'}:${body.say}`); if (!turn) return no('not-found', 'That message is not here any more.'); if (remote.cancelQueued(turn)) return { ok: true, result: { stopped: 'before it began' } }; return askMind('stop', { remoteTurn: turn }, 10_000); }
-        if (body.responseId) return askMind('stop', { responseId: body.responseId }, 10_000);
+        if (body.responseId) {
+          // Her words may be whole while she is still saying them on this phone: then there is nothing left to stop but her voice.
+          const hushed = speech.hush(c, body.responseId), r = await askMind('stop', { responseId: body.responseId }, 10_000);
+          return !r.ok && hushed ? { ok: true, result: { stopped: body.responseId } } : r;
+        }
+        // v6.8.8.14 s1: by the name Home gave his message, typed or spoken (its `turn`), also before she has begun to answer it.
+        if (body.asked) { if (!d || !remote.owns(body.asked, d.id)) return no('not-found', 'That message is not here any more.'); speech.hush(c); return remote.cancelQueued(body.asked) ? { ok: true, result: { stopped: 'before it began' } } : askMind('stop', { remoteTurn: body.asked }, 10_000); }
+        // v6.8.8.14 s2: something being made, or an answer of Interact's: the window that does it stops it, and says how it ended.
+        if (body.make) {
+          const w = work.get(body.make); if (w) return askWindow(w.conn, 'work.stop', { id: body.make }, 10_000);
+          if (ended.has(body.make)) return no('not-found', 'That is over already.');
+          halted.add(body.make); if (halted.size > 100) halted.delete(halted.values().next().value); return { ok: true, result: { stopped: 'before it began' } };   // still being priced: it will not begin
+        }
         return no('invalid', 'Name the reply to stop.');
       }
       case 'heard': return { ok: true };
+      case 'here': c.visible = body.visible; if (!body.visible && d) alerts.seen(d.id); return { ok: true };
       case 'floor.take': { const o = voice.owner; if (o && o !== c) { o.send('voice.busy', { owner: c.local ? 'mac' : c.name, input: c.local ? 'microphone' : 'phone', code: 'taken', why: c.local ? 'Your Mac took her ears back.' : `${c.name} took her ears.` }); await voice.release(o, 'taken'); } return { ok: true, result: { ...floor } }; }
       case 'approval.challenge': return d ? approvals.challenge(d, body.requestId) : no('refused', 'Answer her card in LocAI.');
       case 'approve': return d ? approvals.approve(d, body) : no('refused', 'Answer her card in LocAI.');
@@ -301,8 +361,12 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'memory.edit': case 'memory.remove': case 'sleep.undo': case 'errand.close': return askMind(type, body);
       case 'verdict': return askWindow(windows().find((w) => w.window.capabilities.includes('hub-review')) ?? null, 'verdict', { ...body, remote: !c.local });
       case 'make': case 'ask': return spending(c, d, type, id, body);
+      case 'gallery.days': case 'gallery.thumbs': case 'gallery.redo': case 'gallery.find': case 'gallery.unlock': return askWindow(galleryWindow(), type, { ...body, device: d?.id ?? null }, type === 'gallery.find' ? 30_000 : 15_000);
+      case 'gallery.open': return d ? openPicture(c, d, body) : no('refused', 'Open it on this Mac.');
+      case 'look': return d ? lookAt(c, d, body) : no('refused', 'Show her that here.');
       case 'voice.start': return d ? voice.start(c, body) : no('refused', 'The Mac has its own microphone.');
-      case 'voice.end': return voice.end(c);
+      case 'voice.end': speech.hush(c); return voice.end(c);
+      case 'spend': return d ? { ok: true, result: { ...remote.spend.view() } } : no('refused', 'This is a phone’s.');
       case 'file.find': return d ? find(d, body) : no('refused', 'Open it on this Mac.');
       case 'file.open': return d ? openFile(c, d, body) : no('refused', 'Open it on this Mac.');
       default: return no('not-in-this-build', 'Your Mac’s LocAI cannot do that yet.');
@@ -337,35 +401,79 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     else setImmediate(() => { if (name === 'remote-access') void remote.kill(); else remote.revoke(name.slice('device:'.length), c.deviceId); });
     return { ok: true, result: { control: name, value } };
   }
-  /** A paid thing for a phone: an awake tab that makes it, the composer he saw is still the one here, and today's limit, in that order. */
+  const galleryWindow = () => windows().find((w) => w.window.capabilities.includes('gallery')) ?? null;
+  /** A paid thing for a phone, in this order: an awake tab that does it, the composer he saw is still the one here, what it costs by LocAI's own prices
+   *  (and his Hard Stop), today's limit with exactly that held, and only then it begins. The answer says that it began; what comes of it follows as
+   *  events (`make.done`, `ask.done`), and what it cost is counted then. */
   async function spending(c, d, type, id, body) {
     const needsCap = type === 'make' ? 'generate' : body.surface, w = windows().find((x) => x.window.capabilities.includes(needsCap)) ?? null;
     if (!w) return no('tab-not-awake', TAB_ASLEEP);
-    if (state.get('composer')?.contract !== body.contract) return no('stale', 'The models or prices on your Mac changed since you opened this. Look again.');
-    const hold = d ? `${d.id}:${id}` : null;
-    if (hold) { const over = remote.spend.admit(hold); if (over) { remote.refused('spend-cap'); return no('spend-cap', over); } }
-    const r = await askWindow(w, type, { ...body, id });
-    if (hold) remote.spend.settle(hold, 'spentUsd' in (r.result ?? {}) ? r.result.spentUsd : r.ok || !['not-in-this-build', 'refused', 'invalid', 'tab-not-awake'].includes(r.code) ? null : undefined);
+    if (state.get('composer')?.contract !== body.contract) { if (state.get('composer')) tell(c, 'composer', state.get('composer')); return no('stale', 'The models or prices on your Mac changed since you opened this. Look again.'); }
+    const quoted = await askWindow(w, 'work.quote', { type, ...body }, 10_000); if (!quoted.ok) return quoted;
+    const usd = typeof quoted.result?.usd === 'number' ? quoted.result.usd : null, hold = d ? `${d.id}:${id}` : null;
+    if (d && (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id))) return no('refused', 'Your phone’s line to your Mac ended meanwhile. Nothing was sent.');
+    // His pictures are taken out of their slots now: once, and only for something that is about to begin.
+    const sources = []; for (const s of Array.isArray(body.request?.sources) ? body.request.sources.slice(0, 16) : []) { if (typeof s?.picture !== 'string') { sources.push(s); continue; } const p = d && looks.take(s.picture, d.id, 'composer'); if (!p) return no('gone', 'A picture did not arrive in time. Send it again.'); sources.push({ dataUri: p.dataUri, width: p.width, height: p.height }); }
+    if (halted.delete(id)) return no('refused', 'Stopped. Nothing was sent.');
+    if (hold) { const over = remote.spend.admit(hold, usd); if (over) { remote.refused('spend-cap'); return no('spend-cap', over); } }
+    const timer = setTimeout(() => workLost(id, 'That took too long, so nobody waits for it any more. Look in LocAI on your Mac.'), T.work); timer.unref?.();
+    work.set(id, { hold, conn: w, window: w.window.id, device: d?.id ?? null, type, timer });
+    const r = await askWindow(w, type, { ...body, request: { ...body.request, ...(sources.length ? { sources } : {}) }, id, device: d?.id ?? null });
+    // Refused before it began: nothing was billed. One whose window did not say (it never answered after it had begun) is counted as held; one whose
+    // window's line broke is waited for a moment longer.
+    if (!r.ok) { if (r.code !== 'failed') workEnds(id, undefined); else if (work.get(id)?.conn) workLost(id, 'LocAI on your Mac did not say whether it began. Look in LocAI there: it may be done, and it may be billed.'); }
     return r;
+  }
+  /** One picture of the Gallery for this phone: the window gives its bytes, and the phone an address for them, for two minutes. */
+  async function openPicture(c, d, body) {
+    const r = await askWindow(galleryWindow(), 'gallery.open', { ...body, device: d.id }, 30_000); if (!r.ok) return r;
+    const { dataUri, ...rest } = r.result ?? {}, m = /^data:((?:image|video)\/[a-z0-9.+-]{2,20});base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUri ?? '')); if (!m) return no('not-found', 'That picture is not here any more.');
+    if (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id)) return no('refused', 'Your phone’s line to your Mac ended meanwhile.');
+    return { ok: true, result: { ...rest, type: m[1], ...tickets.bytes({ deviceId: d.id, address: c.address, data: Buffer.from(m[2], 'base64'), type: m[1], name: String(rest.name ?? 'picture').slice(0, 120), check: true }) } };
+  }
+  /** Gate B2: he pressed the shutter. Home says where exactly that picture may be written, once. */
+  function lookAt(c, d, body) {
+    if (body.source !== 'phone') return no('not-in-this-build', 'Ask her to look, and she uses your Mac’s own screen or camera if you let her.');
+    const to = body.for ?? 'her'; if (!body.sha256 || !body.bytes || !body.type || !body.width || !body.height) return no('invalid', 'That picture did not say what it is.');
+    if (to === 'her') { if (!mindReady()) return nobodyHome(); const sees = brainsFor(state.get('brains'), pickOf(c))?.sees; if (sees && !sees.ready) return no('refused', sees.why ?? 'She cannot see pictures now.'); }
+    const r = looks.issue({ deviceId: d.id, address: c.address, sha256: body.sha256, bytes: body.bytes, type: body.type, width: body.width, height: body.height, text: body.text ?? '', to });
+    return r.ok ? { ok: true, result: { id: r.id, url: r.url, expiresAt: r.expiresAt } } : no(r.code, r.reason);
+  }
+  /** The picture itself, written to that address (remote-tai.mjs has read it and judged who asks). For her: it becomes that phone's message, with the picture. */
+  function pictureCame(id, data, address) {
+    const got = looks.receive(id, data, address); if (!got.ok) return got;
+    const { deviceId, to } = got.slot; if (to === 'composer') return { ok: true, result: { picture: id } };
+    const d = liveDevice(deviceId), p = looks.take(id, deviceId, 'her'); if (!d || !p) return { ...no('refused', 'Your phone’s line to your Mac ended.'), status: 409 };
+    if (!mindReady()) return { ...nobodyHome(), status: 503 };
+    const r = remote.say(d, p.text.trim() || 'What is this?', { paid: paidNow(), picture: { dataUri: p.dataUri, sha256: p.sha256, width: p.width, height: p.height } });
+    return r.ok ? { ok: true, result: { turn: r.turn } } : { ...r, status: r.code === 'spend-cap' ? 402 : 429 };
   }
   async function find(d, { query, limit = 20 }) {
     if (!shelf) return no('not-found', 'No Shelf folder is set up on your Mac.');
     const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = [];
     for (const f of shelf.folders()) { const s = await shelf.scan(f.id); if (s.code !== 200) continue; for (const x of s.body.files) { const name = x.rel.split('/').pop(); if (words.every((w) => x.rel.toLowerCase().includes(w))) found.push({ shelfId: f.id, rel: x.rel, name, folder: f.name, size: x.size, mtimeMs: x.mtimeMs }); } }
-    const out = found.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ shelfId, rel, ...x }) => { const fileId = `file-${random(12).toString('hex')}`; files.set(fileId, { deviceId: d.id, shelfId, rel, name: x.name }); return { fileId, ...x }; });
+    const out = found.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ shelfId, rel, mtimeMs, ...x }) => { const fileId = `file-${random(12).toString('hex')}`; files.set(fileId, { deviceId: d.id, shelfId, rel, name: x.name }); return { fileId, ...x, modifiedAt: mtimeMs, kind: kindOfFile(x.name) }; });
     while (files.size > 1000) files.delete(files.keys().next().value);
-    return { ok: true, result: { files: out } };   // names and ids of this device's own, never a path
+    return { ok: true, result: { files: out, folders: shelf.folders().length, ...(found.length > out.length ? { more: found.length - out.length } : {}) } };   // names and ids of this device's own, never a path
   }
-  async function openFile(c, d, { fileId, run }) {
+  async function openFile(c, d, { fileId, run, check }) {
+    if (check) return { ok: true, result: { ...tickets.run({ deviceId: d.id, address: c.address, html: CHECK_PAGE, name: 'Phone check', check: true }), kind: 'run' } };
     if (run) {
       const w = windows().find((x) => x.window.capabilities.includes('hub-review')) ?? null, r = await askWindow(w, 'run', run);
       if (!r.ok) return r;
+      if (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id)) return no('refused', 'Your phone’s line to your Mac ended meanwhile.');
+      // v6.8.8.14 s3 (A2): one of a result's own files. Its type is read from its name here, so a page among them is words, never a page.
+      if (run.file) {
+        if (typeof r.result?.base64 !== 'string' || r.result.name !== run.file) return no('failed', 'That file could not be opened.');
+        const name = run.file.split('/').pop();
+        return { ok: true, result: { ...tickets.bytes({ deviceId: d.id, address: c.address, data: Buffer.from(r.result.base64, 'base64'), type: typeOfFile(name), name }), kind: 'file', name, as: kindOfFile(name) } };
+      }
       if (typeof r.result?.html !== 'string') return no('failed', 'That result could not be opened.');
       return { ok: true, result: { ...tickets.run({ deviceId: d.id, address: c.address, html: r.result.html, name: String(r.result.title ?? 'Result').slice(0, 200) }), kind: 'run' } };
     }
     const f = fileId ? files.get(fileId) : null;
     if (!f || f.deviceId !== d.id) return no('not-found', 'Look for that file again.');
-    return { ok: true, result: { ...tickets.file({ deviceId: d.id, address: c.address, shelfId: f.shelfId, rel: f.rel, name: f.name }), kind: 'file', name: f.name } };
+    return { ok: true, result: { ...tickets.file({ deviceId: d.id, address: c.address, shelfId: f.shelfId, rel: f.rel, name: f.name }), kind: 'file', name: f.name, as: kindOfFile(f.name) } };
   }
 
   /* ── the two doors ── */
@@ -415,11 +523,18 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     /** What TIA Home says happened; and that it ended. */
     fromHome(type, body) { const wrong = published(homeMind, type, body); if (wrong) log(`[link] not passed on from TIA Home: ${wrong}`); },
     homeEnded() { approvals.dropMind('home'); needsOf.home = []; tellNeeds(); },
+    /** One event of LocAI Voice. True: it was a phone's, and the window is not told (link-ears.mjs). */
+    voiceEvent: (e) => ears.event(e),
+    /** A phone's message got no answer: its lines are told, or it would wait for ever. */
+    turnFailed(deviceId, asked, reason, cancelled = false) { for (const c of conns) if (isRemote(c) && c.ready && c.deviceId === deviceId) tell(c, 'turn.failed', { asked, reason: String(reason ?? 'TIA did not answer that.').slice(0, 400), ...(cancelled ? { cancelled: true } : {}) }); },
     /** A preference changed anywhere: the windows follow at once, and Zero-egress ends every phone's line. */
-    prefChanged(key, value) { for (const c of windows()) tell(c, 'tab.pref', { key: String(key), value: value ?? null }); setImmediate(enforceRemote); },
-    closeRemote(code = CLOSE.off) { for (const c of [...conns]) if (isRemote(c)) shut(c, code); tickets.dropDevice(null); },
-    closeDevice(id) { for (const c of [...conns]) if (isRemote(c) && c.deviceId === id) shut(c, CLOSE.revoked); tickets.dropDevice(id); },
+    prefChanged(key, value) { for (const c of windows()) tell(c, 'tab.pref', { key: String(key), value: value ?? null }); setImmediate(() => { enforceRemote(); if (remoteAllowed()) alerts.allowed(); }); },
+    /** Remote access was turned on. */ remoteOpened() { alerts.allowed(); },
+    closeRemote(code = CLOSE.off) { for (const c of [...conns]) if (isRemote(c)) shut(c, code); tickets.dropDevice(null); looks.dropDevice(null); },
+    closeDevice(id) { alerts.forget(id); looks.dropDevice(id); for (const c of [...conns]) if (isRemote(c) && c.deviceId === id) shut(c, CLOSE.revoked); tickets.dropDevice(id); },
     serveTicket(req, res, path, address) { const m = TICKET_PATH.exec(path); return m ? tickets.serve(req, res, m[1], m[2], address) : null; },
-    shutdown() { closed = true; if (watch) clearInterval(watch); for (const c of [...conns]) shut(c, CLOSE.closing); },
+    /** An address for one picture: is it waiting for one now, and here it is. */
+    lookWaits: (path, address) => { const m = LOOK_PATH.exec(path); return m ? looks.waits(m[1], address) : null; }, pictureCame: (path, data, address) => pictureCame(LOOK_PATH.exec(path)?.[1] ?? '', data, address),
+    shutdown() { closed = true; alerts.stop(); looks.stop(); for (const w of work.values()) clearTimeout(w.timer); if (watch) clearInterval(watch); for (const c of [...conns]) shut(c, CLOSE.closing); },
   };
 }

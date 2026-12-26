@@ -1,46 +1,51 @@
-# v6.8.8.13: your final check (5 minutes), then the grid and the merge
+# v6.8.8.14 "TIA in your pocket", Gate Z.1: a 3-minute re-check, then the grid and the merge
 
-> **No Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing.
+> **Zero Swift changed.** No Mac app is rebuilt, and macOS asks you for nothing. Nothing in this check costs money.
+
+Your iPhone found three things after the close, and all three are fixed: Apple refused the notices, the screens did not fit your phone, and Results was empty.
 
 ## Before you start
 
-1. Pull `claude/stoic-wright-a45yj5` in GitHub Desktop.
-2. Restart LocAI's launcher and reload the page.
-3. Cost: $0, or about 2 cents if you start GPT Live for a moment.
+1. Pull `claude/zealous-tesla-023iat` in GitHub Desktop, restart LocAI's launcher, and reload LocAI in Chrome. Leave that tab open and **do not open the Hub**: Results has to fill without it.
+2. On the iPhone, open TIA. Tap "App updated" if it is offered.
 
-## The check
+## The re-check (iPhone 16 Pro Max and your Mac)
 
-| Minutes | Do | Expect |
+| Minute | Do | Expect |
 |---|---|---|
-| 0 to 2 | Close every LocAI tab, wait 30 seconds and run the line below. When she has answered, open LocAI › TIA › Companion | Nothing under the conversation. A **lime light** on her network says "2 while LocAI was closed" (your message and hers) |
-| 2 to 3 | Click it, press **Close**, click it again, press **Got it** | Close: the light stays. Got it: the light goes out |
-| 3 to 4 | TIA › Abilities › Permissions & Sources | One row about LocAI's code: **Read LocAI's source code**, under Mac & files. None under Web & browser |
-| 4 to 5 | With OpenAI connected, **Cloud voice sessions** on and Zero-egress off: start a typed conversation on **Apple + Paid Cloud**, click **GPT Live** while it is on, then press Stop. Then reload the page | Both times GPT Live is ready to start without clicking anything else. Never "Unavailable." |
+| 1 | Brain button › This iPhone › **Send test notice from Mac** › lock the phone at once | About 8 seconds later: "This is what a notice from TIA looks like". No `BadJwtToken`. You do not turn notices on again |
+| 2 | Look at **Now**, **Generate**, **Results** and **This iPhone** | The top bar stands at the same height on each, clear of the Dynamic Island. More of the planet shows on Now, and it runs to the very bottom with no dark strip |
+| 3 | Today › **Results** › **Finished on your Mac** › an accepted page › **Try it here** | It runs, full screen. The result says Accepted and has no Accept or Revise |
 
-For minute 0, in Terminal:
+**If something is not right:** This iPhone shows Apple's own words about the last notice; paste that line to Claude. For the screens, Phone checks › **Copy the results** now also says how high the screen is and how high TIA is drawn.
 
-```bash
-curl -s http://127.0.0.1:8890/tai/home/turn -H 'X-LocAI-Client: locai-app' -H 'Content-Type: application/json' -d '{"text":"What time is it?"}'
+## Then the grid, then the merge
+
+1. GitHub › Actions › **LocAI milestone full grid (manual only, NOT release)** › Run workflow.
+2. Branch `claude/zealous-tesla-023iat`. Type `AUTHORIZE_FULL_GRID`. Runner: **`locai-sandbox`** (the VM must be on). The SHA:
+
+```
+ce2eed177cc444608a7d5cc216824e3afa4f68ef
 ```
 
-## Then
-
-1. **The grid.** On GitHub: Actions › "LocAI milestone full grid (manual only, NOT release)" › Run workflow, runner `locai-sandbox`. Give it the pull request's last commit (all 40 characters) and `AUTHORIZE_FULL_GRID`. The CI Mac must be on.
-2. **Merge** the pull request when the grid is green. Only you do either.
+3. When it is green, merge [pull request #133](https://github.com/tylerboor-gif/LocAI-Studio/pull/133) into `main`. If it is not, give Claude the run's link: `node scripts/grid-diagnose.mjs --run <run id>` names the step.
 
 ## Know before you go on
 
-- **The lime light is on Mini TIA too,** as ideas and changes are, so you see it when LocAI opens on another page.
-- **Removing the older source ability freed no room in the private cloud's tool list.** It was never one of those tools. The list is still full at 26, so the next new tool needs room made first.
-- With "Read LocAI's source code" off, she answers a question about her code without reading it. No card asks any more.
+- **Each notice now tells Apple your Mac's `ts.net` name**, because Apple asks who sends it. What a notice says stays sealed. To give another contact, put `LOCAI_VAPID_SUBJECT=mailto:you@your-domain.com` in LocAI's `.env`.
+- **Results shows the newest twenty:** what waits for you first, then what is over, archived jobs too. A result from before LocAI kept copies says so when you open it.
+- **Files are what your Shelf reads:** text, Markdown, PDF and Word.
+- **Revise sends the job on at once,** and its workers may cost money under the job's own budget, not under the phone's daily limit.
 
 ## Status and links
 
-- CI: green on the first try, [51802383079](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51802383079) on `3a2e05a1`, 6 min 23 s, receipt valid (8 passed, 0 failed); 235 of 235 test files passed. The lane's verdict is E1, neither pass nor fail: the version and the suite list changed, and 9 more files wait for the milestone grid.
-- Pull request: opened from this branch into `main` (its number is on GitHub).
-- Report: [CLOSEOUT](docs/build-contract/v6.8.8.13/CLOSEOUT.md); gate by gate [BUILD_STATE](BUILD_STATE.md).
-- Next: v6.8.8.14, the free Home Screen app for your iPhone.
+- CI: green, [51996937955](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/51996937955) on `ce2eed17`; 81 of 81 test files. The commit after it changes only papers.
+- Close report: [CLOSEOUT](docs/build-contract/v6.8.8.14/CLOSEOUT.md), with Gate Z.1 first. Plan: [PLAN](docs/build-contract/v6.8.8.14/PLAN.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+
+## Continue here (v6.9 "First Light")
+
+After the merge: the archive branch `archive/build-contracts-to-v6.8.8.14` from merged `main`, before any trim; then First Light Rev 8 with the mobile intro. The whole list is in the close report, "Carried cleanly to v6.9".
 
 ## Questions for Ty
 
-None open.
+1. **Revise on code from the phone is allowed** (accepting code and rejecting anything are not). Your kickoff kept "accept" on the Mac and named Revise without an exception. Right?

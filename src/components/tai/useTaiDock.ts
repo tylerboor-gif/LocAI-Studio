@@ -43,7 +43,11 @@ const PAGE_CONTROLS = ':is(.tai-workspace-content, .ins-lens, [data-desk-lab], [
  * the page. These strips are measured by what they show (`shownIn`): every word, tab, button and picture in one is hard, its blank is not.
  * (Their direct children are full-width rows too, so naming the children instead would have built the same wall.) */
 export const HEAD_STRIP = '.studio-pagehead, .tai-workspace-tools, .bench-head';
-export const TAI_HARD = `${PANES}, [data-tai-avoid], [role="toolbar"], .topbar, ${HEAD_STRIP}, .floating-command-bar, ${PAGE_CONTROLS}`;
+/* v6.8.8.14 s2 (Gate 0.3, Ty's 12-25 screenshot): she parked on a conversation's title and on "Review only" beside it. Cause: the reader's head is a surface's
+ * own and its first line is prose, so both counted as content she may lie on. What says which conversation this is, and what closes or exports it, is
+ * hard; the conversation under it stays content. */
+const READER = '.tai-history-reader', READER_HEAD = `${READER} .ui-surface-head, ${READER} .tai-history-review > .tai-fine, ${READER} .tai-review-actions`;
+export const TAI_HARD = `${PANES}, ${READER_HEAD}, [data-tai-avoid], [role="toolbar"], .topbar, ${HEAD_STRIP}, .floating-command-bar, ${PAGE_CONTROLS}`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
 /* v6.8.8.11 Gate Z.0: her pages fill the canvas. A row of a source is content to her too: she lay across the rows of Permissions & Sources

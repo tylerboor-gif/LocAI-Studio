@@ -1125,6 +1125,20 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v68813-z0-one-source-ability.tsx',
   // v6.8.8.13 Gate Z.0.3: a cloud voice he picked is checked by itself: picked during a conversation, already picked at start, back on the page, its key named later
   'tests/mounted-ui/v68813-z0-gpt-live-first-pick.tsx',
+  // v6.8.8.14 s1 A2, B1, C (security, privacy): TIA's Home Screen app against the real launcher: its key, three words and their abort, say, Stop, brains, tightening only, one pair of ears, a Mute that shuts the microphone (the launcher’s half: scripts/remote/pocket-serve.test.mjs, phone-voice.test.mjs, phone-chain.test.mjs)
+  'tests/live-session/v68814-s1-pocket-link.ts',
+  // v6.8.8.14 s1: the app in a real browser at iPhone sizes, night and day: the install guide, every screen, talking, one yes with and without a hold, the five checks
+  'tests/mounted-ui/v68814-s1-pocket-ui.tsx',
+  // v6.8.8.14 s2 Gate 0: a conversation's whole row opens it, Mini TIA keeps off its head, and her web is four signal bars while she answers his iPhone
+  'tests/mounted-ui/v68814-s2-activity-and-mobile-state.tsx',
+  // v6.8.8.14 s2 Gate B: make, ask, the Gallery and the camera from his iPhone, over the real TIA Link and LocAI's real desk: contract, limits, Zero-egress, one picture once
+  'tests/live-session/v68814-s2-pocket-worlds.ts',
+  // v6.8.8.14 s2 Gate A: Generate, Interact, a table's rim, the Gallery and the camera on the phone, in a real browser at iPhone sizes, drawn from the real composer contract
+  'tests/mounted-ui/v68814-s2-pocket-composer.tsx',
+  // v6.8.8.14 s3 Gates 0, A (security, privacy): his Shelf's files and the Hub's results from his iPhone, over the real TIA Link and the Hub's real commands: no path, two-minute tickets, a verdict only on what he saw, code and rejection at the Mac; a conversation only a phone began ends by itself, his own never (the launcher's half: scripts/remote/link-push.test.mjs, tia-link.test.mjs)
+  'tests/live-session/v68814-s3-files-review-push.ts',
+  // v6.8.8.14 s3: Files, results, the sealed page, notices, the swipe back and the app's update on the phone, in a real browser at iPhone sizes
+  'tests/mounted-ui/v68814-s3-pocket-files-review.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1196,7 +1210,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.13';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z: the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.8.8.14';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z; v6.8.8.14 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1385,6 +1399,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.8.8.14',
+    note: 'v6.8.8.14: the close (Gate Z). TIA on his iPhone as a free Home Screen app: her body, conversation, talking and approvals; Generate, Interact, the Gallery and the camera; his Mac\'s Shelf files, the Hub\'s results in a sealed frame, and notices sent by the Mac itself. No Swift changed. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.13',
     note: 'v6.8.8.13: the close (Gate Z). TIA Home (her mind with no window open), LocAI Vault (provider keys in the Keychain), TIA Link for the window, TIA Home and a paired phone, a phone\'s own paid brain, locai_code, GPT-6.3 Astra, GPT Live 1.2, Zero-egress for all of LocAI, Compare retired. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

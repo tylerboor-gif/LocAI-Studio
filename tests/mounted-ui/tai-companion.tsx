@@ -430,7 +430,7 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
     './StageReadoutDrawer', './visualPreview',
     /* v6.8.8.10 s5 (Gate C): Document work's words and clock (pure, imports nothing: checked below). Mini TIA's spend arrives
        as a plain number from the host (no spend module here). */
-    './docWork',
+    './docWork', './mobileWork',
     /* v6.8.8.11 s2 (Gate A): her background looks' words, colours and clocks, and the Dreaming loop (both pure, import nothing: checked below). */
     './backgroundLook', './dreaming']);
   assert.deepEqual(imports.filter((i) => !allowed.test(i) && !v635.has(i)), [], "no navigation, sender, broker, ledger, Hub or Governor imports");

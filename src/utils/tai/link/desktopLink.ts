@@ -12,11 +12,15 @@
 import { APP_VERSION } from '../../../types';
 import { taiPrefChangedElsewhere } from '../prefsStore';
 import { hubLinkDesk, subscribeHubLinkDesk } from '../controls/seam';
+import { askWorlds } from './worlds';
 import { createTiaLinkClient, type LinkStatus } from './client';
 import { watchComposer } from './composerContract';
 import { createLinkMind, type LinkMindDeps } from './mindSide';
 import { canonicalJson, LINK, type ChromeStatus, type EventType, type LinkEvent, type LinkNotice, type LinkTurn, type MindAnswer, type TabCapability } from './protocol';
 import { startRemoteRelay, type RemoteRelayDeps } from '../remote/remoteRelay';
+import { createPhoneSettle, type PhoneSettleDeps } from '../remote/phoneSettle';
+import { remotePresence, subscribeRemotePresence } from '../remote/remotePresence';
+import { getPendingApprovals, subscribeApprovals } from '../../toolApproval';
 
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const PLACE_KEY = 'locai:tia-link:place:v1', SEEN_KEY = 'locai:tia-link:away-seen:v1';
@@ -58,7 +62,8 @@ export function gatherAway(turns: Map<string, LinkTurn>, e: LinkEvent, seenAt: n
   }
 }
 
-export interface DesktopLinkDeps extends RemoteRelayDeps { subscribe: (f: () => void) => () => void; mode?: () => string }
+export interface DesktopLinkDeps extends RemoteRelayDeps { subscribe: (f: () => void) => () => void; mode?: () => string;
+  /** v6.8.8.14 s3 (0.2): ends the conversation, for one that only a phone began (remote/phoneSettle.ts). */ end?: (reason: string) => void | Promise<void>; microphoneAsked?: () => boolean; settleTimes?: PhoneSettleDeps['times'] }
 /** Starts this window's line, and the older relay behind it. Returns its end. */
 export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<typeof createTiaLinkClient>[0], 'WebSocketImpl' | 'times' | 'where'>> & { composer?: boolean } = {}): () => void {
   const f = d.fetchImpl ?? ((...a: Parameters<typeof fetch>) => fetch(...a)), windowId = `tab-${(globalThis.crypto?.randomUUID?.() ?? Math.random().toString(36).slice(2).padEnd(12, '0')).slice(0, 48)}`;
@@ -73,20 +78,29 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
   const page: LinkMindDeps['page'] = (kind, b) => {
     const desk = hubLinkDesk();
     if (kind === 'verdict') return desk ? desk.verdict(b as never) as Promise<MindAnswer> : null;
-    if (kind === 'run') return desk ? desk.open(b as never).then((r): MindAnswer => ('html' in r ? { ok: true, result: { html: r.html, title: r.title } } : { ok: false, code: 'refused', reason: r.reason })) : null;
-    return null;   // `make` and `ask` come with v6.8.8.14's phone
+    if (kind === 'run') return desk ? desk.open(b as never).then((r): MindAnswer => ('html' in r ? { ok: true, result: { html: r.html, title: r.title } } : 'base64' in r ? { ok: true, result: { base64: r.base64, name: r.name } } : { ok: false, code: r.code ?? 'refused', reason: r.reason })) : null;
+    return askWorlds(kind, b, (type, body) => { if (/\.done$/.test(type)) { ends.push({ type, body, at: Date.now() }); if (ends.length > 12) ends.shift(); } publish(type, body); });   // v6.8.8.14 s2 (Gate B1): a make, an ask, the Gallery
   };
+  /** How the last ones ended, said again after the line broke: Home takes each once. */
+  const ends: Array<{ type: EventType; body: unknown; at: number }> = [];
   const composer = o.composer === false ? null : watchComposer(() => composerChanged?.());
   let composerChanged: (() => void) | null = null;
   const publish = <T extends EventType>(type: T, body: unknown) => { client.tell('tab.publish', { type, body: body as Record<string, unknown> }); };
-  const mind = createLinkMind({ where: 'window', publish: publish as LinkMindDeps['publish'], session: d.session, subscribe: d.subscribe, submit: d.submit, stop: d.stop, ...(d.capabilities ? { capabilities: d.capabilities } : {}), ...(d.mode ? { mode: d.mode } : {}), page, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}),
+  /* v6.8.8.14 s3 (0.2). A conversation that a phone's message starts here is known by it: none was open before, and its first words are the phone's. */
+  const settle = d.end ? createPhoneSettle({ session: d.session, subscribe: d.subscribe, end: d.end, ...(d.microphoneAsked ? { microphoneAsked: d.microphoneAsked } : {}), busy: () => getPendingApprovals().length > 0 || remotePresence().phase !== 'idle', subscribeBusy: g => { const a = subscribeApprovals(g), p = subscribeRemotePresence(g); return () => { a(); p(); }; }, ...(d.settleTimes ? { times: d.settleTimes } : {}) }) : null;
+  const openNow = () => { const s = d.session(); return s.mode !== 'text' && !['idle', 'stopped', 'error'].includes(s.state) ? s.sessionId : null; };
+  const submit: RemoteRelayDeps['submit'] = async (text, origin) => { const was = openNow(), out = await d.submit(text, origin), is = openNow(); if (out.accepted && origin?.kind === 'remote' && is && is !== was) settle?.opened(is); return out; };
+  if (settle) offs.push(() => settle.stop());
+  const mind = createLinkMind({ where: 'window', publish: publish as LinkMindDeps['publish'], session: d.session, subscribe: d.subscribe, submit, stop: d.stop, ...(d.capabilities ? { capabilities: d.capabilities } : {}), ...(d.mode ? { mode: d.mode } : {}), page, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}),
     composer: () => composer?.now() ?? null, subscribeComposer: g => { composerChanged = g; return () => { composerChanged = null; }; } });
 
   /* The Hub's result cards, as Mission Control shows them. */
   let cardsTold = '', cardsTimer: ReturnType<typeof setTimeout> | null = null, offDesk: (() => void) | null = null;
-  const tellCards = (again = false) => { cardsTimer = null; const cards = hubLinkDesk()?.cards() ?? [], now = canonicalJson(cards); if (!again && now === cardsTold) return; cardsTold = now; publish('review', { cards }); };
+  const tellCards = (again = false) => { cardsTimer = null; const cards = hubLinkDesk()?.cards(); if (!cards) return; /* the Hub is not here yet, or not read: not "none" */ const now = canonicalJson(cards); if (!again && now === cardsTold) return; cardsTold = now; publish('review', { cards }); };
   const cardsSoon = () => { cardsTimer ??= setTimeout(tellCards, 500); };
-  const watchDesk = () => { offDesk?.(); offDesk = hubLinkDesk()?.subscribe(cardsSoon) ?? null; cardsSoon(); };
+  const watchDesk = () => { offDesk?.(); offDesk = hubLinkDesk()?.subscribe(cardsSoon) ?? null; cardsSoon(); readDesk(); };
+  /** v6.8.8.14 Z.1: a phone is there, so the Hub's saved jobs are read, once. LocAI opened with no phone and no Hub on screen reads none, as before. */
+  let phones = 0; const readDesk = () => { const desk = hubLinkDesk(); if (phones && desk?.load && !desk.cards()) void desk.load().then(cardsSoon, e => console.warn('[link] the Hub’s results could not be read', e)); };
   offs.push(subscribeHubLinkDesk(watchDesk), () => offDesk?.(), () => { if (cardsTimer) clearTimeout(cardsTimer); });
 
   const seenAt = () => Number(store.get(SEEN_KEY)) || 0;
@@ -99,6 +113,8 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
       if (kind === 'state') tellCards(true);
       return;
     }
+    if (e.type === 'tab.phones') { phones = e.body.count; readDesk(); settle?.phones(e.body.count); return; }
+    if (e.type === 'snapshot' || e.type === 'floor') settle?.talking((e.type === 'floor' ? e.body : e.body.floor).holder === 'phone');
     if (e.type === 'tab.pref') { taiPrefChangedElsewhere(e.body.key, e.body.value); return; }
     if (e.type === 'snapshot') show({ chrome: e.body.chrome, awayNotices: (e.body.notices ?? []).filter(n => n.at > seenAt()) });
     else if (e.type === 'chrome.status') show({ chrome: e.body });
@@ -108,14 +124,14 @@ export function startDesktopLink(d: DesktopLinkDeps, o: Partial<Pick<Parameters<
   place = null;
   const client = createTiaLinkClient({ where, app: { name: 'LocAI', version: APP_VERSION }, device: 'mac', window: () => ({ id: windowId, mind: true, visible: visible(), capabilities: [...TAB_CAPABILITIES] }),
     kept: { get: () => store.get(PLACE_KEY), set: keepPlace }, composer: () => composer?.now()?.contract ?? null, onEvent: heard,
-    onStatus: s => { const was = view.status.state; show({ status: s }); if (s.state === 'ready' && was !== 'ready') { mind.start(); mind.everything(); watchDesk(); tellCards(true); } }, ...(o.WebSocketImpl ? { WebSocketImpl: o.WebSocketImpl } : {}), ...(o.times ? { times: o.times } : {}) });
+    onStatus: s => { const was = view.status.state; show({ status: s }); if (s.state === 'ready' && was !== 'ready') { mind.start(); mind.everything(); watchDesk(); tellCards(true); for (const e of ends) if (Date.now() - e.at < 120_000) publish(e.type, e.body); } }, ...(o.WebSocketImpl ? { WebSocketImpl: o.WebSocketImpl } : {}), ...(o.times ? { times: o.times } : {}) });
 
   const seen = () => { client.tell('tab.visible', { visible: visible() }); };
   globalThis.document?.addEventListener?.('visibilitychange', seen); globalThis.document?.addEventListener?.('resume', client.wake);
   offs.push(() => { globalThis.document?.removeEventListener?.('visibilitychange', seen); globalThis.document?.removeEventListener?.('resume', client.wake); });
   const locks = (globalThis.navigator as Navigator | undefined)?.locks;
   if (locks?.request) { const let_go = new AbortController(); void locks.request(TAB_LOCK, { mode: 'shared' }, () => new Promise<void>(done => { if (let_go.signal.aborted) return done(); let_go.signal.addEventListener('abort', () => done(), { once: true }); })).catch(() => undefined); offs.push(() => let_go.abort()); }
-  offs.push(startRemoteRelay({ ...d, resting: () => client.status().state === 'ready' }));
+  offs.push(startRemoteRelay({ ...d, submit, resting: () => client.status().state === 'ready' }));
   client.start();
   return () => { if (!on) return; on = false; mind.stop(); composer?.stop(); client.stop(); for (const g of offs) g(); show({ status: OFF, chrome: null }); };
 }

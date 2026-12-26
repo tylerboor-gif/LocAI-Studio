@@ -41,6 +41,7 @@ import { useComposerClearance } from './stageLayout';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
 import { useTaiDock, type TaiDockMover } from './useTaiDock';
+import { remotePresence, subscribeRemotePresence } from '../../utils/tai/remote/remotePresence';   // v6.8.8.14 s2 (Gate 0.4)
 
 /** v6.8.8.3 Gate B: the "expanded" overlay is retired; Mini's expand opens TIA › Companion instead. */
 export type TaiMode = 'full' | 'minimized' | 'closed';
@@ -292,7 +293,9 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
      rest (a voice session listening, a reply, minutes, a look, her hands) takes over and the preview stops. Presentation
      only: nothing here reaches the session, the microphone or the network. */
   useSyncExternalStore(subscribeVisualPreview, visualPreviewRevision, visualPreviewRevision);
-  const sessionDraws = taiRuntimeVisual(conversation?.session).state !== 'rest' || documentWork || !!scribing || !!handsActionLive || lookGoingOn(vision) || !!(hands && HANDS_LIVE.includes(hands.state));
+  /* v6.8.8.14 s2 (Gate 0.4, Ty 12-25): a turn from his iPhone is with her, or waits for her (remotePresence.ts, set by the relay from real turns). */
+  const phonePresence = useSyncExternalStore(subscribeRemotePresence, remotePresence, remotePresence), fromPhone = phonePresence.phase !== 'idle';
+  const sessionDraws = taiRuntimeVisual(conversation?.session).state !== 'rest' || documentWork || fromPhone || !!scribing || !!handsActionLive || lookGoingOn(vision) || !!(hands && HANDS_LIVE.includes(hands.state));
   const liveNow = sessionDraws;
   useEffect(() => { previewYieldsTo(sessionDraws); }, [sessionDraws]);
   const previewPlaying = visualPreviewPlaying(), previewChosen = visualPreviewChosen();
@@ -621,12 +624,16 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
      sleeping TIA never reads "processing". Ambient listening is not a conversation: her core dreams while the ring keeps its
      red microphone. */
   const waitingForWake = !!ambient?.armed && !ambient?.engaged && ['listening', 'rest'].includes(sessionRuntime.state);
-  const elseQuiet = !documentWork && !scribingNow && !handsActionLive && !lookGoingOn(vision) && !(hands && HANDS_LIVE.includes(hands.state));
+  /* v6.8.8.14 s2 (Gate 0.4): while she is on a turn from his iPhone her web is the signal bars, over thinking, a document and rest. What is for him at this
+     Mac comes first: a microphone that hears him now, her voice here, an interruption, an error, minutes. */
+  const hearsHimHere = runtimeLive.micOn && !waitingForWake && ['listening', 'transcribing'].includes(runtimeLive.state);
+  const runtimeHere = fromPhone && !scribingNow && !hearsHimHere && !runtimeLive.speaking && !['interrupted', 'error'].includes(runtimeLive.state) ? { ...runtimeLive, state: 'remote-mobile' as const } : runtimeDoc;
+  const elseQuiet = !documentWork && !fromPhone && !scribingNow && !handsActionLive && !lookGoingOn(vision) && !(hands && HANDS_LIVE.includes(hands.state));
   const bgNow = background && elseQuiet && ((sessionRuntime.state === 'rest' && !sessionRuntime.micOn) || waitingForWake) ? background : null;
-  const runtime = vpLook ? vpLook.runtime : bgNow && !(waitingForWake && runtimeDoc.micOn) ? { ...runtimeDoc, state: bgNow } : runtimeDoc;   // s5 (A4)
+  const runtime = vpLook ? vpLook.runtime : bgNow && !(waitingForWake && runtimeHere.micOn) ? { ...runtimeHere, state: bgNow } : runtimeHere;   // s5 (A4)
   /** What her status says: the state's own word, or the background work's ("Dreaming", never "processing"). */
   const thinking = !!thought?.active && !bgNow && !vpLook && (runtime.state === 'processing' || runtime.state === 'deliberating');   // v6.8.8.11 s5 (Gate A)
-  const stateWord = thinking ? 'Thinking' : bgNow && !vpLook ? BACKGROUND_LABEL[bgNow] : isBackgroundLook(runtime.state) ? BACKGROUND_LABEL[runtime.state] : null;
+  const stateWord = thinking ? 'Thinking' : runtime.state === 'remote-mobile' ? 'Answering iPhone' : bgNow && !vpLook ? BACKGROUND_LABEL[bgNow] : isBackgroundLook(runtime.state) ? BACKGROUND_LABEL[runtime.state] : null;
   /* v6.8.8 U1 (item 1) — the status spot says what TIA is really doing. It showed the Hands simulation's line whenever the
      host had one, and the host keeps a finished one (pilot.ts handsPresence: any started task; nativeExecution keeps its
      last view), so Mini TAI said "Simulation · completed" with "Stop simulation" while she was doing real work. Now the
@@ -644,7 +651,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
     sceneRef.current?.setRuntime(ambientMic==='hot'?{...runtime,micOn:false,state:!vpLook&&bgNow?bgNow:work?'processing':'rest'}:runtime);
     host.dataset.taiRuntime=runtime.state;if(thought)host.dataset.taiThoughtState=thought.active?'thinking':'thought';else delete host.dataset.taiThoughtState;host.dataset.taiMic=runtime.micOn?'on':'off';
     host.dataset.taiAmbient=ambientMic==='hot'?'hot':ambient?.armed?'on':'off';
-  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork,bgNow,thought?.active,thought?.turnId]);   // s5 (A4): the preview's state too
+  },[conversation?.session,stats,host,ambient?.armed,ambientMic,scribingNow,hands,work,previewPlaying,sessionDraws,documentWork,fromPhone,runtime.state,bgNow,thought?.active,thought?.turnId]);   // s5 (A4): the preview's state too
   useEffect(() => { sceneRef.current?.setActive(running); }, [running, stats]);
   // v6.8.3.5 — event horizon V4: publishes TAI's existing facts; owns no authority.
   const horizonFault = useTaiHorizon({ active, selected, running, visualReady: canWebgl && !failed && firstFrame, host, mode, runtime, reduced, settings: hz, sceneRef, frameRef, dockRef, dockEl, session: conversation?.session, ambient: vpLook ? vpLook.ambient : !!ambient?.armed && !ambient?.engaged });

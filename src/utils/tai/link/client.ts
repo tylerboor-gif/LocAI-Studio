@@ -28,6 +28,8 @@ export interface LinkClientOptions {
   kept?: Kept;
   /** The hash of the composer contract already held, so it is not sent again. */
   composer?: () => string | null;
+  /** Makes and asks this phone has not heard the end of: Home says what became of each. */
+  works?: () => string[];
   /* tests */
   WebSocketImpl?: new (url: string, protocols: string[]) => Socket; now?: () => number; times?: Partial<typeof TIMES>; tz?: () => string; newId?: () => string;
 }
@@ -36,7 +38,7 @@ const TIMES = { pingEvery: LINK.pingEveryMs, pongWithin: LINK.pongWithinMs, open
 const SETTLED: ReadonlySet<number> = new Set([LINK.close.auth, LINK.close.zeroEgress, LINK.close.revoked, LINK.close.off, LINK.close.protocol]);
 /** Another page of this device took the line: this one waits until he comes back to it, or the two would take it from each other for ever. */
 const YIELDED = LINK.close.replaced;
-const NOT_QUEUED: ReadonlySet<string> = new Set(['hello', 'proof', 'ping', 'pong', 'voice.start', 'voice.sound', 'voice.keepalive', 'voice.end', 'heard', 'tab.publish', 'tab.ack', 'tab.result', 'tab.visible']);
+const NOT_QUEUED: ReadonlySet<string> = new Set(['hello', 'proof', 'ping', 'pong', 'voice.start', 'voice.sound', 'voice.keepalive', 'voice.end', 'heard', 'here', 'tab.publish', 'tab.ack', 'tab.result', 'tab.visible']);
 export const newIntentId = (): string => (globalThis.crypto?.randomUUID?.() ?? `${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`).padEnd(16, '0').slice(0, 64);
 
 export function createTiaLinkClient(o: LinkClientOptions) {
@@ -81,7 +83,7 @@ export function createTiaLinkClient(o: LinkClientOptions) {
     let s: Socket; try { s = new (o.WebSocketImpl ?? (globalThis.WebSocket as never))(to.url, to.protocols); } catch { return again('blocked'); }
     ws = s;
     openTimer = setTimeout(() => { if (mine === line) drop('slow'); }, T.openWithin);
-    s.onopen = () => { if (mine !== line) return; helloSent = write('hello', { protocol: { min: LINK.min, max: LINK.max }, app: o.app, device: o.device, tz: tz(), lastSeq: place?.lastSeq ?? null, epoch: place?.epoch ?? null, composer: o.composer?.() ?? null, ...(o.window ? { window: o.window() } : {}) }); };
+    s.onopen = () => { if (mine !== line) return; helloSent = write('hello', { protocol: { min: LINK.min, max: LINK.max }, app: o.app, device: o.device, tz: tz(), lastSeq: place?.lastSeq ?? null, epoch: place?.epoch ?? null, composer: o.composer?.() ?? null, ...(o.works?.().length ? { works: o.works().slice(-20) } : {}), ...(o.window ? { window: o.window() } : {}) }); };
     s.onmessage = (m: { data?: unknown }) => { if (mine === line) void take(String(m.data ?? ''), mine); };
     s.onclose = (e: { code?: number; reason?: string }) => { if (mine !== line) return; ws = null; line++; again(LINK.closeReasons[String(e.code)] ?? e.reason ?? null, e.code); };
     s.onerror = () => { /* its close follows */ };

@@ -84,8 +84,8 @@ export function TaiRemoteAccessPanel() {
         <SettingRow label="Your Tailscale login" htmlFor="tai-remote-login" help={s.ownerLogin ? `Allowed now: ${s.ownerLogin}` : 'Needed before you can turn Remote access on.'}
           control={<><Field id="tai-remote-login" type="email" width="md" value={login} onChange={e => setLogin(e.target.value)} placeholder="you@example.com" aria-label="Your Tailscale login" />
             <Button size="sm" disabled={busy || login.trim().toLowerCase() === (s.ownerLogin ?? '')} onClick={() => void post('settings', { ownerLogin: login.trim() })}>Save</Button></>} />
-        <SettingRow label="Let your phone look at this Mac" help="Screen or camera, for remote requests. Off by default; when on, your phone says so on every reply."
-          control={<Toggle label="Let your phone look at this Mac" checked={s.lookSenses} disabled={busy} data-remote-look onChange={on => void post('settings', { lookSenses: on })} />} />
+        <SettingRow label="Let remote requests view this Mac’s screen or camera" help="This Mac’s own screen and webcam, when you ask from away. Off by default; when on, your phone says so on every reply. Showing TIA something with the iPhone’s camera is separate: there the shutter is your yes."
+          control={<Toggle label="Let remote requests view this Mac’s screen or camera" checked={s.lookSenses} disabled={busy} data-remote-look onChange={on => void post('settings', { lookSenses: on })} />} />
         {spend && <SettingRow label="Daily limit for paid requests from your phone" htmlFor="tai-remote-cap" help="In dollars, set only here. 0 is no limit. What TIA spends at this Mac is counted and never limited."
           control={<><Field id="tai-remote-cap" type="number" min={0} max={1000} step={0.5} width="sm" value={capText} onChange={e => setCap(e.target.value)} aria-label="Daily limit in dollars" data-remote-cap />
             <Button size="sm" disabled={busy || !Number.isFinite(capUsd) || capUsd < 0 || capUsd > 1000 || capUsd === spend.capUsd} onClick={async () => { if (await post('settings', { remoteDailySpendCapUsd: capUsd })) setCap(null); }}>Save</Button></>} />}
@@ -95,7 +95,7 @@ export function TaiRemoteAccessPanel() {
         <Surface level={2} as="div" aria-labelledby="tai-remote-devices-h" style={{ marginTop: 12 }}>
           <SurfaceHead id="tai-remote-devices-h" level={4} title="Paired phones" help={s.enabled ? 'Pair a phone with a one-time code.' : 'Turn Remote access on to pair a phone.'}
             actions={<Button size="sm" variant="primary" data-remote-pair disabled={busy || !s.enabled} onClick={async () => { const b = await post('pair/start', {}); if (b?.code) setCode({ code: b.code, expiresAt: b.expiresAt }); }}>Pair a phone</Button>} />
-          {code && s.pairing.active && <p className="ui-note" data-remote-code>On your phone, open <strong>https://&lt;this Mac&gt;.&lt;tailnet&gt;.ts.net/remote/</strong> and enter <strong style={{ letterSpacing: '0.15em' }}>{code.code}</strong>. It works once, until {when(code.expiresAt)}.</p>}
+          {code && s.pairing.active && <p className="ui-note" data-remote-code>On your iPhone, open <strong>https://&lt;this Mac&gt;.&lt;tailnet&gt;.ts.net/remote/</strong> in Safari, add it to the Home Screen, open TIA there and enter <strong style={{ letterSpacing: '0.15em' }}>{code.code}</strong>. It works once, until {when(code.expiresAt)}.</p>}
           {pairs.map(p => <div key={p.id} role="group" aria-label={`Pair ${p.name}`} data-remote-words={p.id}>
             <p className="ui-note"><strong>{p.name}</strong> wants to pair. Does it show the same three words? <strong>{p.words.join(' · ')}</strong></p>
             <ButtonRow>

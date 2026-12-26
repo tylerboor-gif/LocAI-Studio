@@ -11,7 +11,8 @@
 import { modelRoster, modelSelectable, subscribeRoster, type ModelSurface, type RosterEntry } from '../../hubRoster';
 import { effortFor, temperatureFor, thinkingFor, EFFORT_COPY, type Provider } from '../../modelCapabilities';
 import { outputCapFor } from '../../modelContract';
-import { toolsFor, type ProviderKey } from '../../toolCapabilities';
+import { toolSwitchesFor } from '../../modelRequestOptions';
+import type { ProviderKey } from '../../../types';
 import { fastModeOf } from '../../fastMode';
 import { exactCreativePrice, exactTextPrice, todayIso } from '../../exactPricing';
 import { exactContractFor } from '../../../data/exactModelContracts';
@@ -26,6 +27,9 @@ import { PAID_DEFAULT_MODEL, PAID_DEFAULT_OF, PAID_DEFAULT_OUTPUT, paidModels, p
 import { CLOUD_OPTIONS } from '../brains/deepSeat';
 import { sha256Hex } from '../../sourceCapture';
 import { canonicalJson } from './protocol';
+import { makerFacts, promptMax } from '../../makerControls';
+import { defaultTextModel } from '../../modelDefaults';
+import type { MakerControl, MakerQuote } from './composerMath';
 
 export const COMPOSER_SCHEMA = 'locai.tia-link.composer/1';
 /** Every way a room can carry its earlier words. The type holds the list whole: a mode added there and not here does not compile. */
@@ -43,7 +47,8 @@ export interface ComposerModel {
   /** Dollars per million tokens today, or null: LocAI does not know, and says so. */
   price: Price | null;
 }
-export interface ComposerMaker { provider: string; providerName: string; model: string; label: string; kinds: string[]; price: { status: string; unit: string; points: Array<{ label: string; usd: number }>; note?: string }; limits?: Record<string, unknown>; modes?: readonly string[] }
+export interface ComposerMaker { provider: string; providerName: string; model: string; label: string; kinds: string[]; price: { status: string; unit: string; points: Array<{ label: string; usd: number }>; note?: string }; limits?: Record<string, unknown>; modes?: readonly string[];
+  /** v6.8.8.14 s2 (Gate A): what it takes and what that costs (makerControls.ts). None: it is made on its own page at the Mac. */ controls?: MakerControl[]; sources?: { max: number; needs?: boolean }; quote?: MakerQuote | null; promptMax?: number }
 const clean = <T,>(v: T): T => JSON.parse(JSON.stringify(v)) as T;   // undefined goes; nothing shared with a registry
 const byId = <T extends { provider: string; model: string }>(a: T, b: T) => (a.provider < b.provider ? -1 : a.provider > b.provider ? 1 : 0);
 
@@ -54,19 +59,22 @@ function modelOf(e: RosterEntry, date: string): ComposerModel {
     provider: p, providerName: providerName(p), model: e.model, label: exactContractFor(p, e.model)?.label ?? geminiExact(e.model)?.label ?? e.label, kinds: [...e.kinds].sort(), context,
     effort: { levels: effort.levels.map(String), start: effort.fallback, reason: effort.levels.length ? undefined : effort.reason }, thinking: { style: thinking.style, canDisable: thinking.canDisable, lowest: thinking.lowest },
     temperature: { free: t.supported, fixed: t.fixed, reason: t.reason }, output: { mode: cap.mode, min: cap.min, max: cap.max },
-    tools: toolsFor(p as ProviderKey, e.model).filter(x => x.lifecycle !== 'retired').map(x => ({ id: x.id, label: x.label, blurb: x.blurb })),
+    /* v6.8.8.14 s2: the switches that work with nobody at this Mac: one LocAI has to answer on its page, or that needs an id from its settings, is not among them
+       (the one list, modelRequestOptions.ts; worldsDesk.ts sends by the same). */
+    tools: toolSwitchesFor(p as ProviderKey, e.model, 'roundtable').filter(x => x.lifecycle !== 'retired' && x.execution !== 'client' && !x.requiresConfig).map(x => ({ id: x.id, label: x.label, blurb: x.blurb })),
     fast: fast.offered ? { name: fast.offer.name, multiplier: fast.offer.multiplier, input: fast.offer.input, output: fast.offer.output, preview: fast.offer.preview } : null,
     price: price ? { input: price.input, output: price.output, cachedInput: price.cachedInput, cacheWrite: price.cacheWrite } : null,
   } as ComposerModel);
 }
 function makerOf(e: RosterEntry): ComposerMaker {
-  const price = exactCreativePrice(e.provider, e.model), c = generativeContractFor(e.provider, e.model);
-  return clean({ provider: e.provider, providerName: providerName(e.provider), model: e.model, label: c?.label ?? e.label, kinds: e.kinds.filter(k => k === 'image' || k === 'video').sort(), price: { status: price.status, unit: price.unit, points: price.points, note: price.note }, limits: c?.limits as Record<string, unknown> | undefined, modes: c?.modes });
+  const price = exactCreativePrice(e.provider, e.model), c = generativeContractFor(e.provider, e.model), facts = makerFacts(e.provider, e.model, e.kinds);
+  return clean({ ...(facts ? { ...facts, promptMax: promptMax(e.model) } : {}), provider: e.provider, providerName: providerName(e.provider), model: e.model, label: c?.label ?? e.label, kinds: e.kinds.filter(k => k === 'image' || k === 'video').sort(), price: { status: price.status, unit: price.unit, points: price.points, note: price.note }, limits: c?.limits as Record<string, unknown> | undefined, modes: c?.modes });
 }
 /** What his screens would offer on one surface, in the roster's own order within a provider. */
 const offered = (surface: ModelSurface) => modelRoster().filter(e => e.status === 'selectable' && e.surfaces.includes(surface) && modelSelectable(e.provider, e.model, surface)).sort(byId);
 const setting = (c: TaiControl) => clean(c.kind === 'number' ? { key: c.key, label: c.label, kind: c.kind, min: c.min, max: c.max, step: c.step, start: c.defaultValue, nullLabel: c.nullLabel, hint: c.hint } : { key: c.key, label: c.label, kind: c.kind, options: c.options, start: c.defaultValue, onlyWhen: c.onlyWhen });
 
+const startsOf = (l: RosterEntry[]): Record<string, string> => Object.fromEntries([...new Set(l.map(e => e.provider))].map(p => [p, defaultTextModel(p, l.filter(e => e.provider === p).map(e => ({ id: e.model })))]).filter(x => x[1]));
 /** The record without its hash. Pure: `date` is the day whose prices it carries. */
 export function composerPayload(o: { date?: string } = {}) {
   const date = o.date ?? todayIso(), seen = new Map<string, ComposerModel>();
@@ -75,7 +83,8 @@ export function composerPayload(o: { date?: string } = {}) {
   return clean({
     schema: COMPOSER_SCHEMA,
     generate: { models: offered('generate').map(makerOf) },
-    interact: { models: offered('interact').map(model) },
+    /* v6.8.8.14 s2: `starts`, by provider: the model LocAI itself begins with (modelDefaults.ts). The order of a list decides nothing. */
+    interact: { models: offered('interact').map(model), starts: startsOf(offered('interact')) },
     roundtable: {
       presets: STANCE_PRESETS.map(s => ({ id: s.id, name: s.name, blurb: s.blurb, verdict: s.verdict ?? { policy: 'none' }, needs: { webSearchFor: s.setup?.needsWebSearchFor, producer: !!s.setup?.needsBuilder, makes: s.setup?.builderArtifact, files: !!s.setup?.needsFiles }, notes: s.setup?.notes ?? [] })),
       startPreset: DEFAULT_STANCE_ID,
@@ -91,6 +100,8 @@ export function composerPayload(o: { date?: string } = {}) {
           fast: fast.offered ? { name: fast.offer.name, multiplier: fast.offer.multiplier, preview: fast.offer.preview } : null, price: price ? { input: price.input, output: price.output, cachedInput: price.cachedInput, cacheWrite: price.cacheWrite } : null }; }),
       paidStart: { model: PAID_DEFAULT_MODEL, of: PAID_DEFAULT_OF },
     },
+    /* v6.8.8.14 s2 (Gate A): his ceiling for one send, beside a Roundtable's own (`room.spendCeilingUsd`). */
+    limits: { hardStopUsd: { start: DEFAULT_SPEND_CEILING, min: 0.05, max: 5, step: 0.05 } },
     words: { effort: EFFORT_COPY },
   });
 }

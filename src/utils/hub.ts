@@ -7529,7 +7529,7 @@ export function artifactLineageSpend(job: HubJob, taskId?: string): string {
 
 
 /* ── v6.6.6.9 reissue A3/A4 — crash-safe finalization + $0 recovery ─────────── */
-async function outputFilesOf(jobId: string): Promise<ExecutionFile[]> {
+export async function outputFilesOf(jobId: string): Promise<ExecutionFile[]> {
   const job = jobs.find(j => j.id === jobId);
   if (!job) return [];
   const project = projectFor(job);
