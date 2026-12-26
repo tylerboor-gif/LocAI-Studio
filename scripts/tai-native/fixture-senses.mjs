@@ -28,7 +28,7 @@ import { fixtureClip, SCENES, FIX_W, FIX_H } from './desk-fixtures.mjs';
 import { capabilityFor } from './consent.mjs';
 import { operationsOf, NATIVE_OPERATIONS } from './native-operations.mjs';
 import { MEDIA_SCRIPT_LIMITS, MEDIA_LAUNCH_LIMITS, MEDIA_PLAYING_WAIT, MEDIA_APP_BUNDLES, mediaBudget, mediaPendingLine } from './media-limits.mjs';
-import { DESKTOP_BRIDGE_OPS, DESKTOP_BROWSERS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_FINDER_ID, DESKTOP_FINDER_MAX_ITEMS, desktopClipboardRefusal, desktopConfirmedAfter, desktopLine, desktopReadBudget, desktopWebUrl, desktopIsOwnTab, desktopNextPage, DESKTOP_OWN_TAB_REASON } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
+import { DESKTOP_BRIDGE_OPS, DESKTOP_BROWSERS, DESKTOP_CLIPBOARD_MAX_CHARS, DESKTOP_FINDER_ID, DESKTOP_FINDER_MAX_ITEMS, desktopClipboardRefusal, desktopConfirmedAfter, desktopLine, desktopReadBudget, desktopWebUrl, desktopIsOwnTab, desktopFindPage, DESKTOP_OWN_TAB_REASON } from './desktop-bridge.mjs';   // v6.8.8.10 s2 (Gate A)
 import { libraryCanonical, libraryMatch, libraryNear, LIBRARY_ANY_OF_MAX, nameFold } from './music-library.mjs';
 import { HANDS_READ_MAX_CHARS, HANDS_TYPE_STEP_MAX_CHARS, HANDS_PRESS_NAMES_MAX, HANDS_READ_CONTROLS_MAX, HANDS_PATH_SEPARATOR, handsNeverTouch, handsTypingRefusal, handsNotReadyLine, handsControlCategory, handsPressConsent, handsPlacesLine } from './hands-acts.mjs';
 
@@ -1211,17 +1211,27 @@ export function createSensesTwins({ behave = new Set(), socketPath = '', now = (
         if (behave.has('desktop-browser-never-touch') || handsNeverTouch(bundleId, added, paused)) return call.fail('NEVER_TOUCH', `${name} is on your never-touch list, so TIA does not read it.`, 'refused');
         const no = desktopScript(call, bundleId, name); if (no) return call.fail(...no);
         if (behave.has('desktop-browser-private')) return call.finish({ browser: name, bundleId, private: true, reason: 'private', fixture: true });
-        /* v6.8.8.13 s1 (A2), as DesktopBridgeModule.swift pageBehind: behave desktop-browser-locai: LocAI's own page is the front
-           tab, a new tab and a real page are the windows behind it; desktop-browser-only-locai: nothing but LocAI is open. */
-        const front = behave.has('desktop-browser-locai') || behave.has('desktop-browser-only-locai') ? 'http://localhost:5173/' : behave.has('desktop-browser-internal') ? 'chrome://settings' : 'https://example.com/tides?day=1';
-        const url = desktopWebUrl(front);
-        const ownPort = String(call.args?.ownPort ?? '').slice(0, 5);
-        if (url && desktopIsOwnTab(url, ownPort)) {
-          const again = desktopScript(call, bundleId, name); if (again) return call.fail(...again);
-          const page = desktopNextPage([`${front}\tLocAI Studio`, ...(behave.has('desktop-browser-only-locai') ? ['http://127.0.0.1:5173/\tLocAI Studio'] : ['chrome://newtab/\tNew Tab', 'https://example.com/tides?day=1\tTide times for the week'])].join('\n'), ownPort);
-          return call.finish(page ? { browser: name, bundleId, ...page, behindLocAI: true, fixture: true } : { browser: name, bundleId, reason: DESKTOP_OWN_TAB_REASON, fixture: true });
+        /* v6.8.8.13 s1 and v6.9 S1 (A2), as DesktopBridgeModule.swift pageElsewhere: when the window in front shows no page he could
+           mean, Chrome's windows and tabs are given to the real rule (desktopFindPage), one tab a line. behave: desktop-browser-locai:
+           LocAI in front, an empty tab and a real page are the windows behind it; desktop-browser-only-locai: nothing but LocAI is
+           open; desktop-browser-locai-tabs: one window, LocAI's tab active, his pages beside it; desktop-browser-utility: a developer
+           tools window in front of his page; desktop-browser-minimized: his page is in a minimized window; desktop-browser-internal:
+           a settings page and nothing else. */
+        const REAL = 'https://example.com/tides?day=1\tTide times for the week', OWN = 'http://localhost:5173/\tLocAI Studio';
+        const scene = behave.has('desktop-browser-locai') ? { front: OWN, rows: [`1\t0\t0\t${OWN}`, '2\t0\t0\tchrome://newtab/\tNew Tab', `3\t0\t0\t${REAL}`] }
+          : behave.has('desktop-browser-only-locai') ? { front: OWN, rows: [`1\t0\t0\t${OWN}`, '2\t0\t0\thttp://127.0.0.1:5173/\tLocAI Studio'] }
+            : behave.has('desktop-browser-locai-tabs') ? { front: OWN, rows: ['1\t0\t-1\thttps://example.org/left\tOn the left', `1\t0\t0\t${OWN}`, `1\t0\t1\t${REAL}`, '1\t0\t2\thttps://example.org/far\tFurther away'] }
+              : behave.has('desktop-browser-utility') ? { front: 'devtools://devtools/bundled/inspector.html\tDevTools', rows: ['1\t0\t0\tdevtools://devtools/bundled/inspector.html\tDevTools', `2\t0\t0\t${REAL}`] }
+                : behave.has('desktop-browser-minimized') ? { front: OWN, rows: [`1\t0\t0\t${OWN}`, `2\t1\t0\t${REAL}`] }
+                  : behave.has('desktop-browser-internal') ? { front: 'chrome://settings\tSettings', rows: ['1\t0\t0\tchrome://settings\tSettings'] } : { front: REAL, rows: [`1\t0\t0\t${REAL}`] };
+        const url = desktopWebUrl(scene.front.split('\t')[0]);
+        const ownPort = String(call.args?.ownPort ?? '').slice(0, 5), own = !!url && desktopIsOwnTab(url, ownPort);
+        if (!url || own) {
+          const none = { browser: name, bundleId, reason: own ? DESKTOP_OWN_TAB_REASON : 'not-a-web-page', fixture: true };
+          const again = desktopScript(call, bundleId, name); if (again) return own || again[0] === 'AUTOMATION_DENIED' ? call.fail(...again) : call.finish(none);
+          const page = desktopFindPage(scene.rows.join('\n'), ownPort);
+          return call.finish(page ? { browser: name, bundleId, ...page, ...(own ? { behindLocAI: true } : {}), fixture: true } : none);
         }
-        if (!url) return call.finish({ browser: name, bundleId, reason: 'not-a-web-page', fixture: true });
         return call.finish({ browser: name, bundleId, url, title: desktopLine('Tide times for the week'), fixture: true });
       }
       if (call.op === 'clipboard') {

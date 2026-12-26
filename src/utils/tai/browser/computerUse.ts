@@ -73,8 +73,10 @@ export function browserOpsFor(taskId: string, signal?: AbortSignal): BrowserOps 
 /** The tab in front of him (the Desktop Bridge's tab read, only when it is on), as an https address, or null. */
 async function activeTabUrl(signal?: AbortSignal): Promise<string | null> {
   if (!desktopKindsOn().includes('browser_tab')) return null;
-  const r = await dispatchCapability<{ url?: string }>({ id: DESKTOP_KIND_OF.browser_tab.capability, requestedBy: 'conductor', args: {}, ...(signal ? { signal } : {}), why: 'The page to start a web errand from' }).catch(() => null);
-  return r?.status === 'ran' ? httpsUrl(r.result?.value?.url) : null;
+  const r = await dispatchCapability<{ url?: string; reason?: string }>({ id: DESKTOP_KIND_OF.browser_tab.capability, requestedBy: 'conductor', args: {}, ...(signal ? { signal } : {}), why: 'The page to start a web errand from' }).catch(() => null);
+  const tab = r?.status === 'ran' ? r.result?.value : undefined;
+  // v6.9 S1 (A2): she acts only on a page he has on screen. One found in a tab behind another or in a minimized window is a guess: LocAI asks.
+  return tab && (!tab.reason || tab.reason === 'next-window') ? httpsUrl(tab.url) : null;
 }
 /** A Claude browser-toolset call as a driver action. Pure. */
 export function claudeAction(name: string, input: Record<string, unknown>): Parameters<ReturnType<typeof createComputerUseDriver>['run']>[0] {

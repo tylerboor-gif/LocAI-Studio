@@ -27,6 +27,10 @@ const CASES: Array<[string, BrowserTab, Record<string, unknown>]> = [
   ['no browser, no reason', { browser: null }, { reason: 'no-browser', browser: null }],
   ['not a web page', { browser: 'Google Chrome', reason: 'not-a-web-page' }, { reason: 'not-a-web-page', browser: 'Google Chrome' }],
   ['the window behind LocAI', { browser: 'Google Chrome', url: PAGE, title: TITLE, behindLocAI: true }, { browser: 'Google Chrome', behindLocAI: true }],
+  // v6.9 S1 (A2): where a page not in front was found is a code too
+  ['another tab', { browser: 'Google Chrome', url: PAGE, title: TITLE, reason: 'other-tab', others: 2, behindLocAI: true }, { reason: 'other-tab', browser: 'Google Chrome', behindLocAI: true }],
+  ['a minimized window', { browser: 'Google Chrome', url: PAGE, title: TITLE, reason: 'minimized-window', others: 0 }, { reason: 'minimized-window', browser: 'Google Chrome' }],
+  ['behind a tools window', { browser: 'Google Chrome', url: PAGE, title: TITLE, reason: 'next-window', others: 0 }, { reason: 'next-window', browser: 'Google Chrome' }],
   ['an ordinary page', { browser: 'Google Chrome', url: PAGE, title: TITLE }, { browser: 'Google Chrome' }],
   ['LocAI\'s own address without the code', { browser: 'Google Chrome', url: 'http://127.0.0.1:5173/tia', title: 'LocAI' }, { reason: 'locai-tab', browser: 'Google Chrome' }],
   ['an unknown browser', { browser: 'Zed Browser', url: PAGE, title: TITLE }, { browser: 'other' }],

@@ -2079,3 +2079,16 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `scripts/remote/pocket-serve.test.mjs`, "the bundle is the phone's own" | Rewrite (one list), rule 19 | The PDF reader is the one library more, and it is not in the app's own file. |
 | `tests/mounted-ui/v68814-s1-pocket-ui.tsx`, "the app that was driven is every source of it" | Rewrite (the list), rule 19 | The eight new sources are driven too. |
 | `scripts/quick-lane.mjs` `SERIAL_TESTS` | Lane | `v68814-s3-pocket-files-review.tsx` runs alone, as the phone's other browser drive does. |
+
+## v6.9 session 1
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `tests/live-session/v69-s1-late-words.ts` | Keep (new), Pause and Stop | The interruption rules are one in both Swift files, compiled and run: words up to 3.5 s after his sound interrupt her, later ones do not; a later cough and her own echo do not. NOT RUN without swiftc. |
+| `tests/support/apple-interruption-policy.swift`, `tests/support/voice-bargein/scenarios.swift` | Extended; one claim rewritten, rule 19 | Words 1,501 ms after his sound now interrupt (3,501 expire); four L scenarios; the retune scenario runs 2 s longer. |
+| `scripts/tai-native/desktop-bridge.test.mjs` | Rewrite (the next-page proofs), rule 19, privacy | The page he most likely means among Chrome's windows and tabs, incognito left out, and each stand-in arrangement of them. |
+| `tests/live-session/v68810-s2-gate-a-swift.ts` (with `tests/support/desktop-bridge-rules/main.swift`) | Rewrite (one comparison), rule 19 | Swift and JS choose the same page, reason and count from the same tab lines. |
+| `tests/live-session/v68813-s1-desktop-media.ts` | Rewrite (one line), rule 19; extended | A page in another tab, a minimized window or behind a tools window is said as such, with codes only on the record. |
+| `tests/live-session/v68813-s3-desktop-why.ts` | Extended (three cases), privacy | Where the page was found is a code, never an address or title. |
+| `tests/live-session/v68811-s2-gate-c.ts` | Extended (one proof) | A web errand starts only from a page he has on screen. |
+

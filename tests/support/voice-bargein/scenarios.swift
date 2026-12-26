@@ -308,6 +308,7 @@ do {   // a retune while the owner is mid-interruption waits; the decision in pr
     var s = yeti("Y10-retune-mid-utterance-waits", "Owner interrupts; 150 ms into it the speech hold is retuned to 600 ms (it would refuse this interruption). The change waits for the boundary.", level: 0.03, device: DeviceModel())
     s.owner[1] = Burst(from: s.owner[1].from, to: s.owner[1].from + 500, rms: 0.03)   // a 0.5 s interruption
     s.retuneAt = s.owner[1].from + 150; s.retune = ["speechHoldMs": 600]
+    s.endAt += 2000   // v6.9 S1: the boundary comes when his sound can no longer be joined to late words (3.5 s)
     scenarios.append((s, false))
 }
 
@@ -331,6 +332,40 @@ for (preRoll, said, limit) in musicCases {
     s.heard += interruptionHeard(at: at, said)
     s.endAt = at + 4000
     scenarios.append((s, limit))
+}
+
+// v6.9 S1 (A1) — Ty's Mac, 12-24: SpeechAnalyzer gave his words 2,731 ms after the sound that qualified, and the engine had already
+// thrown that sound away. He says two ordinary words over her (too few for the words alone to carry it, so only the energy gate can);
+// the words come `lateMs` after his sound ends. Late words within the window interrupt; past it they still expire. L2 and L3 are what
+// the wider window must not reach (recentRecognitionMs, still 1.5 s): words with no sound under them and a cough 2 s later; and her
+// echo, which is learned from her first sounds only once he is no longer counted as speaking.
+let lateReplyAt = questionClosed + 800
+func lateWords(_ id: String, _ summary: String, lateMs: Double, interrupt: Bool) -> Scenario {
+    var s = Scenario(id: id, summary: summary, expectBargeIn: interrupt, expectFinals: interrupt ? 2 : 1)
+    s.owner = [question, Burst(from: lateReplyAt + 600, to: lateReplyAt + 1100, rms: 0.06)]
+    s.replyAt = lateReplyAt; s.sentences = tips
+    s.heard = questionHeard + [Heard(at: lateReplyAt + 1100 + lateMs, text: "the garage", final: true)]
+    s.endAt = lateReplyAt + 1100 + lateMs + 4000
+    return s
+}
+scenarios.append((lateWords("L1-words-2731-ms-after-his-sound", "Headphones. He talks over her for half a second; the recognizer's words come 2,731 ms later.", lateMs: 2731, interrupt: true), false))
+scenarios.append((lateWords("L1-words-3700-ms-after-his-sound", "The same, with the words 3,700 ms later: the sound has expired.", lateMs: 3700, interrupt: false), false))
+do {
+    var s = Scenario(id: "L2-cough-two-seconds-after-quiet-words", summary: "Headphones. Two words with no sound of his under them, and a cough 2 s later: the cough does not carry the words.", expectBargeIn: false, expectFinals: 1)
+    s.owner = [question, Burst(from: lateReplyAt + 2800, to: lateReplyAt + 3200, rms: 0.06)]
+    s.replyAt = lateReplyAt; s.sentences = tips
+    s.tuning = ["partialTurnDelayMs": 4000]   // the longest he may choose: the words stay open past the cough
+    s.heard = questionHeard + [Heard(at: lateReplyAt + 800, text: "the garage", final: false)]
+    s.endAt = lateReplyAt + 9000
+    scenarios.append((s, false))
+}
+do {
+    var s = Scenario(id: "L3-her-echo-two-seconds-after-his-last-words", summary: "Speakers. A quiet voice; she answers 2 s after his last words, softly and then louder, and her own sound comes back as two wrong words.", expectBargeIn: false, expectFinals: 1)
+    s.replyAt = 2700 + 2000; s.sentences = tips; s.heard = questionHeard; s.echoRms = 0.0065
+    s.owner = [Burst(from: 0, to: 2500, rms: 0.016), Burst(from: s.replyAt + 700, to: s.replyAt + 1100, rms: 0.0065)]   // the second is her, louder
+    s.heard += [Heard(at: s.replyAt + 1200, text: "the garage", final: false)]
+    s.endAt = s.replyAt + 9000
+    scenarios.append((s, false))
 }
 
 func json(_ v: Any) -> String { String(data: try! JSONSerialization.data(withJSONObject: v, options: [.sortedKeys]), encoding: .utf8)! }

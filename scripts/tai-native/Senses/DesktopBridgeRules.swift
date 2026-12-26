@@ -69,15 +69,31 @@ func desktopIsOwnTab(_ url: String, port: String = "") -> Bool {
     let digits = port.utf8.allSatisfy { $0 >= 48 && $0 <= 57 } ? port : ""
     return desktopMatches("^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])\(digits.isEmpty ? "(?::\\d+)?" : ":\(digits)")(?:[/?#]|$)", u, caseless: true)
 }
-/// The first real web page of the windows' active tabs (an address, a tab character and a title a line, front to back),
-/// LocAI's own passed over; nil when there is none. Pure.
-func desktopNextPage(_ lines: String, port: String = "") -> (url: String, title: String)? {
+/// v6.9 S1 (A2): at most this many tabs on each side of a window's active tab are looked at.
+let DESKTOP_TABS_EACH_SIDE = 10
+/// Where a page that was not in front was found, as the answer's `reason`, the nearest to him first: the active tab of the
+/// next window; a tab that is not the active one (the nearest to the active tab, the one on its right first); a minimized window's.
+let DESKTOP_FOUND = ["next-window", "other-tab", "minimized-window"]
+/// The page he most likely means among Chrome's tabs, LocAI's own and every page that is not on the web passed over; nil when
+/// there is none. One tab a line, its parts between tab characters: the window's place front to back, 1 when it is minimized,
+/// the tab's steps from the active one (0 is the active tab), its address, its title. `reason`: where it was found
+/// (DESKTOP_FOUND); `others`: how many more pages were found as near as that. Pure.
+func desktopFindPage(_ lines: String, port: String = "") -> (url: String, title: String, reason: String, others: Int)? {
+    var best: (place: [Int], url: String, title: String)?
+    var others = 0
     for line in lines.components(separatedBy: "\n") {
         let parts = line.components(separatedBy: "\t")
-        guard let url = desktopWebUrl(parts[0]), !desktopIsOwnTab(url, port: port) else { continue }
-        return (url, desktopLine(parts.dropFirst().joined(separator: " ")))
+        guard parts.count >= 4 else { continue }
+        let numbers = parts.prefix(3).compactMap { desktopMatches("^-?\\d{1,6}$", $0) ? Int($0) : nil }
+        guard numbers.count == 3, let url = desktopWebUrl(parts[3]), !desktopIsOwnTab(url, port: port) else { continue }
+        let away = numbers[2]
+        let place = [numbers[1] != 0 ? 2 : away != 0 ? 1 : 0, numbers[0], abs(away), away < 0 ? 1 : 0]
+        if let b = best, place[0] == b.place[0] { others += 1 }
+        if let b = best, !place.lexicographicallyPrecedes(b.place) { continue }
+        if let b = best, place[0] != b.place[0] { others = 0 }
+        best = (place, url, desktopLine(parts.dropFirst(4).joined(separator: " ")))
     }
-    return nil
+    return best.map { ($0.url, $0.title, DESKTOP_FOUND[$0.place[0]], others) }
 }
 /// One line, at most DESKTOP_NAME_MAX_CHARS characters. Pure.
 func desktopLine(_ s: String) -> String {

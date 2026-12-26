@@ -1139,6 +1139,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68814-s3-files-review-push.ts',
   // v6.8.8.14 s3: Files, results, the sealed page, notices, the swipe back and the app's update on the phone, in a real browser at iPhone sizes
   'tests/mounted-ui/v68814-s3-pocket-files-review.tsx',
+  // v6.9 s1 A1: words that come 3.5 s after his sound still interrupt her; a cough or her own echo does not (swiftc)
+  'tests/live-session/v69-s1-late-words.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1361,6 +1363,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v68813-s1-self-echo.ts',   // v6.8.8.13 s1 A4: the barge-in simulation's SE rows
   'tests/live-session/v68813-s1-vault-sim.ts',   // v6.8.8.13 s1 A1: compiles LocAI Vault's Swift (vault-sim.mjs)
   'tests/live-session/v68813-s1-one-pair-of-ears.ts',   // v6.8.8.13 s1 A5: the voice-input simulation's D56 rows
+  'tests/live-session/v69-s1-late-words.ts',   // v6.9 s1 A1: compiles the interruption policy and the barge-in simulation's L rows
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 

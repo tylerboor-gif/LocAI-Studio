@@ -80,21 +80,41 @@ export function desktopWebUrl(url) {
 }
 /* v6.8.8.13 s1 (A2). Cause: he talks to her in LocAI, so Chrome's front tab was often LocAI's own page, and "summarize this page"
    was answered with LocAI. Its own page is never the answer: in Chrome the next window's page is, front to back, incognito
-   windows left out; with none, `reason: DESKTOP_OWN_TAB_REASON` and no address. */
+   windows left out; with none, `reason: DESKTOP_OWN_TAB_REASON` and no address. (v6.9 S1: any window's or tab's, desktopFindPage.) */
 /** At most this many windows are looked through for the page behind LocAI's own. */
 export const DESKTOP_WINDOWS_MAX = 20;
 export const DESKTOP_OWN_TAB_REASON = 'locai-tab';
+/* v6.9 S1 (A2). Cause: only each window's active tab was looked at, and only when the front one was LocAI's. With LocAI and his pages in
+   one window the answer was "locai-tab"; with a minimized or a utility window (developer tools, a settings page) first in Chrome's
+   own order it was "not a web page" or an error, though his page stood right behind. Now Chrome's windows are looked through whenever
+   the one in front shows no page he could mean, and the answer says where its page was found. */
+/** At most this many tabs on each side of a window's active tab are looked at. */
+export const DESKTOP_TABS_EACH_SIDE = 10;
+/** Where a page that was not in front was found, as the answer's `reason`, the nearest to him first: the active tab of the next
+ *  window; a tab that is not the active one (the nearest to the active tab, the one on its right first); a minimized window's. */
+export const DESKTOP_FOUND = Object.freeze(['next-window', 'other-tab', 'minimized-window']);
 /** Whether an address is LocAI's own page: this Mac by its loopback names, on the port LocAI is open at (`port`, from the page that
  *  asks; '' when nobody says, and then any port). Another page of his own on this Mac is a page like any other. Pure. */
 export const desktopIsOwnTab = (url, port = '') => new RegExp(`^https?://(?:localhost|127\\.0\\.0\\.1|\\[::1\\])${/^\d+$/.test(port) ? `:${port}` : '(?::\\d+)?'}(?:[/?#]|$)`, 'i').test(String(url ?? '').trim());
-/** The first real web page of the windows' active tabs (an address, a tab character and a title a line, front to back), LocAI's
- *  own passed over; null when there is none. Pure. */
-export function desktopNextPage(lines, port = '') {
+/** The page he most likely means among Chrome's tabs, LocAI's own and every page that is not on the web passed over; null when there is
+ *  none. One tab a line, its parts between tab characters: the window's place front to back, 1 when it is minimized, the tab's steps
+ *  from the active one (0 is the active tab), its address, its title. `reason`: where it was found (DESKTOP_FOUND); `others`: how many
+ *  more pages were found as near as that. Pure. */
+export function desktopFindPage(lines, port = '') {
+  let best = null, others = 0;
   for (const line of String(lines ?? '').split('\n')) {
-    const [address, ...title] = line.split('\t'), url = desktopWebUrl(address);
-    if (url && !desktopIsOwnTab(url, port)) return { url, title: desktopLine(title.join(' ')) };
+    const [window, minimized, steps, address, ...title] = line.split('\t');
+    if (![window, minimized, steps].every((n) => /^-?\d{1,6}$/.test(n ?? ''))) continue;
+    const url = desktopWebUrl(address), away = Number(steps);
+    if (!url || desktopIsOwnTab(url, port)) continue;
+    const place = [minimized !== '0' ? 2 : away !== 0 ? 1 : 0, Number(window), Math.abs(away), away < 0 ? 1 : 0];
+    if (best && place[0] === best.place[0]) others += 1;
+    const nearer = !best || (place.map((n, i) => n - best.place[i]).find((n) => n !== 0) ?? 0) < 0;
+    if (!nearer) continue;
+    if (best && place[0] !== best.place[0]) others = 0;
+    best = { place, url, title: desktopLine(title.join(' ')) };
   }
-  return null;
+  return best && { url: best.url, title: best.title, reason: DESKTOP_FOUND[best.place[0]], others };
 }
 /** One line, at most DESKTOP_NAME_MAX_CHARS characters. Pure. */
 export const desktopLine = (s) => String(s ?? '').replace(/[\u0000-\u001f\u007f]+/g, ' ').replace(/\s+/g, ' ').trim().slice(0, DESKTOP_NAME_MAX_CHARS);

@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { findSwiftc, swiftcMissingReason } from '../../scripts/tai-native/bargein-sim.mjs';
-import { desktopClipboardRefusal, desktopWebUrl, desktopLine, desktopReadBudget, desktopConfirmedAfter, desktopIsOwnTab, desktopNextPage, DESKTOP_BROWSERS, DESKTOP_FINDER_ID } from '../../scripts/tai-native/desktop-bridge.mjs';
+import { desktopClipboardRefusal, desktopWebUrl, desktopLine, desktopReadBudget, desktopConfirmedAfter, desktopIsOwnTab, desktopFindPage, DESKTOP_BROWSERS, DESKTOP_FINDER_ID } from '../../scripts/tai-native/desktop-bridge.mjs';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
 const INPUTS = ['4111 1111 1111 1111', '482913', '1234', '123', '123456789', 'your code is 482913', 'Verification: 5521', 'sk-proj-abcdefghijklmnopqrstuv', 'ghp_abcdefghijklmnopqrstuvwx',
@@ -21,9 +21,14 @@ const PORTS = ['', '5173', '3000', 'x.*'];
 const ADDRESSES = ['http://localhost', 'http://localhost/', 'http://localhost:5173/tai', 'https://localhost:8443', 'http://127.0.0.1', 'http://127.0.0.1:8081/a?b=1', 'http://[::1]', 'http://[::1]:5173/x', 'HTTP://LOCALHOST:5173/', 'https://127.0.0.1#a',
   '  http://localhost?q=1  ', 'http://localhost.evil.com', 'http://127.0.0.1.evil.com', 'http://evil.com/localhost', 'http://localhost@evil.com', 'http://localhost:abc/', 'http://127.0.0.10/', 'ftp://localhost/', 'chrome://settings', 'about:blank',
   '', '   ', 'https://example.com/?u=http://localhost'];
-const LOCAI = 'http://localhost:5173/\tLocAI Studio', REAL = 'https://example.com/tides\tTide\ttimes\tfor the week';
-const PAGES = ['', '\n\n', LOCAI, `${LOCAI}\nhttp://127.0.0.1:8081/\tLocAI`, `${REAL}\n${LOCAI}`, `${LOCAI}\n${REAL}\nhttps://example.org/\tSecond`, `${LOCAI}\nchrome://newtab/\tNew Tab\nabout:blank\t\n\t\n${REAL}`,
-  'chrome://settings\tSettings', 'https://example.com', `http://localhost.evil.com/\tNot LocAI\n${REAL}`, '  https://example.com/x  \t  Spaced   title  ', `https://example.com/\t${'x'.repeat(400)}`];
+const LOCAI = '1\t0\t0\thttp://localhost:5173/\tLocAI Studio', REAL = '3\t0\t0\thttps://example.com/tides\tTide\ttimes\tfor the week';
+const row = (w: number, m: number, s: number, url: string, title = '') => [w, m, s, url, title].join('\t');
+const LEFT = row(1, 0, -1, 'https://left.example/', 'Left'), RIGHT = row(1, 0, 1, 'https://right.example/', 'Right'), MINI = row(2, 1, 0, 'https://mini.example/', 'Mini');
+const PAGES = ['', '\n\n', LOCAI, `${LOCAI}\n2\t0\t0\thttp://127.0.0.1:8081/\tLocAI`, `${REAL}\n${LOCAI}`, `${LOCAI}\n${REAL}\n4\t0\t0\thttps://example.org/\tSecond`, `${LOCAI}\n2\t0\t0\tchrome://newtab/\tNew Tab\nabout:blank\t\n\t\n${REAL}`,
+  '1\t0\t0\tchrome://settings\tSettings', '1\t0\t0\thttps://example.com', `1\t0\t0\thttp://localhost.evil.com/\tNot LocAI\n${REAL}`, '1\t0\t0\t  https://example.com/x  \t  Spaced   title  ', `1\t0\t0\thttps://example.com/\t${'x'.repeat(400)}`,
+  [MINI, LEFT, RIGHT, REAL].join('\n'), [MINI, LEFT, RIGHT].join('\n'), [RIGHT, LEFT, MINI].join('\n'), [row(1, 0, 2, 'https://two.example/'), LEFT].join('\n'), [row(2, 0, 1, 'https://w2.example/'), row(1, 0, -3, 'https://w1.example/')].join('\n'),
+  [MINI, row(3, 1, 0, 'https://mini2.example/')].join('\n'), [MINI, RIGHT, REAL, row(4, 0, 0, 'https://y.example/'), row(5, 0, 0, 'https://z.example/')].join('\n'),
+  [row(1, 0, 0, 'http://localhost:3000/', 'Mine'), REAL].join('\n'), 'https://bare.example/', 'x\t0\t0\thttps://a.example/\tA', '1\t\t0\thttps://b.example/', '1\t0\t1.5\thttps://c.example/', '1\t0\thttps://d.example/', '1234567\t0\t0\thttps://e.example/', '1\t0\t0', '1\t0\t-0\thttps://f.example/'];
 const C = { claim: undefined as never };
 const opts = { ...C, id: 'v68810.s2.gate_a.swift_desktop_rules_equal_the_js', evidence: 'artifact' as const, sourceRef: 'Senses/DesktopBridgeRules.swift desktopClipboardRefusal / desktopWebUrl / desktopLine vs desktop-bridge.mjs (tests/support/desktop-bridge-rules/main.swift)' };
 const tool = findSwiftc();
@@ -60,7 +65,7 @@ else {
       const byPort = JSON.parse(r3.stdout) as Array<{ own: boolean[]; pages: unknown[] }>;
       PORTS.forEach((port, n) => {
         ADDRESSES.forEach((u, i) => assert.equal(byPort[n]!.own[i], desktopIsOwnTab(u, port), `own tab ${JSON.stringify(u)} on port "${port}"`));
-        PAGES.forEach((l, i) => assert.deepEqual(byPort[n]!.pages[i], desktopNextPage(l, port), `next page of ${JSON.stringify(l).slice(0, 80)} on port "${port}"`));
+        PAGES.forEach((l, i) => assert.deepEqual(byPort[n]!.pages[i], desktopFindPage(l, port), `page found in ${JSON.stringify(l).slice(0, 80)} on port "${port}"`));
       });
       assert.equal(desktopIsOwnTab('http://localhost:3000/', '5173'), false, 'another page of his own on this Mac is a page like any other'); assert.equal(desktopIsOwnTab('http://localhost:3000/'), true, 'with no port said, any');
     });

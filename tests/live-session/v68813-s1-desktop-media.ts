@@ -59,7 +59,23 @@ await provesAsync({ ...C, id: 'v68813.s1.a2.only_locai_open_is_said_plainly_with
   fresh('desktop-browser-only-locai');
   const r = await readDesktop('browser_tab');
   assert.equal(r.ok, true);
-  assert.equal(r.text, 'Active browser tab (data, from his Mac): his front Google Chrome tab is LocAI itself, the page he is talking to you in, and no other Google Chrome window shows a web page. If he means another page, ask him to bring that tab to the front of its own window and ask again.');
+  assert.equal(r.text, 'Active browser tab (data, from his Mac): his front Google Chrome tab is LocAI itself, the page he is talking to you in, and no other Google Chrome window or tab holds a web page. If he means another page, ask him to bring that tab to the front of its own window and ask again.');
+});
+
+/* ── v6.9 S1 (A2): a page beside LocAI, minimized, or behind a tools window ── */
+await provesAsync({ ...C, id: 'v69.s1.a2.a_page_in_another_tab_or_window_is_told_as_where_it_was', sourceRef: 'senses/desktopBridge.ts readDesktop, desktopDataText foundWords, desktopWhy; fixture-senses.mjs desktop-browser-locai-tabs, -minimized, -utility' }, async () => {
+  const CASES: Array<[string, string, Record<string, unknown>]> = [
+    ['desktop-browser-locai-tabs', 'Google Chrome (LocAI is in front; this is the tab nearest to it, not one he has in front, and 2 more tabs hold pages: say which page you took)', { reason: 'other-tab', behindLocAI: true }],
+    ['desktop-browser-minimized', 'Google Chrome (LocAI is in front; this page is in a minimized window)', { reason: 'minimized-window', behindLocAI: true }],
+    ['desktop-browser-utility', 'Google Chrome, the window behind the one in front, which shows no web page', { reason: 'next-window' }],
+  ];
+  for (const [behaviour, where, codes] of CASES) {
+    fresh(behaviour);
+    const r = await readDesktop('browser_tab');
+    assert.equal(r.ok, true, behaviour);
+    assert.ok(r.text.includes(`${where}\nTitle: Tide times for the week\nAddress: https://example.com/tides?day=1\n`), r.text);
+    assert.deepEqual(r.why, { browser: 'Google Chrome', ...codes }, `${behaviour}: codes only, never an address or a title`);
+  }
 });
 
 /* ── A3: macOS's question, on his line ── */

@@ -290,7 +290,7 @@ final class VoiceTurnEngine {
 
     // ── runtime tuning (TAI Tuning) ──────────────────────────────────────────────────────────────────
     /// One owner-adjustable value: its broker key, safe range and default. Nothing else in Tuning can be changed at
-    /// run time; the echo, two-word and stop-command rules, the 1.5 s recognition window and the room-floor minimum are
+    /// run time; the echo, two-word and stop-command rules, the 3.5 s recognition window and the room-floor minimum are
     /// not in this list. scripts/tai-native/voice-tuning.mjs and src/utils/tai/tuning/voiceTuning.ts mirror it (tested).
     struct Parameter {
         let key: String
@@ -347,6 +347,8 @@ final class VoiceTurnEngine {
 
     /// Safe boundary: the owner is not mid-utterance, no interruption evidence is waiting for recognition, and no
     /// energy hold is running. A playback episode may be active (the owner can retune while TAI talks, then talk over it).
+    /// v6.9 S1 (A1): both waits follow the recognition window, because until it has passed a sound that qualified under the
+    /// old values may still be joined to its words.
     func safeToRetune(at t: Double) -> Bool {
         !turnHeard && finalized.isEmpty && volatile.isEmpty && loudSince == nil
             && t - lastResultAt > interruptionRecognitionWindowMs
@@ -637,8 +639,10 @@ final class VoiceTurnEngine {
         return max(noiseFloor * 2, tuning.absoluteMinimum, own)
     }
 
-    /// The owner is mid-utterance: recognition is reporting words now or very recently.
-    private func speechInProgress(_ t: Double) -> Bool { turnHeard || t - lastResultAt <= interruptionRecognitionWindowMs }
+    /// The owner is mid-utterance: recognition is reporting words now or very recently. v6.9 S1 (A1): not the interruption
+    /// window. While he counts as speaking, her echo is not learned (F2), the room floor does not rise and what is voiced sets
+    /// his level; at 3.5 s a quick reply would play that long with no echo floor under it, and she could qualify as him.
+    private func speechInProgress(_ t: Double) -> Bool { turnHeard || t - lastResultAt <= recentRecognitionMs }
 
     /// One buffer. `rms` is the level of the signal the recognizer hears (DC removed); `durationMs` the buffer's length;
     /// `channels`/`channelDc` the device channels' levels, kept as scalar diagnostics only (they never open the gate).
@@ -702,9 +706,10 @@ final class VoiceTurnEngine {
         voiceOnsetAt = since
         bump("energyQualified")
         trace("energy-qualified", true, false, 0, false, 0, false)
-        // Recognition may have arrived before the energy window qualified: join both facts for this reply.
+        // Recognition may have arrived before the energy window qualified: join both facts for this reply. The words are in
+        // hand, so nothing late is waited for: a sound long after them is another sound (recentRecognitionMs).
         let candidate = cumulative()
-        if turnEpisodeId == episode, !candidate.isEmpty, t - lastResultAt <= interruptionRecognitionWindowMs {
+        if turnEpisodeId == episode, !candidate.isEmpty, t - lastResultAt <= recentRecognitionMs {
             let decision = maybeBargeIn(text: candidate, echo: !isStopCommand(candidate) && looksLikeEcho(candidate, spoken: turnPlaybackText))
             if decision == "interrupt-speech" || decision == "interrupt-stop" {
                 bump("align.recognitionFirst")

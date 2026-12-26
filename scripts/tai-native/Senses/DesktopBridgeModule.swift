@@ -7,8 +7,10 @@
 //       The active tab of the front supported browser (Google Chrome or Safari, the first of them in the WindowServer's
 //       front-to-back order of windows, read now). Only an http(s) address and the tab's title: never the page, never its
 //       cookies. An app on his never-touch list is refused by name; a private or incognito window is never read. LocAI's own page
-//       (on this Mac's loopback address) is never the answer (v6.8.8.13 s1, A2): in Chrome, the next window's page is, else
-//       {browser, bundleId, reason: "locai-tab"}.
+//       (on this Mac's loopback address) is never the answer (v6.8.8.13 s1, A2). v6.9 S1 (A2): when Chrome's front window shows no
+//       page he could mean (LocAI's own, a minimized or a utility window, a page that is not on the web), its other windows and
+//       tabs are looked through, and the answer says where its page was: {…, url, title, reason: "next-window" | "other-tab" |
+//       "minimized-window", others, behindLocAI?}. With none: {browser, bundleId, reason: "locai-tab" | "not-a-web-page"}.
 //   clipboard {} → {text, chars, truncated, kind: "text" | "url"} | {empty: true}
 //       The general pasteboard's plain text (or URL), only when a turn asks: never polled, never read at start. At most
 //       DESKTOP_CLIPBOARD_MAX_CHARS. Text that looks like a card number, a one-time code or a secret is refused here,
@@ -155,10 +157,23 @@ final class DesktopBridgeModule: BrokerModule {
             tell application id "com.google.Chrome"
               with timeout of \(seconds) seconds
                 if (count of windows) is 0 then return "no-window"
-                set w to front window
-                if mode of w is "incognito" then return "private"
-                set t to active tab of w
-                return "ok" & linefeed & (URL of t) & linefeed & (title of t)
+                repeat with k from 1 to (count of windows)
+                  if k > \(DESKTOP_WINDOWS_MAX) then exit repeat
+                  set isMinimized to false
+                  try
+                    set isMinimized to minimized of window k
+                  end try
+                  if isMinimized is not true then
+                    set w to window k
+                    if mode of w is "incognito" then return "private"
+                    try
+                      set t to active tab of w
+                      return "ok" & linefeed & (URL of t) & linefeed & (title of t)
+                    end try
+                    return "no-page"
+                  end if
+                end repeat
+                return "no-page"
               end timeout
             end tell
             """
@@ -173,21 +188,38 @@ final class DesktopBridgeModule: BrokerModule {
         end tell
         """
     }
-    /// v6.8.8.13 s1 (A2): every Chrome window's active tab, front to back, incognito windows left out: asked only when the tab
-    /// in front is LocAI's own. An address, a tab character and a title a line (`character id 9`: in Chrome's own words `tab`
-    /// is a browser tab).
+    /// Chrome's windows front to back, incognito ones left out (looked at before any address is), and in each the active tab and
+    /// the ones beside it; of a minimized window, its active tab only. Asked only when the window in front shows no page he
+    /// could mean. One tab a line, as desktopFindPage reads it (`character id 9`: in Chrome's own words `tab` is a browser tab).
+    /// A window that has no tabs is passed over.
     static func windowsScript(seconds: Int) -> String { """
     tell application id "com.google.Chrome"
       with timeout of \(seconds) seconds
         set out to {}
-        set k to 0
-        repeat with w in windows
-          set k to k + 1
+        set sep to (character id 9)
+        repeat with k from 1 to (count of windows)
           if k > \(DESKTOP_WINDOWS_MAX) then exit repeat
           try
+            set w to window k
             if mode of w is not "incognito" then
-              set t to active tab of w
-              set end of out to (URL of t) & (character id 9) & (title of t)
+              set isMinimized to false
+              try
+                set isMinimized to minimized of w
+              end try
+              if isMinimized is true then
+                set t to active tab of w
+                set end of out to ("" & k) & sep & "1" & sep & "0" & sep & (URL of t) & sep & (title of t)
+              else
+                set activeAt to active tab index of w
+                set pageAddresses to URL of tabs of w
+                set pageTitles to title of tabs of w
+                repeat with i from 1 to (count of pageAddresses)
+                  set stepsAway to i - activeAt
+                  if stepsAway >= -\(DESKTOP_TABS_EACH_SIDE) and stepsAway <= \(DESKTOP_TABS_EACH_SIDE) then
+                    set end of out to ("" & k) & sep & "0" & sep & stepsAway & sep & (item i of pageAddresses) & sep & (item i of pageTitles)
+                  end if
+                end repeat
+              end if
             end if
           end try
         end repeat
@@ -196,17 +228,23 @@ final class DesktopBridgeModule: BrokerModule {
       end timeout
     end tell
     """ }
-    /// A2: he is talking to her in LocAI, so the tab in front is LocAI's own page and never the one he means: the next real
-    /// page, front to back, or "locai-tab" when there is none. Safari cannot say which of its other windows are private, so
-    /// none of them is read.
-    private func pageBehind(_ call: BrokerCall, _ bundleId: String, _ name: String, port: String) {
-        let own: [String: Any] = ["browser": name, "bundleId": bundleId, "reason": DESKTOP_OWN_TAB_REASON]
-        guard bundleId == "com.google.Chrome" else { call.finish(own); return }
+    /// The window in front shows no page he could mean. `own`: it shows LocAI's own page (he is talking to her in it). The nearest
+    /// real page of Chrome's other windows and tabs is the answer, with where it was found; with none, why there is none. Safari
+    /// cannot say which of its other windows are private, so none of them is read.
+    private func pageElsewhere(_ call: BrokerCall, _ bundleId: String, _ name: String, port: String, own: Bool) {
+        let none: [String: Any] = ["browser": name, "bundleId": bundleId, "reason": own ? DESKTOP_OWN_TAB_REASON : "not-a-web-page"]
+        guard bundleId == "com.google.Chrome" else { call.finish(none); return }
         run(call, app: bundleId, { DesktopBridgeModule.windowsScript(seconds: $0) }) { [weak self] o, first in
             guard let self else { return }
-            if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped { self.failed(call, o, name, first: first); return }
-            guard let page = desktopNextPage(o.text, port: port) else { call.finish(own); return }
-            call.finish(["browser": name, "bundleId": bundleId, "url": page.url, "title": page.title, "behindLocAI": true])
+            if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped {
+                // The window in front was read and holds no web page: that stays true when the others cannot be looked through.
+                if own || o.automationRefused || o.stopped { self.failed(call, o, name, first: first) } else { call.finish(none) }
+                return
+            }
+            guard let page = desktopFindPage(o.text, port: port) else { call.finish(none); return }
+            var found: [String: Any] = ["browser": name, "bundleId": bundleId, "url": page.url, "title": page.title, "reason": page.reason, "others": page.others]
+            if own { found["behindLocAI"] = true }
+            call.finish(found)
         }
     }
     /// The front supported browser now: the first window, front to back, whose owner is Chrome or Safari.
@@ -259,11 +297,11 @@ final class DesktopBridgeModule: BrokerModule {
                     if o.failure != nil || o.errorNumber != nil || o.timedOut || o.stopped { self.failed(call, o, name, first: first); return }
                     let lines = o.text.components(separatedBy: "\n")
                     if lines.first == "private" { call.finish(["browser": name, "bundleId": target.bundleId, "private": true, "reason": "private"]); return }
+                    if lines.first == "no-page" { self.pageElsewhere(call, target.bundleId, name, port: port, own: false); return }
                     if lines.first != "ok" { call.finish(["browser": name, "bundleId": target.bundleId, "reason": "no-window"]); return }
                     let url = lines.count > 1 ? desktopWebUrl(lines[1]) : nil
-                    if let url, desktopIsOwnTab(url, port: port) { self.pageBehind(call, target.bundleId, name, port: port); return }
+                    guard let url, !desktopIsOwnTab(url, port: port) else { self.pageElsewhere(call, target.bundleId, name, port: port, own: url != nil); return }
                     let title = lines.count > 2 ? desktopLine(lines[2...].joined(separator: " ")) : ""
-                    guard let url else { call.finish(["browser": name, "bundleId": target.bundleId, "reason": "not-a-web-page"]); return }
                     let tab: [String: Any] = ["browser": name, "bundleId": target.bundleId, "url": url, "title": title]
                     guard target.bundleId == "com.apple.Safari" else { call.finish(tab); return }
                     // Safari's script cannot ask whether its window is private, and it may have waited half a minute on macOS's question:

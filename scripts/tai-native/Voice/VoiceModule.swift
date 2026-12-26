@@ -59,8 +59,14 @@ func looksLikeEcho(_ heard: String, spoken: String) -> Bool {
     return false
 }
 
-/// Same RMS/200 ms qualification, retained briefly for asynchronous recognition of that utterance.
-let interruptionRecognitionWindowMs: Double = 1500
+/// Same RMS/200 ms qualification, retained for asynchronous recognition of that utterance.
+/// v6.9 S1 (A1). Cause: on Ty's Mac (12-24) SpeechAnalyzer's words came 2,731 ms after the sound that qualified, and 1,500 ms
+/// had already thrown that sound away ("energy-expired"). How late words may come is this window; how long he counts as
+/// speaking after his last words is the next one, and that has not changed.
+let interruptionRecognitionWindowMs: Double = 3500
+/// How recent the recognizer's last words must be for him to count as speaking now, or for a sound that qualifies after
+/// them to be the same utterance. Words cannot come before their own sound, so this side never waits on a late recognizer.
+let recentRecognitionMs: Double = 1500
 func interruptionDecision(enabled: Bool, playback: Bool, wordCount: Int, stopCommand: Bool, echo: Bool, energyAgeMs: Double?) -> String {
     if !enabled { return "disabled" }
     if !playback { return "playback-inactive" }
@@ -716,6 +722,8 @@ final class Listener: @unchecked Sendable {
                 }
             })
             a.speaking = { [weak self] in self?.speaker?.speaking ?? false }
+            // Her last words come back as late as his do: heard within the same window after she stops, they are hers and
+            // never wake her (v6.9 S1, A1).
             a.echo = { [weak self] heard in
                 guard let speaker = self?.speaker, let end = speaker.lastPlaybackEndedAt,
                       nowMs() - end <= interruptionRecognitionWindowMs else { return false }

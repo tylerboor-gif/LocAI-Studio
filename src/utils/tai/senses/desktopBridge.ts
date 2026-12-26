@@ -23,7 +23,7 @@ export const DESKTOP_KIND_OF: Readonly<Record<DesktopKind, { capability: string;
 export const DESKTOP_CAPABILITY_IDS: readonly string[] = Object.freeze(DESKTOP_KINDS.map(k => DESKTOP_KIND_OF[k].capability));
 
 export interface FinderSelection { running: boolean; items: Array<{ path: string; name: string }>; total: number; truncated: boolean }
-export interface BrowserTab { browser: string | null; bundleId?: string; url?: string; title?: string; private?: boolean; reason?: string; /** v6.8.8.13 s1 (A2): the page in the window behind LocAI's own */ behindLocAI?: boolean }
+export interface BrowserTab { browser: string | null; bundleId?: string; url?: string; title?: string; private?: boolean; reason?: string; /** v6.8.8.13 s1 (A2): LocAI's own page is the one in front */ behindLocAI?: boolean; /** v6.9 S1 (A2): with an address, `reason` is where the page was found (DESKTOP_FOUND), and this how many more pages were as near */ others?: number }
 export interface ClipboardRead { text?: string; chars?: number; truncated?: boolean; kind?: 'text' | 'url'; empty?: boolean }
 
 /** The kinds he has on now: the capability's switch set and its standing consent armed (the snapshot the dispatcher reads).
@@ -84,6 +84,14 @@ export function isLocAIPage(url: string, here: string = typeof location === 'und
   const LOOPBACK = new Set(['localhost', '127.0.0.1', '[::1]']);
   try { const a = new URL(url), b = new URL(here); return a.port === b.port && (a.host === b.host || (LOOPBACK.has(a.hostname) && LOOPBACK.has(b.hostname))); } catch { return false; }
 }
+/** v6.9 S1 (A2): where the page was, when it is not the one in front: she must not call it "the page in front", and says which she
+ *  took when there were others as near. Pure. */
+function foundWords(v: BrowserTab): string {
+  const front = v.behindLocAI ? 'LocAI is in front' : 'the window in front shows no web page', others = Math.max(0, Math.floor(Number(v.others) || 0));
+  if (v.reason === 'other-tab') return ` (${front}; this is ${v.behindLocAI ? 'the tab nearest to it' : 'the nearest other tab'}, not one he has in front${others ? `, and ${others} more ${others === 1 ? 'tab holds a page' : 'tabs hold pages'}: say which page you took` : ''})`;
+  if (v.reason === 'minimized-window') return ` (${front}; this page is in a minimized window${others ? `, and ${others} more ${others === 1 ? 'is' : 'are'}: say which page you took` : ''})`;
+  return v.behindLocAI ? ', the window behind LocAI' : v.reason === 'next-window' ? ', the window behind the one in front, which shows no web page' : '';
+}
 /** What one read gives the brain: labelled data, plain lines. Pure over its inputs. */
 export function desktopDataText(kind: DesktopKind, value: unknown, folders: readonly string[] = [], here?: string): string {
   if (kind === 'finder') {
@@ -99,10 +107,10 @@ export function desktopDataText(kind: DesktopKind, value: unknown, folders: read
     if (v.private) return `Active browser tab (data, from his Mac): the ${v.browser} window in front is private, so it was not read.`;
     /* v6.8.8.11 s5 (Gate 0.2): asked in LocAI, the tab in front is often LocAI's own; it is said for what it is, and so is an empty tab.
        v6.8.8.13 s1 (A2): LocAI Senses looks past it to the next window's page itself, and says "locai-tab" when there is none. */
-    if (v.reason === DESKTOP_OWN_TAB_REASON || (v.url && isLocAIPage(v.url, here))) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is LocAI itself, the page he is talking to you in${v.browser === 'Safari' ? '; only the window in front is read in Safari' : `, and no other ${v.browser} window shows a web page`}. If he means another page, ask him to bring that tab to the front${v.browser === 'Safari' ? '' : ' of its own window'} and ask again.`;
+    if (v.reason === DESKTOP_OWN_TAB_REASON || (v.url && isLocAIPage(v.url, here))) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is LocAI itself, the page he is talking to you in${v.browser === 'Safari' ? '; only the window in front is read in Safari' : `, and no other ${v.browser} window or tab holds a web page`}. If he means another page, ask him to bring that tab to the front${v.browser === 'Safari' ? '' : ' of its own window'} and ask again.`;
     if (!v.url) return `Active browser tab (data, from his Mac): the ${v.browser} tab in front is not a web page (${v.reason ?? 'no address'}).`;
     if (/^(about:blank|about:newtab|chrome:\/\/new-?tab|favorites:\/\/)/i.test(v.url)) return `Active browser tab (data, from his Mac): his front ${v.browser} tab is an empty new tab, with no page in it.`;
-    return `Active browser tab (data, from his Mac; the address and title only, not the page): ${v.browser}${v.behindLocAI ? ', the window behind LocAI' : ''}\nTitle: ${v.title || '(none)'}\nAddress: ${v.url}\nTo say what the page says, open or look it up (look_up, or LocAI Browser) only if he asks.`;
+    return `Active browser tab (data, from his Mac; the address and title only, not the page): ${v.browser}${foundWords(v)}\nTitle: ${v.title || '(none)'}\nAddress: ${v.url}\nTo say what the page says, open or look it up (look_up, or LocAI Browser) only if he asks.`;
   }
   const v = value as ClipboardRead;
   if (v?.empty || !v?.text) return 'Clipboard (data, from his Mac): the clipboard holds no text.';
