@@ -42,9 +42,9 @@ The commit after it changes only these papers.
 
 ## What was built, by session
 
-**Session 1** ([GATE_S1](GATE_S1.md)): the free Home Screen app, served by the Mac over the tailnet he has; a key of the phone's own and three words; her body, Now, the conversation, Talk with one pair of ears, Today, Brains, Abilities, one yes; five checks for a real iPhone.
+**Session 1** ([GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.14/docs/build-contract/v6.8.8.14/GATE_S1.md)): the free Home Screen app, served by the Mac over the tailnet he has; a key of the phone's own and three words; her body, Now, the conversation, Talk with one pair of ears, Today, Brains, Abilities, one yes; five checks for a real iPhone.
 
-**Session 2** ([GATE_S2](GATE_S2.md)): the sealed preview shut to WebRTC and every other way out; Generate, Interact, a table's rim and the Gallery on the composer contract; the phone's camera; four signal bars at the Mac while an iPhone is answered.
+**Session 2** ([GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.8.8.14/docs/build-contract/v6.8.8.14/GATE_S2.md)): the sealed preview shut to WebRTC and every other way out; Generate, Interact, a table's rim and the Gallery on the composer contract; the phone's camera; four signal bars at the Mac while an iPhone is answered.
 
 **Session 3**, this one:
 
@@ -162,4 +162,4 @@ A real iPhone, Safari, Tailscale or Apple's push service for anything of session
 
 ## The archive (house rule 16)
 
-Made in v6.9's first session from the merged `main`, before any trim: `archive/build-contracts-to-v6.8.8.14`. This folder then keeps the plan, the last kickoff and this report. Earlier folders: `archive/build-contracts-to-v6.8.8.13`.
+Made in v6.9's first session from the merged `main` (`992bd7eb`), before any trim: `archive/build-contracts-to-v6.8.8.14`. This folder keeps the plan, the last kickoff and this report. Earlier folders: `archive/build-contracts-to-v6.8.8.13`.
