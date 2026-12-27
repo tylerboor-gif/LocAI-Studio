@@ -2,7 +2,7 @@
 
 **NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from `90de1f8b` (session 1). Kickoff: [SESSION_2](SESSION_2.md). Plan: [PLAN](PLAN.md). `package.json` stays 6.8.8.14. **Zero Swift changed**: no `.swift` file and not `scripts/tai-native/build.mjs`; no Mac app is rebuilt. No provider was called; $0.
 
-**CI:** the run of the session's one CI push is recorded here once it is green.
+**CI:** green on the second try, [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078`, 3 min 2 s, receipt valid (9 passed, 0 failed); 60 of 60 test files, measured from the first run. That one, [52045649339](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52045649339) on `6962ede6`, passed 1,011 of 1,013 test files; the two it named are mended at their causes. The commit after the green one changes only papers.
 
 ## Item by item
 
@@ -11,7 +11,7 @@
 | **0** The test race when a phone is refused while it still sends | DONE. It was not only the test; the server had two faults. It cut the line while the phone was sending, so the reason was lost (10 of 10 said 1006 where 1009 was meant): now it reads and drops the rest for a moment, then closes. And Zero-egress cut every line again at its next look, also one that was just being told that Zero-egress is on: now it cuts only what was asked before the door shut | `scripts/remote/ws-frame.mjs:129`, `scripts/remote/remote-tai.mjs:164`; `tests/support/linkClient.mjs:16`; ten runs in a row, 88 of 88 each |
 | **A1** The mode stands in the composer; Add image; Pictures or Video | DONE. The mode is a button: it lists all five and says what each needs | `src/pocket/composer.ts:100`, `:257`; `src/pocket/offer.ts:36` |
 | **A1** After Redo, the picture can be changed or made to move | DONE. Both hang from the picture itself | `src/pocket/composer.ts:253` |
-| **Ty's note, during the session** The settings do not climb | DONE. One row that slides sideways under the words; those out of sight are droplets on its edge | `src/pocket/composer.ts:165` |
+| **Ty's note, during the session** The settings do not climb | DONE. One row on the composer that slides sideways; those out of sight are droplets on its edge | `src/pocket/composer.ts:165` |
 | **A2** Redo for clips and with source pictures | DONE. A clip comes back with its seconds, resolution, shape and what to avoid; sources come as small copies and a name, and the Mac reads the originals when it makes | `src/utils/tai/link/worldsGallery.ts:43`, `:119`; `src/pocket/gallery.ts:138` |
 | **A3** `gallery.add`: one of his own pictures into the Gallery | DONE. The lock is asked before the picture's place is given up; 3,072 px, no EXIF or place; said "added" only when it is there | `scripts/remote/tia-link.mjs:448`, `scripts/remote/link-look.mjs:17`, `worldsGallery.ts:137`, `src/pocket/camera.ts:9`, `src/pocket/worlds.tsx:43` |
 | **B1** One Roundtable loop, one store | DONE. The page, his iPhone and a second LocAI tab write one list | `src/utils/roundtableRunner.ts:65`, `src/utils/roundtableStore.ts`, `src/components/RoundtableWorkspace.tsx:529` |

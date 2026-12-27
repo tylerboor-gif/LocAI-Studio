@@ -1,6 +1,6 @@
 # v6.9 "First Light" session 2 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 1's `90de1f8b`)
 
-Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: the run of the session's one CI push is recorded here once it is green.
+Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: green on the second try, [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078`, 3 min 2 s, receipt valid (9 passed, 0 failed); 60 of 60 test files, measured from the first run. That one, [52045649339](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52045649339) on `6962ede6`, passed 1,011 of 1,013 test files; the two it named are mended at their causes. The commit after the green one changes only papers.
 
 | Gate | State |
 |---|---|
@@ -9,7 +9,8 @@ Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Kickoff: [SESSION_2](doc
 | Ty's note: the composer's settings are one row that slides, and what can be done with a picture hangs from the picture | `4f52a79a` (skip marker) |
 | Gate B: one Roundtable loop and one store for the Mac and the iPhone; a whole table answered live on the phone | `9f9df2aa` (skip marker) |
 | Gate C: "Distill to Build Plan" for TIA, Interact and Roundtable, frozen and handed to the Hub | `687ee475` (skip marker) |
-| What two independent reviews found, all fixed; the records | the session's CI push |
+| What two independent reviews found, all fixed; the records | `3e06ada9` (skip marker), then the CI push `6962ede6` |
+| What the first CI run found | `92d77078`, green |
 
 Not done and not claimed: anything on Ty's Mac or a real iPhone; Safari and Tailscale; a real provider's answer, so also how good a plan each model writes; the milestone grid; the merge.
 

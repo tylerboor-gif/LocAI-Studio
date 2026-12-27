@@ -11,7 +11,7 @@
 
 | Minute | Do | Expect |
 |---|---|---|
-| 1 | iPhone: Generate. Tap **Pictures** and **Video** above the makers, then pick a cheap picture maker | The pill under the words says **Text → Image**. The settings are one row that slides sideways; the composer does not climb |
+| 1 | iPhone: Generate. Tap **Pictures** and **Video** above the makers, then pick a cheap picture maker | The pill above your words says **Text → Image**. The settings are one row that slides sideways; the composer does not climb |
 | 2 | Tap **Add image**, choose a photo, write "make it evening", send | The pill turns to **Image → Image** by itself. The picture comes, and is in the Gallery on your Mac |
 | 3 | iPhone: Gallery. Open a picture that was made from another one and tap **Redo**. Then open a **video** and tap **Redo** | Words, settings and the source picture are back. The clip brings its seconds and shape. Do not send the video unless you want to pay for it |
 | 4 | On the redone picture, tap **Make it move**; then Redo it once more and tap **Change it** | The picture becomes the source. The pill says **Image → Video**, then **Image → Image**, and only makers that can do that are offered |
@@ -34,7 +34,7 @@
 
 ## Status and links
 
-- CI: the run of the session's one CI push is recorded here once it is green.
+- CI: green, [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078`. The commit after it changes only papers.
 - Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - Not merged, no milestone grid: those are yours, at the build's end. `package.json` stays 6.8.8.14 until Gate Z.
 
