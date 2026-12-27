@@ -1,6 +1,6 @@
 # v6.9 "First Light" session 3 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 2's `4441390a`)
 
-Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: CI_LINE
+Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: the run on this commit is not finished yet.
 
 | Gate | State |
 |---|---|

@@ -2,7 +2,7 @@
 
 **NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from `4441390a` (session 2). Kickoff: [SESSION_3](SESSION_3.md). Plan: [PLAN](PLAN.md). `package.json` stays 6.8.8.14. **Zero Swift changed**: no `.swift` file and not `scripts/tai-native/build.mjs`; no Mac app is rebuilt. No provider was called; $0.
 
-**CI:** CI_LINE
+**CI:** the run on this commit is not finished yet.
 
 ## Item by item
 
@@ -44,8 +44,8 @@ New: `tests/live-session/v69-s3-ci-benchmarks.ts` and `tests/mounted-ui/v69-s3-h
 
 Run here on Node 24:
 
-- `npx tsc -b`, `check:design` (no new allowlist entry; no count shrank), `check-no-artifacts`, `preflight --runs-ci`: pass. BOOT_LINE
-- PUSH_LINE
+- `npx tsc -b`, `check:design` (no new allowlist entry; no count shrank), `check-no-artifacts`, `preflight --runs-ci`: pass. Boot check: 56 views, 0 problems.
+- All 103 test files that `preflight` names under `PUSH_TEST_FILES`, the new and changed ones among them: pass. (It also names 9 helper files, which are not tests.)
 
 ## Not done and not claimed
 
