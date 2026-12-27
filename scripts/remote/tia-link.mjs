@@ -428,7 +428,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const sources = []; for (const s of Array.isArray(body.request?.sources) ? body.request.sources.slice(0, 16) : []) { if (typeof s?.picture !== 'string') { sources.push(s); continue; } const p = d && looks.take(s.picture, d.id, 'composer'); if (!p) return no('gone', 'A picture did not arrive in time. Send it again.'); sources.push({ dataUri: p.dataUri, width: p.width, height: p.height }); }
     if (halted.delete(id)) return no('refused', 'Stopped. Nothing was sent.');
     if (hold) { const over = remote.spend.admit(hold, usd); if (over) { remote.refused('spend-cap'); return no('spend-cap', over); } }
-    const timer = setTimeout(() => workLost(id, 'That took too long, so nobody waits for it any more. Look in LocAI on your Mac.'), T.work); timer.unref?.();
+    const timer = setTimeout(() => workLost(id, 'That took too long, so nobody waits for it any more. Look in LocAI on your Mac.'), T.work * (type === 'ask' && body.surface === 'roundtable' ? 3 : 1)); timer.unref?.();   // a table answers in turn
     work.set(id, { hold, conn: w, window: w.window.id, device: d?.id ?? null, type, timer });
     const r = await askWindow(w, type, { ...body, request: { ...body.request, ...(sources.length ? { sources } : {}) }, id, device: d?.id ?? null });
     // Refused before it began: nothing was billed. One whose window did not say (it never answered after it had begun) is counted as held; one whose

@@ -19,7 +19,7 @@
 // pictures he brought stand in the line that says what it would make.
 import type { PocketLink, PocketView } from './link';
 import type { TiaBody } from './tiaBody';
-import type { Work } from './state';
+import type { SeatSay, Work } from './state';
 import type { LinkPicture } from '../utils/tai/link/protocol';
 import type { Values } from '../utils/tai/link/composerMath';
 import { MODE_NAME, makeMode, ratioOf, withinLimits } from '../utils/tai/link/composerMath';
@@ -31,7 +31,9 @@ import { createRim, type Rim } from './rim';
 import { askable, changed, chatControls, chatModel, doer, fitAsk, fitQuick, fitValues, hueOf, isVideo, loadSeats, maker, makerControls, makers, MODES, PINK, quickSeats, quoteAsk, quoteMake, sameSeat, saveSeats, seatWords, TEAL, valueWords, type Ctl, type Kind, type Offer, type Quick, type Seat, type Table, type World } from './offer';
 
 export interface Source { key: string; ready?: Ready; /** a picture of the Gallery */ gallery?: string; /** one that an entry of the Gallery was made from */ gallerySource?: { id: string; index: number }; url: string; ratio: number }
-interface Turn { me?: string; work?: string; text?: string; meta?: string }
+interface Turn { me?: string; work?: string; text?: string; meta?: string; /** a table's answer: each seat's own */ says?: SeatSay[] }
+/** Under which name a table's conversation stands, beside those of single seats. */
+const TABLE = 'table';
 export interface ComposerState {
   phase: 'choose' | 'ring' | 'seat'; seat: Seat | null; model: Record<string, string>; values: Record<string, Values>; open: string | null; sources: Source[]; text: string; negative: boolean; /** the question who, asked of these makers alone */ only: Kind | null; /** … and of those who can start from a picture */ takes: boolean;
   /** what is under way or was made last, by its id */ work: string | null; /** a picture that is on the stage and was not made just now (Redo) */ given: LinkPicture[] | null; /** its controls are out, not what can be done with it */ tweak: boolean; sending: string | null; /** what is on its way: its id, whether Home was asked yet, and whether he pressed Stop */ out: { id: string; asked: boolean; halt: boolean } | null; /** his words, while nobody has said whether they arrived */ held: string | null; sel: number; /** why it was not sent */ why: { line: string; by?: string } | null; unknownOk: boolean;
@@ -71,7 +73,8 @@ export function createComposer(d: ComposerDeps) {
   const facts = () => { const m = M(); return m ? { controls: m.controls!, quote: m.quote ?? null } : null; };
   const fitted = (): Values => { const f = facts(); return f ? fitValues(f, values(), S().sources.length) : Q() ? fitAsk(Q() as never, values()) : {}; };
   const controls = (): Ctl[] => (M() ? makerControls(M()!, fitted(), S().sources.length) : Q() ? chatControls(Q()!, C()?.words.effort as never) : []);
-  const spoken = () => { const c = S().seat && S().chat[S().seat!.provider]; return (c?.turns ?? []).slice(-36).reduce((n, t) => n + (t.me ?? t.text ?? '').length, 0); };
+  /** Whose conversation is on the stage: the table's, or the seat's. */
+  const talk = (): string | null => (S().table ? TABLE : S().seat?.provider ?? null), spoken = () => { const c = S().chat[talk() ?? '']; return (c?.turns ?? []).slice(-36).reduce((n, t) => n + (t.me ?? t.text ?? '').length + (t.says ?? []).reduce((k, x) => k + x.text.length, 0), 0); };
   const estimate = (): number | null => (T() ? (rim.cost().unpriced.length && !S().unknownOk ? null : rim.cost().usd) : facts() ? quoteMake(facts()!, fitted(), S().sources.length) : Q() ? quoteAsk(Q()!, fitted(), S().text.length + spoken()) : null);
   const limit = () => C()?.limits.hardStopUsd ?? { start: 1, min: .05, max: 5, step: .05 }, hardStop = (): number | null => { const v = d.hardStop(); return v === undefined ? limit().start : v; };
   const work = (): Work | null => { const id = S().work; return id ? d.view().works[id] ?? LOST : null; };
@@ -259,15 +262,22 @@ export function createComposer(d: ComposerDeps) {
   /** What is over comes out of the works into the stage or the conversation, where it stays. */
   function settle() {
     const s = S(), works = d.view().works;
-    if (W === 'interact') for (const c of Object.values(s.chat)) for (const t of c.turns) { const w = t.work ? works[t.work] : undefined; if (w?.done && t.text === undefined) { t.text = w.text; t.meta = endOf(w); if (w.conversation) c.conversation ??= w.conversation; } }
+    if (W === 'interact') for (const c of Object.values(s.chat)) for (const t of c.turns) { const w = t.work ? works[t.work] : undefined; if (w?.done && t.text === undefined) { t.text = w.text; t.says = w.turns; t.meta = endOf(w); if (w.conversation) c.conversation ??= w.conversation; } }
     const w = work(); if (!s.work || !w?.done) return; s.work = null;
     if (W === 'interact') { if (s.held !== null && w.ok && s.text.trim() === s.held) s.text = ''; s.held = null; return; }
     if (w.ok && w.pictures?.length) { s.given = w.pictures; s.tweak = false; s.sel = -1; drip(.6); d.body()?.ripple(); } else refuse(w.line ?? 'It was not made.', w.stopped ? 'stopped' : 'failed');
   }
+  /** One seat's turn: its colour, its name, its words, what it cost or why it said nothing. */
+  function seatSay(x: SeatSay, para: (t: string) => HTMLElement[]): HTMLElement {
+    const meta = [x.status === 'skipped' ? `Not asked${x.line ? `. ${x.line}` : ''}` : x.line ?? '', x.status && x.status !== 'skipped' ? (x.spentUsd === null || x.spentUsd === undefined ? 'cost not known' : x.spentUsd ? cash(x.spentUsd) : '') : ''].filter(Boolean).join(' · ');
+    return h('section', { class: `say${x.status ? '' : ' now'}`, 'data-seat': x.speaker, 'aria-label': `${x.label ?? x.speaker}${x.status ? '' : ', still answering'}` }, h('header', {}, dot(hueOf(x.speaker)), h('b', { text: x.label ?? x.speaker }), x.model ? h('small', { text: x.model }) : null), ...(x.text.trim() ? para(x.text) : x.status ? [] : [h('p', { class: 'soft', text: '…' })]), meta ? h('span', { class: 'meta', text: meta }) : null);
+  }
   function drawChat() {
-    const s = S(), p = T() ? null : s.seat?.provider, c = p ? s.chat[p] : null, view = d.view(), mark = JSON.stringify([p, T()?.seats, c?.turns.map(t => [t.me, t.text, t.meta, t.work && [view.works[t.work]?.text.length, view.works[t.work]?.done, view.works[t.work]?.unsure]])]); if (mark === drawnChat) return; drawnChat = mark;
+    const s = S(), p = talk(), c = p ? s.chat[p] : null, view = d.view(), mark = JSON.stringify([p, T()?.seats, c?.turns.map(t => [t.me, t.text, t.meta, t.work && [view.works[t.work]?.text.length, view.works[t.work]?.done, view.works[t.work]?.unsure, view.works[t.work]?.turns?.map(x => [x.text.length, x.status])]])]); if (mark === drawnChat) return; drawnChat = mark;
     const stuck = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80, para = (t: string) => t.split(/\n{2,}/).map(x => h('p', { text: x }));
-    chat.replaceChildren(...(c?.turns.length ? c.turns.map(t => { if (t.me !== undefined) return h('div', { class: 'me', text: t.me }); const w = t.work && t.text === undefined ? view.works[t.work] ?? LOST : undefined, text = w?.text || t.text || '', meta = t.meta ?? (w?.done ? endOf(w) : w?.unsure ? w.line : ''); return h('div', { class: `them${w && !w.done ? ' writing' : ''}` }, ...(text ? para(text) : [h('p', { class: 'soft', text: w?.done ? '' : '…' })]), meta ? h('span', { class: 'meta', text: meta }) : null); }) : [h('p', { class: 'none', text: T() ? rim.empty() : `Nothing asked here yet. What you ask is kept in Interact on your Mac.` })]));
+    chat.replaceChildren(...(c?.turns.length ? c.turns.map(t => { if (t.me !== undefined) return h('div', { class: 'me', text: t.me }); const w = t.work && t.text === undefined ? view.works[t.work] ?? LOST : undefined, text = w?.text || t.text || '', meta = t.meta ?? (w?.done ? endOf(w) : w?.unsure ? w.line : ''); const says = w?.turns ?? t.says;
+      if (says?.length) return h('div', { class: `them table${w && !w.done ? ' writing' : ''}` }, ...says.map(x => seatSay(x, para)), meta ? h('span', { class: 'meta', text: meta }) : null);
+      return h('div', { class: `them${w && !w.done ? ' writing' : ''}` }, ...(text ? para(text) : [h('p', { class: 'soft', text: w?.done ? '' : '…' })]), meta ? h('span', { class: 'meta', text: meta }) : null); }) : [h('p', { class: 'none', text: T() ? rim.empty() : `Nothing asked here yet. What you ask is kept in Interact on your Mac.` })]));
     if (stuck) chat.scrollTop = chat.scrollHeight;
   }
 
@@ -282,9 +292,9 @@ export function createComposer(d: ComposerDeps) {
     const b = goo.get('body'); if (b) goo.poke(b.x + b.w / 2 - 31, b.y + b.h / 2 - 31, .8); drip(.7);
     let a: { ok: boolean; code?: string; reason?: string; result?: Record<string, unknown> };
     if (W === 'interact') {
-      const seat = s.seat!, c = T() ? null : s.chat[seat.provider] ??= { turns: [] }; if (c) c.turns.push({ me: text }, { work: id });
-      out.asked = true; a = await d.link.begin('ask', T() ? { surface: 'roundtable', contract: contract.contract, request: { text, ...rim.request(), ...base } } : { surface: 'interact', contract: contract.contract, request: { ...seat, text, values: fitted() as never, ...(c!.conversation ? { conversation: c!.conversation } : {}), ...base } }, id);
-      if (!a.ok && c && !unsure(a.code)) c.turns = c.turns.filter(t => t.work !== id).slice(0, -1); else if (c && typeof a.result?.conversation === 'string') c.conversation = a.result.conversation;
+      const seat = s.seat!, c = s.chat[talk()!] ??= { turns: [] }, on3 = c.conversation ? { conversation: c.conversation } : {}; c.turns.push({ me: text }, { work: id });
+      out.asked = true; a = await d.link.begin('ask', T() ? { surface: 'roundtable', contract: contract.contract, request: { text, ...rim.request(), ...on3, ...base } } : { surface: 'interact', contract: contract.contract, request: { ...seat, text, values: fitted() as never, ...on3, ...base } }, id);
+      if (!a.ok && !unsure(a.code)) c.turns = c.turns.filter(t => t.work !== id).slice(0, -1); else if (typeof a.result?.conversation === 'string') c.conversation = a.result.conversation;
     } else {
       const sources: Array<Record<string, unknown>> = []; for (const x of s.sources) { if (x.gallery) { sources.push({ gallery: x.gallery }); continue; } if (x.gallerySource) { sources.push({ gallerySource: x.gallerySource }); continue; } const g = await d.link.give(x.ready!, 'composer'); if (out.halt) return refuse('Nothing was sent.', 'stopped'); if (!g.ok) return refuse(g.reason, g.code); sources.push({ picture: g.picture! }); }
       out.asked = true; a = await d.link.begin('make', { contract: contract.contract, request: { ...s.seat!, prompt: text, values: fitted() as never, sources, ...base } }, id);
@@ -364,7 +374,7 @@ export function createComposer(d: ComposerDeps) {
   skin.addEventListener('click', onClick); skin.addEventListener('focusin', onFocus); skin.addEventListener('pointerdown', press); addEventListener('pointermove', drag); addEventListener('pointerup', lift1); addEventListener('pointercancel', lift1); shot.addEventListener('change', () => void add(shot.files)); files.addEventListener('change', () => void add(files.files));
   const resized = () => { goo.resize(); layout(); }, ro = new ResizeObserver(resized); ro.observe(d.host); const vv = globalThis.visualViewport; vv?.addEventListener('resize', soon);
 
-  const rim: Rim = createRim({ goo, state: S, contract: C, layout, drip, open, rides, put, chars: () => S().text.length, choose, sit, pinned, hardStop, changed: () => { S().why = null; S().unknownOk = false; } });
+  const rim: Rim = createRim({ goo, state: S, contract: C, layout, drip, open, rides, put, chars: () => S().text.length + spoken(), choose, sit, pinned, hardStop, changed: () => { S().why = null; S().unknownOk = false; } });
   goo.calm(d.calm()); goo.day(d.day()); goo.accent(accent(), true); goo.start(); seenContract = C()?.contract ?? ''; layout({ delay: .1 });
   return {
     goo, layout, state: S, click: (st: string) => click(st, skin),
@@ -376,7 +386,7 @@ export function createComposer(d: ComposerDeps) {
     },
     look() { goo.calm(d.calm()); goo.day(d.day()); layout(); },
     /** A new conversation with whoever is here. The old one stays in Interact on the Mac. */
-    anew() { const s = S(); if (busy()) return; if (s.seat) delete s.chat[s.seat.provider]; s.work = null; s.why = null; s.open = null; drip(.3); layout(); },
+    anew() { const s = S(), p = talk(); if (busy()) return; if (p) delete s.chat[p]; s.work = null; s.why = null; s.open = null; drip(.3); layout(); },
     destroy() { on = false; clearTimeout(shutTimer); if (pending) cancelAnimationFrame(pending); ro.disconnect(); vv?.removeEventListener('resize', soon); skin.removeEventListener('click', onClick); removeEventListener('pointermove', drag); removeEventListener('pointerup', lift1); removeEventListener('pointercancel', lift1); goo.destroy(); d.host.replaceChildren(); },
   };
 }

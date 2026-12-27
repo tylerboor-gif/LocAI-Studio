@@ -2,7 +2,7 @@
 //
 // One pure step per event. The whole picture comes with `snapshot`; everything after it changes one part. The phone keeps none of it: it is
 // gone when the app closes, and Home gives it again.
-import type { EventBodies, LinkApproval, LinkBrains, LinkControls, LinkEvent, LinkNotice, LinkToday, LinkTurn, ChromeStatus, Floor } from '../utils/tai/link/protocol';
+import type { EventBodies, LinkApproval, LinkBrains, LinkControls, LinkEvent, LinkNotice, LinkTableTurn, LinkToday, LinkTurn, ChromeStatus, Floor } from '../utils/tai/link/protocol';
 import type { LinkPicture } from '../utils/tai/link/protocol';
 import type { ComposerContract } from '../utils/tai/link/composerContract';
 import type { Need } from '../utils/needsTy';
@@ -13,7 +13,8 @@ export interface PocketTurn extends LinkTurn { thought?: string; /** this phone'
 export interface Sending { id: string; text: string; at: number; state: 'sending' | 'sent' | 'failed'; asked?: string; why?: string }
 export interface SleepChangeLine { id: string; at: number; kind: string; text: string; reason: string; undoneAt?: number }
 /** v6.8.8.14 s2: something he had made or asked, by the id it was sent with. `lost`: Home started again meanwhile, so nobody will say how it ended. */
-export interface Work { id: string; /** Home has not answered yet */ asking?: boolean; /** Home never answered: it may have begun or not, until it says so */ unsure?: boolean; line?: string; percent?: number; text: string; done: boolean; ok?: boolean; stopped?: boolean; lost?: boolean; label?: string; spentUsd?: number | null; pictures?: LinkPicture[]; conversation?: string }
+export interface Work { id: string; /** Home has not answered yet */ asking?: boolean; /** Home never answered: it may have begun or not, until it says so */ unsure?: boolean; line?: string; percent?: number; text: string; done: boolean; ok?: boolean; stopped?: boolean; lost?: boolean; label?: string; spentUsd?: number | null; pictures?: LinkPicture[]; conversation?: string; /** v6.9 S2 (B2): whose words these are, in a Roundtable's answer; one without a `status` is still speaking */ turns?: SeatSay[] }
+export type SeatSay = Omit<LinkTableTurn, 'text' | 'status'> & { text: string; status?: LinkTableTurn['status'] };
 export interface PocketState {
   /** v6.8.8.14 s2 (D37): what can be made and asked, as the Mac says it now; nothing of it is kept on the phone */ composer: ComposerContract | null; works: Record<string, Work>;
   epoch: string | null; seq: number; /** events Home numbered that never came (0 unless something is wrong) */ missed: number;
@@ -77,8 +78,12 @@ function step(s: PocketState, e: LinkEvent): PocketState {
   switch (e.type) {
     case 'make.progress': return work(s, e.body.makeId, () => ({ ...(e.body.line ? { line: e.body.line } : {}), ...(e.body.percent !== undefined ? { percent: e.body.percent } : {}) }));
     case 'make.done': return work(s, e.body.makeId, () => ({ done: true, ok: e.body.ok, line: e.body.line, stopped: e.body.stopped, spentUsd: e.body.spentUsd, pictures: e.body.pictures ?? [] }));
-    case 'ask.delta': return work(s, e.body.askId, w => ({ text: grow(w.text, e.body.text, e.body.replace) }));
-    case 'ask.done': return work(s, e.body.askId, () => ({ done: true, ok: e.body.ok, text: e.body.text, line: e.body.line, label: e.body.label, stopped: e.body.stopped, spentUsd: e.body.spentUsd, conversation: e.body.conversation }));
+    case 'ask.delta': return work(s, e.body.askId, w => {
+      const b = e.body; if (b.turnIndex === undefined || !b.speaker) return { text: grow(w.text, b.text, b.replace) };
+      const { turnIndex, speaker, label, model, ended } = b, turns = [...(w.turns ?? [])], i = turns.findIndex(t => t.turnIndex === turnIndex), had = turns[i], next: SeatSay = { ...(had ?? { turnIndex, speaker }), label, model, ...(ended ?? {}), text: grow(had?.text, b.text, b.replace) };
+      if (i < 0) turns.push(next); else turns[i] = next; return { turns, line: ended ? undefined : `${label ?? speaker} is answering` };
+    });
+    case 'ask.done': return work(s, e.body.askId, () => ({ done: true, ok: e.body.ok, text: e.body.text, line: e.body.line, label: e.body.label, stopped: e.body.stopped, spentUsd: e.body.spentUsd, conversation: e.body.conversation, ...(e.body.turns ? { turns: e.body.turns.map(t => ({ ...t, text: t.text ?? '' })) } : {}) }));
     case 'upgrade': return { ...s, upgrade: e.body.who };
     case 'welcome': return reconciled({ ...s, upgrade: null, device: e.body.device ?? s.device, home: e.body.home.version, features: e.body.features, ...(e.body.resume === 'snapshot' || s.epoch !== e.epoch ? { epoch: e.epoch, seq: e.seq } : {}), ...(s.epoch && s.epoch !== e.epoch ? { works: abandoned(s.works) } : {}) }, e.body.works ?? []);
     case 'snapshot': {

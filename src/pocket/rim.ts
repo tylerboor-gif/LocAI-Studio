@@ -4,13 +4,14 @@
 // others shrink to a letter and a number that still say who they are; touch the next and the same open setting moves across to it, so one setting can be walked round the table.
 // A bead with a tick stands away from where its model starts. The receipt says what every seat would run before anything is sent.
 //
-// Who can sit, what each can be set to and what it costs is the Mac's record (offer.ts). A whole table is asked from the phone in v6.9: today the Mac answers so, in its own words.
+// Who can sit, what each can be set to and what it costs is the Mac's record (offer.ts). The table itself is held in LocAI's open window (tai/link/worldsTable.ts), and kept in Roundtable
+// there. A way to behave that needs a Producer or files is not offered here.
 import type { ComposerContract } from '../utils/tai/link/composerContract';
 import type { Values } from '../utils/tai/link/composerMath';
 import type { Goo, RGB } from './goo';
 import type { Bud, ComposerState } from './composer';
 import { about, cash, dot, exact, h, icon } from './dom';
-import { bare, changed, chatControls, fitAsk, hueOf, monogram, newTable, PURPLE, reach, seatModel, tableCost, tableSeats, TEAL, type Ctl, type Table } from './offer';
+import { bare, changed, chatControls, fitAsk, hueOf, monogram, newTable, PURPLE, reach, seatModel, tableCost, tableSeats, TEAL, waysFor, type Ctl, type Table } from './offer';
 
 interface Kit {
   goo: Goo; state: () => ComposerState; contract: () => ComposerContract | null; layout: (o?: { delay?: number }) => void; drip: (v: number, ms?: number) => void; open: (id: string, from?: string) => void;
@@ -28,7 +29,7 @@ export function createRim(k: Kit) {
   const room = () => S().focus === 'room', preset = () => C()?.roundtable.presets.find(p => p.id === T().room.preset), key = () => S().focus ?? '-', cost = () => tableCost(C(), T(), k.chars());
   function roomControls(): Ctl[] {
     const r = C()?.roundtable; if (!r) return []; const L = r.room.rounds, l = C()!.limits.hardStopUsd ?? { start: 1, min: .05, max: 5, step: .05 };
-    return [{ id: 'preset', label: 'How they should behave', kind: 'pick', options: r.presets.map(p => ({ value: p.id, label: p.name })), start: r.startPreset, note: preset()?.blurb },
+    return [{ id: 'preset', label: 'How they should behave', kind: 'pick', options: waysFor(C()).map(p => ({ value: p.id, label: p.name })), start: r.startPreset, note: preset()?.blurb },
       { id: 'rounds', label: 'Turns each', kind: 'pick', options: Array.from({ length: L.max - L.min + 1 }, (_, i) => ({ value: L.min + i })), start: L.min, note: T().room.rounds === 1 ? 'Each of them answers once, then it’s your turn.' : `Each takes ${T().room.rounds} turns before it’s yours.` },
       { id: 'target', label: 'Spend target', kind: 'range', options: [], start: r.room.spendCeilingUsd, min: l.min, max: l.max, step: l.step, ends: [cash(l.min), cash(l.max)], note: T().room.hard ? `Nothing runs that could take it past ${cash(T().room.target)}.` : `You get a warning at ${cash(T().room.target)}, and they keep going.` },
       { id: 'hard', label: 'Hard Stop', kind: 'switch', options: [], start: true }];
@@ -58,7 +59,7 @@ export function createRim(k: Kit) {
   }
   const recall = (t: Table) => { S().table = JSON.parse(JSON.stringify(t)) as Table; sit(); };
   /** What can be used changed on the Mac: who is gone leaves, and what is left fits. */
-  function refit() { const s = S(), t = s.table; if (!t) return; t.seats = t.seats.filter(p => seatModel(C(), t, p)); for (const p of t.seats) { const m = seatModel(C(), t, p)!; if (t.model[p]) t.model[p] = m.model; t.values[p] = fitAsk(m as never, t.values[p]); } if (!C()!.roundtable.presets.some(p => p.id === t.room.preset)) t.room.preset = C()!.roundtable.startPreset; if (s.focus && s.focus !== 'room' && !t.seats.includes(s.focus)) { s.focus = null; s.open = null; } if (t.seats.length < 2 && s.phase === 'seat') { s.phase = 'ring'; s.open = null; } }
+  function refit() { const s = S(), t = s.table; if (!t) return; t.seats = t.seats.filter(p => seatModel(C(), t, p)); for (const p of t.seats) { const m = seatModel(C(), t, p)!; if (t.model[p]) t.model[p] = m.model; t.values[p] = fitAsk(m as never, t.values[p]); } if (!waysFor(C()).some(p => p.id === t.room.preset)) t.room.preset = C()!.roundtable.startPreset; if (s.focus && s.focus !== 'room' && !t.seats.includes(s.focus)) { s.focus = null; s.open = null; } if (t.seats.length < 2 && s.phase === 'seat') { s.phase = 'ring'; s.open = null; } }
 
   /* ── the beads ── */
   function beads(): Bud[] | null {
@@ -107,9 +108,9 @@ export function createRim(k: Kit) {
   }
   return {
     PURPLE, ring, open, sit, recall, refit, beads, buds, controls, values, put, copy, alone, panel, click, cost, costWords, tint, key, who: (): HTMLElement | null => { const f = S().table ? S().focus : null; return !f || S().open === 'table' ? null : h('small', {}, f === 'room' ? 'Everybody' : dot(hueOf(f)), f === 'room' ? '' : name(f)); },
-    caption: () => (S().phase === 'ring' ? 'Roundtable' : `${T().seats.length} at the table`), empty: () => 'They answer in turn, and each one hears the others. Asking the whole table from this phone arrives in v6.9. Set it up here now, and ask any one of them today.',
+    caption: () => (S().phase === 'ring' ? 'Roundtable' : `${T().seats.length} at the table`), empty: () => 'They answer in turn, and each one hears the others. What you ask is kept in Roundtable on your Mac.',
     /** a warning is not a stop: then only what his phone allows for one send holds */ hardStop: (): number | null => (T().room.hard ? T().room.target : k.hardStop()),
-    request: (): Record<string, unknown> => ({ preset: T().room.preset, rounds: T().room.rounds, seats: T().seats.map(p => ({ provider: p, model: model(p)!.model, values: vals(p) })) }),
+    request: (): Record<string, unknown> => ({ preset: T().room.preset, rounds: T().room.rounds, hard: T().room.hard, target: T().room.target, seats: T().seats.map(p => ({ provider: p, model: model(p)!.model, values: vals(p) })) }),
   };
 }
 export type Rim = ReturnType<typeof createRim>;

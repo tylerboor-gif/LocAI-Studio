@@ -130,7 +130,8 @@ import { migrateLegacyCore, cleanupOrphanProvenance, noteRepositorySnapshot } fr
 
 import { SpendLedger } from './components/SpendLedger';
 import { HubRailSpend } from './components/HubRailSpend';
-import { loadProjects, saveProjects, newProject, newChat } from './utils/projectChat';
+import { loadProjects, newProject, newChat } from './utils/projectChat';
+import { ensureRoundtablesLoaded, updateRoundtables } from './utils/roundtableStore';
 import { ClaudeAccountPage } from './pages/ClaudeAccount';
 
 import {
@@ -1504,21 +1505,20 @@ export default function App() {
    * until you say who builds. Choosing for the user would hand write access to
    * a model they never nominated.
    *
-   * Writes through `loadProjects`/`saveProjects` rather than any local state,
-   * so the Roundtable picks it up on its own next load — the workspaces do not
-   * share a store in memory.
+   * v6.9 S2 (B1): written into the Roundtables' one store (utils/roundtableStore.ts), which the
+   * mounted Roundtable page shows. It used to be written past that page, whose next save lost it.
    */
   const exportProjectToRoundtable = React.useCallback(async (payload: {
     name: string; files: Array<{ id: string; name: string; text: string; bytes?: number }>; seed: string; projectId?: string;
   }) => {
-    const list = await loadProjects('compare');
+    await ensureRoundtablesLoaded();
     // v6.4 (K) — a Roundtable launched from a Project remembers it, so Project Home can list its runs.
     const rt = { ...newProject(payload.name), ...(payload.projectId ? { sourceProjectId: payload.projectId } : {}) };
     rt.files = payload.files as never;
     const seedChat = newChat('Carried over');
     seedChat.messages = [{ role: 'user', content: payload.seed, ts: Date.now() }];
     rt.chats = [seedChat];
-    await saveProjects('compare', [...list, rt]);
+    updateRoundtables(now => [...now, rt]);
     runSpaceTransition('roundtable', 'roundtable');
   }, [runSpaceTransition]);
 
@@ -2822,7 +2822,7 @@ export default function App() {
   worlds.current = {
     keys: () => ({ xai: apiKey, openai: openaiKey, gemini: geminiKey, zai: zaiKey, alibaba: alibabaCtx }), openaiKey: () => openaiKey,
     hasKeyFor: s => !!({ xai: apiKey, gpt: openaiKey, gemini: geminiKey, kimi: kimiKey, anthropic: claudeKey, deepseek: deepseekKey, zai: zaiKey, alibaba: alibabaCtx ? alibabaKey : '' } as Record<Speaker, string>)[s],
-    speak: runRoundtableSpeaker, file: e => { addEntryFiled(e); },
+    speak: runRoundtableSpeaker, seated: onRoundtableSeatSpend, file: e => { addEntryFiled(e); },
     booked: (provider, model, c) => {
       const add = ({ xai: onSpend, openai: addGptSpend, gemini: addGeminiSpend } as Record<string, (usd: number, o?: SpendOpts) => void>)[provider];
       if (c.meta && add) { void creativeSink.report(provider === 'openai' ? 'gpt' : provider, c.usd ?? 0, c.meta, delta => add(delta, { ledger: false })).catch(e => console.error('Creative receipt projection failed', e)); return; }
@@ -2835,7 +2835,7 @@ export default function App() {
     let end = () => {}, on = true;
     void import('./utils/tai/link/worldsDesk').then(({ createWorldsDesk }) => {
       if (!on) return; const now = () => worlds.current;
-      const desk = createWorldsDesk({ keys: () => now().keys(), openaiKey: () => now().openaiKey(), hasKeyFor: s => now().hasKeyFor(s), speak: a => now().speak(a), file: e => now().file(e), booked: (...a) => now().booked(...a), asked: (...a) => now().asked(...a) }), off = setWorldsDesk(desk);
+      const desk = createWorldsDesk({ keys: () => now().keys(), openaiKey: () => now().openaiKey(), hasKeyFor: s => now().hasKeyFor(s), speak: a => now().speak(a), seated: c => now().seated?.(c), file: e => now().file(e), booked: (...a) => now().booked(...a), asked: (...a) => now().asked(...a) }), off = setWorldsDesk(desk);
       end = () => { off(); desk.close(); };
     }).catch(e => console.warn('[locai] his iPhone’s Generate, Interact and Gallery could not start here', e));
     return () => { on = false; end(); };

@@ -65,6 +65,14 @@ export function quoteAsk(m: Pick<AskModel, 'price' | 'fast'>, v: Values, chars: 
   const times = v.fast === true && m.fast ? m.fast.multiplier : 1;
   return ((chars / 4 + ASK_GUESS.context) * m.price.input + ASK_GUESS.answer * m.price.output) * times / 1e6;
 }
+/** What a whole table would cost: each in turn, each having read those before it (`HEARD` characters for each answer). `unpriced`: whom LocAI has no price for; they are not in `usd`. The
+ *  phone's receipt and the Mac's check are this one sum. */
+export const HEARD = 2000;
+export function quoteTable<K extends string>(seats: ReadonlyArray<{ id: K; model: Pick<AskModel, 'price' | 'fast'> | null; values: Values }>, rounds: number, chars: number): { usd: number; per: Partial<Record<K, number>>; unpriced: K[] } {
+  const per: Partial<Record<K, number>> = {}, unpriced: K[] = []; let heard = 0;
+  for (let r = 0; r < rounds; r++) for (const s of seats) { const n = s.model ? quoteAsk(s.model, s.values, chars + heard) : null; if (n === null) { if (!unpriced.includes(s.id)) unpriced.push(s.id); } else per[s.id] = (per[s.id] ?? 0) + n; heard += HEARD; }
+  return { usd: Object.values<number | undefined>(per).reduce<number>((a, b) => a + (b ?? 0), 0), per, unpriced };
+}
 /** The settings an exact chat model takes, made whole. A tool it does not have goes. */
 export function fitAsk(m: AskModel, raw: unknown): Values {
   const g = raw && typeof raw === 'object' ? raw as Values : {}, out: Values = {};

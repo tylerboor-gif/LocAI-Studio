@@ -20,6 +20,8 @@ import { zeroEgressBlocks } from '../cloudPrefs';
 import { composerPayload, type ComposerMaker, type ComposerModel, type ComposerPayload } from './composerContract';
 import { fitAsk, fitValues, quoteAsk, quoteMake, ratioOf, withinLimits, type Values } from './composerMath';
 import { createWorldsGallery, shapeOfPicture } from './worldsGallery';
+import { createWorldsTable } from './worldsTable';
+import type { SeatCharge } from '../../roundtableRunner';
 import { missingKey, runMake, type MakeCharge, type MakeJob, type MakeKeys } from './worldsMake';
 import type { MindAnswer } from './protocol';
 import type { TellWorld, WorldsDesk } from './worlds';
@@ -29,6 +31,7 @@ export interface DeskDeps {
   keys: () => MakeKeys; openaiKey: () => string; hasKeyFor: (speaker: Speaker) => boolean;
   /** The one sender behind every provider (senders.ts makeRunRoundtableSpeaker). */ speak: (a: SpeakerRunArgs) => Promise<void>;
   file: (e: HistoryEntry) => void; booked: (provider: string, model: string, c: MakeCharge) => void; asked: (provider: string, model: string, usd: number, o: { taskId: string; receipt?: UsageReceipt }) => void;
+  /** v6.9 S2 (B2): a Roundtable seat, as that page books it */ seated?: (c: SeatCharge) => string | undefined;
   contract?: () => ComposerPayload; /* tests */ make?: typeof runMake; filedWithinMs?: number;
 }
 type Fields = Record<string, unknown>;
@@ -37,7 +40,6 @@ const obj = (v: unknown): Fields => (v && typeof v === 'object' ? v as Fields : 
 /** Interact's own page for each provider: his chats from the phone stand among the others there. */
 const SURFACE: Readonly<Record<string, string>> = { xai: 'chat', openai: 'gpt-chat', gemini: 'gemini-chat', kimi: 'kimi-chat', anthropic: 'claude-chat', deepseek: 'deepseek-chat', zai: 'zai-chat', alibaba: 'alibaba-chat' };
 const HISTORY = 36, DELTA_MS = 70, PLAIN = /^data:image\/(?:jpeg|png|webp);base64,/;
-export const TABLE_LATER = 'A whole table from the iPhone arrives in v6.9: a Roundtable still runs inside its own page on your Mac. Nothing was sent. You can ask any one of them here now.';
 
 export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
   const contract = d.contract ?? (() => composerPayload()), running = new Map<string, AbortController>(), gallery = createWorldsGallery({ makers: () => contract().generate.models, openaiKey: d.openaiKey, file: e => d.file(e), filed });
@@ -61,7 +63,6 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return limited(usd, r) ?? { ok: true, job: { provider: m.provider, model: m.model, video, prompt, values, sources: [] }, maker: m, usd };
   }
   function admitAsk(b: Fields): { ok: true; model: ComposerModel; values: Values; text: string; speaker: Speaker; conversation: string | null; usd: number | null } | MindAnswer {
-    if (b.surface === 'roundtable') return no('not-in-this-build', TABLE_LATER);
     const closed = shut(); if (closed) return closed;
     const r = obj(b.request), text = String(r.text ?? '').trim(), m = contract().interact.models.find(x => x.provider === r.provider && x.model === r.model);
     if (!m) return no('retired', 'That model is not in LocAI any more. Pick another.');
@@ -71,6 +72,7 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return limited(usd, r) ?? { ok: true, model: m, values, text, speaker, conversation: c && !c.archived ? c.id : null, usd };
   }
 
+  const table = createWorldsTable({ contract, hasKeyFor: s => d.hasKeyFor(s), speak: a => d.speak(a), seated: c => d.seated?.(c), running, shut, limited });
   const total = (list: MakeCharge[]): number | null => (list.some(c => c.usd === null) ? null : list.reduce((n, c) => n + c.usd!, 0));
   /** Is it really in the Gallery? Said only then. */
   async function filed(ids: string[]): Promise<boolean> { const until = Date.now() + (d.filedWithinMs ?? 15_000); for (;;) { const here = await Promise.all(ids.map(id => idbGet(`meta:${id}`))); if (here.every(Boolean)) return true; if (Date.now() > until) return false; await new Promise(f => setTimeout(f, 150)); } }
@@ -106,6 +108,7 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return { ok: true, result: { makeId: id, ...(a.usd !== null ? { usd: a.usd } : {}) } };
   }
   async function ask(id: string, b: Fields, tell: TellWorld): Promise<MindAnswer> {
+    if (b.surface === 'roundtable') return table.ask(id, b, tell);
     await ensureConversationsLoaded();
     const a = admitAsk(b); if (!('model' in a)) return a;
     const { model: m, values: v, speaker } = a, provider = registryKeyFor(speaker), surface = SURFACE[provider] ?? 'chat', at = Date.now(), mine: ChatMessage = { id: `u-${id}`, role: 'user', content: a.text, timestamp: at } as ChatMessage, stop = new AbortController();
@@ -136,7 +139,7 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return { ok: true, result: { askId: id, conversation, ...(a.usd !== null ? { usd: a.usd } : {}) } };
   }
   return {
-    async quote(b) { if (b.type === 'ask') await ensureConversationsLoaded(); const a = b.type === 'ask' ? admitAsk(b) : admitMake(b); return 'usd' in a ? { ok: true, result: { usd: a.usd } } : a as MindAnswer; },
+    async quote(b) { if (b.type === 'ask' && b.surface === 'roundtable') return table.quote(b); if (b.type === 'ask') await ensureConversationsLoaded(); const a = b.type === 'ask' ? admitAsk(b) : admitMake(b); return 'usd' in a ? { ok: true, result: { usd: a.usd } } : a as MindAnswer; },
     make, ask, gallery: gallery.gallery,
     stop(id) { const c = running.get(id); if (!c) return no('not-found', 'That is over already.'); c.abort(); return { ok: true, result: { stopped: id } }; },
     close() { for (const c of running.values()) c.abort(); gallery.stop(); },

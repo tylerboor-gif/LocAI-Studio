@@ -29,8 +29,8 @@ const hard = (targetUsd: number) => ({ spendCeiling: targetUsd, spendPosture: { 
 const UNVERIFIED = ['zai', 'alibaba', 'xai'];
 
 /* ── 0. The former UI-side dollar stop cannot exist in source (structural half of the "cannot recreate" proof). ── */
-provesStatic({ claim: ['v6822.roundtable.one_budget_control', 'v6822.roundtable.no_error_spam'], id: 'v6822.rt.no_spentThisRun_gate', sourceRef: 'src/components/RoundtableWorkspace.tsx runDebate' }, () => {
-  const src = readFileSync('src/components/RoundtableWorkspace.tsx', 'utf8').replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
+provesStatic({ claim: ['v6822.roundtable.one_budget_control', 'v6822.roundtable.no_error_spam'], id: 'v6822.rt.no_spentThisRun_gate', sourceRef: 'src/utils/roundtableRunner.ts runRoundtableDebate; src/components/RoundtableWorkspace.tsx runDebate' }, () => {
+  const src = (readFileSync('src/utils/roundtableRunner.ts', 'utf8') + readFileSync('src/components/RoundtableWorkspace.tsx', 'utf8')).replace(/\/\*[\s\S]*?\*\//g, '').replace(/\/\/.*$/gm, '');
   assert.doesNotMatch(src, /spentThisRun/, 'no executable reference to the former continuation dollar counter');
   assert.doesNotMatch(src, /cfg\.spendCeiling\s*[-<>]=?/, 'no comparison of a UI dollar total against the ceiling');
   assert.match(src, /refusalScopeOf\(e\)/, 'seat failures branch on the broker refusal scope, not message text');

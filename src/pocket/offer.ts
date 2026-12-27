@@ -3,7 +3,7 @@
 // The phone holds no list of models, controls or prices (D37). This turns the record the Mac sent (tai/link/composerContract.ts) into what the composer draws: who, which models, which
 // controls each really has, what it would cost. A model added to LocAI is here the same minute. Pure but for the quick seats, which are his and stay on this phone.
 import type { ComposerContract, ComposerMaker, ComposerModel } from '../utils/tai/link/composerContract';
-import { controlsWith, fitAsk, fitValues, optionsNow, quoteAsk, quoteMake, type MakeMode, type Option, type Value, type Values } from '../utils/tai/link/composerMath';
+import { controlsWith, fitAsk, fitValues, optionsNow, quoteAsk, quoteMake, quoteTable, type MakeMode, type Option, type Value, type Values } from '../utils/tai/link/composerMath';
 import type { RGB } from './goo';
 
 export type World = 'generate' | 'interact';
@@ -71,12 +71,10 @@ export function monogram(label: string): string { const b = bare(label), letter 
 export interface Table { seats: string[]; model: Record<string, string>; values: Record<string, Values>; room: { preset: string; rounds: number; target: number; hard: boolean } }
 export const newTable = (c: ComposerContract | null, seats: string[] = []): Table => ({ seats, model: {}, values: {}, room: { preset: c?.roundtable.startPreset ?? '', rounds: c?.roundtable.room.rounds.min ?? 1, target: c?.roundtable.room.spendCeilingUsd ?? 1, hard: true } });
 export const seatModel = (c: ComposerContract | null, t: Table, p: string): ComposerModel | null => { const list = c?.roundtable.seats.find(s => s.provider === p)?.models ?? []; return list.find(m => m.model === t.model[p]) ?? list.find(m => m.model === c?.interact.starts?.[p]) ?? list[0] ?? null; };
-/** What the whole table would cost: each in turn, each having read those before. Null: one of them has no price here. */
-export function tableCost(c: ComposerContract | null, t: Table, chars: number): { usd: number; per: Record<string, number>; unpriced: string[] } {
-  const per: Record<string, number> = {}, unpriced: string[] = []; let heard = 0;
-  for (let r = 0; r < t.room.rounds; r++) for (const p of t.seats) { const m = seatModel(c, t, p), n = m ? quoteAsk(m, t.values[p] ?? {}, chars + heard) : null; if (n === null) { if (!unpriced.includes(p)) unpriced.push(p); } else per[p] = (per[p] ?? 0) + n; heard += 2000; }
-  return { usd: Object.values(per).reduce((a, b) => a + b, 0), per, unpriced };
-}
+/** What the whole table would cost (composerMath.ts `quoteTable`, which the Mac checks by). `chars`: his words and those before them that go along. */
+export const tableCost = (c: ComposerContract | null, t: Table, chars: number): { usd: number; per: Record<string, number>; unpriced: string[] } => { const q = quoteTable(t.seats.map(p => ({ id: p, model: seatModel(c, t, p), values: t.values[p] ?? {} })), t.room.rounds, chars); return { ...q, per: q.per as Record<string, number> }; };
+/** The ways to behave that a table from the phone can have: one that needs a Producer or files is run at the Mac. */
+export const waysFor = (c: ComposerContract | null): NonNullable<ComposerContract>['roundtable']['presets'] => (c?.roundtable.presets ?? []).filter(p => !p.needs.producer && !p.needs.files);
 /** Who else could take the setting that stands on one seat, and as what; who cannot, and why. */
 export function reach(c: ComposerContract | null, t: Table, from: string, id: string): { can: Array<{ provider: string; value: Values[string]; same: boolean }>; cannot: string[]; others: number } {
   const mine = seatModel(c, t, from), ctl = mine ? chatControls(mine).find(x => x.id === id) : undefined, v = ctl ? t.values[from]?.[id] ?? ctl.start : undefined, can: Array<{ provider: string; value: Values[string]; same: boolean }> = [], cannot: string[] = [];
@@ -98,7 +96,7 @@ export function saveSeats(w: World, s: Seats): void { try { const v = JSON.parse
 /** A seat as today's contract allows it, or null: its model is gone. A setting a model lost goes back to its start, so nothing retired is ever sent. */
 export function fitQuick(c: ComposerContract | null, w: World, q: Quick | null): Quick | null {
   if (!c || !q) return null;
-  if (q.table) { const seats = q.table.seats.filter(p => seatModel(c, q.table!, p)); if (seats.length < 2) return null; const t = { ...newTable(c, seats), room: { ...newTable(c).room, ...q.table.room } }; if (!c.roundtable.presets.some(p => p.id === t.room.preset)) t.room.preset = c.roundtable.startPreset; for (const p of seats) { const m = seatModel(c, q.table, p)!; t.model[p] = m.model; t.values[p] = fitAsk(m as never, q.table.values[p]); } return { table: t }; }
+  if (q.table) { const seats = q.table.seats.filter(p => seatModel(c, q.table!, p)); if (seats.length < 2) return null; const t = { ...newTable(c, seats), room: { ...newTable(c).room, ...q.table.room } }; if (!waysFor(c).some(p => p.id === t.room.preset)) t.room.preset = c.roundtable.startPreset; for (const p of seats) { const m = seatModel(c, q.table, p)!; t.model[p] = m.model; t.values[p] = fitAsk(m as never, q.table.values[p]); } return { table: t }; }
   const s = { provider: q.provider ?? '', model: q.model ?? '' };
   if (w === 'generate') { const m = maker(c, s); return m ? { ...s, values: fitValues({ controls: m.controls! }, q.values, m.sources?.needs ? 1 : 0) } : null; }
   const m = c.interact.models.find(x => x.provider === s.provider && x.model === s.model); return m ? { ...s, values: fitAsk(m as never, q.values) } : null;

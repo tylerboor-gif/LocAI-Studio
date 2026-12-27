@@ -81,10 +81,10 @@ await provesAsync({ claim: 'repo.gate', id: 'v6669.b.retrieve_for_turn_and_recei
 });
 
 provesStatic({ claim: 'repo.receipts_static', id: 'reissue.c.per_answer_receipt_wiring', sourceRef: 'ProjectWorkspace final commitAssistant + RoundtableWorkspace seat message' }, () => {
-  const pw = readFileSync('src/components/ProjectWorkspace.tsx', 'utf8'), rt = readFileSync('src/components/RoundtableWorkspace.tsx', 'utf8');
+  const pw = readFileSync('src/components/ProjectWorkspace.tsx', 'utf8'), rt = readFileSync('src/components/RoundtableWorkspace.tsx', 'utf8'), runner = readFileSync('src/utils/roundtableRunner.ts', 'utf8');
   assert.match(pw, /commitAssistant\(acc, \{[\s\S]{0,200}sourceReceipt: locai\.receipt, sourceRefs: locai\.refs/, 'Projects: the receipt rides on the answer that used the evidence');
   assert.match(pw, /<ConversationEvidence message=\{m\}/, 'Project source evidence uses the normalized per-turn composition');
-  assert.match(rt, /role: 'assistant', content: acc2, ts: Date\.now\(\), speaker,[\s\S]{0,900}sourceRefs:\s*rtRefs/, 'Roundtable: each seat message carries the evidence that seat had');
+  assert.match(runner, /role: 'assistant', content: said, ts: Date\.now\(\), speaker,[\s\S]{0,200}sourceRefs: refs/, 'Roundtable: each seat message carries the evidence that seat had');
   assert.match(rt, /<ConversationEvidence message=\{m\}/, 'Roundtable source evidence uses the same per-turn composition');
   const evidence = readFileSync('src/components/ConversationEvidence.tsx', 'utf8');
   assert.match(evidence, /<SourceReceiptChip receipt=\{message\.sourceReceipt\} refs=\{message\.sourceRefs\}/, 'the canonical shell retains both the source receipt and exact refs');

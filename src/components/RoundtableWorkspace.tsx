@@ -2,13 +2,10 @@ import {useResearchComposer} from '../hooks/useResearchComposer';
 import {ResearchTargetPill} from './ResearchTargetPill';
 import type {QualificationInsertion} from "./QualificationDraftPanel";
 import { roundtableSeatEconomics, roundtableEconomicsSummary, unknownSeatLines } from '../utils/roundtableAdmission';
-import { roundtablePosture, postureEnforces, newDefaultPosture, DEFAULT_ROUNDTABLE_TARGET_USD, type SpendPosture } from '../utils/spendPosture';
-import { refusalScopeOf } from '../utils/budgetErrors';
-import { budgetSnapshot, type BudgetRef } from '../utils/inferenceBroker';
-import { spendRefusalLine, operationStopSummary } from '../utils/roundtableSpend';
+import { roundtablePosture, newDefaultPosture, DEFAULT_ROUNDTABLE_TARGET_USD } from '../utils/spendPosture';
+import { type BudgetRef } from '../utils/inferenceBroker';
 import { SpendTargetControl } from './SpendTargetControl';
 import { RoundtableEconomicsPills } from './RoundtableEconomicsPills';
-import { textTokenEstimate } from '../utils/requestUsage';
 import { LabDraftNotice } from './LabDraftNotice';
 import type { WorkspaceNavigationRequest } from '../utils/testLab/commands';
 import {roundtableSpendProjection} from '../utils/roundtableSpend';
@@ -17,30 +14,27 @@ import { publishWorkspaceNavigation } from '../utils/workspaceNavigation';
 import { WorkspaceParentNav } from './WorkspaceParentNav';
 import { ConversationEvidence } from './ConversationEvidence';
 import { ProviderStoreTool, storeToolLabel } from './ProviderStoreTool';
-import { createLocaiSourceAuthority, SOURCE_TOOL_NAMES, type LocaiSourceAuthority } from '../utils/locaiSourceAuthority';
+import { SOURCE_TOOL_NAMES, type LocaiSourceAuthority } from '../utils/locaiSourceAuthority';
 import { fileBytes } from '../utils/executionFiles';
-import { combineBillingReceipts } from '../utils/billingReceipt';
 import { executionInputs, pinExecutionOutputs, mergeExecutionOutputs, executionArtifactReferences } from '../utils/executionImport';
 import { ExecutionControl } from './ExecutionControl';
 import { fmtUsd } from '../utils/hubCost';
 import { supportsTools, providerSupportsTools } from '../utils/appTools';
-import { isExplicitTicketRequest, LOCAI_TICKET_INSTRUCTION, type RoundtableHandoff } from '../utils/handoffEnvelope';
-import { maybeCreateDraftFromReply } from '../utils/workHandoff';
-import { setTurnSourceRefs, resolveScope } from '../utils/memoryTool';
-import { buildLocaiSourceContext, parseSeatReadRequests, serveSeatReads, LOCAI_SOURCE_SEAT_HINT } from '../utils/locaiSourceContext';
+import { type RoundtableHandoff } from '../utils/handoffEnvelope';
 import { LocaiSourceControl } from './LocaiSourceControl';
 import { SelfBuildFreeze } from './SelfBuildFreeze';
 import { EDITORIAL_LENSES, proposeEditorialLenses, editorialSearchWarning, type EditorialAssignments } from '../utils/editorialLenses';
 import { lensCoverageFor, type SeatTurnState } from '../utils/roundtableCoverage';
 import { profileFor, capabilityState } from '../utils/modelProfile';
-import { canonicalTextRates } from '../utils/exactPricing';
 import { setPreviewScope } from '../utils/preview';
 import { defaultTextModel } from '../utils/modelDefaults';
 import { openPreview } from '../utils/preview';
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { runRoundtableDebate } from '../utils/roundtableRunner';
+import { addRoundtableSpend, appendRoundtableMessage, beginRoundtableRun, loadRoundtables, patchRoundtable as patchTable, roundtableById, roundtableRun, roundtables, subscribeRoundtableRuns, subscribeRoundtables, updateRoundtables } from '../utils/roundtableStore';
 import { buildTranscriptEntry } from '../utils/chatArchive';
 import {
-  loadProjects, saveProjects, newProject, newChat, extractFiles,
+  newProject, newChat, extractFiles,
   buildSystemPrompt, applyFileWrite,
   MAX_ROUNDTABLES, MAX_SESSIONS_PER_ROUNDTABLE, ACCEPT_ATTR,
   type ChatProject,
@@ -49,15 +43,11 @@ import {
 import { searchProjectSources } from '../utils/projectModel';
 import { searchPreparedProjectSources } from '../utils/documentSources';
 import {
-  SPEAKER_META, STANCE_PRESETS, roundsFor, DEFAULT_SPEND_CEILING, ROUNDTABLE_OUTPUT_ALLOWANCE,
-  viewFor, systemFor, nextSpeaker, roundsUsed, lastHumanIndex, readVerdict, stanceById, resolveStanceId, DEFAULT_STANCE_ID, producerEligibility, roomVerdict, verdictInstruction, verdictTurnContext, stanceRequirements,
-  briefFromRoundtable, HUB_READY_VERDICT,
-  sliceTranscriptForWire, DEFAULT_RECENT_MESSAGE_WINDOW,
-  fileToolsFor, seatParamsFor, FILE_TOOL_NAMES,
-  type Speaker, type RoundtableConfig, type RoundtableMessage, type SpeakerTools, viewIdsFor } from '../utils/roundtable';
+  SPEAKER_META, STANCE_PRESETS, roundsFor, DEFAULT_SPEND_CEILING, ROUNDTABLE_OUTPUT_ALLOWANCE, roundsUsed, lastHumanIndex, readVerdict, stanceById, resolveStanceId, DEFAULT_STANCE_ID, producerEligibility, roomVerdict, briefFromRoundtable, HUB_READY_VERDICT, sliceTranscriptForWire, DEFAULT_RECENT_MESSAGE_WINDOW, fileToolsFor, seatParamsFor, FILE_TOOL_NAMES, type Speaker, type RoundtableConfig, type RoundtableMessage, type SpeakerTools,
+} from '../utils/roundtable';
 import { MessageContent } from './MessageContent';
 import { InterleavedTurn, TurnPulse } from './TurnBody';
-import { setActiveTurn, setActiveLen, persistedTurnActivity } from '../utils/workLog';
+import { setActiveTurn, setActiveLen } from '../utils/workLog';
 import { ConversationFailureView, roundtableParticipation, structuredConversationFailure } from './ConversationFailure';
 import { FileContextPanel } from './FileContextPanel';
 import { useAutoGrow } from '../hooks/useAutoGrow';
@@ -66,11 +56,7 @@ import { ExportButton } from './ExportButton';
 import { encode } from 'gpt-tokenizer';
 import { toolsFor } from '../utils/toolCapabilities';
 import { snapToolFlags } from '../utils/railFor';
-import { takeInterruptedUsage } from '../utils/inferenceBroker';
-import { outputLimitNotice } from '../utils/outputLimit';
 import { toolSwitchesFor, SAVED_TOOL_ALIASES } from '../utils/modelRequestOptions';
-import { usageSpendTruth } from '../utils/hubSpendTruth';
-import { shouldRecoverSeat, applyRecoveryPolicy } from '../utils/hubRecovery';
 import { createPortal } from 'react-dom';
 import type { Effort } from '../utils/modelCapabilities';
 import { RoundtableRail } from './RoundtableRail';
@@ -92,7 +78,6 @@ import { HubSheet } from './HubMissionControlUI';
 import { Button } from './ui';
 import { RoundtableBriefFields, briefDraftOf, linesOf, type BriefDraft } from './RoundtableBrief';
 import { attachName, mergeWithinLimits } from '../utils/hubJobFiles';
-import { bridgeOutcome } from '../utils/outcomeBridge';
 
 /* v5.4.0 — clicking the pill's padding focuses the field, so the whole pill is a
    click target instead of just the text box. Guarded so a click on a button,
@@ -236,8 +221,6 @@ interface Props {
   onRunAppTool?: (name: string, args: Record<string, unknown>, onImage?: (uri: string) => void, by?: string, askedBy?: string) => Promise<string>;
 }
 
-/** The store key the tables have always been saved under (it predates the Roundtable's own tab). Never rename it. */
-const PROVIDER = 'compare' as const;
 /** v6.6.3.1 — BUILD_PLAN.md preselected when present, else every durable file. */
 function defaultHubPick(files: ChatProject['files']): string[] {
   const plan = files.find(f => /^build_plan\.md$/i.test(f.name));
@@ -260,7 +243,9 @@ export function RoundtableWorkspace({
   connections, available, models, runSpeaker, onGenerated, onSessionChange, onRunAppTool, settingsRailEl, active = true,
   mcpServers, onMcpChange, onStartHubJob, onSeatSpend, labNavigation, onLabNavigationConsumed, qualificationInsertion, onQualificationInserted,
 }: Props) {
-  const [projects, setProjects] = useState<ChatProject[]>([]);
+  /* v6.9 S2 (B1): the tables are the shared store's (utils/roundtableStore.ts), never a copy of this page's: what his iPhone asks there appears here at once, and nothing this page
+     saves can lose it. */
+  const projects = useSyncExternalStore(subscribeRoundtables, roundtables), setProjects = updateRoundtables;
   const [loaded, setLoaded] = useState(false);
   const [activeProjectId, setActiveProjectId] = useState('');
   const [activeChatId, setActiveChatId] = useState('');
@@ -270,9 +255,12 @@ export function RoundtableWorkspace({
   const labHome = useRef(false);
   const labConsumed = useRef('');
   const [labDraft, setLabDraft] = useState<string | null>(null);
-  const [running, setRunning] = useState(false);
-  const [nowSpeaking, setNowSpeaking] = useState<Speaker | null>(null);
-  const [streaming, setStreaming] = useState('');
+  const [runningHere, setRunning] = useState(false);
+  const [speakingHere, setNowSpeaking] = useState<Speaker | null>(null);
+  const [streamingHere, setStreaming] = useState('');
+  /* v6.9 S2 (B1): an answer in this conversation that his iPhone asked for is shown as it is written, like one asked here, and stopped from here as well. */
+  const run = useSyncExternalStore(subscribeRoundtableRuns, () => roundtableRun(activeProjectId, activeChatId)), elsewhere = run && run.from !== 'page' ? run : null;
+  const running = runningHere || !!elsewhere, nowSpeaking = elsewhere ? elsewhere.speaker as Speaker | null : speakingHere, streaming = elsewhere ? elsewhere.text : streamingHere;
   const [seatOutcomes, setSeatOutcomes] = useState<Partial<Record<Speaker, SeatTurnState>>>({});
   /** v5.4.1 — stances you have written, stored beside the five built-in ones. */
   const [savedStances, setSavedStances] = useState<
@@ -322,14 +310,13 @@ export function RoundtableWorkspace({
   const [composerH, setComposerH] = useState(0);
 
   useEffect(() => {
-    void loadProjects(PROVIDER).then(list => {
-      setProjects(list);
+    void loadRoundtables().then(() => {
+      const list = roundtables();
       if (list.length) { const p=[...list].sort((a,b)=>b.updatedAt-a.updatedAt)[0];setActiveProjectId(p.id);setActiveChatId(p.chats.find(c=>c.id===p.lastActiveChatId)?.id??p.chats[0]?.id??''); }
       setLoaded(true);
     });
   }, []);
 
-  useEffect(() => { if (loaded) void saveProjects(PROVIDER, projects); }, [projects, loaded]);
   useEffect(() => { if (active) publishAppContext({ roundtableId: activeProjectId || undefined }); }, [active, activeProjectId]);
 
   /* ── v6.6.3 §10 — routed tickets arrive THROUGH this component (it owns the
@@ -422,7 +409,7 @@ export function RoundtableWorkspace({
        when a reply is arriving, the reply is the thing. `force` stays for send. */
     requestAnimationFrame(() => {
       const el = scrollRef.current;
-      if (el) el.scrollTo({ top: el.scrollHeight });
+      el?.scrollTo?.({ top: el.scrollHeight });
     });
   };
 
@@ -509,25 +496,7 @@ export function RoundtableWorkspace({
     });
   }
 
-  const patchProject = useCallback((id: string, patch: Partial<ChatProject>) => {
-    setProjects(prev => prev.map(p => p.id === id ? { ...p, ...patch, updatedAt: Date.now() } : p));
-  }, []);
-
-  const appendMessage = useCallback((projId: string, chatId: string, msg: RoundtableMessage) => {
-    setProjects(prev => prev.map(p => p.id !== projId ? p : {
-      ...p, updatedAt: Date.now(),
-      chats: p.chats.map(c => c.id === chatId
-        ? { ...c, messages: [...c.messages, msg], updatedAt: Date.now() }
-        : c),
-    }));
-  }, []);
-
-  const addSpend = useCallback((projId: string, speaker: Speaker, usd: number) => {
-    if (!usd) return;
-    setProjects(prev => prev.map(p => p.id !== projId ? p : {
-      ...p, spend: { ...(p.spend ?? {}), [speaker]: (p.spend?.[speaker] ?? 0) + usd },
-    }));
-  }, []);
+  const patchProject = patchTable;
 
   function createProject() {
     if (projects.length >= MAX_ROUNDTABLES) return;
@@ -546,357 +515,39 @@ export function RoundtableWorkspace({
   const spendProjection=roundtableSpendProjection(project);
   const projectSpend=spendProjection.totalUsd;
 
-  /** Runs speakers in rotation until everyone has used MAX_ROUNDS, the spend
-   *  ceiling is reached, or the user stops it. Sequential by necessity: each
-   *  speaker has to have heard the last. */
+  /** One answer of the room (utils/roundtableRunner.ts: the same loop his iPhone's table runs). Here is what this page alone has: its files, its tools, its screen. */
   async function runDebate(seedMessage?: RoundtableMessage) {
-  if (!project || !chat || running) return;
+    if (!project || !chat || running) return;
     if(cfg.execution && (!cfg.builder || !cfg.participants.includes(cfg.builder))) {setError('Choose a participating Producer before starting table execution.');return;}
-    setError('');
-    setSeatOutcomes({});
-    setRunning(true);
-
-    const ctrl = new AbortController();
+    const ctrl = new AbortController(), turn = beginRoundtableRun(project.id, chat.id, 'page', () => ctrl.abort());
+    if (!turn) { setError('This table is still answering. Let it finish, or stop it first.'); return; }
+    setError(''); setSeatOutcomes({}); setRunning(true);
+    const scope = `${project.id}:${chat.id}`, presentationScope = budgetPresentationScope;
     abortRef.current = ctrl;
-
-    let live: RoundtableMessage[] = [...transcript];
-    if (seedMessage) { live = [...live, seedMessage]; appendMessage(project.id, chat.id, seedMessage); }
-
-    /* ── v6.8.2.2 Lane B — ONE SPEND AUTHORITY ───────────────────────────────────────────────────────────────
-       The continuation's money is decided by the canonical posture and the shared broker's durable ledger ONLY. The
-       former `spentThisRun >= spendCeiling` stop (a second, UI-side dollar counter that could disagree with the
-       ledger) is gone. Every request is metered in both postures. A refusal says its own scope: `request` skips that
-       seat alone; `operation` (strict target exhausted / strict guarantee lost) stops new dispatch once, with one
-       summary. Advisory has no refusal path on the target at all. */
-    const posture: SpendPosture = cfg.spendPosture ?? roundtablePosture(project.roundtable);
-    const enforce = postureEnforces(posture);
-    const actionId = `roundtable-${project.id}-${chat.id}-${Date.now()}`;
-    const presentationScope = budgetPresentationScope;
-    /* v6.8.1 corrective §15/§17 — the owner's Unknown-price policy for this table reaches the shared broker. */
-    const budget: BudgetRef = { id: actionId, ceilingUsd: posture.targetUsd, mode: enforce ? 'hard' : 'advisory', allowUnknownPricing: !!cfg.allowUnknownPrice, /* v6.8.2 Lane I — never implied by the Unknown-seat pill */ allowUnresolvedHostedTools: !!cfg.allowUnresolvedTools };
-    setLiveBudget(budget);
-    setSpendNotice('');
-    let operationStop: { line: string; resolution: string } | undefined;
-    let advisoryAlerted = false;
-    // v6.2 — Roundtable is multiplicative: one system prompt is replayed to
-    // every participating seat and again on later rounds. Full project bodies
-    // are therefore an explicit opt-in; the safe/default path is the complete
-    // file index plus read_file on demand. Projects keeps its separate first-turn
-    // full-file policy because one Project turn does not multiply across seats.
-    /* v6.6.6.9 reissue F5 — the stance's declared requirements are ENFORCED before any paid turn. */
-    const reqs = stanceRequirements(stanceById(project.roundtable?.stanceId), { seats: [], builder: cfg.builder as Speaker | null, tools: () => [], fileCount: project.files.length, producerCanWrite: cfg.builder ? producerEligibility(cfg.models[cfg.builder as Speaker], PROXY_BASE[cfg.builder as Speaker], { supportsTools, providerSupportsTools }).eligible : undefined });
-    const hard = reqs.filter(r => r.kind !== 'web-search');
-    if (hard.length) { setError(`This stance cannot run yet: ${hard.map(r => r.message).join(' ')}`); setRunning(false); abortRef.current = null; return; }
-    const filesMode = cfg.fileContextMode ?? 'index';
-    /* v6.6.6.9 WS-C3 — LocAI Source joins as an INDEXED virtual source: evidence
-       for the latest human message is retrieved ONCE per run and shared on the
-       blackboard every seat reads; seats may ask for bounded follow-up reads.
-       "Full files to every seat" governs Project files only — the repository is
-       never a full file and is never distributed wholesale. */
-    const locaiMode = cfg.locaiSource ?? 'auto';
-    const humanNow = [...live].reverse().find(m => m.role === 'user')?.content ?? '';
-    let rtReceipt:string|undefined;
-    sourceAuthorityRef.current=createLocaiSourceAuthority(humanNow,locaiMode,(receipt,refs)=>{rtReceipt=receipt;rtRefs=[...rtRefs,...refs];setTurnSourceRefs(rtRoot,rtRefs,{surface:'roundtable',conversationId:chat.id});});
-    const locaiShared = await buildLocaiSourceContext(humanNow, { mode: locaiMode });
-    /* v6.6.6.9 WS-E1 — only an explicit owner request invites a ticket block. */
-    const ticketAsked = isExplicitTicketRequest(humanNow);
-    let ticketMade = false;
-    let context = [buildSystemPrompt(project, undefined, { filesMode }), locaiShared?.context, sourceAuthorityRef.current.tools.length ? LOCAI_SOURCE_SEAT_HINT : '', ticketAsked ? LOCAI_TICKET_INSTRUCTION : ''].filter(Boolean).join('\n\n');
-    let seatReadsServed = 0;
-    const rtRoot = resolveScope({ kind: 'roundtable', id: project.id } as never, '').root!;
-    let rtRefs = locaiShared?.refs ?? [];
-    rtReceipt=locaiShared?.receipt;
-    setTurnSourceRefs(rtRoot, rtRefs.length ? rtRefs : null, { surface: 'roundtable', conversationId: chat.id });
-    const tMode = cfg.transcriptMode ?? 'recent';
-    const tWindow = cfg.recentWindow ?? DEFAULT_RECENT_MESSAGE_WINDOW;
-
     try {
-      for (;;) {
-        if (ctrl.signal.aborted) break;
-        const from = lastHumanIndex(live);
-        const speaker = nextSpeaker(cfg, live, from);
-        if (!speaker) break;
-
-        /* Strict target exhausted before this seat (ledger truth, not a UI counter): one stop for the operation. */
-        if (!operationStop && enforce) {
-          const snap = budgetSnapshot(budget);
-          if (snap.remainingUsd <= 1e-4) operationStop = { line: `Hard Stop target $${posture.targetUsd.toFixed(2)} reached — known $${snap.settledKnownUsd.toFixed(4)}, held $${(snap.activeReservationUsd + snap.boundedExposureUsd).toFixed(4)}.`, resolution: 'Raise the target, switch to Advisory, or send another message to start a new continuation.' };
-        }
-        if (operationStop) {
-          const recent = live.slice(lastHumanIndex(live) + 1);
-          for (const pending of cfg.participants.filter(p => !recent.some(m => m.speaker === p && m.participation))) {
-            const failure = structuredConversationFailure('The strict operation stopped before this seat; see the operation summary.', { sentToProvider: false, provider: pending, model: cfg.models[pending] });
-            const skipped: RoundtableMessage = { researchTarget:seedMessage?.researchTarget, role: 'assistant', content: '', ts: Date.now(), speaker: pending, model: cfg.models[pending], turnId: `${actionId}-skipped-${pending}`, participation: { status: 'skipped', reason: 'Not sent — strict operation stopped (see summary).' }, failure };
-            live.push(skipped); appendMessage(project.id, chat.id, skipped);
-          }
-          break;
-        }
-
-        setNowSpeaking(speaker);
-        setStreaming('');
-        let acc = '';
-        let cost = 0;
-        /* v5.2.6.1 — per-seat usage, so a roundtable turn carries the same
-           receipt a chat turn does. Accumulated rather than assigned: a seat
-           that chains tools makes several requests and the turn's cost is all
-           of them, which is the number the spend ceiling is already counting. */
-        let usedIn = 0;
-        let usedOut = 0;
-        const model = cfg.models[speaker] || models[speaker]?.[0]?.id || '';
-        /* v6.8.1 corrective Case E — the broker's canonical price authority, not a parallel lookup. */
-        /* v6.8.2.1 Lane A — the broker's declared hard bound (same estimator family), not a separate ÷4 guess. */
-        const estimatedInputTokens = textTokenEstimate({ context, live: live.map(m => m.content) }).bound;
-        const nextRate = canonicalTextRates(registryKeyFor(speaker), model, model === 'claude-haiku-5-5' ? estimatedInputTokens : 0)?.rates;
-        const reserveInput = nextRate && model === 'claude-haiku-5-5' ? Math.max(nextRate.input, ('cacheWrite' in nextRate ? nextRate.cacheWrite : 0) ?? 0, ('cacheWrite1h' in nextRate ? nextRate.cacheWrite1h : 0) ?? 0) : nextRate?.input;
-        const outputAllowance = seatParamsFor(cfg, speaker).maxTokens ?? ROUNDTABLE_OUTPUT_ALLOWANCE;
-        let sentCap = outputAllowance;   // a strict budget may have shrunk it (anthropic.ts fittedCap)
-        const projectedUpperUsd = nextRate ? (estimatedInputTokens * reserveInput! + outputAllowance * nextRate.output) / 1_000_000 : null;
-        const tools: SpeakerTools = { ...(cfg.tools?.[speaker] ?? {}) };
-        if (editorialActive && editorialAssignments['Launch Coach'] === speaker) {
-          const seat = editorialSeats.find(s => s.speaker === speaker);
-          if (seat?.searchEnabled) {
-            tools.webSearch = true;
-            if (speaker === 'gemini') tools.googleSearch = true;
-          }
-        }
-        /* Everything the work log records from here belongs to THIS seat's turn,
-           and renders under it. Five models take turns in one transcript, so an
-           unstamped row is a row nobody can attribute — the exact complaint that
-           produced the provider tags in 5.2.6. */
-        const turnId = `rt-${Date.now()}-${speaker}`;
-        setActiveTurn(turnId);
-        setActiveLen(0);
-
-        const receipts: import('../utils/requestTrace').UsageReceipt[] = [];
-        const seatStartedAt = performance.now();
-        setSeatImages([]);   // v5.3.2 — this seat's pictures, not the last one's
-        let toolCalls = 0;
-        const toolEvents: import('../types').ChatToolEvent[] = [];
-        let finishReason: string | undefined;
-        let seatFailed = false; let failureReason=''; let completedWarning='';
-        let turnFailure: import('./ConversationFailure').StructuredConversationFailure | undefined;
-        const produced: import('../types').ProducedFile[] = [];
-        /* v6.8.8.13 s2 (C2): a seat that was stopped, or failed, after its request had left still cost something. */
-        const bookEnded = (e: unknown) => {
-          const receipt = takeInterruptedUsage(e);
-          if (!receipt) return;
-          receipts.push(receipt); cost += usageSpendTruth(receipt).knownUsd;
-          usedIn += receipt.inputTokens ?? 0; usedOut += receipt.outputTokens ?? 0;
-        };
-        const countedTool = runSeatTool(speaker, model, turnId, f => produced.push(f));
-        const onFileTool = async (name: string, args: Record<string, unknown>) => {
-          toolCalls += 1;
-          const result = await countedTool(name, args);
-          /* v6.7.9.2 §13 (CP-13) — delivery truth comes from THIS run's successful writes. */
-          return result;
-        };
-        try {
-          await runSpeaker({
-            execution: cfg.execution && speaker===cfg.builder ? {config:cfg.execution,scopeId:`roundtable:${project.id}:${chat.id}:${speaker}`,files:await executionInputs(project.files),onWarning:(warning,retry)=>{completedWarning=warning;deliveryWarning(`${project.id}:${chat.id}`,warning,retry);},importFiles:async files=>{await pinExecutionOutputs(`table-${project.id}`,files); const merged = mergeExecutionOutputs(project.files,files); for (const f of files) { const written = merged.find(w=>w.name===f.name)!; produced.push({name:f.name,bytes:fileBytes(f).length,version:written.revisions?.length??0,by:'write_file',projectId:project.id,created:!project.files.some(w=>w.name===f.name)}); } setProjects(prev=>prev.map(p=>p.id===project.id?{...p,files:mergeExecutionOutputs(p.files,files),artifacts:[...(p.artifacts??[]),...executionArtifactReferences(p.id,files,chat.id)],updatedAt:Date.now()}:p));}}:undefined,
-            speaker, model,
-            // v5.2.2 — resolved, never raw: the rail may hold a hand-edited or
-            // future-versioned value, and clamping belongs in one place.
-            ...seatParamsFor(cfg, speaker),
-            /* reissue F4 — the stance's verdict policy, only where it asks (final round / closing seat). */
-            system: systemFor(speaker, cfg, context) + verdictInstruction(stanceById(project.roundtable?.stanceId), verdictTurnContext(cfg, live, from, speaker)),
-            messages: viewFor(speaker, live, { mode: tMode, recentWindow: tWindow }),
-            // v6.7 — the seat's own earlier answers are identified by their committed `turnId`; this turn will commit as `turnId`.
-            identity: { conversationKey: chat.id, turnIds: viewIdsFor(speaker, live, { mode: tMode, recentWindow: tWindow }), newTurnId: turnId },
-            onChunk: d => { acc += d; setActiveLen(acc.length); setStreaming(acc); },
-            onCost: (usd, receipt) => { cost += usd; if (receipt) receipts.push(receipt); },
-            onUsage: u => { usedIn += u.inputTokens; usedOut += u.outputTokens; },
-            onFinishReason: (reason, cap) => { finishReason = reason; sentCap = cap ?? sentCap; },
-            onToolEvent: event => { toolEvents.push(event); },
-            signal: ctrl.signal,
-            trace: {
-              actionId, surface: 'roundtable', budget, requestedTranscriptMode: tMode,
-              contextExtra: [{
-                source: `Roundtable project files (${filesMode})`, items: project.files?.length ?? 0,
-                chars: filesMode === 'full' ? (project.files ?? []).reduce((n, f) => n + (f.text?.length ?? 0), 0) : undefined,
-                note: `${cfg.participants.length} participating seats; this system context is sent independently to each seat`,
-              }],
-            },
-            maxToolRounds: Math.max(1, Math.min(12, cfg.toolRounds ?? 6)),
-            tools,
-            // v4.8 — offered whenever the project HAS files, not only when a
-            // builder is set. Index mode means a big project sends a list, and
-            // read_file is then the only route to a file's contents.
-            /* v5.3.1 — one custom-function channel carrying BOTH sets. The
-               provider does not distinguish them and neither should the seat;
-               `runSeatTool` below routes by name. File tools still appear only
-               when the project has files, so a fileless roundtable is unchanged. */
-            fileTools: seatToolsFor(speaker, model) as never,
-            onFileTool,
-          });
-        } catch (e) {
-          seatFailed = true;
-          bookEnded(e);
-          /* Stopped before anything left: nothing was said and nothing is owed. Otherwise what he saw and what it cost are kept
-             (they were both thrown away, and the seat's spend read $0.00). */
-          if (ctrl.signal.aborted && !receipts.length && !acc.trim()) break;
-          turnFailure = structuredConversationFailure(e, { provider: speaker, model, ...(ctrl.signal.aborted ? { sentToProvider: true } : {}) });
-          const failure = turnFailure.safeMessage; failureReason=failure;
-          /* v6.8.2.2 Lane B — a spend refusal is recorded ON THIS SEAT in one compact line (never a cloned banner).
-             `request` scope: this seat alone; the next seat is still evaluated. `operation` scope: stop new dispatch and
-             summarize once after the loop. Provider/network/tool failures are reported as themselves, never as budget. */
-          const scope = ctrl.signal.aborted ? undefined : refusalScopeOf(e);
-          if (ctrl.signal.aborted) {
-            acc = acc.trim() ? `${acc}\n\n_[Stopped.]_` : `_[Stopped before ${SPEAKER_META[speaker].label} answered.]_`;
-          } else if (scope) {
-            const line = spendRefusalLine(e, { speaker: SPEAKER_META[speaker].label, model, posture, projectedUpperUsd, outputAllowance, estimatedInputTokens, rate: nextRate ?? null });
-            failureReason = line; turnFailure = { ...turnFailure, safeMessage: line };
-            if (scope === 'operation') operationStop = { line, resolution: posture.mode === 'hard' ? 'Switch to Advisory to continue, or send another message to start a new continuation. The unresolved charge stays on the ledger either way.' : 'Send another message to start a new continuation.' };
-            acc = acc || `_[${line}]_`;
-          } else {
-            // One provider failing must not end the roundtable — the others still
-            // have something to say, and a partial debate beats none.
-            acc = acc || `_[${SPEAKER_META[speaker].label} could not answer: ${e instanceof Error ? e.message : String(e)}]_`;
-          }
-        }
-
-        // v4.8 — NEVER commit an empty assistant turn.
-        //
-        // Moonshot rejects the whole request with "the message at position N
-        // with role 'assistant' must not be empty", and Gemini's
-        // consecutive-role merge produces a malformed part from one. A single
-        // blank turn therefore poisons every LATER turn in the roundtable, by
-        // every speaker — which is why Kimi failed twice and Gemini 500'd once
-        // from what was really one bad message.
-        //
-        /* v6.5.1 — empty, truncated, or tool-narration-without-answer recover
-           once under the shared policy. Dollar Ceiling still binds. */
-        const verdict = shouldRecoverSeat(acc, toolCalls, finishReason);
-        /* v6.8.2.1 Lane A — never auto-retry a seat that failed or was refused (economics/credentials will not change
-           within this turn); recovery is only for a seat that answered empty/truncated. */
-        /* v6.8.2.2 — the broker admits (or refuses, with scope) the recovery request; no parallel UI dollar test. */
-        if (!seatFailed && verdict.recover && !ctrl.signal.aborted && !operationStop) {
-          const policy = applyRecoveryPolicy(verdict.failureClass ?? 'empty-completion', 0);
-          if (policy.allow) {
-            const continuation = verdict.failureClass === 'truncated'
-              ? 'Continue from where you stopped. Do not restart the answer. Stay inside this same turn.'
-              : verdict.failureClass === 'empty-completion-tool-narration'
-                ? 'You used tools but did not produce a settled answer. Give the actual seat contribution now, in prose. Do not call any more tools.'
-                : 'You read the files but did not say anything. Give your answer now, in prose. Do not call any more tools.';
-            const cutBy = finishReason;
-            try {
-              finishReason = undefined;
-              await runSpeaker({
-                speaker, model,
-                ...seatParamsFor(cfg, speaker),
-                /* reissue F4 — the stance's verdict policy, only where it asks (final round / closing seat). */
-            system: systemFor(speaker, cfg, context) + verdictInstruction(stanceById(project.roundtable?.stanceId), verdictTurnContext(cfg, live, from, speaker)),
-                identity: { singleShot: true },   // in-turn retry over synthesised messages: nothing here maps to a stored turn
-                messages: [
-                  ...viewFor(speaker, live, { mode: tMode, recentWindow: tWindow }),
-                  ...(acc.trim() ? [{ role: 'assistant' as const, content: acc, ts: Date.now() } as RoundtableMessage] : []),
-                  {
-                    role: 'user',
-                    content: continuation,
-                    ts: Date.now(),
-                  } as RoundtableMessage,
-                ],
-                onChunk: d => { acc += d; setActiveLen(acc.length); setStreaming(acc); },
-                onCost: (usd, receipt) => { cost += usd; if (receipt) receipts.push(receipt); },
-                onUsage: u => { usedIn += u.inputTokens; usedOut += u.outputTokens; },
-                signal: ctrl.signal,
-                trace: { actionId, surface: 'roundtable', kind: 'recovery', budget, requestedTranscriptMode: tMode },
-                onFinishReason: (reason, cap) => { finishReason = reason; sentCap = cap ?? sentCap; },
-                maxToolRounds: 1,
-                tools: {},
-              });
-              seatFailed = false; turnFailure = undefined; failureReason = '';
-            } catch (e) {
-              bookEnded(e);
-              if (acc.trim() && refusalScopeOf(e)) {
-                /* v6.8.8.13 s2 (C3): the budget had no room left for the continuation. The answer he paid for stands, cut where it was,
-                   and says so; it was filed as a seat that was never sent, and the other seats did not hear it. */
-                finishReason = cutBy;
-              } else {
-              turnFailure = structuredConversationFailure(e, { provider: speaker, model }); failureReason = turnFailure.safeMessage;
-              seatFailed = true;
-              }
-              // The retry is a courtesy. If it fails, the placeholder below is
-              // still an honest record of what happened.
-            }
-          }
-        }
-
-        // A turn can legitimately be empty: v4.7's file tools mean a model may
-        // emit only a tool call and no prose. That is a real event and worth
-        // showing, so it is recorded with visible text rather than dropped.
-        const terminal = shouldRecoverSeat(acc, toolCalls, finishReason);
-        /* v6.8.8.13 s2 (C3): still at the cap after the one continuation. Said in the answer, not only in the seat's dot. */
-        if (!seatFailed && terminal.failureClass === 'truncated') acc = `${acc.trim() ? `${acc}\n\n` : ''}${outputLimitNotice(sentCap)}`;
-        setSeatOutcomes(prev => ({ ...prev, [speaker]: seatFailed ? 'failed' : terminal.failureClass === 'truncated' ? 'truncated' : terminal.recover ? 'unsettled' : 'success' }));
-        const acc2 = acc.trim()
-          ? acc
-          : `_[${SPEAKER_META[speaker].label} used tools without adding anything to the conversation]_`;
-        const msg: RoundtableMessage = {
-          role: 'assistant', content: acc2, ts: Date.now(), speaker, researchTarget:seedMessage?.researchTarget,
-          /* reissue C4 — this seat's answer carries the evidence it actually had (shared + seat reads so far). */
-          ...(rtReceipt?{sourceReceipt:rtReceipt,sourceRefs:rtRefs.slice(0,40)}:{}),
-          // Optional on the type, so every transcript saved before this build
-          // simply renders no receipt rather than needing a migration (C6.5).
-          ...(usedIn || usedOut ? { inputTokens: usedIn, outputTokens: usedOut } : {}),
-          ...(cost > 0 ? { cost } : {}),
-          receipt: combineBillingReceipts(receipts),
-          ...(completedWarning?{deliveryWarning:completedWarning}:{}),
-          participation:{status:seatFailed?(turnFailure?.sentToProvider ? 'failed' : 'skipped'):'completed',reason:failureReason||undefined},
-          ...(turnFailure ? { failure: turnFailure } : {}),
-          provider: speaker === 'anthropic' ? 'claude' : speaker, model,
-          elapsedMs: Math.round(performance.now() - seatStartedAt),
-          turnId,
-          ...(toolEvents.length ? { toolEvents } : {}),
-          /* v6.7.9.2 §11 (CP-03) — the turn's own safe work-log rows persist on the message (same
-             representation Projects uses), so activity survives reload; the global log stays session-scoped. */
-          ...((() => { const workLog = persistedTurnActivity(turnId); return workLog.length ? { workLog } : {}; })()),
-          ...(produced.length ? { producedFiles: produced } : {}),
-        };
-        live = [...live, msg];
-        appendMessage(project.id, chat.id, msg);
-        if (ticketAsked && !ticketMade) {
-          const t = await maybeCreateDraftFromReply(humanNow, acc2, { origin: { surface: 'roundtable', conversationId: chat.id, turnId, seat: SPEAKER_META[speaker].label, model }, sourceRefs: rtRefs });
-          if (t) { ticketMade = true; setError(`Draft ticket ${t.id} added to Work Queue by ${SPEAKER_META[speaker].label}'s reply — review and confirm it before routing.`); }
-        }
-        /* v6.6.6.9 WS-C3 — a seat's bounded follow-up read goes on the shared
-           blackboard for the seats after it (≤ 2 per seat, ≤ 4 per run). */
-        if (sourceAuthorityRef.current?.tools.length && seatReadsServed < 4) {
-          const reqs = parseSeatReadRequests(acc2).slice(0, 4 - seatReadsServed);
-          if (reqs.length) {
-            const served = await serveSeatReads(reqs, SPEAKER_META[speaker].label);
-            seatReadsServed += reqs.length;
-            context = `${context}\n\n${served.blocks.join('\n\n')}`;
-            rtRefs = [...rtRefs, ...served.refs];
-            setTurnSourceRefs(rtRoot, rtRefs, { surface: 'roundtable', conversationId: chat.id, seat: SPEAKER_META[speaker].label });
-          }
-        }
-        addSpend(project.id, speaker, cost);
-        const executionId = (receipts.length||usedIn||usedOut||cost>0) ? onSeatSpend?.({
-          speaker, usd: cost, projectId: project.id, model, receipt: combineBillingReceipts(receipts),
-          ...(usedIn || usedOut ? { inputTokens: usedIn, outputTokens: usedOut } : {}),
-          wallMs: Math.round(performance.now() - seatStartedAt),
-        }) : undefined;
-        if (executionId) bridgeOutcome({ surface: 'roundtable', executionIds: [executionId], status: ctrl.signal.aborted ? 'abandoned' : seatFailed ? 'failed' : 'succeeded', projectId: project.id, conversationId: chat.id, taskId: turnId, failureClass: seatFailed && !ctrl.signal.aborted ? 'seat-failed' : undefined });
-        /* v6.8.2.2 — Advisory: ONE loud, nonblocking notice when known ledger spend crosses the target. */
-        if (!enforce && !advisoryAlerted && posture.targetUsd > 0) {
-          const snap = budgetSnapshot(budget);
-          if (snap.settledKnownUsd >= posture.targetUsd - 1e-9) { advisoryAlerted = true; if (budgetPresentationRef.current === presentationScope) setSpendNotice(`Advisory: known spend $${snap.settledKnownUsd.toFixed(4)} passed your $${posture.targetUsd.toFixed(2)} target. Continuing authorized work — charges may exceed the target${snap.exposures.some(x => x.amountUsd == null) ? ', and some charges are still unresolved' : ''}.`); }
-        }
-        setActiveTurn(undefined);
-        setStreaming('');
-        if (ctrl.signal.aborted) break;
-      }
+      await runRoundtableDebate({ project, chatId: chat.id, cfg, transcript, seed: seedMessage, signal: ctrl.signal }, {
+        speak: runSpeaker, fallbackModel: sp => models[sp]?.[0]?.id ?? '',
+        producerCanWrite: cfg.builder ? producerEligibility(cfg.models[cfg.builder as Speaker], PROXY_BASE[cfg.builder as Speaker], { supportsTools, providerSupportsTools }).eligible : undefined,
+        toolsFor: (seat, source) => seatToolsFor(seat.speaker, seat.model, source) as never,
+        runTool: (seat, name, args, { source, produced }) => runSeatTool(seat.speaker, seat.model, seat.turnId, source, produced)(name, args),
+        execution: async (seat, { produced, warned }) => (cfg.execution && seat.speaker === cfg.builder ? { config: cfg.execution, scopeId: `roundtable:${scope}:${seat.speaker}`, files: await executionInputs(roundtableById(project.id)?.files ?? project.files),
+          onWarning: (warning, retry) => { warned(warning); deliveryWarning(scope, warning, retry); },
+          importFiles: async files => {
+            await pinExecutionOutputs(`table-${project.id}`, files); const before = roundtableById(project.id)?.files ?? project.files, merged = mergeExecutionOutputs(before, files);
+            for (const f of files) { const written = merged.find(w => w.name === f.name)!; produced({ name: f.name, bytes: fileBytes(f).length, version: written.revisions?.length ?? 0, by: 'write_file', projectId: project.id, created: !before.some(w => w.name === f.name) }); }
+            patchTable(project.id, p => ({ files: mergeExecutionOutputs(p.files, files), artifacts: [...(p.artifacts ?? []), ...executionArtifactReferences(p.id, files, chat.id)] }));
+          } } : undefined),
+      }, {
+        onBudget: setLiveBudget, onError: setError, onNotice: line => { if (budgetPresentationRef.current === presentationScope) setSpendNotice(line); },
+        /* Everything the work log records from here belongs to this seat's turn, and renders under it. Its pictures are its own, not the last one's. */
+        onSeatStart: seat => { setNowSpeaking(seat.speaker); setStreaming(''); setActiveTurn(seat.turnId); setActiveLen(0); setSeatImages([]); },
+        onChunk: (_piece, _seat, text) => { setActiveLen(text.length); setStreaming(text); },
+        onMessage: (msg, seat) => { appendRoundtableMessage(project.id, chat.id, msg); if (seat) { setActiveTurn(undefined); setStreaming(''); } },
+        onOutcome: (speaker, outcome) => setSeatOutcomes(prev => ({ ...prev, [speaker]: outcome })),
+        onSpend: charge => { addRoundtableSpend(project.id, charge.speaker, charge.usd); return onSeatSpend?.(charge); },
+      });
     } finally {
-      if(live.slice(lastHumanIndex(live)+1).some(m=>m.participation?.status==='completed')&&live.slice(lastHumanIndex(live)+1).some(m=>m.participation?.status==='skipped'))setError('');
-      /* v6.8.2.2 Lane B — at most ONE operation-level stop explanation, with the unsent seats summarized compactly. */
-      if (operationStop) {
-        const recent = live.slice(lastHumanIndex(live) + 1);
-        setError(operationStopSummary(operationStop, recent.filter(m => m.participation?.status === 'skipped').map(m => SPEAKER_META[m.speaker as Speaker]?.label ?? String(m.speaker))));
-      }
-      setNowSpeaking(null);
-      setStreaming('');
-      setRunning(false);
-      abortRef.current = null;
+      turn.end(); setActiveTurn(undefined); setNowSpeaking(null); setStreaming(''); setRunning(false); abortRef.current = null;
     }
   }
 
@@ -952,25 +603,24 @@ export function RoundtableWorkspace({
     deepseek: '/deepseek', zai: '/zai', alibaba: '',
   };
 
-  const sourceAuthorityRef=useRef<LocaiSourceAuthority|null>(null);
-  function seatToolsFor(speaker: Speaker, model: string) {
-    const files = projects.find(p => p.id === activeProjectId)?.files ?? [];
+  function seatToolsFor(speaker: Speaker, model: string, source: LocaiSourceAuthority) {
+    const files = roundtableById(activeProjectId)?.files ?? [];
     const fileSide = files.length ? fileToolsFor(cfg, speaker) : [];
     const appSide = onRunAppTool
       ? toolsForRequest(model, PROXY_BASE[speaker], {
         memory: true, writer: SPEAKER_META[speaker].label,
       })
       : [];
-    return [...fileSide, ...(supportsTools(model)?sourceAuthorityRef.current?.tools??[]:[]), ...appSide];
+    return [...fileSide, ...(supportsTools(model)?source.tools:[]), ...appSide];
   }
 
-  function runSeatTool(speaker: Speaker, model: string, turnId: string, onProduced?: (file: import('../types').ProducedFile) => void) {
+  function runSeatTool(speaker: Speaker, model: string, turnId: string, source: LocaiSourceAuthority, onProduced?: (file: import('../types').ProducedFile) => void) {
     const file = runFileTool(speaker, onProduced);
     return async (name: string, args: Record<string, unknown>): Promise<string> => {
       /* `FILE_TOOL_NAMES` is derived from the schema, so a hit really is one of
          the three literals `runFileTool` accepts — but a Set<string> cannot tell
          the compiler that. The cast is narrow and the guard above is the proof. */
-      if(SOURCE_TOOL_NAMES.has(name))return sourceAuthorityRef.current?.run(name,args)??'LocAI Source not authorized';
+      if(SOURCE_TOOL_NAMES.has(name))return source.run(name,args);
       if (FILE_TOOL_NAMES.has(name)) return file(name as 'list_files' | 'search_sources' | 'read_file' | 'write_file', args);
       if (!onRunAppTool) {
         return 'That tool is not available at this table.';
@@ -1001,7 +651,8 @@ export function RoundtableWorkspace({
 
   function runFileTool(speaker: Speaker, onProduced?: (file: import('../types').ProducedFile) => void) {
     return async (name: string, args: Record<string, unknown>): Promise<string> => {
-      const proj = projects.find(p => p.id === activeProjectId);
+      /* The files as they are at this call: a Producer who writes twice in one answer writes on top of the first. */
+      const proj = roundtableById(activeProjectId);
       if (!proj) return 'No project is open, so there are no files to work with.';
       const files = proj.files ?? [];
 
@@ -1297,7 +948,7 @@ export function RoundtableWorkspace({
                   animation: 'pulse 1.4s ease-in-out infinite',
                 }}>{SPEAKER_META[nowSpeaking].short}</span>
                 <span style={{ fontSize: 11, fontWeight: 650, color: SPEAKER_META[nowSpeaking].tint }}>
-                  {SPEAKER_META[nowSpeaking].label} is answering…
+                  {SPEAKER_META[nowSpeaking].label} is answering{elsewhere ? ` ${elsewhere.from}` : ''}…
                 </span>
               </div>
               <div style={{
@@ -1369,7 +1020,7 @@ export function RoundtableWorkspace({
                 }} />
               {running ? (
                 <button className="btn btn-ghost" style={{ fontSize: 12, color: 'var(--red, #dc2626)', flexShrink: 0 }}
-                  onClick={() => abortRef.current?.abort()}>✕ Stop</button>
+                  onClick={() => (elsewhere ? elsewhere.stop() : abortRef.current?.abort())}>✕ Stop</button>
               ) : (
                 <button className="btn btn-primary" style={{ fontSize: 12, flexShrink: 0, borderRadius: 999, padding: '8px 14px' }}
                   disabled={!input.trim() || cfg.participants.length === 0} onClick={send}>Ask the room</button>
