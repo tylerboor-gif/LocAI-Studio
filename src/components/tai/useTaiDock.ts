@@ -42,7 +42,7 @@ const PAGE_CONTROLS = ':is(.tai-workspace-content, .ins-lens, [data-desk-lab], [
  * their buttons at the other, and each counted as one block, so the 1,200 px of nothing between them was a wall and she was pushed down onto
  * the page. These strips are measured by what they show (`shownIn`): every word, tab, button and picture in one is hard, its blank is not.
  * (Their direct children are full-width rows too, so naming the children instead would have built the same wall.) */
-export const HEAD_STRIP = '.studio-pagehead, .tai-workspace-tools, .bench-head';
+export const HEAD_STRIP = '.studio-pagehead, .tai-workspace-tools';
 /* v6.8.8.14 s2 (Gate 0.3, Ty's 12-25 screenshot): she parked on a conversation's title and on "Review only" beside it. Cause: the reader's head is a surface's
  * own and its first line is prose, so both counted as content she may lie on. What says which conversation this is, and what closes or exports it, is
  * hard; the conversation under it stays content. */

@@ -31,11 +31,13 @@ import {
 import { BENCH_PROFILES } from '../utils/bench/profiles';
 import { PERMANENT_SUITES, releaseManifest } from '../utils/bench/suites';
 import { ActionsRunner } from '../components/ActionsRunner';
+import { LocalSurfaceHeader } from '../components/LocalSurfaceHeader';
 import { WorkQueueDevUtilities } from '../components/WorkQueueDevUtilities';
 import { hasFixableFailures, canNominateBaseline, type BaselineCandidate } from '../utils/benchHandoff';
 import type { BenchVerdict } from '../utils/bench';
 
 type View = 'new' | 'runs' | 'report' | 'actions';
+const VIEWS: readonly View[] = ['new', 'runs', 'report', 'actions'];
 const VIEW_TITLE: Record<View, string> = { new: 'Configure and start a deterministic qualification run.', runs: 'Every immutable run record, newest first.', report: 'What the most recent run actually proved about this candidate.', actions: 'Start and watch the workflows that run on GitHub and on your CI Mac.' };
 
 const VERDICT_TONE: Record<BenchVerdict, string> = {
@@ -170,27 +172,15 @@ export function TestBench({ runs, onRun, onStage, busy, live, onDismissLive, onS
 
   return (
     <div className="bench" data-page="test-bench">
-      {/* §10.1 — ONE page title. The studio shell already renders "Test Bench"
-          from the nav registry (`StudioPageHeader`); the page's own <h1> was
-          the duplicate and is gone. The sub-line and the view tabs stay. */}
-      <header className="bench-head">
-        <div>
-          {/* §7 (audit) — the shell already titles this page; a second line of
-              explanatory copy at the top was redundant chrome. The meaning now
-              lives on the terms themselves, as tooltips. */}
-        </div>
-        {/* audit §2 — a compact floating cluster, not a page-width slab. */}
-        <nav className="bench-views" role="tablist" aria-label="Test Bench views" data-bench-actions>
-          {(['new', 'runs', 'report', 'actions'] as const).map(v => (
-            <button key={v} type="button" role="tab" aria-selected={view === v}
-              className={`bench-view-btn ${view === v ? 'on' : ''}`}
-              onClick={() => setView(v)}
-              title={VIEW_TITLE[v]}>
-              {v === 'new' ? 'New run' : v === 'runs' ? `Runs${runs.length ? ` (${runs.length})` : ''}` : v === 'actions' ? 'GitHub Actions' : 'Report'}
-            </button>
-          ))}
-        </nav>
-      </header>
+      {/* v6.9 s3 (A1): the four views are the page's local navigation, so they stand in the canonical page-header row beside the title, as Squad's,
+          Global Ledger's, Decision Lab's, Check-up's and About's do. Nothing floats over the page's own first panel. */}
+      <LocalSurfaceHeader title="Test Bench" label="Test Bench views" surface="test-bench" active={active}>
+        {VIEWS.map(v => (
+          <button key={v} type="button" role="tab" aria-selected={view === v} className={view === v ? 'on' : ''} data-bench-view={v} title={VIEW_TITLE[v]} onClick={() => setView(v)}>
+            {v === 'new' ? 'New run' : v === 'runs' ? `Runs${runs.length ? ` (${runs.length})` : ''}` : v === 'actions' ? 'GitHub Actions' : 'Report'}
+          </button>
+        ))}
+      </LocalSurfaceHeader>
 
       {/* v6.6.6.9 G3 — a launched run never vanishes: its status stays visible
           above EVERY view (New run / Runs / Report) until dismissed. */}

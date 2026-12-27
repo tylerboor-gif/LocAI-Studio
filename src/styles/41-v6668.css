@@ -37,8 +37,7 @@
   transition: background .15s ease, color .15s ease, border-color .15s ease; }
 .page-header-nav button:hover { color: var(--text); background: color-mix(in srgb, var(--bg-panel) 80%, transparent); }
 .page-header-nav button:focus-visible { outline: 2px solid color-mix(in srgb, var(--accent) 70%, transparent); outline-offset: 1px; }
-.page-header-nav button.on { color: var(--text); border-color: color-mix(in srgb, var(--accent) 45%, var(--border));
-  background: color-mix(in srgb, var(--accent) 14%, var(--bg-panel)); box-shadow: 0 1px 2px color-mix(in srgb, var(--text) 10%, transparent); }
+/* The chosen one (`button.on`): the accent-tinted pill, 78-ui-blocks.css "One selected style". */
 @media (prefers-reduced-motion: reduce) { .page-header-nav button { transition: none; } }
 
 /* ── NM-01 — New Models card: bounded regions, nothing escapes ──────────── */

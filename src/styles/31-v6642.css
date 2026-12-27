@@ -155,17 +155,6 @@
 
 /* ── v6.6.6 §43 — Test Bench. Calm, compact, evidence-centric. Not Jenkins. ── */
 .bench { display: flex; flex-direction: column; gap: 14px; padding: 18px 20px; min-width: 0; }
-.bench-head { display: flex; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
-.bench-title { font-size: 20px; font-weight: 650; margin: 0; color: var(--text); }
-.bench-sub { margin: 2px 0 0; color: var(--text-dimmer); font-size: 12.5px; }
-.bench-views { display: inline-flex; gap: 2px; margin-left: auto; padding: 3px;
-  border: 1px solid var(--border); border-radius: 999px; background: var(--bg2); }
-.bench-view-btn { background: none; border: none; border-radius: 999px; cursor: pointer;
-  color: var(--text); opacity: .72; font-size: 12.5px; padding: 4px 12px; }
-.bench-view-btn:hover { opacity: 1; background: var(--bg3); }
-.bench-view-btn.on { opacity: 1; background: var(--accent-bg, rgba(109,40,217,.18));
-  color: var(--accent-text, var(--text)); font-weight: 650;
-  box-shadow: inset 0 0 0 1px var(--accent, #6d28d9); }
 .bench-card { display: flex; flex-direction: column; gap: 10px; min-width: 0;
   border: 1px solid var(--border, #2a2e37); border-radius: 12px; padding: 16px;
   background: var(--bg-panel); }

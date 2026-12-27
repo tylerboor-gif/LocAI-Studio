@@ -23,10 +23,11 @@
   --ui-radius-sm: 10px;
   --ui-gap: 14px;
   --ui-control-h: 34px;
-  --ui-accent: #3b6cff;
+  /* v6.9 s3 (A3): white on it 6.0 to 1, and red words on the red notice 5.8 to 1 (both were under 4.5). */
+  --ui-accent: #2554e6;
   --ui-accent-text: #ffffff;
   --ui-focus: 0 0 0 3px color-mix(in srgb, var(--ui-accent) 35%, transparent);
-  --ui-danger: var(--red);
+  --ui-danger: #b91c1c;
   --ui-track-off: color-mix(in srgb, var(--text) 18%, transparent);
 }
 @media (prefers-color-scheme: dark) {
@@ -38,6 +39,7 @@
     --ui-glass-shadow: 0 1px 1px rgba(0, 0, 0, 0.35), 0 8px 22px rgba(0, 0, 0, 0.35), 0 26px 56px rgba(0, 0, 0, 0.30);
     --ui-accent: #6d93ff;
     --ui-accent-text: #0b1020;
+    --ui-danger: var(--red);
     --ui-track-off: rgba(255, 255, 255, 0.18);
   }
 }
@@ -341,7 +343,7 @@ h4.ui-surface-title { font-size: 13.5px; }
 .ui-credits { display: grid; gap: 4px; padding-top: 10px; border-top: 1px solid var(--ui-glass-border); }
 .ui-credits p { margin: 0; }
 .ui-note { font-size: 12.5px; line-height: 1.45; color: var(--text-dim); margin: 6px 0 0; }
-.ui-alert { padding: 9px 12px; border-radius: var(--ui-radius-sm); font-size: 13px; background: var(--red-bg); color: var(--red); border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
+.ui-alert { padding: 9px 12px; border-radius: var(--ui-radius-sm); font-size: 13px; background: var(--red-bg); color: var(--ui-danger); border: 1px solid color-mix(in srgb, var(--red) 30%, transparent); }
 .ui-facts { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 6px 16px; margin: 0; font-size: 13px; }
 .ui-facts dt { color: var(--text-dim); }
 .ui-facts dd { margin: 0; color: var(--text); overflow-wrap: anywhere; }
@@ -1029,5 +1031,4 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .distill-sheet .hub-sheet-foot { flex-wrap: wrap; }
 /* Its headings and list lines are blocks already: the line break that chat text keeps after each one would double every gap here. */
 .distill-plan .msg-rich > div + br, .distill-plan .msg-rich > div[style*="font-weight:700"] + br + br, .distill-plan .msg-rich > br:has(+ div[style*="font-weight:700"]) { display: none; }
-.distill-plan button { min-height: 28px; }
 .distill-plan .msg-rich > div:first-child { margin-top: 0 !important; }

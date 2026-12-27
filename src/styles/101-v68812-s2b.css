@@ -133,7 +133,7 @@
 .sq-note { display: grid; gap: 5px; font-size: 12.5px; }
 
 /* Gate B: Test Bench › GitHub Actions (ActionsRunner.tsx). Two columns from 1,000 px of page (container `gha`). */
-.gha { container: gha / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-gap); min-width: 0; margin-top: 30px; --gha-live: var(--ui-amber); --gha-wait: #3b82f6; }
+.gha { container: gha / inline-size; display: grid; grid-template-columns: minmax(0, 1fr); gap: var(--ui-gap); min-width: 0; --gha-live: var(--ui-amber); --gha-wait: #3b82f6; }
 .gha p { margin: 0; }
 .gha-launch-row { display: grid; grid-template-columns: minmax(0, 1fr); align-items: end; gap: 12px; }
 @container gha (min-width: 760px) { .gha-launch-row { grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto; } }

@@ -207,8 +207,7 @@
 
 /* ── audit §7 — TEST BENCH REPORT SURFACE, FINISHED ────────────────────────
    ⚠️ The v6.6.6 rules `.bench { background: var(--bg) }` and
-   `.bench-head, .bench-summary, .bench-gate, .bench-card { background:
-   var(--bg-panel) }` painted a page-sized opaque slab over the hex backdrop —
+   `.bench-summary, .bench-gate, .bench-card { background: var(--bg-panel) }` painted a page-sized opaque slab over the hex backdrop —
    a white wall of copy in light mode. The structural-glass treatment below is
    the intended one: legible in both themes because every colour is a token,
    translucent enough that the backdrop still reads, and bounded so the report
@@ -218,7 +217,6 @@
   padding: 14px 18px 18px;
   overflow: hidden;            /* the report owns the scroll, not the page */
 }
-.bench-head,
 .bench-summary,
 .bench-gate,
 .bench-card {
@@ -229,13 +227,12 @@
   box-shadow: var(--shadow);
   color: var(--text);
 }
-.bench-head { padding: 10px 16px; }
 /* Use the page. The report is the tallest thing here and scrolls internally. */
 .bench-card { max-width: none; margin-inline: 0; }
 .bench-card--report { max-height: none; }
 @media (min-width: 1280px) { .bench-card { max-width: 1600px; margin-inline: auto; } }
 @media (prefers-reduced-transparency: reduce) {
-  .bench-head, .bench-summary, .bench-gate, .bench-card {
+  .bench-summary, .bench-gate, .bench-card {
     background: var(--bg-panel);
     backdrop-filter: none;
     -webkit-backdrop-filter: none;
@@ -273,52 +270,3 @@
 }
 /* The report is the only scrolling surface, and it takes the rest of the page. */
 .bench-card--report { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
-
-/* ── audit §2 — FLOATING GLASS ACTION CLUSTER ──────────────────────────────
-   The New run / Runs / Report controls lived in a page-width opaque strip.
-   They are now a compact sticky cluster in the upper right of the Test Bench
-   content frame: same structural-glass language as the report, legible over
-   the backdrop in both themes, and reachable while the report scrolls beneath
-   it. `.bench-head` keeps zero height so nothing reserves a band. */
-.bench-head {
-  position: sticky;
-  top: 0;
-  z-index: 3;
-  display: flex;
-  justify-content: flex-end;
-  align-items: flex-start;
-  flex: none;
-  height: 0;                   /* reserves no band; the cluster floats in it */
-  overflow: visible;
-  padding: 0;
-  margin: 0;
-  background: none;
-  border: none;
-  box-shadow: none;
-  backdrop-filter: none;
-  -webkit-backdrop-filter: none;
-  pointer-events: none;        /* only the cluster is interactive */
-}
-.bench-head > div:first-child { display: none; }
-.bench-views {
-  pointer-events: auto;
-  margin-left: auto;
-  display: inline-flex;
-  gap: 3px;
-  padding: 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--glass, var(--bg-panel)) 78%, transparent);
-  -webkit-backdrop-filter: blur(16px) saturate(1.2);
-  backdrop-filter: blur(16px) saturate(1.2);
-  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
-  box-shadow: var(--shadow);
-}
-.bench-view-btn { padding: 5px 13px; font-size: 12.5px; }
-.bench-view-btn:focus-visible { outline: 2px solid var(--focus, var(--accent)); outline-offset: 2px; }
-/* The cluster floats above the first panel, so that panel keeps clear of it. */
-.bench > *:not(.bench-head):first-of-type { margin-top: 0; }
-.bench-card, .bench-summary, .bench-gate { scroll-margin-top: 52px; }
-.bench-card:first-of-type { padding-top: 52px; }
-@media (prefers-reduced-transparency: reduce) {
-  .bench-views { background: var(--bg-panel); backdrop-filter: none; -webkit-backdrop-filter: none; }
-}
