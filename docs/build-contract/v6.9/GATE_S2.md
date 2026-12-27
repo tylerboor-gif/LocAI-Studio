@@ -2,7 +2,7 @@
 
 **NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from `90de1f8b` (session 1). Kickoff: [SESSION_2](SESSION_2.md). Plan: [PLAN](PLAN.md). `package.json` stays 6.8.8.14. **Zero Swift changed**: no `.swift` file and not `scripts/tai-native/build.mjs`; no Mac app is rebuilt. No provider was called; $0.
 
-**CI:** CI_LINE
+**CI:** the run of the session's one CI push is recorded here once it is green.
 
 ## Item by item
 

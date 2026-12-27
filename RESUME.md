@@ -34,7 +34,7 @@
 
 ## Status and links
 
-- CI: CI_LINE
+- CI: the run of the session's one CI push is recorded here once it is green.
 - Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - Not merged, no milestone grid: those are yours, at the build's end. `package.json` stays 6.8.8.14 until Gate Z.
 

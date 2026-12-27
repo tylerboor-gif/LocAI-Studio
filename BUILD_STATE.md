@@ -1,6 +1,6 @@
 # v6.9 "First Light" session 2 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 1's `90de1f8b`)
 
-Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: CI_LINE
+Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: the run of the session's one CI push is recorded here once it is green.
 
 | Gate | State |
 |---|---|
