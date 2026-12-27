@@ -361,9 +361,9 @@ distill('the_button_in_a_Roundtable_session_opens_the_same_window', ['roundtable
   assert.equal(x.s.title, 'Distill to Build Plan'); assert.match(x.s.sub, /Corner bakery — Autumn menu · 3 turns/); assert.equal(x.s.who, 'Grok 4.6', 'the first seat’s model'); assert.deepEqual(buttons(x.s), ['Write the plan']);
 });
 const DESK = ['question', 'writing', 'done', 'refused'].flatMap(s => ['1280x800 light', '1280x800 dark', '900x700 light', '900x700 dark'].map(at => `${s} ${at}`));
-/* What the shared blocks do on every page, not this window's own drawing: the light theme's white on the accent and its red words (ui-button, ui-alert: 3.7 to 4.4 to 1), and
-   MessageContent's two small buttons on a code block. Named one by one, so that anything else still fails. */
-const SHARED: Record<string, RegExp[]> = { faint: [/^button\.ui-button "(?:Write the plan|Stop|Open in Hub[^"]*|Try again)" (?:4\.[0-4]\d)$/, /^p\.ui-alert "[^"]*" 3\.[7-9]\d$/], small: [/^button\. "⎘ Copy" \d+x1[67]$/, /^button\. "↓ Download" \d+x1[67]$/] };
+/* What the shared blocks do on every page, not this window's own drawing: the light theme's white on the accent and its red words (ui-button, ui-alert: 3.7 to 4.4 to 1).
+   Named one by one, so that anything else still fails. */
+const SHARED: Record<string, RegExp[]> = { faint: [/^button\.ui-button "(?:Write the plan|Stop|Open in Hub[^"]*|Try again)" (?:4\.[0-4]\d)$/, /^p\.ui-alert "[^"]*" 3\.[7-9]\d$/] };
 for (const [field, name] of [['cut', 'nothing_is_cut_off'], ['overlaps', 'nothing_lies_on_something_else'], ['unnamed', 'every_control_has_a_name'], ['small', 'every_control_is_28_px'], ['faint', 'words_read_at_4_5_to_1']] as const) distill(name, [], 'styles/78-ui-blocks.css .distill-*; HubSheet', () => {
   assert.equal(d.failed, undefined); const bad = new Map<string, string[]>(), missing = DESK.filter(k => !d.looks?.[k]);
   assert.deepEqual(missing, [], JSON.stringify(Object.entries(d).filter(([k]) => k.startsWith('looks ')).map(([, v]: Any) => v.error).filter(Boolean)));

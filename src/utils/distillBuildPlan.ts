@@ -12,7 +12,6 @@ import type { ChatMessage } from '../types';
 import type { SpeakerRunArgs } from '../components/RoundtableWorkspace';
 import type { UsageReceipt } from './requestTrace';
 import type { TaiSessionV1, TaiTurnV1 } from './tai/sessionProtocol';
-import type { ComposerModel } from './tai/link/composerContract';
 import { SPEAKER_META, type RoundtableMessage, type Speaker } from './roundtable';
 import { freezeBuildPlanText, stageBuildPlan } from './bench/buildPlanIntake';
 import { PLAN_CLAIM_SCHEMA } from './bench/planClaims';
@@ -181,9 +180,12 @@ export function finishPlan(raw: string, turns: readonly DistillTurn[], o: { titl
 
 /* ── who can write it ── */
 export interface DistillModel { id: string; label: string; /** on this Mac: free, and it works with Zero-egress on */ local: boolean; provider?: string; model?: string; speaker?: Speaker; /** tokens it can read */ context: number; output: number; price: { input: number; output: number } | null }
+/** What is read of a model of the composer's record (tai/link/composerContract.ts). It is said here and not imported: the Roundtable opens this window, and nothing of the Hub's or the
+    Roundtable's may lead to TIA's own Mac tools (tests/live-session/v686-shortcuts-boundary.ts). */
+export interface DistillOffer { provider: string; model: string; label: string; context?: number; output: { max?: number }; price: { input: number; output: number } | null }
 /** What the app gives (App.tsx): which models have a key, the one sender behind them, his switches for a paid brain, and the books. */
 export interface DistillHost {
-  paid: () => ReadonlyArray<{ model: ComposerModel; speaker: Speaker }>; local: () => { key: string; name: string; context: number; output: number } | null;
+  paid: () => ReadonlyArray<{ model: DistillOffer; speaker: Speaker }>; local: () => { key: string; name: string; context: number; output: number } | null;
   speak: (a: SpeakerRunArgs) => Promise<void>; askLocal: (key: string) => (system: string, user: string, o: { maxTokens: number; signal: AbortSignal; onText?: (piece: string) => void; onFinish?: (reason: string) => void }) => Promise<string>;
   permitted: () => SourceCloudPermissions; booked: (provider: string, model: string, usd: number, o: { taskId: string; receipt?: UsageReceipt }) => void;
 }

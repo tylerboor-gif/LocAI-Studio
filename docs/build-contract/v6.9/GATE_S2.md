@@ -60,8 +60,10 @@
 | "One T1 GPU" counted as turn 1 | Only `[T1]` does; `[T1-T3]` is three turns |
 | A setting that was out of sight lost the keyboard's place when it slid into view | The place stays |
 | Escape did not close the plan's window; a menu that opens over the page could not be used from the keyboard, anywhere in LocAI | Both do |
+| CI: the Roundtable's page now led, through the plan's window, to TIA's own Mac tools in the import graph, which no Hub or Roundtable file may | The window names the few facts it reads of a model itself and imports none of TIA's |
+| CI: "Copy" and "Download" in the plan are 18 px tall in the Mac's font, where the test excused 16 and 17 | They are 28 px there, and nothing is excused |
 
-Known and left: in the light theme the shared primary and danger buttons read at 4.1 to 4.4 to 1 and the red notice at about 3.7, below the 4.5 that LocAI's own checks ask for on the phone; and "Copy" and "Download" on a code block are 16 px tall. Both are older than this session and stand on every page, so they belong to session 3's sweep.
+Known and left: in the light theme the shared primary and danger buttons read at 4.1 to 4.4 to 1 and the red notice at about 3.7, below the 4.5 that LocAI's own checks ask for on the phone; and "Copy" and "Download" on a code block are 16 to 18 px tall everywhere but in the plan's window. Both are older than this session and stand on every page, so they belong to session 3's sweep.
 
 ## Two older faults found on the way, both mended
 
