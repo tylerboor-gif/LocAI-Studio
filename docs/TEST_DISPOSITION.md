@@ -2123,3 +2123,12 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v6822-roundtable-continuity.tsx`, `tests/storage-integrity/repository-intelligence.ts`, `tests/surface-parity/conversation-presentation-parity.tsx` | Rewrite (static checks moved), rule 19 | The same checks, now read in `src/utils/roundtableRunner.ts`, where the Roundtable's loop went. |
 | `scripts/quick-lane.mjs` `SERIAL_TESTS` | Extended (one file) | `v69-s2-pocket-and-distill-ui.tsx` runs alone: it drives several Chromium pages at once. |
 | `tests/mounted-ui/app-root.tsx`, `tests/mounted-ui/workspace-recovery.tsx`, `tests/provider-wire/v68813-s2-broken-replies.tsx` | Rewrite (waits), rule 19 | They read the stored tables behind the store's back, and now wait for `flushRoundtables`. |
+
+## v6.9 session 3
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `tests/mounted-ui/v69-s3-header-and-contrast.tsx` (with `tests/support/header-contrast/`) | Keep (new) | Test Bench's four views are the page header's tabs, none in its body and none published while it is off screen. In headless Chrome, light and dark: primary and danger buttons and the red notice read at 4.5 to 1 or better on the page and on a card; a code block's buttons are 28 px with 12 px words and a keyboard ring; the tabs cover nothing and are not cut from 820 to 3,440 px; every page's chosen header tab looks the same and not like a chosen filter. |
+| `tests/mounted-ui/v68813-s5-dock-header.tsx` | Rewrite (one proof), rule 19 | `test_benchs_head_has_no_height_and_only_its_tabs_count` is now `v69.s3.dock.test_benchs_views_in_the_page_header_are_hard_and_the_rows_blank_is_free`; `HEAD_STRIP` no longer names `.bench-head`, which is gone. |
+| `tests/ui-honesty/test-bench-lifecycle.tsx` | Rewrite (mount and one check), rule 19 | The views are read from the header's slot; they are still outside the scroller. |
+| `tests/mounted-ui/v68812-s2b-actions-layout.tsx` (with `tests/support/actions-layout/entry.tsx`) | Extended, rule 19 | The real page header stands over Test Bench; its tabs lie on neither Workflow nor Branch, and the first panel starts within 24 px under the header. |

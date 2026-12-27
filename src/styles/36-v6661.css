@@ -214,7 +214,7 @@
    scrolls inside itself instead of stretching the shell. */
 .bench {
   background: transparent;
-  padding: 14px 18px 18px;
+  padding: 0 18px 18px;         /* the page header above it already leaves the gap (v6.9 s3) */
   overflow: hidden;            /* the report owns the scroll, not the page */
 }
 .bench-summary,

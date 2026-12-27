@@ -10,6 +10,7 @@ import { join } from 'node:path';
 import { act } from 'react';
 import TestRenderer from 'react-test-renderer';
 import { TestBench, type LiveBenchRun } from '../../src/pages/TestBench';
+import { BannerSlot } from '../../src/components/TipsSlot';
 import { mergeBenchRuns, parseBenchProgress } from '../../src/utils/bench/runHistory';
 import { runLanes } from '../../src/utils/bench/lanes';
 import { manifestFromRun } from '../../src/utils/bench/report';
@@ -20,6 +21,8 @@ import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 type R = TestRenderer.ReactTestRenderer; type N = TestRenderer.ReactTestInstance;
 const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
 const by = (r: R, a: string, v?: string) => r.root.findAll(n => typeof n.type === 'string' && !!n.props && n.props[a] !== undefined && (v === undefined || n.props[a] === v));
+/* v6.9 s3: the four views are published into the page header's row, so the slot that renders them stands beside the page. */
+const Bench = (p: Parameters<typeof TestBench>[0]) => <><BannerSlot /><TestBench {...p} /></>;
 const stage = async () => ({ path: 'staged/c.zip', name: 'LocAI-candidate.zip', bytes: 2_097_152, sha256: 'f'.repeat(64) });
 /* A REAL manifest (zero lanes, $0) so the Report renders exactly what it renders for owner runs. */
 const RUN = manifestFromRun(runLanes({ baselineVersion: 'b', candidateVersion: 'c', profile: 'targeted' }, [], { cwd: mkdtempSync(join(tmpdir(), 'locai-real-')) }), { version: '6.6.6.9', inputs: [] }) as unknown as Record<string, unknown>;
@@ -27,11 +30,12 @@ const RUN_ID = String(RUN.runId);
 
 await provesAsync({ claim: 'bench.owner_ux', id: 'v6669.g.scroll_owner_and_ack', evidence: 'production-mount', sourceRef: 'pages/TestBench (.bench-scroll per view; candidate acknowledgement)' }, async () => {
   let r!: R;
-  await act(async () => { r = TestRenderer.create(<TestBench runs={[]} onRun={() => {}} onStage={stage} />); });
+  await act(async () => { r = TestRenderer.create(<Bench runs={[]} onRun={() => {}} onStage={stage} />); });
   const owner = by(r, 'data-scroll-owner')[0];
   assert.equal(owner.props['data-scroll-owner'], 'new', 'New run has its own scroll owner');
   assert.ok(owner.findAll(n => n.props && n.props['data-bench-purpose'] !== undefined).length === 1 && owner.findAll(n => n.props && n.props['data-run-bench'] !== undefined).length === 1, 'the whole New run form (incl. Run) lives inside the scroll owner');
-  assert.equal(owner.findAll(n => n.props && n.props['data-bench-actions'] !== undefined).length, 0, 'the view controls stay OUTSIDE the scroller (always reachable)');
+  assert.equal(by(r, 'data-bench-view').length, 4, 'the four view controls are there');
+  assert.equal(owner.findAll(n => n.props && n.props['data-bench-view'] !== undefined).length, 0, 'the view controls stay OUTSIDE the scroller (always reachable)');
   const ack = () => by(r, 'data-candidate-selected')[0];
   assert.equal(ack().props['data-candidate-selected'], 'current-tree');
   assert.equal(textOf(ack()), '✓ Current LocAI tree selected · identity calculated immediately before run', 'the default selection is AFFIRMED');
@@ -50,7 +54,7 @@ await provesAsync({ claim: 'bench.owner_ux', id: 'v6669.g.scroll_owner_and_ack',
 await provesAsync({ claim: 'bench.owner_ux', id: 'v6669.g.run_status_persistent', evidence: 'production-mount', sourceRef: 'pages/TestBench bench-status (above every view) ← parseBenchProgress' }, async () => {
   const running: LiveBenchRun = { token: 'tok1', state: 'running', startedAt: Date.now() - 4000, profile: 'full-release', lanes: ['core'], candidate: '.', output: '  [2/19] suite:pricing … PASS\n  [3/19] suite:ui-honesty … ' };
   let r!: R;
-  await act(async () => { r = TestRenderer.create(<TestBench runs={[]} onRun={() => {}} live={running} />); });
+  await act(async () => { r = TestRenderer.create(<Bench runs={[]} onRun={() => {}} live={running} />); });
   for (const tab of ['New run', 'Runs', 'Report']) {
     await act(async () => { r.root.findAll(n => n.type === 'button' && n.props.role === 'tab' && textOf(n).startsWith(tab))[0].props.onClick(); });
     const st = by(r, 'data-bench-status')[0];
@@ -58,7 +62,7 @@ await provesAsync({ claim: 'bench.owner_ux', id: 'v6669.g.run_status_persistent'
     assert.equal(textOf(by(r, 'data-bench-progress')[0]), '3/19 cases · suite:ui-honesty');
   }
   const done: LiveBenchRun = { ...running, state: 'done', runId: RUN_ID, finishedAt: Date.now(), exitCode: 0 };
-  await act(async () => { r.update(<TestBench runs={[RUN as never]} onRun={() => {}} live={done} onDismissLive={() => {}} />); });
+  await act(async () => { r.update(<Bench runs={[RUN as never]} onRun={() => {}} live={done} onDismissLive={() => {}} />); });
   assert.equal(by(r, 'data-bench-status')[0].props['data-bench-status'], 'done');
   assert.match(textOf(by(r, 'data-bench-status')[0]), /^Complete/, 'completion is obvious, at the top');
   assert.equal(textOf(by(r, 'data-bench-outcome')[0]), 'exit 0');

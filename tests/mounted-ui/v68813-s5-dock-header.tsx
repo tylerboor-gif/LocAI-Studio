@@ -7,7 +7,7 @@ import { strict as assert } from 'node:assert';
 import { mock } from 'node:test';
 import React, { act, useRef } from 'react';
 import { createRoot } from 'react-dom/client';
-import { gatherDockObstacles, shownIn, useTaiDock, __resetTaiDockForTests, TAI_RING_SCALE, type TaiDockMover } from '../../src/components/tai/useTaiDock';
+import { gatherDockObstacles, shownIn, useTaiDock, HEAD_STRIP, __resetTaiDockForTests, TAI_RING_SCALE, type TaiDockMover } from '../../src/components/tai/useTaiDock';
 import { __resetHorizonForTests } from '../../src/components/tai/horizon/horizonBus';
 import { StudioPageHeader } from '../../src/components/StudioRail';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -206,18 +206,33 @@ await provesAsync({ ...C, id: 'v68813.s5.dock.a_tool_line_is_free_beside_its_wor
   });
 });
 
-await provesAsync({ ...C, id: 'v68813.s5.dock.test_benchs_head_has_no_height_and_only_its_tabs_count', sourceRef: 'useTaiDock HEAD_STRIP .bench-head' }, async () => {
-  const tabs = rect(1000, 150, 1420, 190);
+/* v6.9 s3 (A1): Test Bench's four views stand in the page header's own row beside the title; its own zero-height `.bench-head` is gone. */
+await provesAsync({ ...C, id: 'v69.s3.dock.test_benchs_views_in_the_page_header_are_hard_and_the_rows_blank_is_free', sourceRef: 'useTaiDock HEAD_STRIP .studio-pagehead over the header\'s .page-header-nav[data-page-header-nav="test-bench"]' }, async () => {
+  assert.ok(!HEAD_STRIP.includes('.bench-head'), `the retired head is named nowhere: ${HEAD_STRIP}`);
+  const title = rect(20, 150, 180, 190);
+  const views = ['New run', 'Runs', 'Report', 'GitHub Actions'].map((name, i) => [name, rect(220 + i * 100, 156, 310 + i * 100, 184)] as [string, R]);
+  const strip = rect(216, 150, 624, 190);
+  /* the tab list is measured as the one box it shows (shownIn), its buttons inside it */
+  const shown: Array<[string, R]> = [['title', title], ['tabs', strip]];
   const bench = (c: HTMLElement) => {
-    const header = mk(c, 'header', 'bench-head', rect(0, 150, W, 150)); mk(header, 'div', '', NOTHING);
-    const nav = mk(header, 'nav', 'bench-views', tabs); nav.setAttribute('role', 'tablist'); mk(nav, 'button', '', tabs, 'New');
+    const head = mk(c, 'div', 'studio-pagehead', HEAD), row = mk(head, 'div', 'studio-pagehead-row', rect(0, 150, W, 190));
+    line(row, 'h1', 'studio-pagetitle', title, 'Test Bench');
+    const banner = mk(row, 'div', 'studio-banner', rect(200, 150, W, 190));
+    const nav = mk(banner, 'nav', 'page-header-nav', strip); nav.setAttribute('role', 'tablist'); nav.setAttribute('data-page-header-nav', 'test-bench');
+    for (const [name, at] of views) mk(nav, 'button', '', at, name).setAttribute('role', 'tab');
   };
   const content = document.createElement('div'); document.body.append(content);
-  try { bench(content); const o = gathered(content); assert.ok(o.hard.length > 0 && o.hard.every(r => r.left === tabs.left && r.right === tabs.right && r.top === tabs.top), `only its tabs: ${JSON.stringify(o.hard)}`); }
-  finally { content.remove(); }
+  try {
+    bench(content); const o = gathered(content);
+    const byPlace = (a: R, b: R) => a.top - b.top || a.left - b.left;
+    const got = [...new Map(o.hard.map(r => [JSON.stringify(r), r])).values()].sort(byPlace);
+    assert.deepEqual(got, shown.map(([, r]) => r).sort(byPlace), `only the title and the strip of four views are hard: ${JSON.stringify(got)}`);
+  } finally { content.remove(); }
   await mounted(c => { bench(c); textBelow(c); }, async p => {
-    assert.equal(p.dock.dataset.taiDockPlacement, 'clear'); offAll(p.spot(), [['tabs', tabs]]);
-    assert.equal(mover.current!.canPlace(200, 170), true, 'its blank left is free'); assert.equal(mover.current!.canPlace(1200, 170), false, 'its tabs are not');
+    assert.equal(p.dock.dataset.taiDockPlacement, 'clear', JSON.stringify(p.spot()));
+    offAll(p.spot(), shown);
+    assert.equal(mover.current!.canPlace(1200, 170), true, 'the row\'s blank right side is free');
+    for (const [name, r] of [['title', title], ...views] as Array<[string, R]>) assert.equal(mover.current!.canPlace((r.left + r.right) / 2, (r.top + r.bottom) / 2), false, `not on ${name}`);
   });
 });
 
