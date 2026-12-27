@@ -13,6 +13,10 @@
 // v6.9 S2 (Gate A): what Generate would do now stands in the composer itself (`Text → Image`, `Image → Video` …) and is a button: it lists all five, and one tap goes there. Beside it,
 // "Add image" wherever the model takes one. The question who can be asked of pictures or of video alone, or with a picture of his in hand. A Redo brings back what a thing was made
 // from, and leaves both ways open: its settings, or the picture itself as the start of the next one.
+//
+// The composer does not climb [Ty, 27 December]: however many settings a model has, they stand in one row (`line`). What does not fit in full words is said in fewer; what does not
+// fit then slides sideways under his thumb, and the ones out of sight wait as droplets on the composer's shoulder. What can be done with a picture hangs from the picture, and the
+// pictures he brought stand in the line that says what it would make.
 import type { PocketLink, PocketView } from './link';
 import type { TiaBody } from './tiaBody';
 import type { Work } from './state';
@@ -45,7 +49,7 @@ export function landRedo(r: Redone): void {
   for (const s of memory.generate.sources) letGo(s.ready); const s = memory.generate = { ...freshState(), text: r.prompt, sources: (r.sources ?? []).map(x => ({ key: `s${++sourceKey}`, ...(x.gallerySource ? { gallerySource: x.gallerySource } : { gallery: x.gallery }), url: x.thumb ?? '', ratio: x.ratio ?? 1 })) };
   if (r.provider && r.model) Object.assign(s, { phase: 'seat', seat: { provider: r.provider, model: r.model }, model: { [r.provider]: r.model }, values: { [`${r.provider}:${r.model}`]: r.values ?? {} }, given: r.picture ? [r.picture] : null, tweak: true }); else Object.assign(s, { note: r.note ?? null, only: r.video ? 'video' : null, takes: s.sources.length > 0 });
 }
-export interface Bud { id: string; words?: Array<Node | string>; st: string; label?: string; on?: boolean; lit?: number; tint?: RGB | null; small?: boolean; dim?: boolean }
+export interface Bud { id: string; words?: Array<Node | string>; st: string; label?: string; on?: boolean; lit?: number; tint?: RGB | null; small?: boolean; dim?: boolean; /** the same in fewer words, for a row that is too long */ brief?: Array<Node | string> }
 export interface ComposerDeps {
   world: World; host: HTMLElement; link: PocketLink; view: () => PocketView; body: () => TiaBody | null; say: (line: string) => void; calm: () => boolean; day: () => boolean;
   hardStop: () => number | null | undefined; setHardStop: (usd: number | null) => void; /** to the Gallery, with this picture open */ gallery: (id: string) => void; /** the line under the world's name */ caption: (line: string) => void; /** LocAI is not awake on the Mac: its own banner says so */ asleep: (line: string) => void; share?: (f: File) => Promise<void>;
@@ -89,20 +93,20 @@ export function createComposer(d: ComposerDeps) {
     return rides('body', 'cz', () => {
       const t = h('textarea', { rows: 1, 'aria-label': W === 'generate' ? 'What to make' : 'Your message', enterKeyHint: 'send', maxLength: 4000, on: { input: () => { S().text = t.value; S().why = null; layout(); }, keydown: e => { const k = e as KeyboardEvent; if (k.key === 'Enter' && !k.shiftKey && !k.isComposing) { k.preventDefault(); void send(); } } } });
       const n = h('input', { class: 'neg', 'aria-label': 'Negative prompt', on: { input: () => { values().negative = n.value; } } });
-      return put('div', 'cz', ...(W === 'generate' ? [h('div', { class: 'how' }, h('button', { class: 'mode', 'data-st': 'mode' }, h('b', {}), icon('down')), h('button', { class: 'addp', 'data-st': 'plus' }, icon('photo'), h('span', {})))] : []), h('div', { class: 'atts' }), t, n, h('div', { class: 'crow' }, h('button', { class: 'seat', 'data-st': 'seat' }, h('i', {}), h('b', {}), icon('down')), h('button', { class: 'cost', 'data-st': 'cost' }), h('button', { class: 'rb send', 'data-st': 'send', 'aria-label': 'Send' }, icon('up'))));
+      return put('div', 'cz', ...(W === 'generate' ? [h('div', { class: 'how' }, h('button', { class: 'mode', 'data-st': 'mode' }, h('b', {}), icon('down')), h('div', { class: 'atts' }), h('button', { class: 'addp', 'data-st': 'plus' }, icon('add'), h('span', {})))] : []), t, n, h('div', { class: 'crow' }, h('button', { class: 'seat', 'data-st': 'seat' }, h('i', {}), h('b', {}), icon('down')), h('button', { class: 'cost', 'data-st': 'cost' }), h('button', { class: 'rb send', 'data-st': 'send', 'aria-label': 'Send' }, icon('up'))));
     });
   }
   function holder(): string { if (T()) return 'Put a question to the room…'; if (W === 'interact') return 'Send a message…'; const n = S().sources.length; return video() ? (n ? 'Describe the motion…' : 'Describe the scene and motion…') : n ? 'Describe the edit…' : 'Describe an image…'; }
   function dress(e: HTMLElement): number {
     const s = S(), t = e.querySelector('textarea')!, n = e.querySelector<HTMLInputElement>('.neg')!, label = T() ? `${T()!.seats.length} seats` : M()?.label ?? Q()?.label ?? '', c = estimate(), send = e.querySelector<HTMLButtonElement>('.send')!, cost = e.querySelector<HTMLButtonElement>('.cost')!, seat = e.querySelector<HTMLButtonElement>('.seat')!;
-    const how = e.querySelector<HTMLElement>('.how'); if (how) { const m = how.querySelector<HTMLElement>('.mode')!, a = how.querySelector<HTMLElement>('.addp')!, name = MODE_NAME[makeMode(kinds(), s.sources.length)], n = s.sources.length, max = M()?.sources?.max ?? 0; m.querySelector('b')!.textContent = name; m.setAttribute('aria-label', `${name}. Change what it does`); a.hidden = n >= max; a.querySelector('span')!.textContent = n ? 'Add another' : 'Add image'; a.setAttribute('aria-label', n ? 'Add another picture' : 'Add a picture of yours'); }
+    const how = e.querySelector<HTMLElement>('.how'); if (how) { const m = how.querySelector<HTMLElement>('.mode')!, a = how.querySelector<HTMLElement>('.addp')!, name = MODE_NAME[makeMode(kinds(), s.sources.length)], n = s.sources.length, max = M()?.sources?.max ?? 0; m.querySelector('b')!.textContent = name; m.setAttribute('aria-label', `${name}. Change what it does`); a.hidden = n >= max; a.classList.toggle('round', n > 0); a.querySelector('span')!.textContent = n ? '' : 'Add image'; a.setAttribute('aria-label', n ? 'Add another picture' : 'Add a picture of yours'); }
     e.style.setProperty('--pv', css(accent())); seat.querySelector('b')!.textContent = label; seat.setAttribute('aria-label', T() ? `${label}. Who is at the table` : `${label}. Change the model or who makes it`);
     if (t.value !== s.text) t.value = s.text; t.placeholder = holder(); t.maxLength = M()?.promptMax ?? 4000;
     const words = T() ? rim.costWords() : c === null ? (W === 'interact' ? 'no price listed' : 'cost after') : about(c), over = !withinLimits(c, { hardStopUsd: hardStop(), unknownOk: s.unknownOk, day: d.view().spend }).ok; cost.textContent = words; cost.classList.toggle('over', over); cost.setAttribute('aria-label', T() ? `${words}. Every seat, before you send` : `${words}. Your limits`);
-    const atts = e.querySelector('.atts')!, want = s.sources.map(x => x.key).join(' '); if ((atts as HTMLElement).dataset.k !== want) { (atts as HTMLElement).dataset.k = want; atts.replaceChildren(...s.sources.map((x, i) => h('button', { class: 'att', 'data-st': `un:${i}`, 'aria-label': `Remove picture ${i + 1}` }, x.url ? h('img', { src: x.url, alt: '' }) : icon('photo'), h('i', {}, icon('x'))))); }
-    (atts as HTMLElement).hidden = !s.sources.length; const neg = s.negative && controls().find(x => x.id === 'negative'); n.hidden = !neg; if (neg) { n.placeholder = neg.hold ?? 'What should not appear'; if (n.value !== String(values().negative ?? '')) n.value = String(values().negative ?? ''); }
+    const atts = e.querySelector<HTMLElement>('.atts'), want = s.sources.map(x => x.key).join(' '); if (atts && atts.dataset.k !== want) { atts.dataset.k = want; atts.replaceChildren(...s.sources.map((x, i) => h('button', { class: 'att', 'data-st': `un:${i}`, 'aria-label': `Remove picture ${i + 1}` }, x.url ? h('img', { src: x.url, alt: '' }) : icon('photo'), h('i', {}, icon('x'))))); }
+    const neg = s.negative && controls().find(x => x.id === 'negative'); n.hidden = !neg; if (neg) { n.placeholder = neg.hold ?? 'What should not appear'; if (n.value !== String(values().negative ?? '')) n.value = String(values().negative ?? ''); }
     t.style.height = '0px'; const th = Math.min(112, Math.max(26, t.scrollHeight)); t.style.height = `${th}px`; e.classList.toggle('busy', busy()); send.disabled = busy() || !s.text.trim() || d.view().line.state !== 'ready';
-    return 14 + (how ? 48 : 0) + (s.sources.length ? 66 : 0) + th + (neg ? 40 : 0) + 8 + 44 + 9;
+    return 14 + (how ? 48 : 0) + th + (neg ? 40 : 0) + 8 + 44 + 9;
   }
 
   /* ── the one place anything gets a position ── */
@@ -115,19 +119,25 @@ export function createComposer(d: ComposerDeps) {
         for (const id of goo.ids()) if (/^l:/.test(id)) goo.drop(id, { x: Math.min(cx + bw / 2 - 40, Math.max(cx - bw / 2 + 40, goo.get(id)!.x)), y: top + 22 });
         const p = panel(bw - 4, top - bar); if (p) { goo.set('panel', { x: cx, y: top - p.h / 2 + 9, w: bw - 4, h: p.h, r: 28, el: p.el, from: openFrom ? { ...openFrom, w: 6, h: 6 } : 'body', a: .15, tint, stiff: 210, damp: 18, xb: 34 }); top -= p.h - 9; } else s.open = null;
       }
-      if (!s.open) { if (goo.has('panel')) goo.drop('panel', openFrom ? { x: openFrom.x, y: top + 10 } : 'body'); openFrom = null; top = row(buds(), top, bw, cx, tint, o, /^l:/); }
+      if (!s.open) { if (goo.has('panel')) goo.drop('panel', openFrom ? { x: openFrom.x, y: top + 10 } : 'body'); openFrom = null; top = line(buds(), top, bw, cx, tint, o); }
     }
     stage(bar, top - 14, w, o);
   }
   const lobe = (c: Ctl): Array<Node | string> => [h('span', { text: c.label }), ...(valueWords(c, fitted()) ? [h('b', { text: valueWords(c, fitted()) })] : [])];
+  /** The same in fewer words, where the value says by itself what it is of. The name stays for who hears the page. */
+  function brief(c: Ctl): Array<Node | string> {
+    const x = fitted()[c.id] ?? c.start, v = valueWords(c, fitted()), name = h('span', { class: 'sr', text: c.label }), of = c.options.map(o => String(o.value));
+    if (c.kind === 'shape') { const g = shapeOf(x); g.classList.add('tiny'); return [g, name, h('b', { text: v })]; } if (c.id === 'count') return [name, h('b', { text: `${v} ${Number(x) === 1 ? 'image' : 'images'}` })];
+    if (c.id === 'effort') return [h('span', { text: 'Effort' }), h('b', { text: v })];
+    if (c.kind === 'switch') return [h('span', { text: c.label }), h('b', { class: 'sr', text: v }), ...(x ? [icon('check', 'sm')] : [])];
+    return c.unit || (c.id === 'resolution' && of.every(o => /\d/.test(o))) ? [name, h('b', { text: v })] : lobe(c);
+  }
   function buds(): Bud[] {
     const s = S(), w = work(); if (busy()) return [{ id: 'l:busy', words: [h('i', { class: 'spin' }), h('span', { text: s.sending ?? w?.line ?? 'Thinking' }), h('b', { text: 'Stop' })], st: 'stop', lit: .7, label: 'Stop' }];
     if (T()) return rim.buds();
-    /* What stands on the stage can be the start of the next one: from what was made just now and from a Redo alike. A clip cannot: a maker takes a still. */
-    const start: Bud[] = done() && !pics()[0]!.seconds ? [{ id: 'l:move', words: [h('b', { text: 'Make it move' })], st: 'move', lit: .5 }, { id: 'l:edit', words: [h('b', { text: 'Change it' })], st: 'edit', lit: s.tweak ? .5 : 0 }] : [];
-    if (done() && !s.tweak) { const n = pics().length; return [...(n > 1 && s.sel >= 0 ? [{ id: 'l:all', words: [h('span', { text: `All ${n}` })], st: 'all' }] : []), ...start, { id: 'l:keep', words: [h('b', { text: s.keep === 'kept' ? 'Kept' : s.keep === 'getting' ? 'Getting it…' : s.keep === 'ready' ? 'Save it now' : 'Keep' })], st: 'keep', label: s.keep === 'kept' ? 'Kept on this iPhone' : 'Keep it on this iPhone' }, { id: 'l:open', words: [h('b', { text: 'Gallery' })], st: 'open' }, { id: 'l:again', words: [h('b', { text: 'Again' })], st: 'again' }]; }
-    const v = fitted(), list: Bud[] = [...start, ...controls().map((c): Bud => ({ id: `l:${c.id}`, words: lobe(c), st: `ctl:${c.id}`, on: c.kind === 'switch' && v[c.id] === true, lit: c.kind === 'switch' ? (v[c.id] ? .8 : 0) : c.kind === 'many' ? ((v[c.id] as string[]).length ? .8 : 0) : 0 }))];
-    if (W === 'interact') list.push({ id: 'l:add', words: [icon('add'), h('b', { text: 'Someone' })], st: 'ring', label: 'Add someone and make it a Roundtable' });
+    if (done() && !s.tweak) { const n = pics().length; return [...(n > 1 && s.sel >= 0 ? [{ id: 'l:all', words: [h('span', { text: `All ${n}` })], st: 'all' }] : []), { id: 'l:keep', words: [h('b', { text: s.keep === 'kept' ? 'Kept' : s.keep === 'getting' ? 'Getting it…' : s.keep === 'ready' ? 'Save it now' : 'Keep' })], st: 'keep', label: s.keep === 'kept' ? 'Kept on this iPhone' : 'Keep it on this iPhone' }, { id: 'l:open', words: [h('b', { text: 'Gallery' })], st: 'open' }, { id: 'l:again', words: [h('b', { text: 'Again' })], st: 'again' }]; }
+    const v = fitted(), list: Bud[] = [...controls().map((c): Bud => ({ id: `l:${c.id}`, words: lobe(c), brief: brief(c), st: `ctl:${c.id}`, on: c.kind === 'switch' && v[c.id] === true, lit: c.kind === 'switch' ? (v[c.id] ? .8 : 0) : c.kind === 'many' ? ((v[c.id] as string[]).length ? .8 : 0) : 0 }))];
+    if (W === 'interact') list.unshift({ id: 'l:add', words: [icon('add'), h('b', { text: 'Someone' })], brief: [icon('add')], st: 'ring', /* first, so that it is never out of sight */ label: 'Add someone and make it a Roundtable' });
     return list;
   }
   /** Puts a row of buds on whatever is below. */
@@ -142,6 +152,33 @@ export function createComposer(d: ComposerDeps) {
       goo.set(x.id, { x: at, y, w: x.w, h: lh, r: 21, el, from: born ? { x: at * .8 + cx * .2, y: top + 26, w: 6, h: 6 } : null, after: born ? (o.delay ?? 0) + k * .055 : 0, a: x.lit ?? 0, tint: x.tint ?? tint, stiff: 210, damp: 14.5, xb: 18 }); if (born) { const q = k++; drip(.25 + q * .11, ((o.delay ?? 0) + q * .055) * 1000 + 40); } x0 += x.w + gap;
     } }); return top - 34 - (rows.length - 1) * (lh - 6);
   }
+  /** How far the row of settings stands slid, whose row it is, and where it may rest. */
+  const slip = { x: 0, of: '', rests: [0] as number[], ids: [] as string[], left: [] as number[], max: 0 }, SHOULDER = 30;
+  const rest = (x: number) => slip.rests.reduce((a, b) => (Math.abs(b - x) < Math.abs(a - x) ? b : a), 0);
+  /** Brings one of them into view, by the shortest way. */
+  function reveal(id: string) { const i = slip.ids.indexOf(id); if (i < 0) return; slip.x = Math.min(slip.max, Math.max(0, slip.left[i]! - SHOULDER)); slip.x = rest(slip.x); drip(.35); layout(); }
+  /** One row of buds on the composer, however many: in full words, else in fewer, else sliding. */
+  function line(set: Bud[], top: number, bw: number, cx: number, tint: RGB, o: { delay?: number }): number {
+    const here = new Set(set.map(x => x.id)); for (const id of goo.ids()) if (/^l:/.test(id) && !here.has(id)) goo.drop(id, { x: Math.min(cx + bw / 2 - 40, Math.max(cx - bw / 2 + 40, goo.get(id)!.x)), y: top + 24 }); if (!set.length) return top;
+    const lh = 42, gap = 3, room = bw - 22, least = (x: Bud, words?: Array<Node | string>, tight = false) => Math.max(tight ? 40 : 48, wide(words ?? x.words ?? [], false) - (tight ? 6 : 0)), sum = (l: number[]) => l.reduce((n, w) => n + w + gap, -gap);
+    let said = set.map(x => x.words ?? []), ws = set.map(x => least(x)), tight = false; if (sum(ws) > room && set.some(x => x.brief)) { tight = true; said = set.map(x => x.brief ?? x.words ?? []); ws = set.map((x, i) => least(x, said[i], true)); }
+    const total = sum(ws), slides = total > room + .5, L = cx - (slides ? room : total) / 2, whose = `${rim.key()}|${S().seat?.model ?? ''}|${S().phase}`; if (slip.of !== whose) { slip.of = whose; slip.x = 0; }
+    slip.ids = set.map(x => x.id); slip.left = []; let at = 0; for (const w of ws) { slip.left.push(at); at += w + gap; } slip.max = slides ? total - room : 0; slip.rests = slides ? [0, ...slip.left.map(x => x - SHOULDER).filter(x => x > 0 && x < slip.max), slip.max] : [0]; if (!hand?.moved) slip.x = rest(Math.min(slip.max, slip.x));
+    const from = L + (slip.x > .5 ? SHOULDER : 0), to = L + room - (slip.x < slip.max - .5 ? SHOULDER : 0), y = top - lh / 2 + 8, out = set.map((_, i) => { if (!slides) return 0; const l = L + slip.left[i]! - slip.x, spare = ws[i]! * .22; return l < from - spare ? -1 : l + ws[i]! > to + spare ? 1 : 0; });
+    const lefts = out.filter(v => v < 0).length, firstRight = out.indexOf(1); let k = 0;
+    set.forEach((x, i) => {
+      const born = !goo.has(x.id), el = rides(x.id, 'lobe', () => put('button', 'lobe')), side = out[i]!, nth = side < 0 ? lefts - 1 - i : side > 0 ? i - firstRight : 0, d = Math.max(6, 18 - nth * 6); el.replaceChildren(...said[i]!); el.dataset.st = x.st; el.className = `g lobe${x.on ? ' on' : ''}${x.dim ? ' dim' : ''}${tight ? ' tight' : ''}${side ? ' tuck' : ''}`; el.toggleAttribute('data-pager', slides);
+      if (x.label) el.setAttribute('aria-label', x.label); else el.removeAttribute('aria-label'); if (x.on !== undefined) el.setAttribute('aria-pressed', String(x.on)); else el.removeAttribute('aria-pressed');
+      const mid = side ? (side < 0 ? L + SHOULDER - 13 - nth * 8 : L + room - SHOULDER + 13 + nth * 8) : L + slip.left[i]! - slip.x + ws[i]! / 2, drawn = hand?.moved ? { stiff: 620, damp: 36 } : { stiff: 210, damp: 14.5 };
+      goo.set(x.id, { x: mid, y: side ? top - 6 + nth : y, w: side ? d : ws[i]!, h: side ? d : lh, r: side ? d / 2 : 21, el, from: born ? { x: mid * .8 + cx * .2, y: top + 26, w: 6, h: 6 } : null, after: born ? (o.delay ?? 0) + k * .055 : 0, a: side ? .5 : x.lit ?? 0, tint: x.tint ?? tint, ...drawn, xb: side ? 6 : 18 }); if (born) { const q = k++; drip(.25 + q * .11, ((o.delay ?? 0) + q * .055) * 1000 + 40); }
+    });
+    return top - 34;
+  }
+  /** His thumb on that row. It follows him, gives a little past its end, and comes to rest on whole ones; a movement presses nothing. */
+  let hand: { id: number; x: number; from: number; at: number; last: number; v: number; moved: boolean } | null = null, onDroplet = false, slid = false;
+  const press = (e: PointerEvent) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-pager]'); onDroplet = !!b?.classList.contains('tuck'); slid = false; hand = b && slip.max > 0 && e.isPrimary ? { id: e.pointerId, x: e.clientX, from: slip.x, at: e.timeStamp, last: e.clientX, v: 0, moved: false } : null; };
+  const drag = (e: PointerEvent) => { if (!hand || e.pointerId !== hand.id) return; const dx = e.clientX - hand.x; if (!hand.moved && Math.abs(dx) < 7) return; if (!hand.moved) { hand.moved = true; drip(.2); } const dt = Math.max(1, e.timeStamp - hand.at); hand.v = hand.v * .4 + (e.clientX - hand.last) / dt * .6; hand.at = e.timeStamp; hand.last = e.clientX; const x = hand.from - dx; slip.x = x < 0 ? x * .3 : x > slip.max ? slip.max + (x - slip.max) * .3 : x; soon(); };
+  const lift1 = (e: PointerEvent) => { const m = hand; if (!m || e.pointerId !== m.id) return; hand = null; if (!m.moved) return; slid = e.type === 'pointerup'; if (slid) setTimeout(() => { slid = false; }, 60); slip.x = rest(Math.min(slip.max, Math.max(0, slip.x - m.v * 170))); layout(); };
   const drip = (v: number, ms = 0) => { if (d.calm()) return; if (ms) setTimeout(() => { if (on) bloop(v); }, ms); else bloop(v); };
   function choosing(w: number, foot: number): number {
     const list = offers(), names = W === 'interact' && !S().only && list.length > 3 ? [...list.slice(0, 4).map(o => o.provider), 'table', ...list.slice(4).map(o => o.provider)] : list.map(o => o.provider), n = names.length, D = Math.min(108, (w - 34) / 3.55), rows = n > 6 ? [3, 3, n - 6] : n === 5 ? [3, 2] : n === 4 ? [2, 2] : n === 6 ? [3, 3] : [n], quick = S().only || S().takes ? [] : quickSeats(C(), W, loadSeats(W)), pw = quick.length ? Math.min(w - 20, 470) : 230, ph = quick.length ? 78 : 52;
@@ -198,8 +235,8 @@ export function createComposer(d: ComposerDeps) {
   function stage(top: number, bot: number, w: number, o: { delay?: number }) {
     const s = S(), choosingNow = s.phase === 'choose' || !C(); ask.classList.toggle('on', choosingNow || (s.phase === 'ring' && bot - top > 84)); ask.textContent = s.note && choosingNow ? s.note : ASK[s.phase === 'ring' ? 'ring' : W]; ask.style.top = `${Math.max(top + 6, Math.min(top + 40, bot - (W === 'generate' ? 150 : 90)))}px`; kindsBar(choosingNow && !!C());
     chat.classList.toggle('on', W === 'interact' && s.phase === 'seat'); if (W === 'interact') { chat.style.top = `${top}px`; chat.style.height = `${Math.max(40, bot - top + 8)}px`; drawChat(); }
-    if (W !== 'generate' || s.phase !== 'seat' || !M()) { for (const id of goo.ids()) if (/^c\d|^time/.test(id)) goo.drop(id, 'body'); return; }
-    const shots = pics(), v = fitted(), planned = video() ? 1 : Math.max(1, Number(v.count) || 1), all = shots.length || planned, n = s.sel >= 0 && shots.length ? 1 : all, clip = shots.length ? Number(shots[0]!.seconds) || 0 : video() ? Number(v.duration) || 0 : 0, foot = clip ? 40 : 0, r = shots.length ? shots[Math.max(0, s.sel)]!.ratio ?? 1 : video() && s.sources[0] ? s.sources[0].ratio : ratioOf(v.shape) ?? s.sources[0]?.ratio ?? 1, soft = !shots.length && ratioOf(v.shape) === null && !s.sources.length;
+    if (W !== 'generate' || s.phase !== 'seat' || !M()) { for (const id of goo.ids()) if (/^c\d|^time|^a:/.test(id)) goo.drop(id, 'body'); return; }
+    const shots = pics(), v = fitted(), planned = video() ? 1 : Math.max(1, Number(v.count) || 1), all = shots.length || planned, n = s.sel >= 0 && shots.length ? 1 : all, clip = shots.length ? Number(shots[0]!.seconds) || 0 : video() ? Number(v.duration) || 0 : 0, takes = shots.length > 0 && shots[0]!.seconds === undefined && !s.open && bot - top > 170, foot = clip ? 40 : takes ? 54 : 0, r = shots.length ? shots[Math.max(0, s.sel)]!.ratio ?? 1 : video() && s.sources[0] ? s.sources[0].ratio : ratioOf(v.shape) ?? s.sources[0]?.ratio ?? 1, soft = !shots.length && ratioOf(v.shape) === null && !s.sources.length;
     const fw = w - 36, fh = Math.max(60, bot - top - 8 - foot); let best = { s: 0, c: 1, R: 1, cw: 1 }; for (let c = 1; c <= n; c++) { const R = Math.ceil(n / c), cw = Math.min((fw - 13 * (c - 1)) / c, (fh - 13 * (R - 1)) / R * r), a = cw * cw / r; if (a > best.s + 1) best = { s: a, c, R, cw }; }
     const ch = best.cw / r, y0 = top + 4 + (fh - (best.R * ch + 13 * (best.R - 1))) / 2, have = goo.ids().filter(x => /^c\d/.test(x)).length;
     for (let i = 0; i < Math.max(all, have); i++) {
@@ -208,6 +245,8 @@ export function createComposer(d: ComposerDeps) {
       if (src && img.getAttribute('src') !== src) img.src = src; else if (!src) img.removeAttribute('src'); el.classList.toggle('made', !!p); el.classList.toggle('before', !p && !!src); el.classList.toggle('grow', busy());
       goo.set(id, { g: 1, x: w / 2 + (k % best.c - (inRow - 1) / 2) * (best.cw + 13), y: y0 + ch / 2 + rowN * (ch + 13), w: best.cw, h: ch, r: soft ? Math.min(best.cw, ch) * .42 : Math.min(24, best.cw * .14), el, keep: true, split: born && i > 0, from: born ? (i > 0 && goo.has(`c${Math.floor(i / 2)}`) ? `c${Math.floor(i / 2)}` : { x: w / 2, y: bot + 30, w: 6, h: 6 }) : null, after: born && !i ? (o.delay ?? 0) + .1 : 0, stiff: 130, damp: 14 });
     }
+    /* What stands here can be the start of the next one: made just now or brought by a Redo alike. It hangs from the picture it is about. A clip gives none: a maker takes a still. */
+    if (takes) { const set = [['a:move', 'move', 'Make it move'], ['a:edit', 'edit', 'Change it']] as const, ws = set.map(x => wide([h('b', { text: x[2] })], false)), all2 = ws[0]! + ws[1]! + 6; let x0 = w / 2 - all2 / 2; const y = y0 + best.R * ch + 13 * (best.R - 1) + 30; set.forEach(([id, st, name], i) => { const el = rides(id, 'take', () => put('button', 'take', h('b', { text: name }))); el.dataset.st = st; goo.set(id, { g: 1, x: x0 + ws[i]! / 2, y, w: ws[i]!, h: 42, r: 21, el, from: goo.has(id) ? null : { x: x0 + ws[i]! / 2, y: y - 40, w: 6, h: 6 }, after: goo.has(id) ? 0 : .18 + i * .08, stiff: 190, damp: 14.5 }); x0 += ws[i]! + 6; }); } else for (const id of ['a:move', 'a:edit']) if (goo.has(id)) goo.drop(id, 'c0');
     if (clip) { const el = rides('time', 'time', () => put('div', 'time')); el.textContent = `${clip} s`; goo.set('time', { g: 1, x: w / 2, y: y0 + ch + 22, w: Math.max(74, Math.min(fw, best.cw) * Math.min(1, .3 + clip / 20)), h: 26, r: 13, el, from: goo.has('time') ? null : { x: w / 2, y: y0 + ch - 10, w: 6, h: 6 }, after: .15, stiff: 170, damp: 15 }); } else if (goo.has('time')) goo.drop('time', 'c0');
   }
   /** Of what he wants to make: pictures, video, or something that starts from a picture of his. */
@@ -284,7 +323,7 @@ export function createComposer(d: ComposerDeps) {
     const s = S(), o = offers().find(x => x.provider === p); if (!o) return; const g = goo.get(`p:${p}`), was = s.model[p], m = o.models.find(x => x.id === was) ?? o.models.find(x => x.id === o.start) ?? o.models[0], asked = s.takes; if (!m) return;   // `o` holds only what he asked for (`only`, `takes`)
     s.unknownOk = false; s.seat = { provider: p, model: m.id }; s.model[p] = m.id; s.phase = 'seat'; s.only = null; s.takes = false; s.note = null; s.table = null; s.open = asked && !s.sources.length ? 'plus' : null; openFrom = null; if (W === 'generate') trim(); if (g) goo.poke(g.x, g.y, 1.2); drip(.6); for (const id of goo.ids()) if (/^[pq]:/.test(id)) goo.drop(id, 'body', id === `p:${p}` ? .12 : .04); goo.accent(hueOf(p)); d.body()?.ripple(); layout({ delay: .34 });
   }
-  function choose(only: Kind | null = null, takes = false) { const s = S(); s.phase = 'choose'; s.open = null; s.table = null; s.focus = null; s.only = only; s.takes = takes || (W === 'generate' && s.sources.length > 0); wipe(); for (const id of goo.ids()) if (/^c\d|^time/.test(id)) goo.drop(id, 'body'); drip(.3); goo.accent(W === 'generate' ? PINK : TEAL); layout(); }
+  function choose(only: Kind | null = null, takes = false) { const s = S(); s.phase = 'choose'; s.open = null; s.table = null; s.focus = null; s.only = only; s.takes = takes || (W === 'generate' && s.sources.length > 0); wipe(); for (const id of goo.ids()) if (/^c\d|^time|^a:/.test(id)) goo.drop(id, 'body'); drip(.3); goo.accent(W === 'generate' ? PINK : TEAL); layout(); }
   function quick(k: number) { const q = fitQuick(C(), W, quickSeats(C(), W, loadSeats(W))[k]?.seat ?? null); if (!q) return; if (q.table) return rim.recall(q.table); const s = S(); s.model[q.provider!] = q.model!; s.values[`${q.provider}:${q.model}`] = { ...q.values }; sit(q.provider!); }
   /** No more pictures than the model takes. */
   function trim() { const s = S(), max = M()?.sources?.max ?? 0; if (s.sources.length <= max) return; for (const x of s.sources.splice(max)) letGo(x.ready); d.say(max ? `It takes ${max === 1 ? 'one picture' : `${max} pictures`}, so the rest were left out.` : 'It takes no picture, so yours was left out.'); }
@@ -320,8 +359,9 @@ export function createComposer(d: ComposerDeps) {
       case 'all': s.sel = -1; unkeep(); return layout(); case 'move': case 'edit': return lift(k); case 'keep': return keep(); case 'open': return d.gallery(pics()[Math.max(0, s.sel)]!.id); case 'again': wipe(); return layout();
     } void el;
   }
-  const onClick = (e: Event) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-st]'); if (b && skin.contains(b)) { e.stopPropagation(); void click(b.dataset.st!, b); } };
-  skin.addEventListener('click', onClick); shot.addEventListener('change', () => void add(shot.files)); files.addEventListener('change', () => void add(files.files));
+  const onClick = (e: Event) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-st]'); if (slid) { slid = false; return e.stopPropagation(); } if (b && onDroplet && b.hasAttribute('data-pager')) { onDroplet = false; e.stopPropagation(); const id = goo.ids().find(k => goo.get(k)!.el === b); if (id) reveal(id); return; } if (b && skin.contains(b)) { e.stopPropagation(); void click(b.dataset.st!, b); } };
+  const onFocus = (e: Event) => { const b = e.target as HTMLElement; if (hand || onDroplet || !b.classList.contains('tuck')) return; const id = goo.ids().find(k => goo.get(k)!.el === b); if (id) reveal(id); };
+  skin.addEventListener('click', onClick); skin.addEventListener('focusin', onFocus); skin.addEventListener('pointerdown', press); addEventListener('pointermove', drag); addEventListener('pointerup', lift1); addEventListener('pointercancel', lift1); shot.addEventListener('change', () => void add(shot.files)); files.addEventListener('change', () => void add(files.files));
   const resized = () => { goo.resize(); layout(); }, ro = new ResizeObserver(resized); ro.observe(d.host); const vv = globalThis.visualViewport; vv?.addEventListener('resize', soon);
 
   const rim: Rim = createRim({ goo, state: S, contract: C, layout, drip, open, rides, put, chars: () => S().text.length, choose, sit, pinned, hardStop, changed: () => { S().why = null; S().unknownOk = false; } });
@@ -337,7 +377,7 @@ export function createComposer(d: ComposerDeps) {
     look() { goo.calm(d.calm()); goo.day(d.day()); layout(); },
     /** A new conversation with whoever is here. The old one stays in Interact on the Mac. */
     anew() { const s = S(); if (busy()) return; if (s.seat) delete s.chat[s.seat.provider]; s.work = null; s.why = null; s.open = null; drip(.3); layout(); },
-    destroy() { on = false; clearTimeout(shutTimer); if (pending) cancelAnimationFrame(pending); ro.disconnect(); vv?.removeEventListener('resize', soon); skin.removeEventListener('click', onClick); goo.destroy(); d.host.replaceChildren(); },
+    destroy() { on = false; clearTimeout(shutTimer); if (pending) cancelAnimationFrame(pending); ro.disconnect(); vv?.removeEventListener('resize', soon); skin.removeEventListener('click', onClick); removeEventListener('pointermove', drag); removeEventListener('pointerup', lift1); removeEventListener('pointercancel', lift1); goo.destroy(); d.host.replaceChildren(); },
   };
 }
 export type Composer = ReturnType<typeof createComposer>;
