@@ -2090,6 +2090,7 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v6886-s3-today-rules.ts` | Rewrite (two lines), rule 19 | The counts and the hint have a decisions part. |
 | `tests/live-session/v68812-a3-needs.ts` | Rewrite (one proof), rule 19, security | A card that is up is a need under its own id, whoever raised it, until he answers, stops it or its chat closes. The dispatcher's own note is gone. |
 | `tests/live-session/v68812-s3-notices.ts` | Rewrite (one import), rule 19 | `lineOfNeeds` lives in `standing/todayTruth.ts`. |
+| `tests/mounted-ui/v6889-s9-gate-c-ui.tsx` | Rewrite (one line), rule 19; its rows are of today at any hour, rule 20 | The wide-row rule leaves a stacked row (an errand) alone. |
 | `scripts/remote/pocket-serve.test.mjs` | Extended (one path), rule 19 | The phone's bundle may carry `standing/todayTruth.ts`, so it counts with the Mac's own file. |
 | `tests/support/apple-interruption-policy.swift`, `tests/support/voice-bargein/scenarios.swift` | Extended; one claim rewritten, rule 19 | Words 1,501 ms after his sound now interrupt (3,501 expire); four L scenarios; the retune scenario runs 2 s longer. |
 | `scripts/tai-native/desktop-bridge.test.mjs` | Rewrite (the next-page proofs), rule 19, privacy | The page he most likely means among Chrome's windows and tabs, incognito left out, and each stand-in arrangement of them. |

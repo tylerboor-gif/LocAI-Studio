@@ -234,7 +234,7 @@ await provesAsync({ ...C, id: 'v6889.s9.c4.the_sleep_pane_lists_todays_passes_an
 });
 
 proves({ ...C, id: 'v6889.s9.c4.wide_rows_keep_a_rows_actions_beside_its_words_for_a_36_inch_display', sourceRef: 'src/styles/78-ui-blocks.css (s9 C4 block): .tai-today and What she changed rows, .tai-activity-rows, the Activity split; TaiAppHost.tsx vision for a window read' }, () => {
-  assert.match(CSS, /\.tai-today \.ui-list-row, \[data-tai-today-kept\] \.ui-list-row \{ grid-template-columns: minmax\(0, 72ch\) auto; justify-content: start; \}/, 'a row\'s actions follow its words, capped at a reading line, not pushed to the far edge');
+  assert.match(CSS, /\.tai-today \.ui-list-row:not\(\.ui-list-row--stacked\), \[data-tai-today-kept\] \.ui-list-row \{ grid-template-columns: minmax\(0, 72ch\) auto; justify-content: start; \}/, 'a row\'s actions follow its words, capped at a reading line, not pushed to the far edge');
   assert.match(CSS, /\.tai-activity-rows \{[^}]*max-width: 1080px;/, 'Activity\'s rows are capped, so outcome and time stay near the title');
   assert.match(CSS, /\.tai-activity-split\[data-tai-activity-split="beside"\] \{ grid-template-columns: minmax\(0, 1080px\) minmax\(300px, 440px\); justify-content: start; \}/, 'Activity: two columns, the rows, then the picked row\'s card');
   assert.match(CSS, /\[data-tai-activity-split="beside"\] > \.tai-activity-inspector \{ grid-column: 2; grid-row: 1; position: sticky;/, 'the card in the second column, beside the rows');
@@ -247,7 +247,9 @@ proves({ ...C, id: 'v6889.s9.c4.wide_rows_keep_a_rows_actions_beside_its_words_f
 const entry = (o: Record<string, unknown>) => ({ id: 'act-c4', capabilityId: 'minutes.notes-send', title: 'Save to Apple Notes', method: 'shortcut', effect: 'create', status: 'ran', reason: 'ran', createdAt: NOW - HOUR,
   why: { turnId: 't', sessionId: 's', paraphrase: 'Save “Milk” to Notes', requestedBy: 'owner-intent' }, where: { app: 'senses', module: 'shortcuts' }, approval: { policy: 'free', by: 'policy', at: NOW - HOUR, what: 'text' },
   inputs: 'text', verification: { spec: null, channel: 'none' }, duplicateKey: null, undo: null, evidence: null, money: null, globalLedgerRefs: [], outcome: null, outcomeReason: null, evidenceRefs: [], events: [], ...o });
-setActivityTransportForTests((async () => ok({ entries: [entry({ id: 'act-c4-a', createdAt: Date.now() - 60_000 }), entry({ id: 'act-c4-b', title: 'Open TextEdit', createdAt: Date.now() - 120_000 })] })) as typeof fetch);
+// Both rows are of today at any hour: a minute ago is yesterday just after midnight, and yesterday's rows are folded (the CI run of 12-26 crossed midnight).
+const agoToday = (ms: number) => Math.max(new Date().setHours(0, 0, 0, 0), Date.now() - ms);
+setActivityTransportForTests((async () => ok({ entries: [entry({ id: 'act-c4-a', createdAt: agoToday(60_000) }), entry({ id: 'act-c4-b', title: 'Open TextEdit', createdAt: agoToday(120_000) })] })) as typeof fetch);
 
 await provesAsync({ ...C, id: 'v6889.s9.c4.the_activity_card_opens_beside_its_rows', sourceRef: 'TaiActivityLedger.tsx .tai-activity-split (inspector, rows); 78-ui-blocks.css beside grid' }, async () => {
   const m = await mount(<TaiActivityLedger queue={createJobQueue({ persist: () => undefined })} readSleep={async () => ({ state: 'idle' }) as never} />, 150);

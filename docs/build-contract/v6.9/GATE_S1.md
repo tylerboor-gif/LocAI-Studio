@@ -2,7 +2,7 @@
 
 **NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from merged `main` at `992bd7eb`. Kickoff: [SESSION_1](SESSION_1.md). Plan: [PLAN](PLAN.md), the full one as Ty sent it during the session; it changed nothing in this session. `package.json` stays 6.8.8.14. No provider was called; $0. Nothing here has run on Ty's Mac or on an iPhone.
 
-CI: under way on the session's last code push.
+CI: the first run, [52027003970](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52027003970) on `0ad98942`, was red: 13 steps passed, 1 failed, and in it 2 of 563 test files. The four Mac apps were built and every native simulation passed. Both files were mended (below); the run on the fix: under way.
 
 ## Item by item
 
@@ -32,7 +32,7 @@ CI: under way on the session's last code push.
 |---|---|---|
 | `Voice/BargeIn.swift` | Compiled and run in the barge-in simulation | Built into LocAI Voice |
 | `Voice/VoiceModule.swift` | Its policy block compiled and run; the rest only parsed | Compiled and built |
-| `tai-speech/TaiSpeechHelper.swift` | Its policy block and listener compiled and run; the rest only parsed | Compiled |
+| `tai-speech/TaiSpeechHelper.swift` | Its policy block and listener, which hold the whole change, compiled and run; the rest only parsed | Not compiled whole by any CI step: the launcher builds it on the Mac, and only when the old path is chosen |
 | `Senses/DesktopBridgeRules.swift` | Compiled and run beside its JS twin | Built into LocAI Senses |
 | `Senses/DesktopBridgeModule.swift` | **Only parsed** (AppKit) | Compiled and built |
 
@@ -59,7 +59,7 @@ The window says how long a sound that qualified is kept for words that come late
 3. The nearest page wins: the next window's active tab, then the nearest other tab, then a minimized window. The brain is told where it was, and how many others were as near, so she says which page she took.
 4. A web errand acts only on a page he has on screen. One found in another tab or a minimized window is a guess, so LocAI asks.
 
-The Desktop Bridge card's words changed with it: "When that is LocAI itself, or no web page, the nearest other page open in Chrome." Safari is as it was: it cannot say which of its other windows are private.
+The Desktop Bridge card's words changed with it: "if that is LocAI or no web page, of the nearest other Chrome page." Safari is as it was: it cannot say which of its other windows are private.
 
 ## Gate B: why three screens disagreed
 
@@ -98,6 +98,8 @@ The Desktop Bridge card's words changed with it: "When that is LocAI itself, or 
 | After a broken line the phone could say "And 5 more on your Mac" over an empty list | The counts go with the list |
 | An offer he had put away stayed away until LocAI was reloaded, though a new check offered it again | It is gone until the next check offers it again |
 | A dismissed job stayed away when another question took the place of the first | Another question brings it back |
+| CI: the Desktop Bridge card's new words were longer than the 200 characters a model may be given | Shortened, saying the same |
+| CI: a test still held the page rule that had broken the errand's row; and its rows were "a minute ago", which just after midnight is yesterday | The test holds the mended rule, and its rows are of today at any hour |
 | An errand that waits was counted under "TIA is doing" as well | Once, where it waits; on the phone too |
 
 ## Tests
