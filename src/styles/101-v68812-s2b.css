@@ -195,6 +195,9 @@
 .gha-elapsed { font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; letter-spacing: -.02em; white-space: nowrap; }
 .gha-hero > .gha-bar, .gha-hero-foot { grid-column: 1 / -1; }
 .gha-hero-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; }
+.gha-eta { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 14px; min-width: 0; }
+.gha-eta > strong { font-size: 15px; font-weight: 650; font-variant-numeric: tabular-nums; }
+.gha-eta > strong.is-over { color: color-mix(in srgb, var(--ui-amber) 58%, var(--text)); }
 .gha-bar--hero { position: relative; height: 12px; }
 .gha-bar--hero > span { background: var(--gha-tint); }
 .gha-bar--hero.is-sweeping > span { min-width: 12px; background: linear-gradient(90deg, color-mix(in srgb, var(--gha-tint) 70%, transparent), var(--gha-tint), color-mix(in srgb, var(--gha-tint) 70%, #fff)); animation: gha-glow 1.8s ease-in-out infinite; }

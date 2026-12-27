@@ -8,7 +8,7 @@ export function githubGuard(req,{mutating=false,capability='',origins=UI_ORIGINS
  if(mutating){if(req.method!=='POST'||!origins.has(origin))return false;const actual=String(req.headers['x-locai-capability']??'');return capability.length>0&&actual.length===capability.length&&timingSafeEqual(Buffer.from(actual),Buffer.from(capability));}return true;
 }
 export async function readGithubBody(req,limit=256*1024){let bytes=0,parts=[];for await(const c of req){bytes+=c.length;if(bytes>limit)throw new GitHubFault('invalid',413);parts.push(c);}try{return JSON.parse(Buffer.concat(parts).toString());}catch{throw new GitHubFault('invalid',400);}}
-export function createGitHubRoutes({service,credentialStore,now=Date.now,mutations=null,publisher=null,remote=null,commits=null}={}) {
+export function createGitHubRoutes({service,credentialStore,now=Date.now,mutations=null,publisher=null,remote=null,commits=null,benchmarks=null}={}) {
  let capability='',expiresAt=0;
  return {async handle(url,req,json){if(!url.pathname.startsWith('/github/'))return false;
   const mutating=req.method!=='GET';if(!githubGuard(req,{mutating,capability:now()<expiresAt?capability:''})){json(403,{ok:false,code:'forbidden',error:'GitHub client authorization required.'});return true;}
@@ -23,6 +23,9 @@ export function createGitHubRoutes({service,credentialStore,now=Date.now,mutatio
    else if(path==='actions/workflows'&&req.method==='GET')value=await service.actionsWorkflows();
    else if(path==='actions/runs'&&req.method==='GET')value=await service.actionsRuns({branch:url.searchParams.get('branch'),workflow:url.searchParams.get('workflow'),status:url.searchParams.get('status'),perPage:url.searchParams.get('per_page')??20});
    else if(/^actions\/runs\/\d{1,20}\/jobs$/.test(path)&&req.method==='GET')value=await service.actionsRunJobs(path.split('/')[2]);
+   // v6.9 s3 (B2): how long this workflow's finished runs took, and how many test files a running one plans to run (benchmarks.mjs).
+   else if(path==='actions/benchmarks'&&req.method==='GET'&&benchmarks)value=await benchmarks.read(url.searchParams.get('workflow'));
+   else if(/^actions\/runs\/\d{1,20}\/plan$/.test(path)&&req.method==='GET'&&benchmarks)value=await benchmarks.plan(path.split('/')[2]);
    else if(/^actions\/jobs\/\d{1,20}\/tail$/.test(path)&&req.method==='GET')value={lines:await service.jobLogTail(path.split('/')[2],{failure:true})};
    else if(path==='actions/dispatch'&&req.method==='POST')value=await service.actionsDispatch(await readGithubBody(req));
    else if(/^actions\/runs\/\d{1,20}\/cancel$/.test(path)&&req.method==='POST'){await readGithubBody(req);value=await service.actionsCancel(path.split('/')[2]);}

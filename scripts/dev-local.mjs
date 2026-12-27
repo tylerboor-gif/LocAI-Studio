@@ -13,6 +13,7 @@ import {fileJournal} from './github/journal.mjs';
 import {createGitHubService,createCommitReader} from './github/service.mjs';
 import {createKeychainStore} from './github/credentials.mjs';
 import {createGitHubRoutes} from './github/routes.mjs';
+import {createBenchmarks} from './github/benchmarks.mjs';
 import { repoSourceRequest } from './repo-source-route.mjs';
 import { SELF_READ_DIRS, SELF_ROOT_FILES, SKIP_DIR, READ_EXT, readable, repoRel, repoReadRoute } from './repo-reads.mjs';
 // ── npm run dev ──────────────────────────────────────────────────────────────
@@ -855,7 +856,7 @@ function startLauncher() {
   const githubMutations=createGitHubMutations({service:githubService,ownerPresence:review=>githubCredentials.approve(review),journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
   githubPublisher=createPublisher({service:githubService,ownerPresence:review=>githubCredentials.approvePublish(review),localExecutionActive:()=>heal.localExecutionActive(),laneOf(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);const lane=ws&&heal.remoteLaneOf(ws.dir);return lane?.lane==='remote-verified'||lane?.lane==='ci-verified'?lane.lane:null;},journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
-  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote,commits:createCommitReader({repoRoot:SELF_ROOT})});
+  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote,commits:createCommitReader({repoRoot:SELF_ROOT}),benchmarks:createBenchmarks({service:githubService,file:join(SELF_ROOT,'.locai','github','actions-benchmarks.json')})});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, port: LISTEN_PORT, log: (m) => console.log(dim(m)) });
   // v6.8.6.3 Stage 3 Gate G — TAI's triggers (durable records, schedule, missed runs, quiet hours, pending approvals).
   triggers = createTriggers({ dir: process.env.LOCAI_TAI_TRIGGERS_DIR_FOR_TESTS || triggersDirFor(SELF_ROOT), log: (m) => console.log(dim(m)) });

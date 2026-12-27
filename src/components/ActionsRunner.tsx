@@ -5,13 +5,17 @@
 // twenty when nothing is, so a run pushed from anywhere shows by itself; behind another tab or page it asks nothing. The run he
 // watches is a stage of its own: what it is, how far, how long, the step going right now, and only the steps that are this
 // workflow's own (GitHub's setting up and tidying fold into one line).
+// v6.9 session 3 (B3): a going run's bar goes by time: how long runs like it worked before (the launcher measures those), of its size once
+// the run has said how many test files it runs. With nothing to go by it counts steps, as before. A wait for a machine is told apart.
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { GITHUB_REPOSITORY, cancelActionsRun, listActionsRuns, listActionsWorkflows, readActionsJobs, readActionsLogTail, startActionsWorkflow, type ActionsJob, type ActionsRun, type ActionsStep, type ActionsWorkflow, type WorkflowInput } from '../utils/githubClient';
-import { agoWord, clockWord, isLive, lasted, lookOf, missingInput, progressOf, runMs, runProgress, shortTitle, spanMs, stageSteps, startingInputs, stepTitle, wordOf, type RunLook } from '../utils/actionsRuns';
+import { GITHUB_REPOSITORY, cancelActionsRun, listActionsRuns, listActionsWorkflows, readActionsBenchmarks, readActionsJobs, readActionsLogTail, readActionsPlan, startActionsWorkflow, type ActionsJob, type ActionsRun, type ActionsStep, type ActionsWorkflow, type RunBenchmark, type RunPlan, type WorkflowInput } from '../utils/githubClient';
+import { activeJobMs, agoWord, clockWord, estimateRunDuration, filesWord, isLive, lasted, leftWords, liveBarProgress, lookOf, missingInput, progressOf, queuedWaitMs, runMs, runProgress, shortTitle, spanMs, stageSteps, startingInputs, stepTitle, typicalWords, wordOf, type RunLook } from '../utils/actionsRuns';
 import { branchFor, branchOptions, shortSha } from '../utils/repositoryBranches';
 import { useRepositoryBranches } from './BranchSelect';
 import { Badge, Button, ButtonRow, ChipFilter, Disclosure, Field, Select, Surface, SurfaceHead, Toggle } from './ui';
 
+/** The one workflow that says how large it is (scripts/ci-plan-size.mjs). */
+const SIZED_WORKFLOW = 'sandbox-ci.yml';
 export const POLL_MS = 5000;
 /** And while nothing is going: a run started elsewhere shows within this long. */
 export const IDLE_POLL_MS = 20_000;
@@ -27,7 +31,8 @@ function useNow(on: boolean): number {
   useEffect(() => { if (!on) return; const t = setInterval(() => setNow(Date.now()), 1000); return () => clearInterval(t); }, [on]);
   return now;
 }
-function RunTime({ run, live }: { run: ActionsRun; live: boolean }) { const now = useNow(live), ms = runMs(run, now); return <span className="gha-time" data-run-time>{ms === null ? '' : lasted(ms)}</span>; }
+/** `worked`: how long its jobs worked, once the launcher has measured it; until then, from its start to its end. */
+function RunTime({ run, live, worked }: { run: ActionsRun; live: boolean; worked?: number }) { const now = useNow(live), ms = (!isLive(run) && worked) || runMs(run, now); return <span className="gha-time" data-run-time>{ms === null ? '' : lasted(ms)}</span>; }
 
 function InputField({ input, value, onChange }: { input: WorkflowInput; value: string; onChange: (v: string) => void }) {
   const label = `${input.name}${input.required ? ' (needed)' : ''}`;
@@ -117,10 +122,16 @@ function JobBoard({ job, openTail }: { job: ActionsJob; /** the first job that f
   );
 }
 
-function RunBoard({ run, title, jobs, error, onRefresh, onCancelled }: { run: ActionsRun; title: string; jobs: ActionsJob[] | null; error: string; onRefresh: () => void; onCancelled: () => void }) {
-  const live = isLive(run), look = lookOf(run), [asked, setAsked] = useState(''), [problem, setProblem] = useState(''), now = useNow(live), ms = runMs(run, now);
+function RunBoard({ run, title, jobs, error, benchmarks, plan, onRefresh, onCancelled }: { run: ActionsRun; title: string; jobs: ActionsJob[] | null; error: string; benchmarks: readonly RunBenchmark[]; plan: RunPlan | null; onRefresh: () => void; onCancelled: () => void }) {
+  const live = isLive(run), look = lookOf(run), [asked, setAsked] = useState(''), [problem, setProblem] = useState(''), now = useNow(live);
+  /* The big clock is the time it worked. What it waited for a machine is said beside it, and only a run whose jobs cannot be read falls back to the whole. */
+  const active = jobs ? activeJobMs(jobs, now) : null, waited = jobs ? queuedWaitMs(run, jobs, now) : null, ms = active ?? (error || (jobs && !live) ? runMs(run, now) : null);
+  const past = live ? undefined : benchmarks.find(b => b.id === run.id && b.attempt === run.attempt), files = live ? plan?.files ?? null : past?.files ?? null;
+  const estimate = useMemo(() => (live ? estimateRunDuration(run, benchmarks, plan?.files ?? null, plan?.focus ?? (run.event === 'push' ? false : null)) : null), [live, run, benchmarks, plan]);
   const cancel = async () => { setAsked(run.id); setProblem(''); try { await cancelActionsRun(run.id); onCancelled(); } catch (e) { setAsked(''); setProblem(sayError(e)); } };
-  const { done, total } = runProgress(jobs ?? []), part = look === 'passed' ? 100 : total ? Math.round((done / total) * 100) : 0;
+  const { done, total } = runProgress(jobs ?? []), timed = estimate && active !== null ? liveBarProgress(active, estimate) : null, left = timed ? leftWords(active!, estimate!) : '';
+  const part = look === 'passed' ? 100 : timed ? timed.percent : total ? Math.round((done / total) * 100) : 0;
+  const meter = timed ? { 'aria-label': `${title}: time, against runs like it`, 'aria-valuemax': 100, 'aria-valuenow': part, 'aria-valuetext': left } : { 'aria-label': `${title}: steps done`, 'aria-valuemax': total || 1, 'aria-valuenow': look === 'passed' ? total || 1 : done };
   const going = live ? (jobs ?? []).flatMap(j => (isLive(j) ? j.steps.filter(s => s.status === 'in_progress').map(step => ({ job: j, step })) : [])) : [], firstFailed = jobs?.find(j => lookOf(j) === 'failed')?.id;
   return (
     <Surface className={`gha-board is-${look}`} data-actions-board={run.id} data-look={look}>
@@ -129,11 +140,14 @@ function RunBoard({ run, title, jobs, error, onRefresh, onCancelled }: { run: Ac
         <div className="gha-hero-what">
           <h2>{title}</h2>
           <p className="gha-hero-commit" title={run.title}>{run.title}</p>
-          <p className="gha-facts"><Badge tone={toneOf(look)} role="status">{wordOf(run)}</Badge><span className="gha-pill" title={run.branch}>{run.branch}</span><code className="gha-pill" title={run.sha}>{shortSha(run.sha)}</code>{run.event && <span>{EVENT_WORD[run.event] ?? run.event}</span>}{run.attempt > 1 && <span>try {run.attempt}</span>}</p>
+          <p className="gha-facts"><Badge tone={toneOf(look)} role="status">{wordOf(run)}</Badge><span className="gha-pill" title={run.branch}>{run.branch}</span><code className="gha-pill" title={run.sha}>{shortSha(run.sha)}</code>{run.event && <span>{EVENT_WORD[run.event] ?? run.event}</span>}{run.attempt > 1 && <span>try {run.attempt}</span>}{files !== null && <span className="gha-pill" data-run-files={files}>{filesWord(files)}</span>}{waited !== null && waited > 15_000 && <span className="gha-pill" data-run-waited title="Waiting for a machine is not counted in its time">{active === null && live ? 'waiting' : 'waited'} {lasted(waited)} in queue</span>}</p>
         </div>
-        <span className="gha-elapsed" data-run-time title={live ? 'Running for' : 'It took'}>{ms === null ? '–' : clockWord(ms)}</span>
-        <div className={`gha-bar gha-bar--hero${live ? ' is-sweeping' : ''}`} role="progressbar" aria-label={`${title}: steps done`} aria-valuemin={0} aria-valuemax={total || 1} aria-valuenow={look === 'passed' ? total || 1 : done}><span style={{ width: `${part}%` }} /></div>
-        <div className="gha-hero-foot"><span className="ui-note">{total ? `${look === 'passed' ? total : done} of ${total} steps` : jobs ? '' : 'Reading its jobs…'}</span>
+        <span className="gha-elapsed" data-run-time title={ms === null ? undefined : live ? 'Working for' : 'It took'}>{ms === null ? '–' : clockWord(ms)}</span>
+        <div className={`gha-bar gha-bar--hero${live ? ' is-sweeping' : ''}`} role="progressbar" data-bar={timed ? 'time' : 'steps'} aria-valuemin={0} {...meter}><span style={{ width: `${part}%` }} /></div>
+        <div className="gha-hero-foot"><div className="gha-eta">
+          {timed && <strong className={timed.over ? 'is-over' : undefined} data-run-left={timed.over ? 'over' : 'within'}>{left}</strong>}
+          <span className="ui-note">{total ? `${look === 'passed' ? total : done} of ${total} steps` : jobs ? '' : 'Reading its jobs…'}{!live && active !== null ? `${total ? ' · ' : ''}It took ${clockWord(active)}` : ''}</span>
+          {estimate && <span className="ui-note" data-run-typical={estimate.basis}>{typicalWords(estimate)}</span>}</div>
           <ButtonRow>{live && <Button variant="danger" size="sm" data-actions-cancel disabled={asked === run.id} onClick={() => void cancel()}>{asked === run.id ? 'Cancelling…' : 'Cancel run'}</Button>}<Button size="sm" data-actions-refresh onClick={onRefresh}>Refresh</Button>{run.url && <a className="ui-button ui-button--quiet ui-button--sm" href={run.url} target="_blank" rel="noreferrer">On GitHub</a>}</ButtonRow></div>
       </header>
       {problem && <p className="ui-alert" role="alert">{problem}</p>}
@@ -146,11 +160,14 @@ function RunBoard({ run, title, jobs, error, onRefresh, onCancelled }: { run: Ac
 }
 
 type Scope = 'all' | 'branch' | 'live';
+const NONE: readonly RunBenchmark[] = [];
 export function ActionsRunner({ active = true, pollMs = POLL_MS, idleMs = IDLE_POLL_MS }: { active?: boolean; pollMs?: number; idleMs?: number }) {
   const [workflows, setWorkflows] = useState<ActionsWorkflow[] | null>(null), [runs, setRuns] = useState<ActionsRun[] | null>(null), [jobs, setJobs] = useState<{ run: string; list: ActionsJob[] | null; error: string }>({ run: '', list: null, error: '' });
   const [problem, setProblem] = useState(''), [picked, setPicked] = useState(''), [scope, setScope] = useState<Scope>('all'), [hidden, setHidden] = useState(() => typeof document !== 'undefined' && document.hidden);
   /** A start waiting to show in the list: which workflow, what was there before, and until when it is looked for. */
   const [awaited, setAwaited] = useState<{ workflow: string; known: ReadonlySet<string>; until: number } | null>(null);
+  /** What runs of each workflow took before, and what the going run says of its size. Both only add to the page: with neither, it is as it was. */
+  const [history, setHistory] = useState<Readonly<Record<string, { runs: RunBenchmark[]; pending: number }>>>({}), [plan, setPlan] = useState<{ run: string; is: RunPlan } | null>(null);
   const checkedOut = useRepositoryBranches('self').list.current;
   const run = runs?.find(r => r.id === picked) ?? runs?.[0], shownRun = run?.id ?? '', wanted = useRef(shownRun);
   useEffect(() => { wanted.current = shownRun; }, [shownRun]);
@@ -162,6 +179,7 @@ export function ActionsRunner({ active = true, pollMs = POLL_MS, idleMs = IDLE_P
     try { const list = await readActionsJobs(id, signal); if (!signal?.aborted && wanted.current === id) setJobs({ run: id, list, error: '' }); }
     catch (e) { if (!signal?.aborted && wanted.current === id) setJobs(was => ({ run: id, list: was.run === id ? was.list : null, error: sayError(e) })); }
   }, []);
+  const readPlan = useCallback(async (id: string, signal?: AbortSignal) => { try { const is = await readActionsPlan(id, signal); if (!signal?.aborted && is.files !== null) setPlan({ run: id, is }); } catch { /* it has not said so */ } }, []);
   const seen = active && !hidden;
   useEffect(() => { if (!seen) return; const stop = new AbortController(); void listActionsWorkflows(stop.signal).then(w => { if (!stop.signal.aborted) setWorkflows(w); }, e => { if (!stop.signal.aborted) { setWorkflows(w => w ?? []); setProblem(sayError(e)); } }); void readRuns(stop.signal); return () => stop.abort(); }, [seen, readRuns]);
   /* Read once when a run is picked, and once more when it finishes (its last steps). */
@@ -169,13 +187,20 @@ export function ActionsRunner({ active = true, pollMs = POLL_MS, idleMs = IDLE_P
   useEffect(() => { if (!seen || !shownRun) return; const stop = new AbortController(); void readJobs(shownRun, stop.signal); return () => stop.abort(); }, [seen, shownRun, runState, readJobs]);
 
   const live = !!runs?.some(isLive) || !!awaited, every = live ? pollMs : idleMs, runLive = !!run && isLive(run);
+  /* Asked for the workflow he looks at, again when a run of it has ended, and slowly while the launcher still has some to read. */
+  const workflow = run?.workflow ?? '', ended = runs?.find(r => r.workflow === workflow && r.status === 'completed')?.id ?? '', pending = history[workflow]?.pending ?? 0;
+  const readHistory = useCallback(async (of: string, signal?: AbortSignal) => { try { const h = await readActionsBenchmarks(of, signal); if (!signal?.aborted) setHistory(was => ({ ...was, [of]: h })); } catch { /* no estimate, then */ } }, []);
+  useEffect(() => { if (!seen || !workflow) return; const stop = new AbortController(); void readHistory(workflow, stop.signal); return () => stop.abort(); }, [seen, workflow, ended, readHistory]);
+  useEffect(() => { if (!seen || !workflow || !pending) return; const stop = new AbortController(), t = setTimeout(() => void readHistory(workflow, stop.signal), idleMs); return () => { clearTimeout(t); stop.abort(); }; }, [seen, workflow, pending, idleMs, readHistory]);
+  const wantsPlan = runLive && workflow === SIZED_WORKFLOW && plan?.run !== shownRun;
+  useEffect(() => { if (!seen || !wantsPlan) return; const stop = new AbortController(); void readPlan(shownRun, stop.signal); return () => stop.abort(); }, [seen, wantsPlan, shownRun, readPlan]);
   useEffect(() => {
     if (!seen) return;
     let stop = new AbortController(), t: ReturnType<typeof setTimeout>, on = true;
-    const ask = async () => { stop = new AbortController(); await Promise.all([readRuns(stop.signal), ...(runLive && shownRun ? [readJobs(shownRun, stop.signal)] : [])]); setAwaited(a => (a && Date.now() > a.until ? null : a)); if (on) t = setTimeout(() => void ask(), every); };
+    const ask = async () => { stop = new AbortController(); await Promise.all([readRuns(stop.signal), ...(runLive && shownRun ? [readJobs(shownRun, stop.signal)] : []), ...(wantsPlan ? [readPlan(shownRun, stop.signal)] : [])]); setAwaited(a => (a && Date.now() > a.until ? null : a)); if (on) t = setTimeout(() => void ask(), every); };
     t = setTimeout(() => void ask(), every);
     return () => { on = false; clearTimeout(t); stop.abort(); };
-  }, [seen, runLive, shownRun, every, readRuns, readJobs]);
+  }, [seen, runLive, shownRun, every, wantsPlan, readRuns, readJobs, readPlan]);
   /* The run he just started is opened as soon as GitHub lists it. */
   useEffect(() => { const mine = awaited && runs?.find(r => r.workflow === awaited.workflow && r.event === 'workflow_dispatch' && !awaited.known.has(r.id)); if (mine) { setPicked(mine.id); setAwaited(null); } }, [awaited, runs]);
 
@@ -199,13 +224,13 @@ export function ActionsRunner({ active = true, pollMs = POLL_MS, idleMs = IDLE_P
                 <button type="button" aria-pressed={r.id === shownRun} title={r.title} onClick={() => setPicked(r.id)}>
                   <span className={`gha-dot is-${look}`} aria-hidden />
                   <span className="gha-run-what"><strong>{titleOf(r)}</strong><span>{r.branch} · <code>{shortSha(r.sha)}</code></span></span>
-                  <span className="gha-run-when"><span>{wordOf(r)} <RunTime run={r} live={seen && isLive(r)} /></span><span>{agoWord(r.createdAt, now)}</span></span>
+                  <span className="gha-run-when"><span>{wordOf(r)} <RunTime run={r} live={seen && isLive(r)} worked={history[r.workflow]?.runs.find(b => b.id === r.id && b.attempt === r.attempt)?.jobMs} /></span><span>{agoWord(r.createdAt, now)}</span></span>
                 </button>
                 {r.url && <a href={r.url} target="_blank" rel="noreferrer" aria-label={`${titleOf(r)} on GitHub`} title="Open on GitHub">↗</a>}
               </li>); })}
           </ul>
         </Surface>
-        {run ? <RunBoard key={run.id} run={run} title={titleOf(run)} jobs={jobs.run === run.id ? jobs.list : null} error={jobs.run === run.id ? jobs.error : ''} onRefresh={() => { void readRuns(); void readJobs(run.id); }} onCancelled={() => { void readRuns(); void readJobs(run.id); }} />
+        {run ? <RunBoard key={run.id} run={run} title={titleOf(run)} jobs={jobs.run === run.id ? jobs.list : null} error={jobs.run === run.id ? jobs.error : ''} benchmarks={history[run.workflow]?.runs ?? NONE} plan={plan?.run === run.id ? plan.is : null} onRefresh={() => { void readRuns(); void readJobs(run.id); }} onCancelled={() => { void readRuns(); void readJobs(run.id); }} />
           : <Surface className="gha-board"><p className="ui-note">{runs ? 'Pick a run to see its jobs and steps.' : 'The run you pick shows here, job by job.'}</p></Surface>}
       </div>
     </div>

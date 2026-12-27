@@ -87,6 +87,9 @@ export function summarize(report) {
   return { metrics, detail };
 }
 
+/** How the lane is started here. scripts/ci-plan-size.mjs asks with the same words how large it will be. */
+export const laneArgs = ({ base, carry, jobs }) => ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), ...(carry.length ? ['--carry', carry.join(',')] : []), '--no-budget', '--jobs', String(jobs)];
+
 export async function run(ctx) {
   const dir = mkdtempSync(join(tmpdir(), 'locai-probe-quick-'));
   const out = join(dir, 'report.json');
@@ -100,7 +103,7 @@ export async function run(ctx) {
     (ctx.log ?? console.log)(`quick lane: ${free === null ? 'free space unknown' : `${free} GiB free`} on the temp folder's disk as the lane starts`);
     const carry = carriedFiles();
     (ctx.log ?? console.log)(`quick lane: ${carry.length ? `${carry.length} file(s) that failed in this branch's last finished sandbox run run again: ${carry.join(', ')}` : 'nothing carried from this branch\'s last finished sandbox run'}`);
-    const r = await runCommand(process.execPath, ['scripts/quick-lane.mjs', ...(base ? ['--base', base.sha] : []), ...(carry.length ? ['--carry', carry.join(',')] : []), '--no-budget', '--jobs', String(jobs), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); if (LOGGED.test(l)) (ctx.log ?? console.log)(l.slice(0, 400)); } });
+    const r = await runCommand(process.execPath, [...laneArgs({ base, carry, jobs }), '--report', out], { cwd: ctx.root, timeoutMs: 3000000, onLine: l => { if (l.startsWith('━━')) ctx.event?.(`quick lane: ${l.replace(/━/g, '').trim()}`); if (LOGGED.test(l)) (ctx.log ?? console.log)(l.slice(0, 400)); } });
     let report = null; try { report = JSON.parse(readFileSync(out, 'utf8')); } catch { /* reported below */ }
     if (!report) return { status: 'fail', code: r.timedOut ? 'TIMEOUT' : 'NO_REPORT', metrics: { ms: r.ms }, detail: commandDetail(r) };
     if (process.env.LOCAI_QUICK_FAILED_OUT) { try { writeFileSync(process.env.LOCAI_QUICK_FAILED_OUT, JSON.stringify({ schema: 'locai-quick-lane-failed/1', sha: report.sha ?? null, files: failedFiles(report), base: base ? { from: base.from, sha: base.sha } : { from: 'main', sha: null }, covers: baseCovers(base) })); } catch { /* the next run then carries nothing from this one, and says so */ } }

@@ -2,7 +2,8 @@
 //
 //   npm run test:quick                          plan against origin/main, then run
 //   npm run test:quick -- --base <ref>          plan against another base (CI passes the PR base or the pushed "before")
-//   npm run test:quick -- --plan-only [--json]  print the plan; run nothing
+//   npm run test:quick -- --plan-only [--json]  print the plan; run nothing. The JSON's `lane` is the size of the run: files in
+//                                               the queue, files alone, and the time expected for `--jobs N`
 //   npm run test:quick -- --report <file>       also write the verdict and every row (with its first assertion and
 //                                               last line of output) as JSON; the probe kit's ci stage reads it
 //   npm run test:quick -- --pre-push            the builder's verdict before a push (v6.8.8, Ty's option A): hygiene,
@@ -426,6 +427,13 @@ export const scriptTests = (root = ROOT) => listFiles(root, ['scripts']).filter(
 // ── running files (one lane process) ───────────────────────────────────────────────────────────────────────────
 /** One lane process's runner: each file in turn, in its own Node process (run-bundled-test.mjs), output echoed. With
  *  `rerun`, a failing file runs once more and a pass the second time is FLAKY (v6.8.7.1 Gate 0). Returns the rows. */
+/** The files a plan runs. */
+export const plannedFiles = (plan) => [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)];
+/** v6.9 s3: how large the run of a plan is, counted as the lane itself counts it (`runQueue`'s first line). Pure. */
+export function laneSize(plan, { jobs = 1, ms = () => DEFAULT_TEST_MS, requiresSwift = () => false } = {}) {
+  const { queue, serial } = laneQueue(plannedFiles(plan), { ms, requiresSwift });
+  return { files: queue.length + serial.length, queue: queue.length, serial: serial.length, expectedMs: expectedLaneMs(queue, Math.min(jobs, queue.length), ms) + serial.reduce((s, x) => s + ms(x.file), 0) };
+}
 async function laneRunner(suites) {
   const { runBundledTestDetailed } = await import('./run-bundled-test.mjs');
   const { NOT_RUN_MACOS, onlySwiftMissing, swiftPresent } = await import('./test-verdict.mjs');
@@ -625,7 +633,8 @@ async function main(argv = process.argv.slice(2)) {
   const recordBase = changed.some(c => RECORD_FILES.includes(c.path)) ? spawnSync('git', ['merge-base', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim() : '';
   const modelIds = recordBase ? recordIdsChanged(changed, recordBase, { committedOnly: argv.includes('--committed-only') }) : [];
   const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data, suitesRegistered, prePush, deletedTests, carried, modelIds, budgetMs: argv.includes('--no-budget') ? Infinity : BUDGET_MS });
-  if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan }, null, 2));
+  const jobs = Math.max(1, Math.floor(Number(flag('jobs') ?? 1)) || 1);
+  if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan, lane: laneSize(plan, { jobs, ms: f => data.timingsMs[f] ?? DEFAULT_TEST_MS, requiresSwift: suites.requiresSwift }) }, null, 2));
   else {
     console.log(`Quick lane vs ${base}: ${changed.length} changed file(s) · ${plan.alwaysOn.length} always-on · ${plan.changeImpact.length} change-impact · ~${Math.round(plan.estimateMs / 1000)} s`);
     for (const n of plan.notes) console.log(`  ${n.code}${n.path ? ` ${n.path}:` : ''} ${n.detail}`);
@@ -660,8 +669,7 @@ async function main(argv = process.argv.slice(2)) {
     rows.push({ file: BOOT, status: b.status === 0 ? 'PASS' : bootNotRun ? 'NOT_RUN' : 'FAILED', message: b.status === 0 ? undefined : output, exitCode: b.status ?? 1, timedOut: !!b.error });
     if (b.status !== 0 && !bootNotRun) failed.push(BOOT);
   }
-  const list = [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)];
-  const jobs = Math.max(1, Math.floor(Number(flag('jobs') ?? 1)) || 1);
+  const list = plannedFiles(plan);
   const laneStarted = Date.now();
   const laneRows = jobs > 1 && !prePush
     ? await runQueue(list, jobs, { ms: f => data.timingsMs[f] ?? DEFAULT_TEST_MS, requiresSwift, known })
