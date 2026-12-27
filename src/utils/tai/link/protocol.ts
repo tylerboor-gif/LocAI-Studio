@@ -69,7 +69,7 @@ export interface EventBodies {
   /** `pictures`: what was made, as small copies; the originals are in LocAI's Gallery by these ids. */
   'make.done': { makeId: string; ok: boolean; line?: string; spentUsd?: number | null; stopped?: boolean; pictures?: LinkPicture[] };
   /** v6.8.8.14 s2 (B1): an answer of Interact's for a phone's `ask`, as it grows, and its end. */
-  'ask.delta': { askId: string; text: string; replace?: boolean; /** v6.9 S2 (B2): whose words these are, in an answer of several; none of it: Interact's one answer */ turnIndex?: number; speaker?: string; label?: string; model?: string; /** that seat is done */ ended?: LinkTableTurn };
+  'ask.delta': { askId: string; text: string; replace?: boolean; /** something he should know while they answer: they are past his target */ line?: string; /** v6.9 S2 (B2): whose words these are, in an answer of several; none of it: Interact's one answer */ turnIndex?: number; speaker?: string; label?: string; model?: string; /** that seat is done */ ended?: LinkTableTurn };
   'ask.done': { askId: string; ok: boolean; text: string; line?: string; label?: string; stopped?: boolean; spentUsd?: number | null; conversation?: string; /** v6.9 S2 (B2): every seat's turn of a Roundtable's answer, whole */ turns?: LinkTableTurn[] };
   'voice.go': { sampleRate: number; channels: number; maxChunkBytes: number; timeoutMs: number; input?: string };
   'voice.busy': { owner: string; input: string; why?: string; code?: string };

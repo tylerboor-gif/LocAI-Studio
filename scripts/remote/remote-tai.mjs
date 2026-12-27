@@ -160,10 +160,12 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   const pairOutcomes = new Map();               // id → 'paired' | 'refused' (what the phone is told when it asks)
 
   /* ── the remote listener: exists only while enabled ── */
+  /** The lines of what is being answered and was asked while the door was open. Zero-egress cuts these; whoever asks after it is told why, and that answer goes out whole. */
+  const answering = new Set();
   async function syncListener() {
     if (state.enabled && !state.loadError && !server) {
       // One request that goes wrong is answered as that; it never takes the launcher down with it.
-      server = createServer((req, res) => void handleRemote(req, res).catch((e) => { log(`[remote] a request failed: ${e?.message ?? e}`); try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json', ...SECURITY_HEADERS }); res.end(JSON.stringify({ error: 'Your Mac could not do that.' })); } catch { /* gone */ } }));
+      server = createServer((req, res) => { if (!egress()) { const line = req.socket; answering.add(line); res.once('close', () => answering.delete(line)); } void handleRemote(req, res).catch((e) => { log(`[remote] a request failed: ${e?.message ?? e}`); try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json', ...SECURITY_HEADERS }); res.end(JSON.stringify({ error: 'Your Mac could not do that.' })); } catch { /* gone */ } }); });
       server.on('upgrade', (req, socket, head) => { socket.on('error', () => socket.destroy()); try { handleRemoteUpgrade(req, socket, head); } catch (e) { log(`[remote] an opening failed: ${e?.message ?? e}`); socket.destroy(); } });
       await new Promise((resolve) => { server.once('error', (e) => { log(`[remote] could not listen on 127.0.0.1:${port}: ${e.message}`); server = null; listening = false; resolve(); }); server.listen(port, '127.0.0.1', () => { listening = true; log(`[remote] Remote TIA listening on 127.0.0.1:${port} (tailnet only, through Tailscale Serve)`); resolve(); }); });
     } else if ((!state.enabled || state.loadError) && server) {
@@ -581,7 +583,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     push: { phones: () => phonesWithNotices().map(({ id }) => ({ id })), send: sendNotice },
     /** Zero-egress went on: an answer on its way to a phone does not finish. */
     owns: (id, deviceId) => turns.get(id)?.deviceId === deviceId,
-    cut: () => { if (egress()) server?.closeAllConnections?.(); },
+    cut: () => { if (egress()) for (const line of [...answering]) line.destroy(); },
     cancelQueued(id) { const t = turns.get(id); if (!t || t.status !== 'queued') return false; settleHeld(t, undefined); Object.assign(t, { status: 'cancelled', reason: 'Stopped from your phone.', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === id) inbox.splice(i, 1); return true; } });
 
   const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map((d) => ({ ...publicDevice(d), ...(pickFor(d) ? { brain: pickFor(d).name } : {}) })), killedAt: state.killedAt,

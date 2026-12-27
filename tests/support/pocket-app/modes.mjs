@@ -1,7 +1,7 @@
 // v6.9 session 2 — uses what is new on TIA's iPhone app (src/pocket/) in headless Chromium (./browser.mjs), served as the launcher serves it on the
 // real TIA Link (./rig.mjs) with the pretend LocAI window behind it (./window.mjs): who by pictures or video, the mode button, Add image, Redo with what
 // a thing was made from, and the Gallery's Add. Prints what it saw as one line of JSON. Run by tests/mounted-ui/v69-s2-pocket-and-distill-ui.tsx, which
-// gives it a file: the real composer contract and what to pick from it. Four passes side by side, each against a pretend Mac of its own. With
+// gives it a file: the real composer contract and what to pick from it. Its passes run side by side, each against a pretend Mac of its own. With
 // POCKET_SHOTS=<folder> (a builder's look check only) it saves pictures there.
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -117,9 +117,12 @@ async function redoPass(b, rig, win) {
     await tap(p, S(other)); await lacks(p, '.panel'); await frame(p); const changed = await what(p); changed.shape = other.split(':').slice(2).join(':');
     await tap(p, S('edit')); await strip(p, 1); const edit = await what(p); edit.thumb = edit.shown[0] === thumb;
     const sent = makes() - before;
+    await toWall(p); await redo(p, 'two'); await landed(p); await strip(p, 2); await type(p, '.cz textarea', 'Make it night'); await tap(p, S('edit')); await strip(p, 1); const over = await now(p);
+    await toWall(p); await redo(p, 'two'); await landed(p); await strip(p, 2);
+    await mode(p, 'image-to-video'); await strip(p, 1); const several = { ...await now(p), told: /starts from one picture, so the others were left out/.test(await said(p)) };
     await toWall(p); await redo(p, 'two'); await landed(p); await strip(p, 2);
     await tap(p, S('move')); await strip(p, 1); await p.until('a video', () => /Video/.test(document.querySelector('.how .mode b')?.textContent ?? '')); const move = await what(p); move.thumb = move.shown[0] === thumb;
-    return { first, changed, edit, move, sent, sentAfter: makes() - before };
+    return { first, changed, edit, over, several, move, sent, sentAfter: makes() - before };
   }, page);
   await step('clip', async () => {
     await toWall(p); await openOne(p, 'clip'); const caption = (await words(p, '.gcap'))[0];
@@ -142,7 +145,9 @@ async function redoPass(b, rig, win) {
     const before = makes(), ups = uploads.filter(u => u.rig === rig.url).length, looked = shots.filter(u => u === rig.url).length;
     await tap(p, S('send')); await p.until('it is made', () => !!document.querySelector('.cell.made') && !document.querySelector('.lobe[data-st=stop]:not([aria-hidden=true])') && !!document.querySelector('[data-st="keep"]'));
     const made = asked(win, 'make')[before]?.body.request;
-    return { makes: makes() - before, sources: made?.sources, prompt: made?.prompt, uploads: uploads.filter(u => u.rig === rig.url).length - ups, looks: shots.filter(u => u === rig.url).length - looked };
+    const uploaded = uploads.filter(u => u.rig === rig.url).length - ups, looked2 = shots.filter(u => u === rig.url).length - looked;
+    await frame(p); const after = (await now(p)).text; await tap(p, S('edit')); await strip(p, 1); const edited = (await now(p)).text;
+    return { after, edited, makes: makes() - before, sources: made?.sources, prompt: made?.prompt, uploads: uploaded, looks: looked2 };
   }, page);
 }
 
@@ -260,6 +265,16 @@ async function slidePass(b, rig) {
     await finger(p, { x: 330, y: 200 }, -170); await pause(300); const bare = await screen(p);
     return { large, start, values, last, drags, end, mouse, pressed, tapped, focused, bare };
   }, page);
+  await step('tab', async () => {
+    await p.reload(); await p.until('home', () => document.querySelector('.pill.line')?.textContent.startsWith('Home')); await p.view(375, 812, 'dark'); await toGenerate(p); await tap(p, S(`p:${P.tab.provider}`)); await has(p, '.cz textarea'); await model(p, P.tab.model); await still(p);
+    const tucked = (await rowNow(p)).tucked, key = async () => { for (const type of ['keyDown', 'keyUp']) await p.cdp('Input.dispatchKeyEvent', { type, key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 }); };
+    await p.eval(() => { const l = [...document.querySelectorAll('.lobe[data-st^="ctl:"]:not([aria-hidden=true]):not(.tuck)')]; l[0].focus(); });
+    let got = null; for (let i = 0; i < 12 && !got; i++) { await key(); const st = await p.eval(() => document.activeElement?.dataset.st ?? null); if (st?.startsWith('ctl:') && tucked.includes(st.slice(4))) got = st.slice(4); }
+    await pause(900); await still(p);
+    const after = await p.eval(() => ({ has: document.activeElement?.dataset.st ?? document.activeElement?.tagName ?? null, tuck: !!document.activeElement?.classList.contains('tuck') })), stillOut = (await rowNow(p)).tucked;
+    await p.enter(); await pause(500);
+    return { tucked, got, after, stillOut, opened: await p.eval(() => [...document.querySelectorAll('.panel:not([aria-hidden=true]) [data-st^="set:"]')].map(e => e.dataset.st.split(':')[1])[0] ?? null) };
+  }, page);
 }
 /* ── how tall ── */
 async function tallPass(b, rig) {
@@ -283,7 +298,7 @@ const inView = async (p, css) => { await p.until(css, c => !!document.querySelec
 async function tablePass(b, rig, win) {
   let p; const page = () => p;
   const ask = async text => { await type(p, '.cz textarea', text); await tap(p, S('send')); };
-  const sent = () => asked(win, 'ask').at(-1).body;
+  const sent = () => asked(win, 'ask').at(-1).body, sent_ = sent, tables = t => t.filter(x => x.says);
   const fresh = async () => { await tap(p, '.barend .pill'); await p.until('a new table', () => !document.querySelector('.chat .me')); await frame(p); };
   await step('tableSit', async () => {
     p = await watched(b, rig); win.slow = 8; await tap(p, '.side.r'); await p.screen('interact'); await tap(p, S('p:table')); await has(p, S('sit'));
@@ -320,6 +335,65 @@ async function tablePass(b, rig, win) {
     await fresh(); win.seatFails = [P.table.seats[1]]; win.seatSkips = [P.table.seats[2]]; await ask('Two of you cannot'); await settled(p, 1); await still(p);
     const seen = { thread: await thread(p), words: await p.text('.chat') }; await look(p, 'table-failed'); win.seatFails = win.seatSkips = null; return seen;
   }, page);
+  await step('tablePast', async () => {
+    await fresh(); await tap(p, bud('rim:room')); await still(p); await inView(p, bud('rset:target')); await tap(p, bud('rset:target')); await has(p, 'input[aria-label="Spend target"]'); const target = Number(await slide(p, 'Spend target', 0)); await still(p); await shutPanel(p); await tap(p, bud('rim:room')); await still(p);
+    win.seatUsd = 0.03; win.holdAt = 3; await ask('Spend it'); await p.until('the fourth speaking', () => (document.querySelectorAll('.chat .say')[3]?.querySelector('p:not(.soft)')?.textContent ?? '').split(' ').length > 2); await pause(200);
+    const during = tables(await thread(p))[0], sent = sent_(); win.holdAt = null; await settled(p, 1); await pause(200);
+    const over = tables(await thread(p))[0]; win.seatUsd = 0.004; return { target, hard: sent.request.hard, asked: sent.request.target, during, over };
+  }, page);
+}
+
+/* ── a yes to no price, pictures still being read, and pictures on their way ── */
+/** Holds every picture that is being made ready until it is let go: one at a time, or all of them. */
+const gate = p => p.eval(() => { if (window.__gate) { window.__gate.on = true; return; } const g = window.__gate = { on: true, q: [] }, real = HTMLCanvasElement.prototype.toBlob; HTMLCanvasElement.prototype.toBlob = function (cb, t, q) { real.call(this, b => (g.on ? g.q.push(() => cb(b)) : cb(b)), t, q); }; });
+const letOne = async p => { await p.until('a picture being read', () => window.__gate.q.length > 0); await p.eval(() => window.__gate.q.shift()()); };
+const letAll = p => p.eval(() => { window.__gate.on = false; for (const f of window.__gate.q.splice(0)) f(); });
+async function several(p, names) {
+  const paths = []; for (const n of names) paths.push(await jpeg(p, n));
+  const { root } = await p.cdp('DOM.getDocument', { depth: -1 }), { nodeId } = await p.cdp('DOM.querySelector', { nodeId: root.nodeId, selector: LIB }); await p.cdp('DOM.setFileInputFiles', { nodeId, files: paths });
+}
+const sendShut = p => p.eval(() => document.querySelector('.rb.send').disabled);
+async function holdPass(b, rig, win) {
+  let p; const page = () => p, makes = () => asked(win, 'make').length;
+  const fresh = async () => { await p.reload(); await p.until('home', () => document.querySelector('.pill.line')?.textContent.startsWith('Home')); await toGenerate(p); };
+  await step('allow', async () => {
+    p = await watched(b, rig); await toGenerate(p); win.redoWith = P.unpriced;
+    const before = makes(), again = {};
+    const redone = async () => { await toWall(p); await redo(p, 'two'); await landed(p); await strip(p, 2); await frame(p); };
+    /** Send, and it asks: nothing goes. Then, where told to, his yes. */
+    const asks = async (allow = true) => { await tap(p, S('send')); await has(p, '.panel .pn.big'); await pause(200); const seen = { buttons: await words(p, '.panel .swap'), sent: makes() - before }; if (allow) { await tap(p, S('unknown')); await lacks(p, '.panel'); await pause(150); } else await shutPanel(p); return seen; };
+    await redone(); again.first = await asks(); await tap(p, S('edit')); await strip(p, 1); await frame(p); again.edit = await asks(false);
+    await redone(); await asks(); await tap(p, S('move')); await strip(p, 1); await p.until('a video', () => /Video/.test(document.querySelector('.how .mode b')?.textContent ?? '')); await frame(p); again.move = await asks(false);
+    await redone(); await asks(); await tap(p, S('un:0')); await strip(p, 1); again.removed = await asks();
+    await addOne(p, 'more.jpg', 2); await frame(p); again.added = await asks();
+    await tap(p, S('send')); await p.until('it is made', () => !!document.querySelector('[data-st="keep"]'));
+    win.redoWith = null; return { again, sent: makes() - before, unknownOk: asked(win, 'make').at(-1)?.body.request.unknownOk === true };
+  }, page);
+  await step('reading', async () => {
+    await fresh(); await tap(p, S(`p:${P.pair.provider}`)); await has(p, '.cz textarea'); await model(p, P.pair.image); await type(p, '.cz textarea', 'Both of them in one'); const before = makes();
+    const state = async () => { await frame(p); return { atts: (await attrs(p, '.cz .att', 'data-st')).length, shut: await sendShut(p), add: await addp(p) }; };
+    await gate(p); await several(p, ['r1.jpg', 'r2.jpg']); await p.until('it says so', () => /Reading it/.test(document.querySelector('.how .addp')?.innerText ?? '')); const none = await state();
+    await tap(p, '.cz textarea'); await p.enter(); await pause(200);
+    await letOne(p); await strip(p, 1); const one = await state();
+    await letAll(p); await strip(p, 2); const both = await state(), early = makes() - before;
+    return { none, one, both, early };
+  }, page);
+  await step('onItsWay', async () => {
+    const before = makes();
+    await p.eval(() => { const real = window.fetch.bind(window), go = new Promise(r => { window.__upload = r; }); window.fetch = async (u, o) => { if (String(u).includes('/link/v1/look/')) await go; return real(u, o); }; });
+    await tap(p, S('send')); await p.until('on its way', () => [...document.querySelectorAll('.lobe[data-st=stop]')].some(e => e.innerText.includes('Sending your picture'))); await pause(250);
+    await tap(p, S('un:0')); await pause(300); const during = (await attrs(p, '.cz .att', 'data-st')).length, waiting = makes() - before;
+    await p.eval(() => window.__upload()); await p.until('it is made', () => !!document.querySelector('[data-st="keep"]'));
+    return { during, waiting, sources: asked(win, 'make').at(-1).body.request.sources.map(s => Object.keys(s)[0]), sent: makes() - before };
+  }, page);
+  await step('fewer', async () => {
+    await fresh(); await tap(p, S(`p:${P.pair.provider}`)); await has(p, '.cz textarea'); await model(p, P.pair.image);
+    await gate(p); await several(p, ['f1.jpg', 'f2.jpg']); await p.until('reading', () => window.__gate.q.length > 0); await model(p, P.pair.video); await letAll(p); await strip(p, 1); await pause(300);
+    const fewer = { atts: (await attrs(p, '.cz .att', 'data-st')).length, told: /takes at most 1\b/.test(await said(p)) };
+    await fresh(); await tap(p, S(`p:${P.zero.provider}`)); await has(p, '.cz textarea'); await model(p, P.zero.taker);
+    await gate(p); await several(p, ['z1.jpg']); await p.until('reading', () => window.__gate.q.length > 0); await model(p, P.zero.none); await letAll(p); await p.until('told', () => /takes no picture/.test(document.body.innerText)); await pause(300);
+    return { fewer, none: { atts: (await attrs(p, '.cz .att', 'data-st')).length, add: await addp(p) } };
+  }, page);
 }
 
 /* ── how it looks ── */
@@ -349,7 +423,7 @@ try {
   const theWall = () => { const old = wallOf(), own = (id, more) => ({ id, day: old[0].day, at: Date.now(), ratio: 1.5, prompt: `${id}: a porch in the evening`, label: 'Imagine', provider: 'xai', hue: 2, ...more }); return [own('two', { from: [1.1, 4.2] }), own('one', { from: [2.6] }), own('clip', { seconds: P.clip.seconds }), own('gone', { from: [.3, 3.3], retired: true }), ...old]; };
   const more = async () => { const rig = await startRig({ pocket }); rigs.push(rig); const win = await openWindow(rig, { composer: K.contract, wall: theWall() }); wins.push(win); rig.win = win; return { rig, win }; };
   b = await browser(dir);
-  await Promise.all([composePass, redoPass, addPass, looksPass, slidePass, tallPass, tablePass, ...VIEWS.map(rowsPass)].map(async pass => { const { rig, win } = await more(); await pass(b, rig, win); }));
+  await Promise.all([composePass, redoPass, addPass, looksPass, slidePass, tallPass, tablePass, holdPass, ...VIEWS.map(rowsPass)].map(async pass => { const { rig, win } = await more(); await pass(b, rig, win); }));
   say({ ...out, looks, errors, csp });
 } catch (e) {
   say({ failed: String(e?.stack ?? e).split('\n').slice(0, 3).join(' · ') });

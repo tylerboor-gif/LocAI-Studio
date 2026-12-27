@@ -5,13 +5,15 @@
 // ledger seat (`seated`). Made-up keys and words. No network, no model. $0.
 // The distill cases (Gate C) drive the real utils/distillBuildPlan.ts with its real sourcePolicy, plan parser, freeze and Hub seed, over a made-up `DistillHost`: its `speak` obeys the
 // real sender's contract (onChunk, onCost with a receipt, onFinishReason, an AbortError carrying `inferenceUsage`), and its local model is scripted. Made-up money.
+// Where money or a provider's way of ending is what is proved, the real senders.ts and broker run over a replayed provider (`wire`), and the two-tab cases load the store twice.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { createHash } from 'node:crypto';
 import { createServer, request } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
+import { createRequire } from 'node:module';
 import React from 'react';
 import TestRenderer from 'react-test-renderer';
 import { createTiaLink } from '../../scripts/remote/tia-link.mjs';
@@ -40,7 +42,9 @@ import { selectedPosture } from '../../src/utils/spendPosture';
 import { BudgetExceededError } from '../../src/utils/budgetErrors';
 import { useWorkspaceNavigation } from '../../src/utils/workspaceNavigation';
 import { saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
-import { idbClear, idbGet } from '../../src/utils/idb';
+import { idbClear, idbGet, idbPut } from '../../src/utils/idb';
+import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
+import { createQwenCompletion } from '../../src/utils/tai/scribe/minutesBrains';
 import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
 import { clearDistill, distillBuildPlan, distillKey, distillModels, distillState, DistillStopped, DISTILL_INSTRUCTIONS, DISTILL_NOTES_ASK, DISTILL_PARTS, finishPlan, normalizeTranscript, openPlanInHub, planFileName, PLAN_SECTIONS, quoteDistill, renderTranscript, setDistillHost, startDistill, startModel, stopDistill, stretches, type DistillHost, type DistillModel, type DistillSource, type DistillTurn } from '../../src/utils/distillBuildPlan';
 import { freezeBuildPlanText } from '../../src/utils/bench/buildPlanIntake';
@@ -73,6 +77,23 @@ const speak = async (a: SpeakerRunArgs) => {
 };
 const aborted = (s: AbortSignal) => new Promise<void>(r => (s.aborted ? r() : s.addEventListener('abort', () => r(), { once: true })));
 const stopError = (usage?: Record<string, unknown>) => { const e = new DOMException('Aborted', 'AbortError') as any; if (usage) e.inferenceUsage = usage; return e; };
+
+/* ── a replayed provider, for the real senders and the real broker ── */
+const sse = (events: unknown[], named = false) => new Response(events.map(e => (named ? `event: ${(e as { type: string }).type}\n` : '') + `data: ${typeof e === 'string' ? e : JSON.stringify(e)}\n\n`).join(''), { headers: { 'content-type': 'text/event-stream' } });
+/** A seat with no hosted tool: its most can be proven, so a Hard Stop lets it be sent. */
+const PLAIN_CLAUDE = () => ({ provider: 'anthropic', model: 'claude-opus-4-8', values: { effort: 'low', thinking: false } });
+const realSpeak = makeRunRoundtableSpeaker({ apiKey: 'made-up', claudeKey: 'made-up', geminiKey: 'made-up', kimiKey: 'made-up', openaiKey: 'made-up', deepseekKey: 'made-up', zaiKey: '', alibabaKey: '', alibabaApiBase: '', mcpServers: [], pendingToolCalls: { current: [] }, xaiPriceFor: () => null } as never);
+/** The network's edge is replaced while `f` runs. `said`: what each provider is billed for writing. */
+async function wire<T>(said: number, f: (sent: string[]) => Promise<T>, /** searches the first provider bills */ searched = 0): Promise<T> {
+  const was = g.fetch, sent: string[] = [];
+  g.fetch = (async (input: unknown) => {
+    const url = String(input);
+    if (/\/anthropic\/v1\/messages/.test(url)) { sent.push('anthropic'); return sse([{ type: 'message_start', message: { usage: { input_tokens: 900 } } }, { type: 'content_block_start', index: 0, content_block: { type: 'text', text: '' } }, { type: 'content_block_delta', index: 0, delta: { type: 'text_delta', text: 'Claude, replayed.' } }, { type: 'content_block_stop', index: 0 }, { type: 'message_delta', delta: { stop_reason: 'end_turn' }, usage: { output_tokens: said, ...(searched ? { server_tool_use: { web_search_requests: searched } } : {}) } }, { type: 'message_stop' }], true); }
+    if (/\/openai\/v1\/responses/.test(url)) { sent.push('gpt'); return sse([{ type: 'response.output_text.delta', delta: 'GPT, replayed.' }, { type: 'response.completed', response: { id: `gpt-${sent.length}`, output: searched ? [{ type: 'web_search_call', id: 'ws-made-up', status: 'completed', action: { type: 'search', query: 'made-up' } }] : [], usage: { input_tokens: 900, output_tokens: said } } }, '[DONE]']); }
+    stray.push(url); return new Response('{}', { status: 404 });
+  }) as typeof fetch;
+  try { return await f(sent); } finally { g.fetch = was; }
+}
 
 /* ── the desk LocAI's page registers ── */
 const seated: SeatCharge[] = [];
@@ -321,6 +342,11 @@ await proof('a_seat_without_a_price_needs_his_leave_and_is_held_higher', 'worlds
     const { id, a } = await send({ unknownOk: true }); assert.equal(a.ok, true, JSON.stringify(a));
     near(a.result.usd, priced + 0.25, 'held higher'); near((await spend()).heldUsd, priced + 0.25, 'held on the day');
     open(); await done(id); near((await spend()).heldUsd, 0, 'nothing held');
+    // A table that only warns, sent without his leave and with no Hard Stop of his own, is held no lower.
+    let again!: () => void; const gate2 = new Promise<void>(r => { again = r; }); script = async () => { await gate2; return false; };
+    const w = await send({ hard: false }); assert.equal(w.a.ok, true, JSON.stringify(w.a));
+    try { near(w.a.result.usd, priced + 0.25, 'the unpriced seat at 0.25'); near((await spend()).heldUsd, priced + 0.25, 'held on the day'); } finally { again(); }
+    await done(w.id);
   } finally { open(); script = null; freshDesk(); }
 });
 
@@ -578,6 +604,148 @@ await proof('the_phones_receipt_and_the_macs_quote_are_one_number', 'pocket/offe
   assert.ok(two_.a.result.usd > one.a.result.usd);
 });
 
+/* ── after the second review ── */
+await proof('his_phones_own_hard_stop_holds_a_table_that_only_warns', 'roundtableRunner.ts limitUsd own budget; worldsTable.ts own; inferenceBroker.ts reserve', async () => {
+  const seen: any[] = [];
+  freshDesk({ speak: a => { seen.push(a.trace!.budget); return realSpeak(a); } });
+  try {
+    const before = await spend(), OWN = 0.3;
+    const { w } = await wire(7000, () => run({ seats: [PLAIN_CLAUDE(), GPT()], rounds: 3, hard: false, target: 0.05, hardStopUsd: OWN }));
+    for (const b of seen) assert.deepEqual(b.map((x: any) => [x.mode, x.ceilingUsd]), [['advisory', 0.05], ['hard', OWN]]);
+    assert.ok(w.turns!.some(t => t.status === 'completed') && w.turns!.some(t => t.status === 'skipped'), JSON.stringify(w.turns!.map(t => [t.status, t.spentUsd, t.line])));
+    const paid = w.turns!.reduce((n, t) => n + (t.spentUsd ?? 0), 0);
+    assert.ok(paid > 0.1 && paid <= OWN, `spent ${paid}`); assert.ok((w.spentUsd ?? 0) <= OWN);
+    for (const t of w.turns!.filter(t => t.status === 'skipped')) assert.match(t.line!, /\$0\.30/);
+    const after = await spend(); near(after.heldUsd, 0, 'nothing held'); assert.ok(after.spentUsd - before.spentUsd <= OWN + 1e-6);
+    // Used up (a provider that billed past what it could): one stop for the whole answer, in the name of his ceiling.
+    await wire(20000, async sent => {
+      const over = await run({ seats: [PLAIN_CLAUDE(), GPT()], rounds: 3, hard: false, target: 0.05, hardStopUsd: OWN });
+      assert.deepEqual(sent, ['anthropic'], 'nobody after it'); assert.match(over.w.line!, /Hard Stop target \$0\.30 reached/); assert.match(over.w.line!, /your own Hard Stop/);
+    });
+  } finally { freshDesk(); }
+});
+
+await proof('past_the_target_of_a_warning_table_it_says_so_and_goes_on', 'roundtableRunner.ts onNotice; worldsTable.ts passed; pocket/state.ts note', async () => {
+  freshDesk({ speak: realSpeak });
+  try {
+    const { id, w } = await wire(3000, () => run({ seats: [PLAIN_CLAUDE(), GPT()], rounds: 2, hard: false, target: 0.05 }));
+    assert.deepEqual(w.turns!.map(t => t.status), ['completed', 'completed', 'completed', 'completed'], w.line); assert.equal(w.ok, true);
+    const said = eventsOf(id).filter(m => m.type === 'ask.delta' && m.body.line);
+    assert.equal(said.length, 1); assert.equal(said[0]!.body.line, 'Past the $0.05 you set as the target; they keep going.'); assert.equal(said[0]!.body.turnIndex, undefined);
+    assert.equal((w as any).note, said[0]!.body.line); assert.equal(w.line, 'Past the $0.05 you set as the target.');
+  } finally { freshDesk(); }
+});
+
+await proof('a_seat_that_was_billed_is_never_told_as_skipped_or_free', 'worldsTable.ts onMessage spentUsd/status', async () => {
+  let n = 0;
+  script = async a => {
+    if (a.speaker === 'anthropic') { if (n++) throw new BudgetExceededError(0, 2, 1, 'made-up-budget'); a.onCost?.(0.002); a.onFinishReason?.('length', 100); return; }
+    if (a.speaker !== 'xai') return false;
+    a.onChunk('Said with no word of its cost.');
+  };
+  try {
+    const { w } = await run({ seats: three() }), [, claude, grok] = w.turns!;
+    assert.equal(n, 2, 'the continuation was asked for and refused');
+    assert.equal(claude!.status, 'failed'); near(claude!.spentUsd, 0.002, 'what it cost'); assert.match(claude!.line!, /\$2\.0|ceiling|remain|Hard Stop/i);
+    assert.deepEqual([grok!.status, grok!.spentUsd], ['completed', null]); assert.equal(w.spentUsd, null);
+  } finally { script = null; }
+});
+
+await proof('a_follow_up_keeps_what_he_set_at_the_mac', 'worldsTable.ts asLeft/room', async () => {
+  const mine = await run(), at = `${mine.projectId}:${mine.chatId}`, was = roundtableById(mine.projectId)!;
+  const his = { ...was.roundtable!, builder: 'anthropic', locaiSource: 'auto', participants: ['xai', 'anthropic'] } as never;
+  updateRoundtables(now => now.map(p => (p.id === mine.projectId ? { ...p, roundtable: his, systemPrompt: 'His own made-up prompt' } : p)));
+  for (const text of ['one made-up follow-up', 'and another made-up one']) {
+    const from = spoken.length; await run({ conversation: at, preset: 'jury', seats: three(), text });
+    const p = roundtableById(mine.projectId)!;
+    assert.deepEqual(p.roundtable, his); assert.equal(p.systemPrompt, 'His own made-up prompt');
+    assert.deepEqual(spoken.slice(from).map(c => c.speaker), ['gpt', 'anthropic', 'xai'], 'this answer is as the phone asked');
+    assert.ok((spoken[from] as any).system.startsWith(stanceById('jury')!.prompt.trim()), 'behaving as the phone asked'); assert.ok((spoken[from] as any).system.includes('His own made-up prompt'), 'his own words for the table stay');
+  }
+  const free = await run(), there = `${free.projectId}:${free.chatId}`;
+  for (const [preset, seats] of [['jury', three()], ['panel', two()]] as const) {
+    await run({ conversation: there, preset, seats, text: `made-up ${preset}` });
+    const p = roundtableById(free.projectId)!;
+    assert.equal((p.roundtable as any).stanceId, preset); assert.equal((p.roundtable as any).participants.length, seats.length); assert.equal(p.systemPrompt, stanceById(preset)!.prompt);
+  }
+});
+
+await proof('another_presets_words_and_verdict_do_not_go_along', 'worldsTable.ts project stanceId/systemPrompt; roundtable.ts verdictInstruction', async () => {
+  const t = await run({ preset: 'panel' });
+  updateRoundtables(now => now.map(p => (p.id === t.projectId ? { ...p, roundtable: { ...p.roundtable!, participants: ['xai', 'anthropic'] } as never } : p)));
+  const from = spoken.length;
+  await run({ conversation: `${t.projectId}:${t.chatId}`, preset: 'jury', text: 'a made-up question for the jury' });
+  for (const c of spoken.slice(from) as any[]) { assert.ok(c.system.includes(stanceById('jury')!.prompt.trim())); assert.ok(!c.system.includes(stanceById('panel')!.prompt.trim()), 'the panel’s words are gone'); assert.match(c.system, /VERDICT:/); }
+  const p = roundtableById(t.projectId)!;
+  assert.equal((p.roundtable as any).stanceId, 'panel'); assert.equal(p.systemPrompt, stanceById('panel')!.prompt, 'the room stays his');
+});
+
+/* ── a warning table that searches, under the phone's own ceiling ── */
+await proof('under_his_own_ceiling_a_search_nobody_can_bound_is_left_out_and_said', 'roundtableRunner.ts own; inferenceBroker.ts withheldHostedTools; worldsTable.ts left', async () => {
+  freshDesk({ speak: realSpeak });
+  try {
+    const seats = [{ ...GPT(), values: { effort: 'low', tools: ['webSearch'] } }, PLAIN_CLAUDE()], OWN = 1, before = await spend();
+    /** Was the search tool in what GPT was sent? */
+    const searches: boolean[] = [], watched = () => { const inner = g.fetch; g.fetch = ((i: unknown, init?: RequestInit) => { if (/openai/.test(String(i))) searches.push(/"web_search/.test(String(init?.body))); return inner(i, init); }) as typeof fetch; };
+    await wire(1000, async sent => {
+      watched(); const { w } = await run({ seats, hard: false, target: 0.05, hardStopUsd: OWN });
+      assert.deepEqual(sent, ['gpt', 'anthropic']); assert.deepEqual(w.turns!.map(t => t.status), ['completed', 'completed'], JSON.stringify(w.turns!.map(t => [t.status, t.line])));
+      assert.ok(w.turns!.reduce((n, t) => n + (t.spentUsd ?? 0), 0) <= OWN);
+      assert.deepEqual(searches, [false], 'the tool is kept out, the seat still answers'); assert.match(w.turns![0]!.line ?? '', /search/i, 'and it says so'); assert.equal(w.turns![1]!.line, undefined);
+    }, 1);
+    const after = await spend(); near(after.heldUsd, 0, 'nothing held'); assert.ok(after.spentUsd - before.spentUsd <= OWN);
+    // The ceiling still stops it: what is known cannot pass it, search or not.
+    const small = 0.3;
+    await wire(7000, async () => {
+      const { w } = await run({ seats, rounds: 3, hard: false, target: 0.05, hardStopUsd: small });
+      const paid = w.turns!.reduce((n, t) => n + (t.spentUsd ?? 0), 0);
+      assert.ok(paid > 0 && paid <= small, `${paid}`); assert.ok(w.turns!.some(t => t.status === 'skipped' && /\$0\.30/.test(t.line ?? '')), JSON.stringify(w.turns!.map(t => [t.status, t.spentUsd, t.line])));
+    }, 1);
+    // A table with a Hard Stop of its own is as strict as before.
+    searches.length = 0; await wire(1000, async () => { watched(); await run({ seats, hard: true, target: 1, hardStopUsd: OWN }); assert.deepEqual(searches, [false], 'the tool is kept out, the seat still answers'); });
+  } finally { freshDesk(); }
+});
+
+/* ── two tabs: the store loaded twice more, each with its own memory, over the one IndexedDB, BroadcastChannel and Web Locks ── */
+await proof('two_tabs_never_write_over_each_other_and_an_unreadable_store_is_left_alone', 'roundtableStore.ts catchUp/save/alone', async () => {
+  const { build } = createRequire(resolve('package.json'))('esbuild') as typeof import('esbuild');
+  const out = mkdtempSync(join(tmpdir(), 'roundtable-tab-')); dirs.push(out);
+  await build({ entryPoints: [resolve('src/utils/roundtableStore.ts')], outfile: join(out, 'store.mjs'), bundle: true, format: 'esm', platform: 'node', logLevel: 'silent' });
+  let tabs = 0; const tab = () => import(`${join(out, 'store.mjs')}?tab=${++tabs}`) as Promise<typeof import('../../src/utils/roundtableStore')>;
+  assert.ok((globalThis.navigator as any)?.locks?.request && typeof BroadcastChannel === 'function', 'this Node has both');
+  const table_ = (name: string) => { const p = newProject(name); return (now: ChatProject[]) => [...now, p]; };
+  const names = async () => (JSON.parse(String(await idbGet('chatproj:compare'))) as ChatProject[]).map(p => p.name).sort();
+  const empty = async () => { await flushRoundtables(); await pause(20); await idbPut('chatproj:compare', '[]'); };
+  // Both write at once.
+  await empty(); const A = await tab(), B = await tab(); await A.loadRoundtables(); await B.loadRoundtables();
+  A.updateRoundtables(table_('made-up A')); B.updateRoundtables(table_('made-up B'));
+  await Promise.all([A.flushRoundtables(), B.flushRoundtables()]);
+  assert.deepEqual(await names(), ['made-up A', 'made-up B']);
+  // A read again while a change is still on its way.
+  A.updateRoundtables(table_('made-up C')); const again = A.loadRoundtables(); A.updateRoundtables(table_('made-up D')); await again; await A.loadRoundtables(); await A.flushRoundtables();
+  assert.deepEqual(await names(), ['made-up A', 'made-up B', 'made-up C', 'made-up D']);
+  for (const n of ['made-up A', 'made-up B', 'made-up C', 'made-up D']) assert.ok(A.roundtables().some(p => p.name === n), n);
+  // One that only ever read an empty list, and is told of nothing, then changes something.
+  await empty(); const channel = g.BroadcastChannel; g.BroadcastChannel = undefined;
+  try {
+    const C = await tab(); await C.loadRoundtables(); assert.equal(C.roundtables().length, 0);
+    const D = await tab(); await D.loadRoundtables(); D.updateRoundtables(table_('made-up other tab')); await D.flushRoundtables();
+    C.updateRoundtables(table_('made-up late')); await C.flushRoundtables();
+    assert.deepEqual(await names(), ['made-up late', 'made-up other tab']); assert.equal(C.roundtables().length, 2);
+  } finally { g.BroadcastChannel = channel; }
+  // A store that cannot be read.
+  const stored_ = String(await idbGet('chatproj:compare')), proto = (globalThis as any).IDBObjectStore.prototype, get = proto.get;
+  const E = await tab();
+  proto.get = function (this: unknown, k: unknown) { if (k === 'chatproj:compare') throw new Error('made-up read failure'); return get.call(this, k); };
+  try {
+    await E.loadRoundtables(); E.updateRoundtables(table_('made-up kept')); await E.flushRoundtables();
+    assert.equal(E.roundtables().length, 1);
+  } finally { proto.get = get; }
+  assert.equal(String(await idbGet('chatproj:compare')), stored_, 'never written over');
+  E.updateRoundtables(table_('made-up next')); await E.flushRoundtables();
+  assert.deepEqual(await names(), ['made-up kept', 'made-up late', 'made-up next', 'made-up other tab']);
+});
+
 /* ══ v69.s2.distill: a conversation into a frozen build plan ══ */
 const distill = (name: string, sourceRef: string, check: () => Promise<void>) => provesAsync({ claim: undefined as never, evidence: ['production-behavior', 'production-callsite'], id: `v69.s2.distill.${name}`, sourceRef }, check);
 const AT = Date.UTC(2030, 0, 2, 12);
@@ -827,13 +995,158 @@ await distill('a_failure_nobody_can_price_is_not_said_as_nothing', 'distillBuild
   } finally { off(); }
 });
 
-await distill('a_cut_or_empty_answer_is_an_error_and_is_still_paid_for', 'distillBuildPlan.ts ask cut/empty', async () => {
-  for (const reason of ['length', 'max_tokens']) {
-    clean(); cloud = async a => { a.onChunk(PLAN); a.onCost?.(0.02, receiptOf(0.02) as never); a.onFinishReason?.(reason, a.maxTokens); };
-    await assert.rejects(make(PLAIN), (e: any) => /ran out of room/.test(e.message) && e.spentUsd === 0.02); assert.equal(booked.length, 1, reason);
+/** A sender that writes `parts` one answer at a time, ending each as told. */
+const inParts = (parts: Array<[text: string, reason: string, usd?: number]>) => { let i = 0; return async (a: SpeakerRunArgs) => { const [text, reason, usd] = parts[Math.min(i++, parts.length - 1)]!; if (text) a.onChunk(text); if (usd !== undefined) a.onCost?.(usd, receiptOf(usd) as never); a.onFinishReason?.(reason, a.maxTokens); }; };
+const HALF = Math.floor(PLAN.length / 2), FIRST = PLAN.slice(0, HALF), REST = PLAN.slice(HALF);
+
+await distill('an_answer_cut_off_is_gone_on_with_in_the_same_task', 'distillBuildPlan.ts ask GOES_ON; rollingSummary.ts LIMIT_FINISH_REASONS', async () => {
+  for (const reason of ['length', 'max_tokens', 'MAX_TOKENS', 'max_output_tokens']) {
+    clean(); cloud = inParts([[FIRST, reason, 0.02], [REST, 'stop', 0.01]]);
+    const r = await make(PLAIN);
+    assert.equal(asked.length, 2, reason); assert.deepEqual(asked.map(a => (a.trace as any).kind), ['initial', 'recovery']); assert.equal((asked[1]!.trace as any).actionId, (asked[0]!.trace as any).actionId);
+    assert.deepEqual(asked[1]!.messages.map(m => m.role), ['user', 'assistant', 'user']); assert.equal(asked[1]!.messages[1]!.content, FIRST); assert.match(String(asked[1]!.messages[2]!.content), /Go on exactly where you stopped/);
+    assert.equal(booked.length, 2); assert.equal(booked[0]!.taskId, booked[1]!.taskId); near(r.spentUsd, 0.03, 'both');
+    assert.ok(r.receipt, r.refused); assert.equal(r.plan.claims.length, 1); assert.ok(!r.plan.markdown.includes('cut off') && !r.plan.markdown.includes('…'));
   }
+});
+
+await distill('one_still_cut_keeps_its_text_and_is_not_taken_by_the_hub', 'distillBuildPlan.ts short/cut', async () => {
+  clean(); cloud = inParts([[PLAN, 'length', 0.02], ['\nAnd more. ', 'length', 0.01], ['And yet more', 'length', 0.01]]);
+  const r = await make(PLAIN);
+  assert.equal(asked.length, 3, 'twice more and no further'); assert.equal(booked.length, 3); near(r.spentUsd, 0.04, 'all three');
+  assert.match(r.plan.markdown, /A made-up page that shows the kettle/); assert.match(r.plan.markdown, /It was cut off: the model ran out of room/);
+  assert.equal(r.receipt, null); assert.match(r.refused, /ran out of room before the plan was whole/);
+  await assert.rejects(openPlanInHub(r), /ran out of room/);
+  clean(); cloud = async a => { a.onCost?.(0.003, receiptOf(0.003) as never); a.onFinishReason?.('length', a.maxTokens); };
+  await assert.rejects(make(PLAIN), (e: any) => /used all its room before it wrote anything/.test(e.message) && e.spentUsd === 0.003); assert.equal(booked.length, 1);
+});
+
+await distill('deepseeks_cut_answer_is_seen_through_the_real_sender', 'senders.ts makeDeepSeekSender finishReason; deepseek.ts deepSeekIncompleteReason', async () => {
+  const deep: DistillHost = { ...host, speak: realSpeak, paid: () => [{ speaker: 'deepseek' as Speaker, model: { provider: 'deepseek', model: 'deepseek-flash', label: 'DeepSeek', context: 200_000, output: { max: 16_000 }, price: { input: 0.1, output: 0.2 } } as never }] };
+  const model_ = distillModels(deep)[1]!, bodies: any[] = [], was = g.fetch;
+  const through = async (answers: Array<[string, boolean]>) => {
+    clean(); bodies.length = 0;
+    g.fetch = (async (input: unknown, init?: RequestInit) => {
+      if (!/\/deepseek\/v1\/responses/.test(String(input))) { stray.push(String(input)); return new Response('{}', { status: 404 }); }
+      bodies.push(JSON.parse(String(init?.body))); const [text, cut] = answers[Math.min(bodies.length - 1, answers.length - 1)]!;
+      return Response.json({ id: `ds-${bodies.length}`, ...(cut ? { status: 'incomplete', incomplete_details: { reason: 'max_output_tokens' } } : { status: 'completed' }), output: [{ type: 'message', content: [{ type: 'output_text', text }] }], output_text: text, usage: { input_tokens: 900, output_tokens: 40, input_tokens_details: { cached_tokens: 0 } } });
+    }) as typeof fetch;
+    try { return await distillBuildPlan({ source: PLAIN, model: model_, signal: new AbortController().signal, at: AT }, deep); } finally { g.fetch = was; }
+  };
+  const whole = await through([[FIRST, true], [REST, false]]);
+  assert.equal(bodies.length, 2); assert.ok(JSON.stringify(bodies[1].input).includes('Go on exactly where you stopped'));
+  assert.ok(whole.receipt, whole.refused); assert.ok(!whole.plan.markdown.includes('stopped early')); assert.equal(booked.length, 2);
+  // Reasoning took all the room: LocAI's own words for that are no part of any plan.
+  await assert.rejects(through([['', true], [PLAN, false]]), (e: any) => /used all its room before it wrote anything/.test(e.message)); assert.equal(booked.length, 1, 'still paid for');
+  const half = await through([[FIRST, true], ['', true]]);
+  assert.ok(!half.plan.markdown.includes('stopped early'), half.plan.markdown.slice(0, 300)); assert.equal(half.receipt, null); assert.match(half.refused, /ran out of room/);
+  const still = await through([[PLAN, true], [' more', true], [' more', true]]);
+  assert.equal(bodies.length, 3); assert.equal(still.receipt, null); assert.match(still.refused, /ran out of room/);
+});
+
+await distill('the_local_model_cut_short_goes_on_and_says_so_if_it_stays_so', 'distillBuildPlan.ts ask local onFinish; minutesBrains.ts createQwenCompletion metrics', async () => {
+  const answer = (cutFirst: number) => async (user: string, o: any) => {
+    const i = here.length, again = user.includes('You have written this much'), text = again ? ' and the rest [T1]' : user.includes(DISTILL_PARTS[6]!.ask) ? '- [T1] The kettle page shows the water temperature in big digits. (proof: behaviour)' : `made-up part [T1]`;
+    o.onText?.(text); o.onFinish?.(i <= cutFirst ? 'length' : 'stop'); return text;
+  };
+  clean(); localAnswer = answer(1);
+  const whole = await make(PLAIN, LOCAL);
+  assert.equal(here.length, DISTILL_PARTS.length + 1); assert.match(here[1]!.user, /You have written this much:\n\nmade-up part \[T1\]\n\nYou ran out of room/);
+  assert.ok(whole.receipt, whole.refused); assert.equal(whole.spentUsd, 0);
+  clean(); localAnswer = answer(3);
+  const short_ = await make(PLAIN, LOCAL);
+  assert.equal(here.length, DISTILL_PARTS.length + 2, 'the first part three times'); assert.equal(short_.receipt, null); assert.match(short_.refused, /ran out of room/); assert.match(short_.plan.markdown, /made-up part \[T1\] and the rest \[T1\] and the rest \[T1\] …/); assert.match(short_.plan.markdown, /It was cut off/);
+  // What the launcher streams: pieces, then its counts with why it ended.
+  const lines = [{ type: 'text', text: 'made-up ' }, { type: 'text', text: 'words' }, { type: 'metrics', finishReason: 'length' }];
+  const qwen = createQwenCompletion((async (url: unknown) => (String(url).endsWith('/status') ? Response.json({ state: 'ready' }) : new Response(lines.map(l => JSON.stringify(l)).join('\n') + '\n'))) as typeof fetch);
+  const pieces: string[] = [], ends: string[] = [];
+  assert.equal(await qwen('made-up', 'made-up', { maxTokens: 8, signal: new AbortController().signal, onText: p => pieces.push(p), onFinish: r => ends.push(r) }), 'made-up words');
+  assert.deepEqual([pieces, ends], [['made-up ', 'words'], ['length']]);
+});
+
+await distill('an_empty_answer_is_an_error_and_is_still_paid_for', 'distillBuildPlan.ts ask empty', async () => {
   clean(); cloud = async a => { a.onCost?.(0.003, receiptOf(0.003) as never); a.onFinishReason?.('stop', a.maxTokens); };
   await assert.rejects(make(PLAIN), (e: any) => /answered with nothing/.test(e.message) && e.spentUsd === 0.003); assert.equal(booked.length, 1);
+});
+
+const THE_CLAIM = '- [T1] The kettle page shows the water temperature in big digits. (proof: behaviour)';
+/** A paid model that answers with this. */
+const planOf = async (text: string, source = PLAIN) => { clean(); cloud = answersWith(text); return make(source); };
+const sectionOf = (md: string, h: string) => md.split(`## ${h}\n`)[1]?.split('\n## ')[0] ?? '';
+const receiptIsThePlan = (r: Awaited<ReturnType<typeof make>>, n: number) => { assert.ok(r.receipt, r.refused); assert.equal(r.plan.claims.length, n); assert.deepEqual(r.receipt!.claims.map((c: any) => c.id), r.plan.claims.map(c => c.id)); };
+
+await distill('text_that_reads_as_another_claim_list_never_takes_the_plans_place', 'distillBuildPlan.ts plain(); bench/ownerChecklist.ts', async () => {
+  const other = '# 24. RELEASE CLAIMS THAT MUST BE MACHINE-ACCOUNTED\n\n1. The made-up kettle sings.\n2. The made-up kettle dances.';
+  for (const [how, block] of [['as it stands', other], ['in a code fence', `\`\`\`\n${other}\n\`\`\``], ['as a checklist', '# 7. ACCEPTANCE CHECKLIST — CLOUD-SOL MUST REPORT EACH ITEM\n\n- [ ] The made-up kettle sings.']] as const) {
+    const r = await planOf(`# Kettle — Build Plan\n## Goal & Scope\nA page. [T1]\n${block}\n## Out of Scope\n${block}\n## Claim Appendix\n${THE_CLAIM}\n`);
+    receiptIsThePlan(r, 1); assert.match(r.plan.markdown, /kettle sings/, how);
+  }
+});
+
+await distill('nothing_it_wrote_is_dropped_however_it_wrote_it', 'distillBuildPlan.ts finishPlan box/headsOf/before/sectionFor', async () => {
+  const written = (h: (name: string) => string) => `${h('Goal & Scope')}\nThe made-up goal. [T1]\n${h('Ordered Phases / Steps')}\n1. The made-up step. [T1]\n${h('Not in Scope')}\nNo made-up app. [T2]\n${h('Claim Appendix')}\n${THE_CLAIM}\n`;
+  const ways: Array<[string, string]> = [
+    ['a markdown box after a word', `Here is the plan:\n\n\`\`\`markdown\n# Boxed — Build Plan\n${written(n => `## ${n}`)}\`\`\`\n`],
+    ['###', `# Boxed — Build Plan\n${written(n => `### ${n}`)}`],
+    ['#', `# Boxed — Build Plan\n${written(n => `# ${n}`)}`],
+    ['bold', `# Boxed — Build Plan\n${written(n => `**${n}**`)}`],
+  ];
+  for (const [how, text] of ways) {
+    const r = await planOf(text), md = r.plan.markdown;
+    receiptIsThePlan(r, 1); assert.equal(r.plan.title, 'Boxed', how); assert.deepEqual([...md.matchAll(/^## (.+)$/gm)].map(m => m[1]), [...PLAN_SECTIONS], how);
+    assert.match(sectionOf(md, 'Goal & Scope'), /The made-up goal/, how); assert.match(sectionOf(md, 'Ordered Phases / Steps'), /The made-up step/, how); assert.match(sectionOf(md, 'Out of Scope'), /No made-up app/, how);
+    assert.ok(!md.includes('Here is the plan') && !md.includes('\`\`\`markdown'), how);
+  }
+  const r = await planOf(`Some made-up words before any heading.\n\n# Kettle — Build Plan\nAnd some under its title.\n## Goal & Scope\nThe goal.\n## Claim Appendix\n${THE_CLAIM}\n`);
+  for (const w of [/Some made-up words before any heading/, /And some under its title/, /The goal\./]) assert.match(sectionOf(r.plan.markdown, 'Goal & Scope'), w);
+});
+
+await distill('turns_are_cited_only_where_they_stand_as_turns', 'distillBuildPlan.ts CITES/citedIn', async () => {
+  const turns = normalizeTranscript(tia([say('u1', 'One made-up thing.'), say('u2', 'Two made-up things.'), say('u3', 'Three made-up things.')]));
+  const plan = finishPlan('## Claim Appendix\n- The made-up box needs one T1 GPU.\n- The made-up T2 line stays as it is.\n- [T1-T3] The made-up span covers them all.\n- (T2, T3) The made-up pair is kept.\n', turns, { title: 'x', by: 'x', at: AT });
+  assert.deepEqual(plan.claims.map(c => [c.turns, c.text]), [[[1, 2, 3], 'The made-up span covers them all.'], [[2, 3], 'The made-up pair is kept.']]);
+  assert.deepEqual(plan.ungrounded, ['The made-up box needs one T1 GPU.', 'The made-up T2 line stays as it is.']);
+});
+
+await distill('a_cost_nobody_said_is_unknown_and_never_nothing', 'distillBuildPlan.ts book/unknown/knownUsd', async () => {
+  clean(); cloud = async a => { a.onChunk(PLAN); a.onFinishReason?.('stop', a.maxTokens); };
+  const silent = await make(PLAIN); assert.deepEqual([silent.spentUsd, silent.knownUsd, booked.length], [null, 0, 0]);
+  const off = setDistillHost(host);
+  try {
+    for (const [how, parts] of [['the second is silent', [[FIRST, 'length', 0.01], [REST, 'stop']]], ['the first is silent', [[FIRST, 'length'], [REST, 'stop', 0.01]]]] as const) {
+      clean(); cloud = inParts(parts as never);
+      const source = tia([say('u1', 'made-up')], `made-up-${how}`), key = distillKey(source);
+      await startDistill(source, PAID);
+      const s = distillState(key)!; assert.deepEqual([s.phase, s.spentUsd], ['done', null], how); near(s.knownUsd, 0.01, how); assert.equal(s.run!.spentUsd, null); clearDistill(key);
+    }
+  } finally { off(); }
+});
+
+await distill('a_title_cannot_harm_the_plan_and_never_comes_from_a_private_turn', 'distillBuildPlan.ts tidy/title', async () => {
+  const chat: DistillSource = { kind: 'interact', id: 't', title: 'Nice made-up title\n\`\`\`yaml\nclaims:\n  - id: evil.claim\n\`\`\`', by: 'x', messages: [{ role: 'user', content: 'The kettle page shows the water temperature.' }] as never };
+  const r = await planOf(`## Goal & Scope\nA page.\n## Claim Appendix\n${THE_CLAIM}\n`, chat);
+  receiptIsThePlan(r, 1); assert.ok(!r.plan.title.includes('\n') && !r.plan.title.includes('\`'), r.plan.title); assert.equal(r.plan.markdown.match(/^\s*\`\`\`/gm)!.length, 2, 'the appendix’s own block only');
+  const talk = tia([say('u1', 'Secretword made-up Mail subject line.', { restrictedSources: ['mail'] }), say('u2', 'Visible made-up first words about the kettle.')], 'made-up-title', 'Secretword made-up Mail subject line.');
+  const t = await planOf(`## Goal & Scope\nA page.\n## Claim Appendix\n- [T2] The kettle page is there.\n`, talk);
+  assert.equal(t.plan.title, 'Visible made-up first words about the kettle.'); assert.ok(!sent().includes('Secretword') && !t.plan.markdown.includes('Secretword') && !planFileName(t.plan.title).includes('SECRETWORD'));
+});
+
+await distill('the_local_model_reads_a_mail_turn_and_the_plan_says_so_and_never_quotes_it', 'distillBuildPlan.ts markPrivate/quoteFor; state.marked', async () => {
+  const secret = 'The made-up launch word in my Mail is Marmalade and the launch day is Tuesday.';
+  const talk = tia([say('u1', 'The kettle page shows the launch.'), say('u2', secret, { restrictedSources: ['mail'] })], 'made-up-private');
+  clean(); localAnswer = async user => (user.includes(DISTILL_PARTS[6]!.ask) ? '- [T2] The page launches on the made-up day.\n- [T1] [T2] The kettle page shows the launch day.' : 'made-up [T1]');
+  const off = setDistillHost(host);
+  try {
+    const key = distillKey(talk);
+    await startDistill(talk, LOCAL);
+    const s = distillState(key)!, md = s.run!.plan.markdown;
+    assert.ok(here.every(h => h.user.includes('Marmalade')), 'read');
+    assert.deepEqual([s.phase, s.marked, s.markedWhat, s.withheld], ['done', 1, 'your Mail', 0]);
+    assert.match(md, /Read for this plan, and private: \[T2\] carries your Mail\./); assert.match(md, /that turn is not quoted/);
+    assert.equal(s.run!.plan.claims[0]!.quote, ''); assert.equal(s.run!.plan.claims[1]!.quote, 'The kettle page shows the launch.'); assert.ok(!md.includes('Marmalade'));
+    clearDistill(key); clean(); await startDistill(talk, PAID);
+    assert.deepEqual([distillState(key)!.marked, distillState(key)!.withheld], [0, 1]); clearDistill(key);
+  } finally { off(); }
 });
 
 await distill('who_is_asked_to_begin_with_and_what_it_is_guessed_to_cost', 'distillBuildPlan.ts distillModels/startModel/quoteDistill', async () => {

@@ -48,7 +48,9 @@ const bytesOf = (dataUri: string) => Buffer.from(dataUri.split(',')[1]!, 'base64
 const g = globalThis as any;
 g.IS_REACT_ACT_ENVIRONMENT = false;
 g.Image = class { onload: any = null; onerror: any = null; width = 0; height = 0; naturalWidth = 0; naturalHeight = 0;
-  set src(u: string) { const b = bytesOf(u), png = b.length > 24 && b[0] === 0x89; this.width = this.naturalWidth = png ? b.readUInt32BE(16) : 1; this.height = this.naturalHeight = png ? b.readUInt32BE(20) : 1; queueMicrotask(() => this.onload?.()); } };
+  set src(u: string) { const b = bytesOf(u), png = b.length > 24 && b[0] === 0x89; this.width = this.naturalWidth = png ? b.readUInt32BE(16) : 1; this.height = this.naturalHeight = png ? b.readUInt32BE(20) : 1; const come = () => this.onload?.(); if (slow && u.startsWith('data:image/gif')) { slow.waiting++; void slow.gate.then(come); } else queueMicrotask(come); } };
+/** While set, a GIF takes as long to be read as the proof likes. */
+let slow: { gate: Promise<void>; waiting: number } | null = null;
 /** Every small copy the page draws. */
 const SMALL = `data:image/jpeg;base64,${Buffer.from([0xff, 0xd8, 0xff, 0xd9]).toString('base64')}`;
 const plainElement = document.createElement.bind(document);
@@ -112,6 +114,8 @@ await put(edit('own-bare', { provider: 'local', model: undefined, inputCount: 0,
 await put(edit('own-noted', { provider: 'local', model: undefined, inputCount: 0, prompt: 'a made-up note', resolution: '300x500' }));
 await put(rec('words-only', { mode: 'text-to-image', model: xaiImage.model }), { 'in:words-only': A });
 
+await put(edit('gif-src'), { 'in:gif-src': 'data:image/gif;base64,R0lGODlhAQABAAAAACw=' });
+
 /* ── the Gallery's filing: the app's own hook ── */
 const history = {} as { api: ReturnType<typeof useHistory> };
 const Probe = () => { history.api = useHistory(); return null; };
@@ -120,9 +124,10 @@ await act(async () => root.render(React.createElement(Probe)));
 
 /* ── the desk LocAI's page registers ── */
 const NO_KEYS = { xai: 'made-up-key', openai: 'made-up-key', gemini: 'made-up-key', zai: '', alibaba: null as any };
+let books = 0;
 const deskDeps: DeskDeps = {
   keys: () => NO_KEYS, openaiKey: () => '', hasKeyFor: () => true, speak: async () => {},
-  file: e => { history.api.addEntry(e); }, booked: () => {}, asked: () => {},
+  file: e => { history.api.addEntry(e); }, booked: () => { books++; }, asked: () => {},
 };
 let desk = createWorldsDesk(deskDeps);
 setWorldsDesk(desk);
@@ -340,6 +345,22 @@ await proof('a_locked_gallery_gives_no_source', 'worldsGallery.ts source locked'
     const calls = provider.length, a = await phone.send('make', makeBody([ref('one-in', 0)]), newId());
     assert.equal(a.ok, false); assert.equal(a.code, 'locked', JSON.stringify(a)); assert.equal(provider.length, calls);
   } finally { unlockAll(); }
+});
+
+await proof('stop_while_the_source_pictures_are_read_makes_and_books_nothing', 'worldsDesk.ts make running/stop before runMake', async () => {
+  let open!: () => void; slow = { gate: new Promise<void>(r => { open = r; }), waiting: 0 };
+  try {
+    const calls = provider.length, booked = books, before = await spent(), id = newId();
+    const asking = phone.send('make', makeBody([ref('gif-src', 0)]), id);
+    await until(() => slow!.waiting, 'the source to be read');
+    const s = await phone.send('stop', { make: id });
+    assert.equal(s.ok, true, JSON.stringify(s));
+    open(); const a = await asking;
+    assert.equal(a.ok, false, JSON.stringify(a)); assert.equal(a.code, 'refused'); assert.equal(a.reason, 'Stopped. Nothing was sent.');
+    assert.deepEqual([provider.length, books], [calls, booked]); assert.deepEqual(await spent(), before);
+  } finally { open(); slow = null; }
+  const calls = provider.length, id = newId();
+  assert.equal((await phone.send('make', makeBody([ref('gif-src', 0)]), id)).ok, true); assert.equal((await done(id)).ok, true); assert.equal(provider.length, calls + 1, 'unstopped, it is made');
 });
 
 /* ── gallery.add ── */

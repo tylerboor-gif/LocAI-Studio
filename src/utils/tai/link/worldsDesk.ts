@@ -83,14 +83,19 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
   }
   async function make(id: string, b: Fields, tell: TellWorld): Promise<MindAnswer> {
     const a = admitMake(b); if (!('job' in a)) return a;
-    const uris: string[] = [];
+    /* Stop counts from here: the pictures it is made from are read first, and that takes a moment too. */
+    const uris: string[] = [], stop = new AbortController(); running.set(id, stop); let began = false;
+    try {
     for (const s of (obj(b.request).sources as Array<{ dataUri?: string; gallery?: string; gallerySource?: unknown }> | undefined) ?? []) {
       let u = String(s.dataUri ?? '');
       if (s.gallery || s.gallerySource) { const got = s.gallery ? await gallery.gallery('open', { id: s.gallery, full: true, device: b.device }) : await gallery.source(s.gallerySource, b.device); if (!got.ok) return got; u = String(got.result?.dataUri ?? ''); }
       if (/^data:image\//.test(u) && !PLAIN.test(u)) u = await makeThumbnail(u, 3072, 0.92);   // a kind no maker takes, drawn again
       if (!PLAIN.test(u)) return no('invalid', 'One of your pictures could not be read.'); uris.push(u);
     }
-    const stop = new AbortController(), charges: MakeCharge[] = []; running.set(id, stop); let last = 0, taken = false;
+    if (stop.signal.aborted) return no('refused', 'Stopped. Nothing was sent.');
+    began = true;
+    } finally { if (!began) running.delete(id); }
+    const charges: MakeCharge[] = []; let last = 0, taken = false;
     const job = { ...a.job, sources: uris }, step = (line: string, percent?: number) => { if (percent === undefined && Date.now() - last < 400) return; last = Date.now(); tell('make.progress', { makeId: id, line: line.slice(0, 200), ...(percent !== undefined ? { percent: Math.min(100, Math.max(0, percent)) } : {}) }); };
     void (async () => {
       step(job.video ? 'Filming' : 'Making it');

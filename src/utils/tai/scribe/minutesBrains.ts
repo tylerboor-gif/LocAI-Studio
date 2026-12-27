@@ -42,7 +42,7 @@ export function createQwenCompletion(fetchImpl: typeof fetch = (...a) => fetch(.
     }
     throw new Error('Qwen readiness timed out.');
   }
-  return async (system: string, user: string, opts: { maxTokens: number; signal: AbortSignal; /** each piece as it comes */ onText?: (piece: string) => void }): Promise<string> => {
+  return async (system: string, user: string, opts: { maxTokens: number; signal: AbortSignal; /** each piece as it comes */ onText?: (piece: string) => void; /** why it ended: 'length' is out of room */ onFinish?: (reason: string) => void }): Promise<string> => {
     await ready(opts.signal);
     const body = { requestId: `minutes-${globalThis.crypto.randomUUID()}`, messages: [{ role: 'system', content: system }, { role: 'user', content: user }], maxTokens: opts.maxTokens, temperature: 0.2, topP: 0.9 };
     let r = await call('generate', body, opts.signal);
@@ -60,6 +60,7 @@ export function createQwenCompletion(fetchImpl: typeof fetch = (...a) => fetch(.
         if (!line.trim()) continue;
         const e = JSON.parse(line);
         if (e.type === 'text') { const piece = String(e.text ?? ''); text += piece; if (piece) opts.onText?.(piece); }
+        else if (e.type === 'metrics') { if (typeof e.finishReason === 'string') opts.onFinish?.(e.finishReason); }
         else if (e.type === 'error') throw new Error(String(e.message ?? 'Qwen failed.'));
         else if (e.type === 'cancelled') throw new DOMException('Cancelled', 'AbortError');
       }

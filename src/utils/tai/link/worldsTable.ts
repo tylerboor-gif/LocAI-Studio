@@ -8,7 +8,7 @@
 import type { SpeakerRunArgs } from '../../../components/RoundtableWorkspace';
 import { usageSpendTruth } from '../../hubSpendTruth';
 import { newChat, newProject, MAX_ROUNDTABLES, type ChatProject } from '../../projectChat';
-import { DEFAULT_RECENT_MESSAGE_WINDOW, stanceById, type RoundtableConfig, type RoundtableMessage, type SeatParams, type Speaker, type SpeakerTools } from '../../roundtable';
+import { STANCE_PRESETS, DEFAULT_RECENT_MESSAGE_WINDOW, stanceById, type RoundtableConfig, type RoundtableMessage, type SeatParams, type Speaker, type SpeakerTools } from '../../roundtable';
 import { runRoundtableDebate, type SeatCharge } from '../../roundtableRunner';
 import { addRoundtableSpend, appendRoundtableMessage, beginRoundtableRun, ensureRoundtablesLoaded, patchRoundtable, roundtableById, roundtableRun, roundtables, updateRoundtables } from '../../roundtableStore';
 import { selectedPosture } from '../../spendPosture';
@@ -20,7 +20,9 @@ import type { TellWorld } from './worlds';
 export interface TableDeps { contract: () => ComposerPayload; hasKeyFor: (speaker: Speaker) => boolean; speak: (a: SpeakerRunArgs) => Promise<void>; /** as the Roundtable page books a seat (App.tsx onRoundtableSeatSpend) */ seated?: (c: SeatCharge) => string | undefined; running: Map<string, AbortController>; /** Zero-egress */ shut: () => MindAnswer | null; limited: (usd: number | null, r: Record<string, unknown>) => MindAnswer | null }
 type Fields = Record<string, unknown>;
 interface Seated { speaker: Speaker; model: ComposerModel; values: Values }
-interface Admitted { seats: Seated[]; stanceId: string; rounds: number; hard: boolean; target: number; unknownOk: boolean; text: string; at: { projectId: string; chatId: string } | null; usd: number | null }
+interface Admitted { seats: Seated[]; stanceId: string; rounds: number; hard: boolean; target: number; unknownOk: boolean; text: string; at: { projectId: string; chatId: string } | null; /** the phone's own Hard Stop */ own: number | null; usd: number }
+/** The room as his phone last left it. A reload forgets it, and then the room is his. */
+const asLeft = new Map<string, string>();
 const DELTA_MS = 70, UNPRICED_USD = 0.25, no = (code: MindAnswer['code'], reason: string): MindAnswer => ({ ok: false, code, reason });
 /** What LocAI wrote into a turn itself (`_[Stopped.]_`), apart from what the seat said. */
 export function sayOf(content: string): { text: string; line: string } { const m = /(?:^|\n\n)_\[([\s\S]*)\]_$/.exec(content); return m ? { text: content.slice(0, m.index), line: m[1]!.trim() } : { text: content, line: '' }; }
@@ -47,7 +49,7 @@ export function createWorldsTable(d: TableDeps) {
     /* His own ceiling for one send holds a table that only warns; a Hard Stop of the room holds it whatever the phone's own is. */
     const over = d.limited(priced ? q.usd : unknownOk ? q.usd : null, hard ? { ...r, hardStopUsd: Math.min(target, typeof r.hardStopUsd === 'number' && r.hardStopUsd > 0 ? r.hardStopUsd : target) } : r); if (over) return over;
     // Home holds this against the phone's day. Whoever has no price is held at what an unknown one always is.
-    return { seats, stanceId: way.id, rounds, hard, target, unknownOk, text, at: on ? { projectId: on.project.id, chatId: on.chatId } : null, usd: priced ? q.usd : unknownOk ? q.usd + q.unpriced.length * UNPRICED_USD : null };
+    return { seats, stanceId: way.id, rounds, hard, target, unknownOk, text, at: on ? { projectId: on.project.id, chatId: on.chatId } : null, own: typeof r.hardStopUsd === 'number' && r.hardStopUsd > 0 ? r.hardStopUsd : null, usd: q.usd + q.unpriced.length * UNPRICED_USD };
   }
   /** What the Roundtable page would have saved for the same choices, so that he can go on with it there. */
   function settings(a: Admitted): { cfg: RoundtableConfig; saved: NonNullable<ChatProject['roundtable']> } {
@@ -68,35 +70,42 @@ export function createWorldsTable(d: TableDeps) {
     if (a.at && roundtableRun(a.at.projectId, a.at.chatId)) return no('busy', 'That table is still answering. Let it finish, or stop it.');
     if (!a.at && roundtables().length >= MAX_ROUNDTABLES) return no('refused', `Your Mac holds ${MAX_ROUNDTABLES} Roundtables, which is as many as it keeps. Delete one there first.`);
     const { cfg, saved } = settings(a), stance = stanceById(a.stanceId)!; let at = a.at;
-    if (at) patchRoundtable(at.projectId, { roundtable: saved, systemPrompt: stance.prompt, lastActiveChatId: at.chatId });
-    else { const p: ChatProject = { ...newProject(firstWords(a.text)), systemPrompt: stance.prompt, roundtable: saved, chats: [newChat('From your iPhone')] }; p.lastActiveChatId = p.chats[0]!.id; at = { projectId: p.id, chatId: p.chats[0]!.id }; updateRoundtables(now => [...now, p]); }
+    /* A table he has changed at the Mac since keeps what he set there: this answer runs with the phone's choices, and the room stays his. */
+    const room = (p: Pick<ChatProject, 'roundtable' | 'systemPrompt'> | null) => JSON.stringify([p?.roundtable, p?.systemPrompt]), mine = { roundtable: saved, systemPrompt: stance.prompt };
+    if (at) { const free = asLeft.get(at.projectId) === room(roundtableById(at.projectId)); patchRoundtable(at.projectId, { ...(free ? mine : {}), lastActiveChatId: at.chatId }); if (free) asLeft.set(at.projectId, room(mine)); }
+    else { const p: ChatProject = { ...newProject(firstWords(a.text)), systemPrompt: stance.prompt, roundtable: saved, chats: [newChat('From your iPhone')] }; p.lastActiveChatId = p.chats[0]!.id; asLeft.set(p.id, room(mine)); at = { projectId: p.id, chatId: p.chats[0]!.id }; updateRoundtables(now => [...now, p]); }
     const { projectId, chatId } = at, conversation = `${projectId}:${chatId}`, stop = new AbortController(), run = beginRoundtableRun(projectId, chatId, 'your iPhone', () => stop.abort()); if (!run) return no('busy', 'That table is still answering. Let it finish, or stop it.');
-    const project = roundtableById(projectId)!, transcript = (project.chats.find(c => c.id === chatId)?.messages ?? []) as RoundtableMessage[], label = (s: Speaker) => a.seats.find(x => x.speaker === s)?.model.label ?? s, seatName = (s: Speaker) => d.contract().roundtable.seats.find(x => x.seat === s)?.label ?? s, provider = (s: Speaker) => a.seats.find(x => x.speaker === s)?.model.provider ?? s;
+    /* This answer behaves as the phone says: the words of another way to behave go, and his own for this table stay. */
+    const kept = roundtableById(projectId)!, project: ChatProject = { ...kept, roundtable: { ...kept.roundtable!, stanceId: a.stanceId }, systemPrompt: !kept.systemPrompt || STANCE_PRESETS.some(p => p.prompt === kept.systemPrompt) ? stance.prompt : kept.systemPrompt }, transcript = (project.chats.find(c => c.id === chatId)?.messages ?? []) as RoundtableMessage[], label = (s: Speaker) => a.seats.find(x => x.speaker === s)?.model.label ?? s, seatName = (s: Speaker) => d.contract().roundtable.seats.find(x => x.seat === s)?.label ?? s, provider = (s: Speaker) => a.seats.find(x => x.speaker === s)?.model.provider ?? s;
     const fast = new Set(a.seats.filter(s => s.values.fast === true).map(s => s.speaker)), turns: LinkTableTurn[] = []; let sent = 0, whole = '', timer: ReturnType<typeof setTimeout> | null = null, now: Fields = {};
     d.running.set(id, stop);
+    let passed = '';
     const flush = () => { if (timer) clearTimeout(timer); timer = null; if (whole.length > sent) { tell('ask.delta', { askId: id, text: whole.slice(sent), ...now } as never); sent = whole.length; } };
     void (async () => {
       let out: Awaited<ReturnType<typeof runRoundtableDebate>> | null = null, failed = '';
       try {
-        out = await runRoundtableDebate({ project, chatId, cfg, transcript, seed: { role: 'user', content: a.text, ts: Date.now() }, signal: stop.signal },
+        out = await runRoundtableDebate({ project, chatId, cfg, transcript, seed: { role: 'user', content: a.text, ts: Date.now() }, signal: stop.signal, limitUsd: a.own },
           { speak: x => d.speak(fast.has(x.speaker) ? { ...x, speed: 'fast' } : x), drafts: false }, {
             // `speaker` is the seat's provider, by which the phone colours it; `label` its name at the table.
             onSeatStart: s => { sent = 0; whole = ''; now = { turnIndex: s.index, speaker: provider(s.speaker), label: seatName(s.speaker), model: label(s.speaker) }; tell('ask.delta', { askId: id, text: '', ...now } as never); run.tell(s.speaker, ''); },
             onChunk: (_piece, s, text) => { whole = text; run.tell(s.speaker, text); timer ??= setTimeout(flush, DELTA_MS); },
             onMessage: (m, s) => {
               appendRoundtableMessage(projectId, chatId, m); if (!s) return; flush();
-              const { text, line } = sayOf(m.content), truth = m.receipt ? usageSpendTruth(m.receipt) : null, status = m.participation?.status ?? 'completed';
-              const turn: LinkTableTurn = { turnIndex: s.index, speaker: provider(s.speaker), label: seatName(s.speaker), model: label(s.speaker), status, ...(line || m.participation?.reason ? { line: (line || m.participation!.reason!).slice(0, 380) } : {}), spentUsd: status === 'skipped' ? 0 : truth?.unresolved ? (truth.knownUsd || null) : m.cost ?? (status === 'failed' && !truth ? null : 0) };
+              const { text, line } = sayOf(m.content), truth = m.receipt ? usageSpendTruth(m.receipt) : null, was = m.participation?.status ?? 'completed', left = m.toolEvents?.find(e => e.status === 'unavailable' && /^withheld/.test(e.id ?? ''))?.title /* a search he had chosen that a spending limit kept out */, why = (was === 'completed' ? line || left : m.participation?.reason || line) || m.participation?.reason;
+              // A seat that cost something was asked, whatever came of it; one that was asked and said nothing of its cost is not told as free.
+              const spentUsd = truth ? (truth.unresolved ? truth.knownUsd || m.cost || null : m.cost ?? truth.knownUsd) : m.cost ?? (was === 'skipped' ? 0 : null), status = was === 'skipped' && spentUsd !== 0 ? 'failed' as const : was;
+              const turn: LinkTableTurn = { turnIndex: s.index, speaker: provider(s.speaker), label: seatName(s.speaker), model: label(s.speaker), status, ...(why ? { line: why.slice(0, 380) } : {}), spentUsd };
               turns.push({ ...turn, text }); tell('ask.delta', { askId: id, text, replace: true, turnIndex: turn.turnIndex, speaker: turn.speaker, label: turn.label, model: turn.model, ended: turn }); run.tell(null, '');
             },
+            onNotice: l => { if (l) { passed = `Past the $${a.target.toFixed(2)} you set as the target; they keep going.`; tell('ask.delta', { askId: id, text: '', line: passed }); } },
             onSpend: c => { addRoundtableSpend(projectId, c.speaker, c.usd); return d.seated?.(c); },
           });
       } catch (e) { failed = String((e as Error)?.message ?? e).slice(0, 380); }
       finally { flush(); d.running.delete(id); run.end(); }
-      const ok = turns.some(t => t.status === 'completed'), line = failed || out?.refused || out?.stop || (out?.stopped ? 'Stopped' : ok ? '' : 'None of them could answer.');
+      const ok = turns.some(t => t.status === 'completed'), line = failed || out?.refused || out?.stop || (out?.stopped ? 'Stopped' : ok ? passed.replace('; they keep going', '') : 'None of them could answer.');
       tell('ask.done', { askId: id, ok: ok && !out?.stopped, text: '', label: `${a.seats.length} at the table`, ...(out?.stopped ? { stopped: true } : {}), ...(line ? { line: line.slice(0, 380) } : {}), spentUsd: out ? cost(out.spentUsd, out.unknownSpend, a.usd) : null, conversation, turns });
     })();
-    return { ok: true, result: { askId: id, conversation, ...(a.usd !== null ? { usd: a.usd } : {}) } };
+    return { ok: true, result: { askId: id, conversation, usd: a.usd } };
   }
   return { admit, ask, async quote(b: Fields): Promise<MindAnswer> { await ensureRoundtablesLoaded(); const a = admit(b); return 'seats' in a ? { ok: true, result: { usd: a.usd } } : a; } };
 }

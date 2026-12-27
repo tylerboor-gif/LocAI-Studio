@@ -33,7 +33,7 @@ export async function openWindow(rig, { composer, wall = wallOf(), capabilities 
   const { link } = rig, server = createServer((q, s) => { s.writeHead(404); s.end(); }), socks = new Set(); server.on('connection', s => { socks.add(s); s.on('close', () => socks.delete(s)); }); server.on('upgrade', (q, s, head) => link.handleLocalUpgrade(q, s, head));
   await new Promise(r => server.listen(0, '127.0.0.1', r)); const port = server.address().port;
   let ticket; link.handleLocal(new URL('http://127.0.0.1/tai/link/ticket'), { method: 'POST', headers: { origin: 'http://localhost:5173', 'x-locai-client': 'locai-app' } }, (code, b) => { ticket = b.ticket; });
-  const W = { asked: [], /** by kind: answered only once this resolves */ wait: {}, /** by kind: done, and the answer to the request itself never given (what comes of it is still said) */ mute: new Set(), locked: false, pin: '2468', quote: null, slow: 60, refuse: null, /** v6.9 S2: the table's turn that waits, a few words in */ holdAt: null, /** v6.9 S2: a test says who Redo brings back */ redoWith: null, /** v6.9 S2: what the window answers instead of adding */ refuseAdd: null, wall, stopped: new Set(), /** v6.9 S2: his own pictures, as they came */ added: [] }; let line, seen = 0, made = 0;
+  const W = { asked: [], /** by kind: answered only once this resolves */ wait: {}, /** by kind: done, and the answer to the request itself never given (what comes of it is still said) */ mute: new Set(), locked: false, pin: '2468', quote: null, slow: 60, refuse: null, /** v6.9 S2: the table's turn that waits, a few words in */ holdAt: null, /** v6.9 S2: what one seat's turn costs */ seatUsd: 0.004, /** v6.9 S2: a test says who Redo brings back */ redoWith: null, /** v6.9 S2: what the window answers instead of adding */ refuseAdd: null, wall, stopped: new Set(), /** v6.9 S2: his own pictures, as they came */ added: [] }; let line, seen = 0, made = 0;
   const small = p => p.thumb ??= picture(p.hue, Math.round(36 * Math.sqrt(p.ratio)), Math.round(36 / Math.sqrt(p.ratio))), said = p => ({ id: p.id, at: p.at, prompt: p.prompt, label: p.label, provider: p.provider, ratio: p.ratio, ...(p.seconds ? { seconds: p.seconds } : {}) });
   const publish = (type, body) => line.send('tab.publish', { type, body });
   async function make({ id, request: r }) {
@@ -53,17 +53,19 @@ export async function openWindow(rig, { composer, wall = wallOf(), capabilities 
   }
   /** v6.9 S2: a whole table, seat by seat, as worldsTable.ts tells it. `W.seatFails` / `W.seatSkips`: providers that fail or are not asked. */
   async function table({ id, request: r }) {
-    const rt = W.composer.roundtable, turns = []; let index = 0, spent = 0;
+    const rt = W.composer.roundtable, turns = []; let index = 0, spent = 0, passed = '';
     for (let round = 0; round < r.rounds; round++) for (const x of r.seats) {
       const seat = rt.seats.find(s => s.provider === x.provider), who = { turnIndex: index++, speaker: x.provider, label: seat.label, model: seat.models.find(m => m.model === x.model)?.label ?? x.model }; publish('ask.delta', { askId: id, text: '', ...who });
       while (W.holdAsk) await pause(30);
       const skipped = W.seatSkips?.includes(x.provider), failed = W.seatFails?.includes(x.provider), words = skipped || failed ? [] : `${seat.label} on: ${r.text}.\n\nIn turn ${round + 1} I would add one thing to what was said before me.`.split(/(?<= )/); let text = '', stopped = false;
       for (const w of words) { text += w; publish('ask.delta', { askId: id, text: w, ...who }); await pause(W.slow / 4); while (W.holdAt === who.turnIndex && text.split(' ').length > 3 && !W.stopped.has(id)) await pause(30); if (W.stopped.has(id)) { stopped = true; break; } }
-      const usd = skipped ? 0 : 0.004, turn = { ...who, status: skipped ? 'skipped' : failed || stopped ? 'failed' : 'completed', ...(skipped ? { line: 'Hard Stop: its provable maximum does not fit.' } : failed ? { line: 'The maker did not answer.' } : stopped ? { line: 'Stopped.' } : {}), spentUsd: usd }; spent += usd;
+      const usd = skipped ? 0 : W.seatUsd, turn = { ...who, status: skipped ? 'skipped' : failed || stopped ? 'failed' : 'completed', ...(skipped ? { line: 'Hard Stop: its provable maximum does not fit.' } : failed ? { line: 'The maker did not answer.' } : stopped ? { line: 'Stopped.' } : {}), spentUsd: usd }; spent += usd;
       turns.push({ ...turn, text }); publish('ask.delta', { askId: id, text, replace: true, ...who, ended: turn });
+      // As worldsTable.ts: a table that only warns is told once, while they go on, that they are past his target.
+      if (!r.hard && !passed && spent > r.target) { passed = `Past the $${r.target.toFixed(2)} you set as the target; they keep going.`; publish('ask.delta', { askId: id, text: '', line: passed }); }
       if (stopped) return publish('ask.done', { askId: id, ok: false, stopped: true, text: '', label: `${r.seats.length} at the table`, line: 'Stopped', spentUsd: spent, conversation: r.conversation ?? 'table-1:chat-1', turns });
     }
-    publish('ask.done', { askId: id, ok: true, text: '', label: `${r.seats.length} at the table`, spentUsd: spent, conversation: r.conversation ?? 'table-1:chat-1', turns });
+    publish('ask.done', { askId: id, ok: true, text: '', label: `${r.seats.length} at the table`, ...(passed ? { line: passed.replace('; they keep going', '') } : {}), spentUsd: spent, conversation: r.conversation ?? 'table-1:chat-1', turns });
   }
   const locked = () => (W.locked ? { ok: false, code: 'locked', reason: 'Your Gallery is locked on your Mac.', result: { pin: true } } : null), byId = id => W.wall.find(p => p.id === id);
   const answers = {

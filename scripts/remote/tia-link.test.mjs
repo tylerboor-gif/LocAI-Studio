@@ -256,6 +256,12 @@ for (const [how, turnOn] of [['a preference change said to the link', (R) => { R
     await sync(w);
   });
 }
+test('a phone that asks while Zero-egress is on is told so every time, however often the door is looked at', async () => {
+  const R = await rig(), d = await pair(R), line = await phone(R, d);
+  R.zero(true); assert.equal((await gone(line)).code, 4003);
+  let looking = true; const look = () => { if (!looking) return; R.link.enforceRemote(); setImmediate(look); }; look();
+  try { for (let i = 0; i < 40; i++) { const got = await http(R.port, '/link/v1/pair', { method: 'POST', headers: phoneHeaders(), body: {} }); assert.deepEqual([got.status, got.json.reason], [503, 'zero-egress']); } } finally { looking = false; }
+});
 test('what is said after Zero-egress went on never reaches the phone, even before anyone has looked', async () => {
   const R = await rig({ times: { egressLook: 600_000 } }), d = await pair(R), w = await windowLine(R), line = await phone(R, d);
   R.zero(true); await w.publish('notice', notice(7));

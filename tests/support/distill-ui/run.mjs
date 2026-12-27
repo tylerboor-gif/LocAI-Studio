@@ -141,6 +141,20 @@ try {
       const p = await open('tia'); await openWindow(p); await ctl(p, { fail: 'The maker is over its limit. Try again in a minute.' }); await start(p); await has(p, '[data-distill-failed]'); const s = await win(p);
       await ctl(p, { fail: '' }); await start(p); await has(p, '[data-distill-done]'); return { s, sent: (await seen(p)).speak.length };
     });
+    await step('cut', async () => {
+      const p = await open('tia'); await openWindow(p); await ctl(p, { cut: 3 }); await start(p); await has(p, '[data-distill-refused]'); const s = await win(p), markdown = await p.eval(() => window.dz.state().run.plan.markdown), sent = (await seen(p)).speak.length;
+      await tap(p, '[data-distill-download]'); await p.until('the download', () => window.dz.seen.downloads.length);
+      return { s, markdown, sent, files: await p.eval(() => window.dz.seen.downloads), hub: await p.eval(() => window.dz.seen.hub.length) };
+    });
+    await step('costs', async () => {
+      const p = await open('tia'); await openWindow(p); await ctl(p, { cut: 1, costs: [0.0421, null] }); await start(p); await has(p, '[data-distill-done]'); const partly = await win(p);
+      await tap(p, '[data-distill-again]'); await ctl(p, { cut: 0, costs: [null] }); await start(p); await has(p, '[data-distill-done]'); return { partly, wholly: await win(p) };
+    });
+    await step('marked', async () => {
+      const p = await open('tia'); await openWindow(p); await pickModel(p, 'Qwen'); await start(p); await has(p, '[data-distill-done]'); await has(p, '[data-distill-private]');
+      const m = await p.eval(() => { const l = document.querySelector('[data-distill-private]'), b = document.querySelector('[data-distill-plan]'); return { line: l.innerText.replace(/\s+/g, ' ').trim(), above: l.getBoundingClientRect().bottom <= b.getBoundingClientRect().top + 1, markdown: window.dz.state().run.plan.markdown }; });
+      const s = await seen(p); return { ...m, sent: s.speak.length, local: s.local };
+    });
     await step('escape', async () => {
       const p = await open('sheet'); await openWindow(p);
       const sheets = () => p.eval(() => ({ distill: !!document.querySelector('.distill-sheet'), transcript: !!document.querySelector('.tai-transcript-sheet') }));

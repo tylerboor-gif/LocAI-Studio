@@ -1,3 +1,18 @@
+# v6.9 "First Light" session 2 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 1's `90de1f8b`)
+
+Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: CI_LINE
+
+| Gate | State |
+|---|---|
+| Gate 0: a phone that is refused while it still sends is told why, every time; the kickoff | `24f34019` (skip marker) |
+| Gate A: what Generate does is a button on the phone; Redo brings back clips and source pictures; his own pictures into the Gallery | `753686c0` (skip marker) |
+| Ty's note: the composer's settings are one row that slides, and what can be done with a picture hangs from the picture | `4f52a79a` (skip marker) |
+| Gate B: one Roundtable loop and one store for the Mac and the iPhone; a whole table answered live on the phone | `9f9df2aa` (skip marker) |
+| Gate C: "Distill to Build Plan" for TIA, Interact and Roundtable, frozen and handed to the Hub | `687ee475` (skip marker) |
+| What two independent reviews found, all fixed; the records | the session's CI push |
+
+Not done and not claimed: anything on Ty's Mac or a real iPhone; Safari and Tailscale; a real provider's answer, so also how good a plan each model writes; the milestone grid; the merge.
+
 # v6.9 "First Light" session 1 (NOT RELEASED; `claude/loving-wright-aojtfz`, from `main` `992bd7eb`)
 
 Report: [GATE_S1](docs/build-contract/v6.9/GATE_S1.md). Kickoff: [SESSION_1](docs/build-contract/v6.9/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.9/PLAN.md), the full one as Ty sent it. v6.8.8.14 is merged (PR #133, merge `992bd7eb`); its milestone grid was green, by Ty's plan. `package.json` stays 6.8.8.14. CI: green on the second try, [52028801433](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52028801433) on `3d9e635b`, 159 of 159 test files; the first run, [52027003970](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52027003970) on `0ad98942`, compiled the Swift, passed every native simulation and 561 of 563 test files, and the two it named are mended. No provider was called; $0. **Swift changed: LocAI Voice and LocAI Senses are rebuilt; sessions 2 to 4 change none.**

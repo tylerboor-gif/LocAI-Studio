@@ -6,7 +6,7 @@
 // Gallery (its `gallery.redo` and `gallery.add` are not LocAI's own), Chromium's file inputs for iOS's. Chromium is not Safari. $0.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { spawnSync } from 'node:child_process';
+import { execFile } from 'node:child_process';
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -45,6 +45,11 @@ plan.rows = providers(() => true).map(p => { const models = [...of(p)].sort((a, 
 const budsOf = (m: ComposerMaker, sources: number) => controlsWith({ controls: m.controls! }, sources).map(c => c.id);
 const slider = [...makers].sort((a, b) => budsOf(b, 0).length - budsOf(a, 0).length)[0]!;
 plan.slider = { provider: slider.provider, model: slider.model };
+/* A maker with no price, whose video has none either; one that takes no picture beside one that does; and one whose row has choices out of sight. */
+const unpriced = pick(makers.find(m => !isVideo(m) && !m.quote && max(m) >= 2 && !m.sources?.needs && of(m.provider).some(v => isVideo(v) && !v.quote && max(v) >= 1)), 'maker without a price for pictures or video');
+const zeroOf = pick(makers.find(m => max(m) === 0 && of(m.provider).some(x => max(x) >= 1)), 'maker with a model that takes no picture beside one that does');
+const tabbed = pick([...of('openai'), ...makers].find(m => !isVideo(m) && m.controls!.filter(c => c.kind === 'pick').length >= 2 && m.controls!.length >= 5), 'picture maker with five settings');
+Object.assign(plan, { unpriced: { provider: unpriced.provider, model: unpriced.model }, zero: { provider: zeroOf.provider, none: zeroOf.model, taker: of(zeroOf.provider).find(x => max(x) >= 1)!.model }, tab: { provider: tabbed.provider, model: tabbed.model } });
 /* Three who can sit, and how the room is set: nothing of it as it starts. */
 const table = contract.roundtable, sitting = table.seats.filter(s => s.models.length).slice(0, 3);
 const ways = table.presets.filter(p => !p.needs.producer && !p.needs.files).map(p => p.id);
@@ -52,7 +57,9 @@ plan.table = { seats: sitting.map(s => s.provider), preset: pick(ways.find(id =>
 
 const tmp = mkdtempSync(join(tmpdir(), 'locai-pocket-modes-contract-')), given = join(tmp, 'contract.json');
 writeFileSync(given, JSON.stringify({ contract, plan, png: picture(1.7, 400, 300) }));
-const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/pocket-app/modes.mjs'), given], { encoding: 'utf8', timeout: 150_000, maxBuffer: 1 << 24 });
+/* The phone's drive, then the Mac's: side by side they slow each other past the clock. */
+const drive = (script: string, args: string[]) => new Promise<{ stdout: string; stderr: string }>(done => { execFile(process.execPath, [join(process.cwd(), script), ...args], { encoding: 'utf8', timeout: 150_000, maxBuffer: 1 << 24 }, (_e, stdout, stderr) => done({ stdout, stderr })); });
+const run = await drive('tests/support/pocket-app/modes.mjs', [given]), desk = await drive('tests/support/distill-ui/run.mjs', []);
 rmSync(tmp, { recursive: true, force: true });
 const line = String(run.stdout ?? '').trim().split('\n').pop();
 let r: Any;
@@ -113,7 +120,8 @@ sees('redo_of_a_picture_made_from_two_brings_both_its_settings_and_both_ways_on'
   assert.ok(d.first.buds.length > 0, 'its settings are buds'); assert.equal(d.first.move, 1, 'Make it move'); assert.equal(d.first.edit, 1, 'Change it'); assert.equal(d.first.text, 'two: a porch in the evening');
   assert.equal(d.changed.pictures, 1, 'a changed setting keeps the picture'); assert.equal(d.changed.move, 1); assert.equal(d.changed.edit, 1); assert.equal(d.changed.atts, 2);
   assert.ok(d.changed.buds.some((x: Any) => x[0] === 'shape' && x[2] === d.changed.shape), `the bud says ${d.changed.shape}`);
-  stands(d.edit, 'image-to-image', 1, stillModel.label, 'Change it:'); assert.equal(d.edit.thumb, true, 'exactly the redone picture'); assert.equal(d.edit.text, '');
+  stands(d.edit, 'image-to-image', 1, stillModel.label, 'Change it:'); assert.equal(d.edit.thumb, true, 'exactly the redone picture'); assert.equal(d.edit.text, 'two: a porch in the evening', 'the words that came with it stay');
+  assert.equal(d.over.text, 'Make it night', 'and what he wrote over them');
   stands(d.move, 'image-to-video', 1, doer('xai', stillModel.model, true, 1)!.label, 'Make it move:'); assert.equal(d.move.thumb, true, 'exactly the redone picture');
   assert.equal(d.sent, 0); assert.equal(d.sentAfter, 0, 'nothing was sent by any of it');
 });
@@ -131,6 +139,24 @@ sees('redo_of_a_retired_one_asks_who_and_keeps_his_words_and_pictures', ['retire
 sees('sending_after_a_redo_names_the_sources_and_uploads_nothing', ['send'], 'pocket/composer.ts send (gallerySource)', s => {
   assert.equal(s.makes, 1); assert.deepEqual(s.sources, [{ gallerySource: { id: 'two', index: 0 } }, { gallerySource: { id: 'two', index: 1 } }]); assert.equal(s.uploads, 0); assert.equal(s.looks, 0);
 });
+sees('over_a_picture_just_made_Change_it_starts_with_no_words', ['send'], 'pocket/composer.ts lift (tweak)', s => { assert.ok(s.after, 'the words stood while it was made'); assert.equal(s.edited, ''); });
+sees('going_from_several_pictures_to_video_says_the_others_were_left_out', ['redo'], 'pocket/composer.ts become', d => {
+  stands(d.several, 'image-to-video', 1, doer('xai', stillModel.model, true, 1)!.label, 'to video:'); assert.equal(d.several.told, true);
+});
+sees('allow_it_without_a_price_holds_for_one_thing_and_is_asked_again_after_anything_that_changes_it', ['allow'], 'pocket/composer.ts lift, add, click (un, unknown)', x => {
+  assert.ok(x.again.first, 'asked');
+  for (const [after, seen] of Object.entries<Any>(x.again)) { assert.deepEqual(seen.buttons, ['Allow it without a price'], `asked again: ${after}`); assert.equal(seen.sent, 0, `nothing went: ${after}`); }
+  assert.deepEqual(Object.keys(x.again), ['first', 'edit', 'move', 'removed', 'added']); assert.equal(x.sent, 1, 'the yes then given sends it'); assert.equal(x.unknownOk, true);
+});
+sees('while_picked_photos_are_read_Send_is_shut_and_all_of_them_go', ['reading', 'onItsWay'], 'pocket/composer.ts add, send, dress', (x, y) => {
+  assert.deepEqual(x.none, { atts: 0, shut: true, add: 'Reading it…' }); assert.equal(x.one.atts, 1); assert.equal(x.one.shut, true, 'one is still being read'); assert.equal(x.both.atts, 2); assert.equal(x.both.shut, false); assert.equal(x.early, 0, 'Enter sent nothing');
+  assert.deepEqual(y.sources, ['dataUri', 'dataUri'], 'both reached the Mac, with their bytes'); assert.equal(y.sent, 1);
+});
+sees('a_maker_picked_while_photos_are_read_gets_no_more_than_it_takes_and_he_is_told', ['fewer'], 'pocket/composer.ts add (max)', x => {
+  assert.deepEqual(x.fewer, { atts: 1, told: true }); assert.deepEqual(x.none, { atts: 0, add: null });
+});
+sees('removing_a_picture_while_it_is_being_sent_does_nothing', ['onItsWay'], 'pocket/composer.ts click (un)', y => { assert.equal(y.waiting, 0, 'it was still on its way'); assert.equal(y.during, 2); assert.deepEqual(y.sources, ['dataUri', 'dataUri']); });
+
 /* ── Gallery Add ── */
 sees('a_large_camera_jpeg_arrives_small_enough_without_where_it_was_and_is_said_added_only_after_the_mac', ['gallery'], 'pocket/worlds.tsx AddPicture; camera.ts readyFile', g => {
   assert.equal(g.open.disabled, false); assert.equal(g.empty.pic, null); assert.ok(g.chosen.pic, 'it is shown'); assert.equal(g.chosen.note, 'The porch, last summer');
@@ -181,6 +207,9 @@ sees('a_tapped_droplet_and_a_focused_one_only_come_into_view', ['slide'], 'pocke
   assert.ok(s.tapped.drop?.st, `a droplet is on top where it is drawn: ${JSON.stringify(s.tapped.drop)}`); const id = s.tapped.drop.st.slice(4);
   assert.ok(s.tapped.was.includes(id)); assert.ok(!s.tapped.now.includes(id), `${id} came in`); assert.equal(s.tapped.panels, 0); assert.deepEqual(s.tapped.values, s.values, 'nothing was changed');
   assert.ok(s.focused.want, 'there was one to focus'); assert.ok(!s.focused.tucked.includes(s.focused.want), `${s.focused.want} came in`); assert.equal(s.focused.has, `ctl:${s.focused.want}`); assert.equal(s.focused.panels, 0);
+});
+sees('Tab_onto_a_setting_out_of_sight_brings_it_in_keeps_the_focus_and_Enter_opens_it', ['tab'], 'pocket/composer.ts onFocus', s => {
+  assert.ok(s.tucked.length > 0 && s.got, `one out of sight was reached by Tab: ${s.got} of ${s.tucked}`); assert.equal(s.after.has, `ctl:${s.got}`, 'the focus stays on it'); assert.equal(s.after.tuck, false); assert.ok(!s.stillOut.includes(s.got), 'the row slid'); assert.equal(s.opened, s.got, 'Enter opens it');
 });
 sees('two_pictures_add_at_most_60_px_to_the_composer', ['tall'], 'pocket/composer.ts dress (.how .atts)', t => {
   for (const size of SIZES) { const a = t.none[size], b = t.two[size]; assert.equal(a.atts, 0); assert.equal(b.atts, 2); assert.ok(b.body - a.body <= 60, `${size}: ${a.body} to ${b.body}`); assert.ok(b.whole - a.whole <= 60, `${size}, with its row: ${a.whole} to ${b.whole}`); }
@@ -236,6 +265,12 @@ sees('table_a_seat_that_failed_and_one_not_asked_say_so_in_words', ['tableFailed
   for (const s of by(three)) { assert.match(s.meta, /^Not asked\. Hard Stop/); assert.equal(s.text, ''); assert.doesNotMatch(s.meta, /\$\d/); }
 });
 
+sees('table_past_its_target_on_a_warning_the_line_stands_while_they_go_on_and_at_the_end', ['tablePast'], 'pocket/state.ts ask.delta (note); composer.ts drawChat', x => {
+  assert.equal(x.hard, false); assert.equal(x.asked, x.target); assert.equal(x.during.writing, true);
+  assert.equal(x.during.total, `Past the $${x.target.toFixed(2)} you set as the target; they keep going.`);
+  assert.equal(x.over.writing, false); assert.equal(x.over.says.length, 3 * plan.table.rounds, 'they went on'); assert.ok(x.over.total.includes(`Past the $${x.target.toFixed(2)} you set as the target.`), x.over.total);
+});
+
 /* ── looks ── */
 const SCREENS = ['who-filter', 'who-photo', 'mode-menu', 'redo-two', 'add-empty', 'add-picture', 'row-slides', 'table-speaking', 'table-failed'];
 const AT = ['440x956 night', '440x956 day', '375x812 night', '375x812 day'];
@@ -257,7 +292,6 @@ const DRIVEN = ['src/pocket/camera.ts', 'src/pocket/composer.ts', 'src/pocket/ga
 sees('the_files_that_were_driven_are_in_the_packed_app', [], 'scripts/remote/pocket-assets.mjs bundlePocket', () => { for (const f of DRIVEN) assert.ok(r.sources.includes(f), f); });
 
 /* ── desktop: "Distill to Build Plan" (../support/distill-ui/) ── */
-const desk = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/distill-ui/run.mjs')], { encoding: 'utf8', timeout: 120_000, maxBuffer: 1 << 24 });
 const deskLine = String(desk.stdout ?? '').trim().split('\n').pop();
 let d: Any;
 try { d = deskLine ? JSON.parse(deskLine) : { failed: `no result: ${String(desk.stderr).slice(0, 300)}` }; } catch { d = { failed: `unreadable result: ${String(deskLine).slice(0, 200)}` }; }
@@ -335,6 +369,18 @@ for (const [field, name] of [['cut', 'nothing_is_cut_off'], ['overlaps', 'nothin
   assert.deepEqual(missing, [], JSON.stringify(Object.entries(d).filter(([k]) => k.startsWith('looks ')).map(([, v]: Any) => v.error).filter(Boolean)));
   for (const k of DESK) { assert.ok(d.looks[k].texts > 5, `${k}: there were words to read`); for (const f of d.looks[k][field].filter((x: string) => !(k.endsWith('dark') && field === 'faint' ? [] : SHARED[field] ?? []).some(re => re.test(x)))) bad.set(f, [...(bad.get(f) ?? []), k]); }
   assert.equal(bad.size, 0, `${bad.size}: ${[...bad].slice(0, 8).map(([f, w]) => `${f} [${w[0]}${w.length > 1 ? ` +${w.length - 1}` : ''}]`).join(' | ')}`);
+});
+distill('a_plan_cut_off_twice_is_there_to_read_and_download_and_shut_to_the_Hub', ['cut'], 'distillBuildPlan.ts ask (GOES_ON), refused', x => {
+  assert.equal(x.sent, 3, 'it went on twice'); assert.match(x.s.plan, /Goal & Scope/); assert.match(x.s.plan, /It was cut off/);
+  assert.match(x.s.refused, /ran out of room before the plan was whole/); const hub = x.s.buttons.find((b: Any) => b.text === HUB_BUTTON); assert.equal(hub.disabled, true); assert.match(hub.title, /ran out of room/);
+  assert.deepEqual(x.files, [{ name: PLAN_FILE, text: x.markdown }]); assert.match(x.markdown, /…/); assert.equal(x.hub, 0);
+});
+distill('a_cost_partly_unknown_reads_at_least_and_wholly_unknown_says_so', ['costs'], 'DistillPlanModal.tsx costWords; distillBuildPlan.ts cost', x => {
+  assert.ok(x.partly.done.endsWith(`it cost at least ${fmtUsd(0.0421)}.`), x.partly.done); assert.ok(x.wholly.done.endsWith('what it cost is not known.'), x.wholly.done);
+});
+distill('a_plan_by_the_model_on_this_Mac_from_a_Mail_turn_says_so_above_the_plan', ['marked'], 'distillBuildPlan.ts markPrivate; DistillPlanModal.tsx data-distill-private', x => {
+  assert.equal(x.sent, 0); assert.ok(x.local >= 1); assert.match(x.line, /^1 turn it read carries your Mail, so the plan may too\. Read it before you open it in the Hub/); assert.equal(x.above, true);
+  assert.match(x.markdown, /Read for this plan, and private: \[T4\]/); assert.doesNotMatch(x.markdown, /rent goes up/);
 });
 distill('no_page_error', [], 'every page of the drive', () => { assert.deepEqual(d.errors, []); });
 

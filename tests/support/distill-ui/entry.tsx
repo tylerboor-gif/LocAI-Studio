@@ -47,7 +47,7 @@ Online ordering was put off [T3].
 const NO_CLAIMS = PLAN.replace(/## Claim Appendix[\s\S]*$/, '## Claim Appendix\nNothing was said about this.\n');
 
 /** What a test may turn: `hold` stops after `holdAt` pieces; `fail`: the words it fails with; `plan`: 'bare' has no claim. */
-const ctl = { hold: false, holdAt: 6, fail: '', plan: 'whole', cost: 0.0421 };
+const ctl = { hold: false, holdAt: 6, fail: '', plan: 'whole', cost: 0.0421, /** how many answers end for want of room */ cut: 0, /** what each answer in turn costs; null: nobody says */ costs: null as Array<number | null> | null };
 const seen = { speak: [] as Array<{ model: string; prompt: string; aborted?: boolean }>, local: [] as string[], booked: [] as number[], hub: [] as any[], downloads: [] as Array<{ name: string; text: string }> };
 async function write(text: string, signal: AbortSignal, piece: (s: string) => void, stopped: () => void) {
   const pieces = text.match(/[^\n]*\n?/g)!.filter(Boolean);
@@ -65,7 +65,10 @@ const host = {
   // A failure part way is one nobody can price, as the real sender books it: a cost of nothing known.
   speak: async (a: any) => {
     const call = { model: a.model, prompt: a.messages[0].content, aborted: false }; seen.speak.push(call);
-    await write(ctl.plan === 'bare' ? NO_CLAIMS : PLAN, a.signal, a.onChunk, () => { call.aborted = true; a.onCost(0.012); }).catch(e => { if (!call.aborted) a.onCost(0); throw e; }); a.onCost(ctl.cost);
+    const more = a.messages.length > 1;   // it is going on where it ran out of room
+    await write(more ? '\nAnd one thing more.\n' : ctl.plan === 'bare' ? NO_CLAIMS : PLAN, a.signal, a.onChunk, () => { call.aborted = true; a.onCost(0.012); }).catch(e => { if (!call.aborted) a.onCost(0); throw e; });
+    if (ctl.cut > 0) { ctl.cut--; a.onFinishReason('length'); }
+    const usd = ctl.costs ? ctl.costs.shift() ?? null : ctl.cost; if (usd !== null) a.onCost(usd);
   },
   askLocal: (key: string) => async (_s: string, user: string, o: any) => { seen.local.push(key); let out = ''; await write(PLAN, o.signal, p => { out += p; o.onText?.(p); }, () => {}); return out; },
   permitted: () => ({}), booked: (_p: string, _m: string, usd: number) => { seen.booked.push(usd); },

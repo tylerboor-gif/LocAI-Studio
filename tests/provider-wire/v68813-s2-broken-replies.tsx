@@ -21,6 +21,7 @@ import { takeInterruptedUsage } from '../../src/utils/inferenceBroker';
 import { getRequestTrace, type UsageReceipt } from '../../src/utils/requestTrace';
 import { getPendingApprovals, settleApproval, subscribeApprovals } from '../../src/utils/toolApproval';
 import { newProject, saveProjects, loadProjects } from '../../src/utils/projectChat';
+import { flushRoundtables } from '../../src/utils/roundtableStore';
 import { ensureProjectsLoaded, setProjects, getProjects } from '../../src/utils/projectStore';
 import { getOutcomes } from '../../src/utils/telemetry';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -314,7 +315,7 @@ async function room(roundtableCfg: Record<string, unknown>) {
   const box = await until('the composer', r, () => r.root.findAll(n => n.type === 'textarea' && n.props.placeholder?.startsWith('Put a question'))[0]);
   await act(async () => box.props.onChange({ target: { value: 'Go.' } }));
   await press(r, 'Ask the room');
-  const seats = async () => ((await loadProjects('compare'))[0]!.chats[0]!.messages as any[]).filter(m => m.role === 'assistant');
+  const seats = async () => ((await flushRoundtables(), await loadProjects('compare'))[0]!.chats[0]!.messages as any[]).filter(m => m.role === 'assistant');
   return { r, seats };
 }
 

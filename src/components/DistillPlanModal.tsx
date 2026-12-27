@@ -12,7 +12,7 @@ import { fmtUsd } from '../utils/hubCost';
 
 const NAME = 'Distill to Build Plan';
 const count = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
-const costWords = (usd: number | null | undefined): string => (usd === null ? 'what it cost is not known' : usd ? `it cost ${fmtUsd(usd)}` : 'it cost nothing');
+const costWords = (usd: number | null | undefined, known = 0): string => (usd === null ? (known > 0 ? `it cost at least ${fmtUsd(known)}` : 'what it cost is not known') : usd ? `it cost ${fmtUsd(usd)}` : 'it cost nothing');
 
 /** The button. `source` is read when he opens the window, so a long conversation costs nothing until then. */
 export function DistillButton({ kind, id, source, now, disabled }: { kind: DistillSource['kind']; id: string; source: () => DistillSource; /** the model this conversation is with */ now?: string; disabled?: boolean }) {
@@ -44,14 +44,15 @@ export function DistillPlanModal({ source, now, onClose }: { source: DistillSour
     : <Button variant="primary" disabled={!model || !seen.some(t => t.text.trim())} onClick={() => { if (model) void startDistill(source, model); }} data-distill-start>{state ? 'Try again' : 'Write the plan'}</Button>;
   return <HubSheet title={NAME} subtitle={`${source.title} · ${count(all.length, 'turn')}`} wide className="distill-sheet" onClose={onClose} footer={footer}>
     {state?.phase === 'running' ? <Writing s={state} /> : plan ? <>
-      <p className="distill-line" data-distill-done>{plan.claims.length ? `${count(plan.claims.length, 'claim')}, each with the turn it comes from. ` : ''}{state!.model.label} wrote it from {count(state!.turns, 'turn')}; {costWords(state!.spentUsd)}.{all.length > state!.turns ? ` ${count(all.length - state!.turns, 'turn')} came after it.` : ''}</p>
+      <p className="distill-line" data-distill-done>{plan.claims.length ? `${count(plan.claims.length, 'claim')}, each with the turn it comes from. ` : ''}{state!.model.label} wrote it from {count(state!.turns, 'turn')}; {costWords(state!.spentUsd, state!.knownUsd)}.{all.length > state!.turns ? ` ${count(all.length - state!.turns, 'turn')} came after it.` : ''}</p>
       {run!.refused && <p className="ui-alert" role="alert" data-distill-refused>The Hub cannot take this one yet. {run!.refused}</p>}
       {(plan.ungrounded.length > 0 || plan.unnamedFiles.length > 0 || state!.withheld > 0) && <p className="distill-line" data-distill-check>Check before you build: {[plan.ungrounded.length ? `${count(plan.ungrounded.length, 'claim')} had no turn behind ${plan.ungrounded.length === 1 ? 'it' : 'them'} and ${plan.ungrounded.length === 1 ? 'was' : 'were'} left out` : '', plan.unnamedFiles.length ? `${count(plan.unnamedFiles.length, 'file')} in it ${plan.unnamedFiles.length === 1 ? 'was' : 'were'} never named in the conversation` : '', state!.withheld ? `${count(state!.withheld, 'turn')} stayed on this Mac and ${state!.withheld === 1 ? 'was' : 'were'} not read` : ''].filter(Boolean).join('; ')}. The end of the plan says which.</p>}
+      {state!.marked > 0 && <p className="distill-line" data-distill-private>{count(state!.marked, 'turn')} it read {state!.marked === 1 ? 'carries' : 'carry'} {state!.markedWhat}, so the plan may too. Read it before you open it in the Hub, whose crew may be paid models.</p>}
       <div className="distill-plan" tabIndex={0} role="region" aria-label="The plan" data-distill-plan><MessageContent text={plan.markdown} /></div>
     </> : <>
       <p className="distill-line">One plan from everything said here: the goal, what was decided, the files, the steps in order, how each is checked, and a list of claims the Hub holds the work to. You read it first; nothing starts from here.</p>
-      {state?.phase === 'failed' && <p className="ui-alert" role="alert" data-distill-failed>{state.error}{state.spentUsd === null || state.spentUsd ? ` So far ${costWords(state.spentUsd)}.` : ''}</p>}
-      {state?.phase === 'stopped' && <p className="distill-line" role="status" data-distill-stopped>Stopped; {costWords(state.spentUsd)}.</p>}
+      {state?.phase === 'failed' && <p className="ui-alert" role="alert" data-distill-failed>{state.error}{state.spentUsd === null || state.spentUsd ? ` So far ${costWords(state.spentUsd, state.knownUsd)}.` : ''}</p>}
+      {state?.phase === 'stopped' && <p className="distill-line" role="status" data-distill-stopped>Stopped; {costWords(state.spentUsd, state.knownUsd)}.</p>}
       {model ? <div className="distill-who"><span className="distill-label">Written by</span>
         <Select label="Written by" width="lg" portal value={model.id} onChange={setPicked} data-distill-model options={models.map(m => ({ value: m.id, label: m.label, hint: m.local ? 'On this Mac, free' : sealed ? 'Zero-egress is on' : undefined, disabled: sealed && !m.local }))} />
         <span className="distill-cost" data-distill-cost>{costLine(model, quoteDistill(model, seen))}</span></div>

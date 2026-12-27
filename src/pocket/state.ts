@@ -13,7 +13,7 @@ export interface PocketTurn extends LinkTurn { thought?: string; /** this phone'
 export interface Sending { id: string; text: string; at: number; state: 'sending' | 'sent' | 'failed'; asked?: string; why?: string }
 export interface SleepChangeLine { id: string; at: number; kind: string; text: string; reason: string; undoneAt?: number }
 /** v6.8.8.14 s2: something he had made or asked, by the id it was sent with. `lost`: Home started again meanwhile, so nobody will say how it ended. */
-export interface Work { id: string; /** Home has not answered yet */ asking?: boolean; /** Home never answered: it may have begun or not, until it says so */ unsure?: boolean; line?: string; percent?: number; text: string; done: boolean; ok?: boolean; stopped?: boolean; lost?: boolean; label?: string; spentUsd?: number | null; pictures?: LinkPicture[]; conversation?: string; /** v6.9 S2 (B2): whose words these are, in a Roundtable's answer; one without a `status` is still speaking */ turns?: SeatSay[] }
+export interface Work { id: string; /** v6.9 S2: something he should know while they answer (they are past his target) */ note?: string; /** Home has not answered yet */ asking?: boolean; /** Home never answered: it may have begun or not, until it says so */ unsure?: boolean; line?: string; percent?: number; text: string; done: boolean; ok?: boolean; stopped?: boolean; lost?: boolean; label?: string; spentUsd?: number | null; pictures?: LinkPicture[]; conversation?: string; /** v6.9 S2 (B2): whose words these are, in a Roundtable's answer; one without a `status` is still speaking */ turns?: SeatSay[] }
 export type SeatSay = Omit<LinkTableTurn, 'text' | 'status'> & { text: string; status?: LinkTableTurn['status'] };
 export interface PocketState {
   /** v6.8.8.14 s2 (D37): what can be made and asked, as the Mac says it now; nothing of it is kept on the phone */ composer: ComposerContract | null; works: Record<string, Work>;
@@ -79,7 +79,7 @@ function step(s: PocketState, e: LinkEvent): PocketState {
     case 'make.progress': return work(s, e.body.makeId, () => ({ ...(e.body.line ? { line: e.body.line } : {}), ...(e.body.percent !== undefined ? { percent: e.body.percent } : {}) }));
     case 'make.done': return work(s, e.body.makeId, () => ({ done: true, ok: e.body.ok, line: e.body.line, stopped: e.body.stopped, spentUsd: e.body.spentUsd, pictures: e.body.pictures ?? [] }));
     case 'ask.delta': return work(s, e.body.askId, w => {
-      const b = e.body; if (b.turnIndex === undefined || !b.speaker) return { text: grow(w.text, b.text, b.replace) };
+      const b = e.body; if (b.turnIndex === undefined || !b.speaker) return { text: grow(w.text, b.text, b.replace), ...(b.line ? { note: b.line } : {}) };
       const { turnIndex, speaker, label, model, ended } = b, turns = [...(w.turns ?? [])], i = turns.findIndex(t => t.turnIndex === turnIndex), had = turns[i], next: SeatSay = { ...(had ?? { turnIndex, speaker }), label, model, ...(ended ?? {}), text: grow(had?.text, b.text, b.replace) };
       if (i < 0) turns.push(next); else turns[i] = next; return { turns, line: ended ? undefined : `${label ?? speaker} is answering` };
     });

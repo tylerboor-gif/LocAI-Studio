@@ -62,7 +62,7 @@ export interface DebateEvents {
 export interface DebateResult { /** what this answer added */ messages: RoundtableMessage[]; stopped: boolean; /** it never began: why */ refused?: string; /** a strict budget ended it: why, and who was not asked */ stop?: string;
   /** what is known of the cost, and whether part of it is not */ spentUsd: number; unknownSpend: boolean }
 
-export async function runRoundtableDebate(o: { project: ChatProject; chatId: string; cfg: RoundtableConfig; transcript: readonly RoundtableMessage[]; seed?: RoundtableMessage; signal: AbortSignal }, host: DebateHost, on: DebateEvents = {}): Promise<DebateResult> {
+export async function runRoundtableDebate(o: { project: ChatProject; chatId: string; cfg: RoundtableConfig; transcript: readonly RoundtableMessage[]; seed?: RoundtableMessage; signal: AbortSignal; /** a second, strict ceiling in dollars */ limitUsd?: number | null }, host: DebateHost, on: DebateEvents = {}): Promise<DebateResult> {
   const { project, chatId, cfg, seed, signal } = o, out: DebateResult = { messages: [], stopped: false, spentUsd: 0, unknownSpend: false };
   let live: RoundtableMessage[] = [...o.transcript];
   const keep = (msg: RoundtableMessage, seat: DebateSeat | null) => { live = [...live, msg]; out.messages.push(msg); on.onMessage?.(msg, seat); };
@@ -71,6 +71,9 @@ export async function runRoundtableDebate(o: { project: ChatProject; chatId: str
   const posture: SpendPosture = cfg.spendPosture ?? roundtablePosture(project.roundtable), enforce = postureEnforces(posture), actionId = `roundtable-${project.id}-${chatId}-${Date.now()}`, stance = stanceById(project.roundtable?.stanceId);
   /* v6.8.1 corrective §15/§17: the owner's Unknown-price policy for this table reaches the shared broker. v6.8.2 Lane I: unresolved tools are a permission of their own. */
   const budget: BudgetRef = { id: actionId, ceilingUsd: posture.targetUsd, mode: enforce ? 'hard' : 'advisory', allowUnknownPricing: !!cfg.allowUnknownPrice, allowUnresolvedHostedTools: !!cfg.allowUnresolvedTools };
+  /** Another ceiling over the whole answer, whatever the table is set to (his iPhone's own Hard Stop). The lower of the two is the one a refusal names. */
+  const own: BudgetRef | null = o.limitUsd ? { ...budget, id: `${actionId}-own`, ceilingUsd: o.limitUsd, mode: 'hard' } : null, budgets = own ? [budget, own] : budget, ownRules = !!own && (!enforce || own.ceilingUsd < budget.ceilingUsd);
+  const strict = ownRules ? own : enforce ? budget : null, words: SpendPosture = ownRules ? { ...posture, mode: 'hard', targetUsd: own!.ceilingUsd } : posture;
   on.onBudget?.(budget); on.onNotice?.('');
   let operationStop: { line: string; resolution: string } | undefined, advisoryAlerted = false, index = 0;
   const done = (): DebateResult => { out.stopped = signal.aborted; on.onDone?.(out); return out; };
@@ -92,7 +95,7 @@ export async function runRoundtableDebate(o: { project: ChatProject; chatId: str
     while (!signal.aborted) {
       const from = lastHumanIndex(live), speaker = nextSpeaker(cfg, live, from); if (!speaker) break;
       /* A strict target used up before this seat (the ledger's truth, not a counter of a screen's): one stop for the whole operation. */
-      if (!operationStop && enforce) { const snap = budgetSnapshot(budget); if (snap.remainingUsd <= 1e-4) operationStop = { line: `Hard Stop target $${posture.targetUsd.toFixed(2)} reached — known $${snap.settledKnownUsd.toFixed(4)}, held $${(snap.activeReservationUsd + snap.boundedExposureUsd).toFixed(4)}.`, resolution: 'Raise the target, switch to Advisory, or send another message to start a new continuation.' }; }
+      if (!operationStop && strict) { const snap = budgetSnapshot(strict); if (snap.remainingUsd <= 1e-4) operationStop = { line: `Hard Stop target $${words.targetUsd.toFixed(2)} reached — known $${snap.settledKnownUsd.toFixed(4)}, held $${(snap.activeReservationUsd + snap.boundedExposureUsd).toFixed(4)}.`, resolution: ownRules ? 'Raise your own Hard Stop, or send another message to start again.' : 'Raise the target, switch to Advisory, or send another message to start a new continuation.' }; }
       if (operationStop) {
         const recent = live.slice(from + 1);
         for (const pending of cfg.participants.filter(p => !recent.some(m => m.speaker === p && m.participation))) {
@@ -123,7 +126,7 @@ export async function runRoundtableDebate(o: { project: ChatProject; chatId: str
         const execution = await host.execution?.(seat, { produced, warned: line => { completedWarning = line; } });
         await host.speak({ ...(execution ? { execution } : {}), speaker, model, ...params, system, messages: viewFor(speaker, live, view),
           identity: { conversationKey: chatId, turnIds: viewIdsFor(speaker, live, view), newTurnId: turnId }, ...heard, onToolEvent: e => { toolEvents.push(e); },
-          trace: { actionId, surface: 'roundtable', budget, requestedTranscriptMode: view.mode, contextExtra: [{ source: `Roundtable project files (${filesMode})`, items: project.files?.length ?? 0, chars: filesMode === 'full' ? (project.files ?? []).reduce((n, f) => n + (f.text?.length ?? 0), 0) : undefined, note: `${cfg.participants.length} participating seats; this system context is sent independently to each seat` }] },
+          trace: { actionId, surface: 'roundtable', budget: budgets, requestedTranscriptMode: view.mode, contextExtra: [{ source: `Roundtable project files (${filesMode})`, items: project.files?.length ?? 0, chars: filesMode === 'full' ? (project.files ?? []).reduce((n, f) => n + (f.text?.length ?? 0), 0) : undefined, note: `${cfg.participants.length} participating seats; this system context is sent independently to each seat` }] },
           maxToolRounds: Math.max(1, Math.min(12, cfg.toolRounds ?? 6)), tools, fileTools: host.toolsFor?.(seat, source),
           onFileTool: async (name, args) => { toolCalls += 1; return host.runTool ? host.runTool(seat, name, args, { source, produced }) : 'That tool is not available at this table.'; } });
       } catch (e) {
@@ -134,8 +137,8 @@ export async function runRoundtableDebate(o: { project: ChatProject; chatId: str
         const scope = signal.aborted ? undefined : refusalScopeOf(e);
         if (signal.aborted) acc = acc.trim() ? `${acc}\n\n_[Stopped.]_` : `_[Stopped before ${label} answered.]_`;
         else if (scope) {
-          const line = spendRefusalLine(e, { speaker: label, model, posture, projectedUpperUsd, outputAllowance, estimatedInputTokens: inputBound, rate: rate ?? null }); failureReason = line; failure = { ...failure, safeMessage: line };
-          if (scope === 'operation') operationStop = { line, resolution: posture.mode === 'hard' ? 'Switch to Advisory to continue, or send another message to start a new continuation. The unresolved charge stays on the ledger either way.' : 'Send another message to start a new continuation.' };
+          const line = spendRefusalLine(e, { speaker: label, model, posture: words, projectedUpperUsd, outputAllowance, estimatedInputTokens: inputBound, rate: rate ?? null }); failureReason = line; failure = { ...failure, safeMessage: line };
+          if (scope === 'operation') operationStop = { line, resolution: ownRules ? 'Raise your own Hard Stop, or send another message to start again.' : posture.mode === 'hard' ? 'Switch to Advisory to continue, or send another message to start a new continuation. The unresolved charge stays on the ledger either way.' : 'Send another message to start a new continuation.' };
           acc = acc || `_[${line}]_`;
         } else acc = acc || `_[${label} could not answer: ${e instanceof Error ? e.message : String(e)}]_`;   // one provider failing does not end the table
       }
@@ -149,7 +152,7 @@ export async function runRoundtableDebate(o: { project: ChatProject; chatId: str
         try {
           finishReason = undefined;
           await host.speak({ speaker, model, ...params, system, identity: { singleShot: true }, /* over made-up messages: nothing here is a stored turn */
-            messages: [...viewFor(speaker, live, view), ...(acc.trim() ? [{ role: 'assistant' as const, content: acc }] : []), { role: 'user' as const, content: goOn }], ...heard, trace: { actionId, surface: 'roundtable', kind: 'recovery', budget, requestedTranscriptMode: view.mode }, maxToolRounds: 1, tools: {} });
+            messages: [...viewFor(speaker, live, view), ...(acc.trim() ? [{ role: 'assistant' as const, content: acc }] : []), { role: 'user' as const, content: goOn }], ...heard, trace: { actionId, surface: 'roundtable', kind: 'recovery', budget: budgets, requestedTranscriptMode: view.mode }, maxToolRounds: 1, tools: {} });
         } catch (e) {
           bookEnded(e);
           /* The budget had no room for the continuation: the answer he paid for stands, cut where it was, and says so. */

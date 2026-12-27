@@ -45,6 +45,7 @@ import { WelcomeLauncher } from '../../src/components/WelcomeLauncher';
 import { CompareAccountPage } from '../../src/pages/CompareAccount';
 import { StudioTopBar } from '../../src/components/StudioTopBar';
 import { newProject, newChat, loadProjects, saveProjects } from '../../src/utils/projectChat';
+import { flushRoundtables } from '../../src/utils/roundtableStore';
 import { ensureJobsLoaded, newJob, setJobs } from '../../src/utils/hub';
 import { idbPut } from '../../src/utils/idb';
 import { MODEL_CATALOG_SOURCES, type CatalogSource } from '../../src/utils/hubRoster';
@@ -83,7 +84,7 @@ async function onFakeClock(scenario: (wait: Wait) => Promise<void>): Promise<voi
     await turns(100); await new Promise(r => realSetTimeout(r, 10)); await turns(100);
   };
   // An app a failed scenario left open is closed on this clock, so the failure stays its own.
-  try { await scenario(wait); } finally { for (const r of mounted) await close(r); globalThis.setTimeout = mocked; mock.timers.reset(); }
+  try { await scenario(wait); } finally { for (const r of mounted) await close(r); /* what the app is still storing ends on the clock it began on */ await Promise.all([flushRoundtables(), wait(40)]); globalThis.setTimeout = mocked; mock.timers.reset(); }
 }
 
 await provesAsync({ claim: 'app.root_boot', id: 'v6666.reissue.fresh_boot', evidence: 'production-mount', sourceRef: 'src/App.tsx App in StrictMode' }, async () => {

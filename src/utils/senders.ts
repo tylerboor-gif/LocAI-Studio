@@ -693,7 +693,7 @@ async (a: SpeakerRunArgs) => {
       },
       a.onChunk,
       () => { /* status is shown in Roundtable UI */ },
-      (u) => { if (u.cost > 0 || u.receipt) a.onCost(u.cost, u.receipt); a.onUsage?.({ inputTokens: u.inputTokens, outputTokens: u.outputTokens }); },
+      (u) => { if (u.cost > 0 || u.receipt) a.onCost(u.cost, u.receipt); a.onUsage?.({ inputTokens: u.inputTokens, outputTokens: u.outputTokens }); finish((u as { finishReason?: string }).finishReason); },
       a.signal,
     );
     return;
@@ -1116,6 +1116,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
     let cost = 0;
     /** v6.8.5.1 #62 — each round's broker-settled receipt, reported with the turn. */
     const roundReceipts: UsageReceipt[] = [];
+    let ended: string | undefined;
     let finalText = '';
     let rounds = 0;
     /** §5/E7 — surfaced on the receipt so Lessons Learned can see a capped turn. */
@@ -1163,6 +1164,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
         // Settled. The UI gets the assistant's answer, never raw arguments.
         finalText = text;
         const incomplete = deepSeekIncompleteReason(payload);
+        ended = incomplete ?? undefined;
         if (!finalText && incomplete) {
           finalText = `[DeepSeek stopped early: ${incomplete}. Try a shorter question or a larger output budget.]`;
         }
@@ -1271,6 +1273,7 @@ export function makeDeepSeekSender(): typeof sendChatMessage {
       providerCalls: rounds,
       continuations: Math.max(0, rounds - 1),
       ceilingHit,
+      ...(ended ? { finishReason: ended } : {}),   // v6.9 s2: an answer that ran out of room says so, as the other providers' do
     } as never);
   };
 }

@@ -78,6 +78,7 @@ export function createComposer(d: ComposerDeps) {
   const estimate = (): number | null => (T() ? (rim.cost().unpriced.length && !S().unknownOk ? null : rim.cost().usd) : facts() ? quoteMake(facts()!, fitted(), S().sources.length) : Q() ? quoteAsk(Q()!, fitted(), S().text.length + spoken()) : null);
   const limit = () => C()?.limits.hardStopUsd ?? { start: 1, min: .05, max: 5, step: .05 }, hardStop = (): number | null => { const v = d.hardStop(); return v === undefined ? limit().start : v; };
   const work = (): Work | null => { const id = S().work; return id ? d.view().works[id] ?? LOST : null; };
+  let reading = 0;   // pictures of his that are being made ready
   const busy = () => !!S().sending || (!!S().work && !work()!.done), pics = (): LinkPicture[] => (W !== 'generate' || busy() ? [] : S().given ?? []), done = () => pics().length > 0;
   /** The stage as it is before anything is made. */
   const wipe = () => { const s = S(); if (!busy()) s.work = null; s.given = null; s.tweak = false; s.sel = -1; unkeep(); }, /** … after a setting changed. What Redo brought stays: it is there to be worked on. */ fresh = () => { if (!S().tweak) wipe(); }, unkeep = () => { const s = S(); s.keep = s.keepOf = null; keepFile = null; };
@@ -102,13 +103,13 @@ export function createComposer(d: ComposerDeps) {
   function holder(): string { if (T()) return 'Put a question to the room…'; if (W === 'interact') return 'Send a message…'; const n = S().sources.length; return video() ? (n ? 'Describe the motion…' : 'Describe the scene and motion…') : n ? 'Describe the edit…' : 'Describe an image…'; }
   function dress(e: HTMLElement): number {
     const s = S(), t = e.querySelector('textarea')!, n = e.querySelector<HTMLInputElement>('.neg')!, label = T() ? `${T()!.seats.length} seats` : M()?.label ?? Q()?.label ?? '', c = estimate(), send = e.querySelector<HTMLButtonElement>('.send')!, cost = e.querySelector<HTMLButtonElement>('.cost')!, seat = e.querySelector<HTMLButtonElement>('.seat')!;
-    const how = e.querySelector<HTMLElement>('.how'); if (how) { const m = how.querySelector<HTMLElement>('.mode')!, a = how.querySelector<HTMLElement>('.addp')!, name = MODE_NAME[makeMode(kinds(), s.sources.length)], n = s.sources.length, max = M()?.sources?.max ?? 0; m.querySelector('b')!.textContent = name; m.setAttribute('aria-label', `${name}. Change what it does`); a.hidden = n >= max; a.classList.toggle('round', n > 0); a.querySelector('span')!.textContent = n ? '' : 'Add image'; a.setAttribute('aria-label', n ? 'Add another picture' : 'Add a picture of yours'); }
+    const how = e.querySelector<HTMLElement>('.how'); if (how) { const m = how.querySelector<HTMLElement>('.mode')!, a = how.querySelector<HTMLElement>('.addp')!, name = MODE_NAME[makeMode(kinds(), s.sources.length)], n = s.sources.length, max = M()?.sources?.max ?? 0; m.querySelector('b')!.textContent = name; m.setAttribute('aria-label', `${name}. Change what it does`); a.hidden = n >= max; a.classList.toggle('round', n > 0); a.querySelector('span')!.textContent = n ? '' : reading ? 'Reading it…' : 'Add image'; a.setAttribute('aria-label', n ? 'Add another picture' : 'Add a picture of yours'); }
     e.style.setProperty('--pv', css(accent())); seat.querySelector('b')!.textContent = label; seat.setAttribute('aria-label', T() ? `${label}. Who is at the table` : `${label}. Change the model or who makes it`);
     if (t.value !== s.text) t.value = s.text; t.placeholder = holder(); t.maxLength = M()?.promptMax ?? 4000;
     const words = T() ? rim.costWords() : c === null ? (W === 'interact' ? 'no price listed' : 'cost after') : about(c), over = !withinLimits(c, { hardStopUsd: hardStop(), unknownOk: s.unknownOk, day: d.view().spend }).ok; cost.textContent = words; cost.classList.toggle('over', over); cost.setAttribute('aria-label', T() ? `${words}. Every seat, before you send` : `${words}. Your limits`);
     const atts = e.querySelector<HTMLElement>('.atts'), want = s.sources.map(x => x.key).join(' '); if (atts && atts.dataset.k !== want) { atts.dataset.k = want; atts.replaceChildren(...s.sources.map((x, i) => h('button', { class: 'att', 'data-st': `un:${i}`, 'aria-label': `Remove picture ${i + 1}` }, x.url ? h('img', { src: x.url, alt: '' }) : icon('photo'), h('i', {}, icon('x'))))); }
     const neg = s.negative && controls().find(x => x.id === 'negative'); n.hidden = !neg; if (neg) { n.placeholder = neg.hold ?? 'What should not appear'; if (n.value !== String(values().negative ?? '')) n.value = String(values().negative ?? ''); }
-    t.style.height = '0px'; const th = Math.min(112, Math.max(26, t.scrollHeight)); t.style.height = `${th}px`; e.classList.toggle('busy', busy()); send.disabled = busy() || !s.text.trim() || d.view().line.state !== 'ready';
+    t.style.height = '0px'; const th = Math.min(112, Math.max(26, t.scrollHeight)); t.style.height = `${th}px`; e.classList.toggle('busy', busy()); send.disabled = busy() || reading > 0 || !s.text.trim() || d.view().line.state !== 'ready';
     return 14 + (how ? 48 : 0) + th + (neg ? 40 : 0) + 8 + 44 + 9;
   }
 
@@ -258,7 +259,7 @@ export function createComposer(d: ComposerDeps) {
     const one = (st: string, on3: boolean, ...kids: Array<Node | string>) => h('button', { class: 'kind', 'data-st': st, 'aria-pressed': String(on3) }, ...kids), first = s.sources[0];
     kindBar.replaceChildren(one('kind:image', s.only === 'image', 'Pictures'), one('kind:video', s.only === 'video', 'Video'), first ? h('button', { class: 'kind', 'data-st': 'drop', 'aria-pressed': 'true', 'aria-label': 'Go on without your picture' }, first.url ? h('img', { src: first.url, alt: '' }) : icon('photo'), s.sources.length > 1 ? `${s.sources.length} pictures` : 'Your picture', icon('x')) : h('button', { class: 'kind', 'data-st': 'library' }, icon('photo'), 'From a photo'));
   }
-  const endOf = (w: Work) => [w.label, w.stopped ? 'Stopped' : w.ok === false ? w.line : '', w.spentUsd === null ? 'cost not known' : w.spentUsd ? cash(w.spentUsd) : ''].filter(Boolean).join(' · ');
+  const endOf = (w: Work) => [w.label, w.stopped ? 'Stopped' : w.line ?? '', w.spentUsd === null ? 'cost not known' : w.spentUsd ? cash(w.spentUsd) : ''].filter(Boolean).join(' · ');
   /** What is over comes out of the works into the stage or the conversation, where it stays. */
   function settle() {
     const s = S(), works = d.view().works;
@@ -273,9 +274,9 @@ export function createComposer(d: ComposerDeps) {
     return h('section', { class: `say${x.status ? '' : ' now'}`, 'data-seat': x.speaker, 'aria-label': `${x.label ?? x.speaker}${x.status ? '' : ', still answering'}` }, h('header', {}, dot(hueOf(x.speaker)), h('b', { text: x.label ?? x.speaker }), x.model ? h('small', { text: x.model }) : null), ...(x.text.trim() ? para(x.text) : x.status ? [] : [h('p', { class: 'soft', text: '…' })]), meta ? h('span', { class: 'meta', text: meta }) : null);
   }
   function drawChat() {
-    const s = S(), p = talk(), c = p ? s.chat[p] : null, view = d.view(), mark = JSON.stringify([p, T()?.seats, c?.turns.map(t => [t.me, t.text, t.meta, t.work && [view.works[t.work]?.text.length, view.works[t.work]?.done, view.works[t.work]?.unsure, view.works[t.work]?.turns?.map(x => [x.text.length, x.status])]])]); if (mark === drawnChat) return; drawnChat = mark;
+    const s = S(), p = talk(), c = p ? s.chat[p] : null, view = d.view(), mark = JSON.stringify([p, T()?.seats, c?.turns.map(t => [t.me, t.text, t.meta, t.work && [view.works[t.work]?.text.length, view.works[t.work]?.done, view.works[t.work]?.unsure, view.works[t.work]?.note, view.works[t.work]?.turns?.map(x => [x.text.length, x.status])]])]); if (mark === drawnChat) return; drawnChat = mark;
     const stuck = chat.scrollHeight - chat.scrollTop - chat.clientHeight < 80, para = (t: string) => t.split(/\n{2,}/).map(x => h('p', { text: x }));
-    chat.replaceChildren(...(c?.turns.length ? c.turns.map(t => { if (t.me !== undefined) return h('div', { class: 'me', text: t.me }); const w = t.work && t.text === undefined ? view.works[t.work] ?? LOST : undefined, text = w?.text || t.text || '', meta = t.meta ?? (w?.done ? endOf(w) : w?.unsure ? w.line : ''); const says = w?.turns ?? t.says;
+    chat.replaceChildren(...(c?.turns.length ? c.turns.map(t => { if (t.me !== undefined) return h('div', { class: 'me', text: t.me }); const w = t.work && t.text === undefined ? view.works[t.work] ?? LOST : undefined, text = w?.text || t.text || '', meta = t.meta ?? (w?.done ? endOf(w) : w?.unsure ? w.line : w?.note ?? ''); const says = w?.turns ?? t.says;
       if (says?.length) return h('div', { class: `them table${w && !w.done ? ' writing' : ''}` }, ...says.map(x => seatSay(x, para)), meta ? h('span', { class: 'meta', text: meta }) : null);
       return h('div', { class: `them${w && !w.done ? ' writing' : ''}` }, ...(text ? para(text) : [h('p', { class: 'soft', text: w?.done ? '' : '…' })]), meta ? h('span', { class: 'meta', text: meta }) : null); }) : [h('p', { class: 'none', text: T() ? rim.empty() : `Nothing asked here yet. What you ask is kept in Interact on your Mac.` })]));
     if (stuck) chat.scrollTop = chat.scrollHeight;
@@ -283,7 +284,7 @@ export function createComposer(d: ComposerDeps) {
 
   /* ── sending ── */
   async function send(): Promise<void> {
-    const s = S(), text = s.text.trim(); if (busy() || s.phase !== 'seat' || !text || d.view().line.state !== 'ready') return; unlockBloops(); clearTimeout(shutTimer); s.open = null; s.why = null; unkeep(); s.sel = -1;
+    const s = S(), text = s.text.trim(); if (busy() || reading || s.phase !== 'seat' || !text || d.view().line.state !== 'ready') return; unlockBloops(); clearTimeout(shutTimer); s.open = null; s.why = null; unkeep(); s.sel = -1;
     const contract = C()!, usd = estimate(), held = withinLimits(usd, { hardStopUsd: T() ? rim.hardStop() : hardStop(), unknownOk: s.unknownOk, day: d.view().spend }); if (!held.ok) return refuse(held.reason, held.by);
     if (M()?.sources?.needs && !s.sources.length) return refuse(`${M()!.label} starts from a picture. Add one first.`, 'no-picture');
     if (!d.view().chrome.awake) return refuse(d.view().chrome.why ?? 'LocAI tab isn’t awake on your Mac', 'tab-not-awake');
@@ -296,7 +297,7 @@ export function createComposer(d: ComposerDeps) {
       out.asked = true; a = await d.link.begin('ask', T() ? { surface: 'roundtable', contract: contract.contract, request: { text, ...rim.request(), ...on3, ...base } } : { surface: 'interact', contract: contract.contract, request: { ...seat, text, values: fitted() as never, ...on3, ...base } }, id);
       if (!a.ok && !unsure(a.code)) c.turns = c.turns.filter(t => t.work !== id).slice(0, -1); else if (typeof a.result?.conversation === 'string') c.conversation = a.result.conversation;
     } else {
-      const sources: Array<Record<string, unknown>> = []; for (const x of s.sources) { if (x.gallery) { sources.push({ gallery: x.gallery }); continue; } if (x.gallerySource) { sources.push({ gallerySource: x.gallerySource }); continue; } const g = await d.link.give(x.ready!, 'composer'); if (out.halt) return refuse('Nothing was sent.', 'stopped'); if (!g.ok) return refuse(g.reason, g.code); sources.push({ picture: g.picture! }); }
+      const sources: Array<Record<string, unknown>> = []; for (const x of [...s.sources]) { if (x.gallery) { sources.push({ gallery: x.gallery }); continue; } if (x.gallerySource) { sources.push({ gallerySource: x.gallerySource }); continue; } const g = await d.link.give(x.ready!, 'composer'); if (out.halt) return refuse('Nothing was sent.', 'stopped'); if (!g.ok) return refuse(g.reason, g.code); sources.push({ picture: g.picture! }); }
       out.asked = true; a = await d.link.begin('make', { contract: contract.contract, request: { ...s.seat!, prompt: text, values: fitted() as never, sources, ...base } }, id);
     }
     s.sending = null; s.out = null; if (S() !== s) return; if (!a.ok && !unsure(a.code)) return refuse(a.reason ?? 'Your Mac did not take it.', out.halt ? 'stopped' : a.code);
@@ -339,13 +340,19 @@ export function createComposer(d: ComposerDeps) {
   function trim() { const s = S(), max = M()?.sources?.max ?? 0; if (s.sources.length <= max) return; for (const x of s.sources.splice(max)) letGo(x.ready); d.say(max ? `It takes ${max === 1 ? 'one picture' : `${max} pictures`}, so the rest were left out.` : 'It takes no picture, so yours was left out.'); }
   /** To one of the five things Generate does: with a model of the same maker if it has one, else he says who. */
   function become(mode: string) {
-    const s = S(), x = MODES.find(m => m.mode === mode); if (!x || !s.seat) return; if (!x.pictures && s.sources.length) { for (const p of s.sources.splice(0)) letGo(p.ready); d.say('Your picture was taken out.'); } else if (x.pictures === 1 && s.sources.length > 1) for (const p of s.sources.splice(1)) letGo(p.ready);
+    const s = S(), x = MODES.find(m => m.mode === mode); if (!x || !s.seat) return; if (!x.pictures && s.sources.length) { for (const p of s.sources.splice(0)) letGo(p.ready); d.say('Your picture was taken out.'); } else if (x.pictures === 1 && s.sources.length > 1) { for (const p of s.sources.splice(1)) letGo(p.ready); d.say('It starts from one picture, so the others were left out.'); }
     const m = doer(C(), s.seat, x); s.why = null; s.unknownOk = false; if (!m) { s.note = `Who does ${MODE_NAME[x.mode]}, boss?`; return choose(x.kind, x.pictures > 0); }
     s.seat = { provider: m.provider, model: m.model }; s.model[m.provider] = m.model; trim(); fresh(); drip(.5); openFrom = null; s.open = s.sources.length < x.pictures ? 'plus' : null; layout({ delay: .12 });
   }
-  async function add(list: FileList | null) { const s = S(), asking = s.phase === 'choose', max = asking ? MOST : M()?.sources?.max ?? 0; for (const f of [...(list ?? [])]) { if (s.sources.length >= max) { d.say(max ? `${M()!.label} takes at most ${max}.` : `${M()?.label ?? 'This one'} takes no picture.`); break; } try { const r = await readyFile(f); s.sources.push({ key: `s${++sourceKey}`, ready: r, url: r.url, ratio: r.width / r.height }); } catch (e) { d.say(String((e as Error)?.message ?? e)); } } s.open = null; if (asking) { s.takes = s.sources.length > 0; if (s.takes) s.note = `Who should work on ${s.sources.length > 1 ? 'them' : 'it'}, boss?`; } fresh(); drip(.6); layout(); }
+  /** His pictures are read one after another, and he can go on meanwhile: each is held to what is chosen when it is ready. Nothing is sent before all of them are. */
+  async function add(list: FileList | null) {
+    const s = S(), now = [...(list ?? [])], max = () => (s.phase === 'choose' ? MOST : M()?.sources?.max ?? 0), full = () => { const n = max(); d.say(n ? `${s.phase === 'choose' ? 'LocAI' : M()!.label} takes at most ${n}.` : `${M()?.label ?? 'This one'} takes no picture.`); }; if (!now.length) return;
+    s.open = null; s.why = null; s.unknownOk = false; reading++; layout();
+    try { for (const f of now) { if (s.sources.length >= max()) { full(); break; } try { const r = await readyFile(f); if (S() !== s || !on) { letGo(r); return; } if (s.sources.length >= max()) { letGo(r); full(); break; } s.sources.push({ key: `s${++sourceKey}`, ready: r, url: r.url, ratio: r.width / r.height }); layout(); } catch (e) { d.say(String((e as Error)?.message ?? e)); } } } finally { reading--; }
+    if (s.phase === 'choose') { s.takes = s.sources.length > 0; if (s.takes) s.note = `Who should work on ${s.sources.length > 1 ? 'them' : 'it'}, boss?`; } fresh(); drip(.6); layout();
+  }
   function lift(kind: 'move' | 'edit') {
-    const s = S(), p = pics()[Math.max(0, s.sel)]; if (!p) return; for (const x of s.sources) letGo(x.ready); s.sources = [{ key: `s${++sourceKey}`, gallery: p.id, url: p.thumb ?? '', ratio: p.ratio ?? 1 }]; s.text = ''; wipe(); drip(.65);
+    const s = S(), p = pics()[Math.max(0, s.sel)]; if (!p) return; for (const x of s.sources) letGo(x.ready); s.sources = [{ key: `s${++sourceKey}`, gallery: p.id, url: p.thumb ?? '', ratio: p.ratio ?? 1 }]; if (!s.tweak) s.text = ''; /* what Redo brought, or he wrote over it, stays */ s.why = null; s.unknownOk = false; wipe(); drip(.65);
     const v = doer(C(), s.seat!, { kind: kind === 'move' ? 'video' : 'image', pictures: 1 }); if (!v) { s.note = `Who should ${kind === 'move' ? 'film' : 'change'} it, boss? The picture comes along.`; choose(kind === 'move' ? 'video' : 'image', true); return; }
     s.model[v.provider] = v.model; s.seat = { provider: v.provider, model: v.model }; layout({ delay: .1 });
   }
@@ -355,7 +362,7 @@ export function createComposer(d: ComposerDeps) {
     switch (k) {
       case 'p': return a === 'table' ? rim.open() : sit(a); case 'q': return quick(Number(a)); case 'ring': return rim.open(s.seat?.provider);
       case 'seat': return busy() ? undefined : open('seat', 'body'); case 'plus': return busy() ? undefined : open('plus', 'body');
-      case 'mode': return busy() ? undefined : a ? become(a) : open('mode', 'body'); case 'kind': s.only = s.only === a ? null : a as Kind; s.note = null; drip(.4); return layout(); case 'drop': for (const x of s.sources.splice(0)) letGo(x.ready); s.takes = false; s.note = null; drip(.3); return layout(); case 'cost': return open('cost', 'body'); case 'close': return shut(); case 'send': return send(); case 'stop': return stop();
+      case 'mode': return busy() ? undefined : a ? become(a) : open('mode', 'body'); case 'kind': s.only = s.only === a ? null : a as Kind; s.note = null; drip(.4); return layout(); case 'drop': if (busy()) return; for (const x of s.sources.splice(0)) letGo(x.ready); s.takes = false; s.note = null; drip(.3); return layout(); case 'cost': return open('cost', 'body'); case 'close': return shut(); case 'send': return send(); case 'stop': return stop();
       case 'model': { s.seat = { provider: s.seat!.provider, model: a }; s.model[s.seat.provider] = a; s.open = null; fresh(); s.why = null; s.unknownOk = false; if (W === 'generate') trim(); drip(.5); return layout({ delay: .12 }); }
       case 'swap': return choose(); case 'pin': { const q = nowSeat(), x = loadSeats(W); saveSeats(W, { ...x, pin: sameSeat(x.pin, q) ? null : q }); drip(.5); return layout(); }
       case 'ctl': { const c = controls().find(x => x.id === a); if (!c) return; if (c.kind === 'switch') { put1(a, !(fitted()[a] as boolean)); drip(.55); return layout(); } if (c.kind === 'text') { s.negative = !s.negative; layout(); if (s.negative) bodyEl().querySelector<HTMLElement>('.neg')!.focus(); return; } return open(a, `l:${a}`); }
@@ -364,13 +371,15 @@ export function createComposer(d: ComposerDeps) {
       case 'flip': put1(a, !((T() ? rim.values() : fitted())[a] as boolean)); drip(.5); return layout();
       case 'none': { const c = (T() ? rim.controls() : controls()).find(x => x.id === a), v = (T() ? rim.values() : fitted())[a]; put1(a, v === null ? Math.round(((c!.min! + c!.max!) / 2) * 20) / 20 : null); return layout(); }
       case 'nostop': d.setHardStop(hardStop() === null ? limit().start : null); return layout(); case 'unknown': s.unknownOk = true; s.why = null; s.open = null; return layout();
-      case 'shoot': shot.value = ''; return shot.click(); case 'library': files.value = ''; return files.click(); case 'un': { const [x] = s.sources.splice(Number(a), 1); letGo(x?.ready); drip(.3); return layout(); }
+      case 'shoot': shot.value = ''; return shot.click(); case 'library': files.value = ''; return files.click(); case 'un': { if (busy()) return; const [x] = s.sources.splice(Number(a), 1); letGo(x?.ready); s.why = null; s.unknownOk = false; drip(.3); return layout(); }
       case 'cell': if (!done()) return; if (s.tweak) { s.tweak = false; drip(.5); return layout(); } if (pics().length > 1) { s.sel = s.sel === Number(a) ? -1 : Number(a); unkeep(); drip(.5); return layout(); } return d.gallery(pics()[0]!.id);
       case 'all': s.sel = -1; unkeep(); return layout(); case 'move': case 'edit': return lift(k); case 'keep': return keep(); case 'open': return d.gallery(pics()[Math.max(0, s.sel)]!.id); case 'again': wipe(); return layout();
     } void el;
   }
   const onClick = (e: Event) => { const b = (e.target as HTMLElement).closest<HTMLElement>('[data-st]'); if (slid) { slid = false; return e.stopPropagation(); } if (b && onDroplet && b.hasAttribute('data-pager')) { onDroplet = false; e.stopPropagation(); const id = goo.ids().find(k => goo.get(k)!.el === b); if (id) reveal(id); return; } if (b && skin.contains(b)) { e.stopPropagation(); void click(b.dataset.st!, b); } };
-  const onFocus = (e: Event) => { const b = e.target as HTMLElement; if (hand || onDroplet || !b.classList.contains('tuck')) return; const id = goo.ids().find(k => goo.get(k)!.el === b); if (id) reveal(id); };
+  const onFocus = (e: Event) => { const b = e.target as HTMLElement; if (hand || onDroplet || !b.classList.contains('tuck')) return; const id = goo.ids().find(k => goo.get(k)!.el === b); if (!id) return; reveal(id);
+    // The liquid hides a drop while it grows, and what is hidden loses the focus: it is given back as soon as the drop stands, unless he has gone on.
+    let left = 120; const back = () => { const now = document.activeElement; if (!on || !left-- || now === b || (now && now !== document.body)) return; b.focus({ preventScroll: true }); if (document.activeElement !== b) requestAnimationFrame(back); }; const watch = () => { if (!on || !left--) return; if (document.activeElement === b) { requestAnimationFrame(watch); return; } back(); }; requestAnimationFrame(watch); };
   skin.addEventListener('click', onClick); skin.addEventListener('focusin', onFocus); skin.addEventListener('pointerdown', press); addEventListener('pointermove', drag); addEventListener('pointerup', lift1); addEventListener('pointercancel', lift1); shot.addEventListener('change', () => void add(shot.files)); files.addEventListener('change', () => void add(files.files));
   const resized = () => { goo.resize(); layout(); }, ro = new ResizeObserver(resized); ro.observe(d.host); const vv = globalThis.visualViewport; vv?.addEventListener('resize', soon);
 

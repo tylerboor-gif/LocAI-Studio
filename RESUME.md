@@ -28,6 +28,7 @@
 
 - **The iPhone needs LocAI's tab awake on your Mac** for Generate, Interact, Roundtable and the Gallery, as before.
 - **A Producer or project files stay at the Mac:** the ways to behave that need them are not offered on the phone.
+- **Web search at a table from the phone:** a dollar limit can only hold what has an upper price, and a search has none. So the seat answers without it and says that it was left out, as on the Mac.
 - **Read a distilled plan before you build from it.** At its end it lists the claims it left out because nobody said them, and files it names that nobody named.
 - **Two older faults are gone:** a Producer who wrote two files in one answer lost the first, and a project sent to the Roundtable could be lost.
 
