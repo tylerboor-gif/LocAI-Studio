@@ -1,46 +1,37 @@
-# v6.9 "First Light", session 2: a 10-minute check on your Mac and iPhone
+# v6.9 "First Light", session 3: a 5-minute check on your Mac
 
-> **Zero Swift changed: no Mac app is rebuilt.** Minutes 1 to 4 and 6 to 8 cost a few cents at most; choose the cheapest model where you are asked. Session 1's own check is in [GATE_S1](docs/build-contract/v6.9/GATE_S1.md) if you have not done it.
+> **Zero Swift changed: no Mac app is rebuilt.** Nothing here costs money. Sessions 1 and 2 have their own checks in [GATE_S1](docs/build-contract/v6.9/GATE_S1.md) and [GATE_S2](docs/build-contract/v6.9/GATE_S2.md) if you have not done them.
 
 ## Before you start (1 minute)
 
-1. Pull `claude/loving-wright-aojtfz` in GitHub Desktop, restart LocAI's launcher and reload LocAI in Chrome. Leave its tab open.
-2. On the iPhone, open TIA and tap "App updated" if it is offered.
+Pull `claude/loving-wright-aojtfz` in GitHub Desktop, **restart LocAI's launcher** (it has two new addresses for the progress bar) and reload LocAI in Chrome.
 
 ## The check
 
 | Minute | Do | Expect |
 |---|---|---|
-| 1 | iPhone: Generate. Tap **Pictures** and **Video** above the makers, then pick a cheap picture maker | The pill above your words says **Text → Image**. The settings are one row that slides sideways; the composer does not climb |
-| 2 | Tap **Add image**, choose a photo, write "make it evening", send | The pill turns to **Image → Image** by itself. The picture comes, and is in the Gallery on your Mac |
-| 3 | iPhone: Gallery. Open a picture that was made from another one and tap **Redo**. Then open a **video** and tap **Redo** | Words, settings and the source picture are back. The clip brings its seconds and shape. Do not send the video unless you want to pay for it |
-| 4 | On the redone picture, tap **Make it move**; then Redo it once more and tap **Change it** | The picture becomes the source. The pill says **Image → Video**, then **Image → Image**, and only makers that can do that are offered |
-| 5 | iPhone: Gallery › **+ Add**. Choose a photo, write a line, **Add to Gallery** | "In your Gallery on your Mac" once it is there. On the Mac it is sharp and your line is its prompt. With the Gallery locked, Add says so and does nothing |
-| 6 | Mac: open Roundtable and leave it there. iPhone: Interact › **Roundtable**, two cheap seats, one turn each. Ask something short | Each answer comes under its own name with its cost, and the table's total at the end. The same table appears on the Mac while they speak |
-| 7 | Ask a second question on the phone and press **Stop** while the first seat speaks | What was said stays, and it says Stopped. On the Mac the table shows the same |
-| 8 | Mac: TIA › Activity, open a real conversation, **Distill to Build Plan**. Look at who writes it and the cost, then **Write the plan** | The plan grows in the window. You may close the window; it goes on. If a turn carries your Mail, it says that this turn stays on your Mac |
-| 9 | **Download .md**, then **Open in Hub › Build from a plan** | The file is in Downloads. The Hub opens a new job with the plan attached under "Build from a plan". **Nothing has started**; discard the draft if you do not want it |
-| 10 | Abilities › Zero-egress on, then Distill once more, in Interact or Roundtable | Only the model on your Mac can be picked. It is free and takes some minutes; Stop works. Turn Zero-egress off again |
+| 1 | Hub › **Test Bench**, then Squad, Global Ledger and Decision Lab | New run, Runs, Report and GitHub Actions stand beside the title, as on the other pages. On GitHub Actions nothing lies on Workflow or Branch |
+| 2 | Mac in the light theme: look at **Run workflow** and at any red notice or Cancel button. Then open a chat with code in it | A deeper blue and a deeper red, easy to read. Preview, Copy and Download on the code are proper buttons |
+| 3 | Test Bench › **GitHub Actions**: pick a finished run, then the slow one of 12-26 ("Apple takes this Mac's notices") | "It took …" and how many test files. The slow one says 3m 38s and that it waited about 57 min in queue, not an hour of work. The first look reads eight runs at a time, so older ones fill in over a minute or so |
+| 4 | Start **LocAI sandbox CI** with `tests/ui-honesty/test-bench-ux.tsx` in **focus**, and watch it | It runs for about a minute. The size shows about half a minute in. The bar counts steps, because only one focus run is on record; from the next one on it goes by time |
+| 5 | Watch the next real push there | "About 3–9 min left", what it is judged by, and a bar that moves every second and stops at 95% until GitHub says that it is done |
 
 **If something is not right,** tell Claude the minute and what you saw.
 
 ## Know before you go on
 
-- **The iPhone needs LocAI's tab awake on your Mac** for Generate, Interact, Roundtable and the Gallery, as before.
-- **A Producer or project files stay at the Mac:** the ways to behave that need them are not offered on the phone.
-- **Web search at a table from the phone:** a dollar limit can only hold what has an upper price, and a search has none. So the seat answers without it and says that it was left out, as on the Mac.
-- **Read a distilled plan before you build from it.** At its end it lists the claims it left out because nobody said them, and files it names that nobody named.
-- **Two older faults are gone:** a Producer who wrote two files in one answer lost the first, and a project sent to the Roundtable could be lost.
+- **The time left is a range, and it is sometimes passed.** The same number of files has taken your CI Mac 8 minutes one day and 13 the next. About one run in five ends up "Taking longer than usual".
+- **The size of a run shows only for runs of this branch's new workflow file.** A branch without it shows the usual time of its last five runs, which is wider.
 
 ## Status and links
 
-- CI: green, [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078`. The commit after it changes only papers.
-- Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+- CI: CI_SHORT
+- Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - Not merged, no milestone grid: those are yours, at the build's end. `package.json` stays 6.8.8.14 until Gate Z.
 
 ## Continue here
 
-Session 3: the headers and view pills lined up on every LocAI page, and Test Bench progress bars that know how long a CI run of that size took before. No Swift. What sessions 1 and 2 left is under "Not done and not claimed" in their reports.
+Session 4, from [PLAN](docs/build-contract/v6.9/PLAN.md). No Swift. What sessions 1 to 3 left is under "Not done and not claimed" in their reports.
 
 ## Questions for Ty
 

@@ -84,3 +84,27 @@ Run here on Node 24:
 ## Not done and not claimed
 
 Ty's Mac and a real iPhone; Safari and Tailscale; a real provider's answer, so also how good a plan each model writes; the milestone grid; the merge.
+
+## Ty's 10-minute check (moved here from RESUME at session 3)
+
+### Before you start (1 minute)
+
+1. Pull `claude/loving-wright-aojtfz` in GitHub Desktop, restart LocAI's launcher and reload LocAI in Chrome. Leave its tab open.
+2. On the iPhone, open TIA and tap "App updated" if it is offered.
+
+### The check
+
+| Minute | Do | Expect |
+|---|---|---|
+| 1 | iPhone: Generate. Tap **Pictures** and **Video** above the makers, then pick a cheap picture maker | The pill above your words says **Text → Image**. The settings are one row that slides sideways; the composer does not climb |
+| 2 | Tap **Add image**, choose a photo, write "make it evening", send | The pill turns to **Image → Image** by itself. The picture comes, and is in the Gallery on your Mac |
+| 3 | iPhone: Gallery. Open a picture that was made from another one and tap **Redo**. Then open a **video** and tap **Redo** | Words, settings and the source picture are back. The clip brings its seconds and shape. Do not send the video unless you want to pay for it |
+| 4 | On the redone picture, tap **Make it move**; then Redo it once more and tap **Change it** | The picture becomes the source. The pill says **Image → Video**, then **Image → Image**, and only makers that can do that are offered |
+| 5 | iPhone: Gallery › **+ Add**. Choose a photo, write a line, **Add to Gallery** | "In your Gallery on your Mac" once it is there. On the Mac it is sharp and your line is its prompt. With the Gallery locked, Add says so and does nothing |
+| 6 | Mac: open Roundtable and leave it there. iPhone: Interact › **Roundtable**, two cheap seats, one turn each. Ask something short | Each answer comes under its own name with its cost, and the table's total at the end. The same table appears on the Mac while they speak |
+| 7 | Ask a second question on the phone and press **Stop** while the first seat speaks | What was said stays, and it says Stopped. On the Mac the table shows the same |
+| 8 | Mac: TIA › Activity, open a real conversation, **Distill to Build Plan**. Look at who writes it and the cost, then **Write the plan** | The plan grows in the window. You may close the window; it goes on. If a turn carries your Mail, it says that this turn stays on your Mac |
+| 9 | **Download .md**, then **Open in Hub › Build from a plan** | The file is in Downloads. The Hub opens a new job with the plan attached under "Build from a plan". **Nothing has started**; discard the draft if you do not want it |
+| 10 | Abilities › Zero-egress on, then Distill once more, in Interact or Roundtable | Only the model on your Mac can be picked. It is free and takes some minutes; Stop works. Turn Zero-egress off again |
+
+**If something is not right,** tell Claude the minute and what you saw.

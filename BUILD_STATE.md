@@ -1,3 +1,14 @@
+# v6.9 "First Light" session 3 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 2's `4441390a`)
+
+Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: CI_LINE
+
+| Gate | State |
+|---|---|
+| Gate A: Test Bench's views in the page header like every other page's; one rule for what "chosen" looks like; light-theme buttons and red notices at 4.5 to 1 and better; a code block's buttons at 28 px | `f71269d9`, `943b1a94` (skip marker) |
+| Gate B: sandbox-ci says its size before it starts; the launcher measures finished runs; the bar of a going run goes by time | `fa7cdce2` (skip marker), then the session's CI push |
+
+Not done and not claimed: anything on Ty's Mac; the page against the real GitHub through his launcher; the milestone grid; the merge.
+
 # v6.9 "First Light" session 2 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 1's `90de1f8b`)
 
 Report: [GATE_S2](docs/build-contract/v6.9/GATE_S2.md). Kickoff: [SESSION_2](docs/build-contract/v6.9/SESSION_2.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: green on the second try, [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078`, 3 min 2 s, receipt valid (9 passed, 0 failed); 60 of 60 test files, measured from the first run. That one, [52045649339](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52045649339) on `6962ede6`, passed 1,011 of 1,013 test files; the two it named are mended at their causes. The commit after the green one changes only papers.

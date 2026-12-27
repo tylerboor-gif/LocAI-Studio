@@ -1151,6 +1151,10 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v69-s2-roundtable-and-distill.ts',
   // v6.9 s2: the phone's composer, Add and a table as it answers, at iPhone sizes, night and day; "Distill to Build Plan" on the Mac, light and dark, in a real browser
   'tests/mounted-ui/v69-s2-pocket-and-distill-ui.tsx',
+  // v6.9 s3: Test Bench's views in the page header, light-theme contrast and the code block's buttons
+  'tests/mounted-ui/v69-s3-header-and-contrast.tsx',
+  // v6.9 s3: how long a GitHub run takes, from finished runs of its size (launcher, plan, estimate)
+  'tests/live-session/v69-s3-ci-benchmarks.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

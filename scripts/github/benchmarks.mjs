@@ -57,7 +57,7 @@ const planOf=p=>{const files=count(p?.files);return files===null?null:{files,que
 
 const whole=r=>r&&/^[1-9]\d{0,19}$/.test(r.id)&&WORKFLOW_FILE.test(r.workflow)&&Number.isFinite(r.jobMs)&&Number.isFinite(Date.parse(r.createdAt));
 export function createBenchmarks({service,file,maxNew=MAX_NEW}={}){
- const plans=new Map(),going=new Map();
+ const plans=new Map(),going=new Map(),unreadable=new Set();
  let kept=null;
  const all=()=>{if(!kept){let read=null;try{read=JSON.parse(readFileSync(file,'utf8'));}catch{/* none yet, or not readable: read again from GitHub */}kept=new Map((read?.schema===SCHEMA&&Array.isArray(read.runs)?read.runs:[]).filter(whole).map(r=>[r.id,r]));}return kept;};
  const save=()=>{
@@ -74,11 +74,13 @@ export function createBenchmarks({service,file,maxNew=MAX_NEW}={}){
  }
  async function refresh(workflow){
   let runs;try{runs=(await service.actionsRuns({workflow,status:'completed',perPage:LOOK_BACK})).filter(r=>counts(r)&&r.workflow===workflow&&r.createdAt);}catch{return {pending:0};}   // GitHub does not answer: what is kept stands
-  const missing=runs.filter(r=>!same(r)),now=missing.slice(0,maxNew);let added=0,stop=false;
-  const next=async()=>{for(let run;!stop&&(run=now.shift());){try{all().set(run.id,await measure(run));added++;}catch{stop=true;/* a limit or a lost line: the rest waits for the next look */}}};
+  const missing=runs.filter(r=>!same(r)&&!unreadable.has(`${r.id}:${r.attempt}`)),now=missing.slice(0,maxNew);let done=0,added=0,stop=false;
+  const next=async()=>{for(let run;!stop&&(run=now.shift());){try{all().set(run.id,await measure(run));added++;done++;}
+   /* One run GitHub no longer has, or tells wrongly, is passed over until the launcher starts again; a limit, a refusal or a lost line ends this look. */
+   catch(e){if(e instanceof GitHubFault&&(e.status===404||e.status===502)){unreadable.add(`${run.id}:${run.attempt}`);done++;}else stop=true;}}};
   await Promise.all(Array.from({length:AT_ONCE},next));
   if(added)save();
-  return {pending:missing.length-added};
+  return {pending:missing.length-done};
  }
  return {
   /** This workflow's finished runs, newest first, and how many are still to be read (at most `maxNew` are read per call). */
