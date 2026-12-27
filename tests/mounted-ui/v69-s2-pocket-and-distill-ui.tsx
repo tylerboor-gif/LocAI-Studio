@@ -14,6 +14,8 @@ import { finishEvidenceSuite, notRun, proves } from '../support/evidence';
 import { composerContract, type ComposerMaker } from '../../src/utils/tai/link/composerContract';
 import { controlsWith } from '../../src/utils/tai/link/composerMath';
 import { picture } from '../support/pocket-app/window.mjs';
+import { hueOf } from '../../src/pocket/offer';
+import { fmtUsd } from '../../src/utils/hubCost';
 
 type Any = any;
 const contract = await composerContract();
@@ -37,12 +39,16 @@ const none = pick(makers.find(m => max(m) === 0 && !m.sources?.needs), 'model th
 const noVideo = pick(providers(() => true).find(p => !of(p).some(isVideo)), 'maker without video');
 const clipModel = pick(of('xai').find(isVideo), 'xai video model (the pretend window redoes a clip with it)');
 const stillModel = pick(of('xai').find(m => m.model === 'grok-imagine-image-2.0'), 'the image model the pretend window redoes a picture with');
-const plan = { pair, film: { provider: pair.provider }, photo: { provider: pair.provider }, few: { provider: few.provider, model: few.model, max: max(few) }, none: { provider: none.provider, model: none.model }, noVideo: { provider: noVideo }, clip: { seconds: 6 }, tall: { model: stillModel.model }, rows: [] as Any[], slider: {} as Any };
+const plan = { table: {} as Any, pair, film: { provider: pair.provider }, photo: { provider: pair.provider }, few: { provider: few.provider, model: few.model, max: max(few) }, none: { provider: none.provider, model: none.model }, noVideo: { provider: noVideo }, clip: { seconds: 6 }, tall: { model: stillModel.model }, rows: [] as Any[], slider: {} as Any };
 /* Every maker with controls, by provider: those that take two first (a Redo brings both), then one, then none (a model that takes fewer lets the rest go). */
 plan.rows = providers(() => true).map(p => { const models = [...of(p)].sort((a, b) => Math.min(2, max(b)) - Math.min(2, max(a))), first = models[0]!, brings = Math.min(2, max(first)); return { provider: p, models: models.map(m => m.model), redo: first.model, brings, item: brings === 2 ? 'two' : 'one' }; });
 const budsOf = (m: ComposerMaker, sources: number) => controlsWith({ controls: m.controls! }, sources).map(c => c.id);
 const slider = [...makers].sort((a, b) => budsOf(b, 0).length - budsOf(a, 0).length)[0]!;
 plan.slider = { provider: slider.provider, model: slider.model };
+/* Three who can sit, and how the room is set: nothing of it as it starts. */
+const table = contract.roundtable, sitting = table.seats.filter(s => s.models.length).slice(0, 3);
+const ways = table.presets.filter(p => !p.needs.producer && !p.needs.files).map(p => p.id);
+plan.table = { seats: sitting.map(s => s.provider), preset: pick(ways.find(id => id !== table.startPreset), 'second way to behave'), rounds: Math.min(2, table.room.rounds.max), target: 2 };
 
 const tmp = mkdtempSync(join(tmpdir(), 'locai-pocket-modes-contract-')), given = join(tmp, 'contract.json');
 writeFileSync(given, JSON.stringify({ contract, plan, png: picture(1.7, 400, 300) }));
@@ -180,12 +186,62 @@ sees('two_pictures_add_at_most_60_px_to_the_composer', ['tall'], 'pocket/compose
   for (const size of SIZES) { const a = t.none[size], b = t.two[size]; assert.equal(a.atts, 0); assert.equal(b.atts, 2); assert.ok(b.body - a.body <= 60, `${size}: ${a.body} to ${b.body}`); assert.ok(b.whole - a.whole <= 60, `${size}, with its row: ${a.whole} to ${b.whole}`); }
 });
 
+/* ── the whole table ── */
+const rgb = (p: string) => `rgb(${hueOf(p).map(v => Math.round(v * 255)).join(', ')})`;
+const seatName = (p: string) => sitting.find(s => s.provider === p)!.label;
+const modelName = (p: string, id: string) => sitting.find(s => s.provider === p)!.models.find(m => m.model === id)!.label;
+const tables = (thread: Any[]) => thread.filter(x => x.says);
+/** Every turn of an answered table: round after round, each with its name, model, words and cost. */
+const answered = (t: Any, request: Any, what: string) => {
+  const order = Array.from({ length: request.rounds }, () => request.seats).flat();
+  assert.deepEqual(t.says.map((s: Any) => s.seat), order.map((x: Any) => x.provider), what);
+  t.says.forEach((s: Any, i: number) => { assert.equal(s.name, seatName(s.seat)); assert.equal(s.model, modelName(s.seat, order[i].model)); assert.ok(s.text.startsWith(`${seatName(s.seat)} on:`), s.text); assert.equal(s.meta, 'under $0.01', 'its cost'); assert.equal(s.now, false); assert.equal(s.dot, rgb(s.seat)); });
+  assert.ok(t.total.endsWith(`$${(0.004 * order.length).toFixed(3)}`), `the total: ${t.total}`); assert.equal(t.writing, false);
+};
+sees('table_before_anything_the_thread_says_what_a_table_does', ['tableSit'], 'pocket/rim.ts empty', s => {
+  assert.match(s.empty, /answer in turn/i); assert.match(s.empty, /hears the others/i); assert.doesNotMatch(s.empty, /v6\.9|not in this build/i);
+});
+sees('table_how_they_behave_offers_nothing_that_needs_a_producer_or_files', ['tableSit'], 'pocket/offer.ts waysFor; rim.ts roomControls', s => {
+  assert.ok(ways.length < table.presets.length, 'there is a way to leave out'); assert.deepEqual(s.ways, ways);
+});
+sees('table_while_the_second_speaks_the_first_stands_under_its_name_and_the_bud_says_who', ['tableSit', 'tableAsk'], 'pocket/composer.ts seatSay, drawChat; state.ts ask.delta', (sit, a) => {
+  const [one, two, third] = plan.table.seats as string[], t = tables(a.during.thread)[0];
+  assert.equal(t.says.length, 2, 'the third has not begun'); assert.equal(t.writing, true);
+  assert.equal(t.says[0].seat, one); assert.equal(t.says[0].name, seatName(one!)); assert.ok(t.says[0].text.startsWith(`${seatName(one!)} on: Which of the two weeks`)); assert.equal(t.says[0].now, false);
+  assert.equal(t.says[1].seat, two); assert.equal(t.says[1].now, true); assert.match(t.says[1].label, /still answering/); assert.doesNotMatch(t.says[0].label, /still answering/); assert.equal(t.says[1].meta, '');
+  assert.match(a.during.bud, new RegExp(`${seatName(two!)} is answering`)); assert.match(a.during.bud, /Stop/);
+  const dots = tables(a.after)[0].says.slice(0, 3).map((s: Any) => s.dot); assert.equal(new Set(dots).size, 3, `${dots}`); assert.deepEqual(dots, [rgb(one!), rgb(two!), rgb(third!)]); assert.deepEqual(dots, [one, two, third].map(p => sit.beads[p!]), 'as on their beads');
+});
+sees('table_when_it_is_over_each_seat_has_name_model_and_cost_and_the_table_its_total', ['tableAsk'], 'pocket/composer.ts seatSay, endOf', a => { answered(tables(a.after)[0], a.first.request, 'first'); });
+sees('table_what_was_asked_has_the_seats_and_how_the_room_was_set', ['tableAsk'], 'pocket/rim.ts request; composer.ts send', a => {
+  const r = a.first.request; assert.equal(a.first.surface, 'roundtable'); assert.equal(a.first.contract, contract.contract);
+  assert.deepEqual(r.seats.map((x: Any) => x.provider), plan.table.seats); for (const x of r.seats) assert.ok(modelName(x.provider, x.model));
+  assert.deepEqual([r.preset, r.rounds, r.hard, r.target], [plan.table.preset, plan.table.rounds, false, plan.table.target]); assert.equal(r.text, 'Which of the two weeks is better?'); assert.equal(r.conversation, undefined);
+});
+sees('table_a_second_question_goes_on_the_first_and_New_starts_without_it', ['tableAsk'], 'pocket/composer.ts send, anew', a => {
+  assert.equal(a.second.sent.request.conversation, 'table-1:chat-1'); assert.deepEqual(a.second.thread.map((x: Any) => x.me ?? 'table'), ['Which of the two weeks is better?', 'table', 'And if it rains?', 'table']);
+  answered(tables(a.second.thread)[1], a.second.sent.request, 'second');
+  assert.match(a.anew.empty, /answer in turn/i); assert.equal(a.anew.sent.request.conversation, undefined); assert.deepEqual(a.anew.thread.map((x: Any) => x.me ?? 'table'), ['Start again', 'table']);
+});
+sees('table_stop_in_the_middle_keeps_what_was_said_and_says_Stopped', ['tableStop'], 'pocket/composer.ts stop, seatSay', s => {
+  const t = tables(s.thread)[0]; assert.equal(t.says.length, 2, 'nobody after the one he stopped'); assert.equal(t.writing, false);
+  assert.ok(t.says[0].text.includes('one thing'), 'the first is whole'); assert.ok(t.says[1].text.startsWith(`${seatName(plan.table.seats[1])} on:`), t.says[1].text); assert.ok(!t.says[1].text.includes('said before me'), 'the second is not');
+  assert.match(t.says[1].meta, /Stopped/); assert.match(t.total, /Stopped/); assert.doesNotMatch(s.box, /Not sent/);
+});
+sees('table_a_seat_that_failed_and_one_not_asked_say_so_in_words', ['tableFailed'], 'pocket/composer.ts seatSay', f => {
+  const [one, two, three] = plan.table.seats, t = tables(f.thread)[0], by = (p: string) => t.says.filter((s: Any) => s.seat === p);
+  assert.equal(t.says.length, 3 * plan.table.rounds); assert.doesNotMatch(f.words, /_\[|\]_/);
+  for (const s of by(one)) { assert.ok(s.text.startsWith(`${seatName(one)} on:`)); assert.equal(s.meta, 'under $0.01'); }
+  for (const s of by(two)) assert.match(s.meta, /^The maker did not answer\./);
+  for (const s of by(three)) { assert.match(s.meta, /^Not asked\. Hard Stop/); assert.equal(s.text, ''); assert.doesNotMatch(s.meta, /\$\d/); }
+});
+
 /* ── looks ── */
-const SCREENS = ['who-filter', 'who-photo', 'mode-menu', 'redo-two', 'add-empty', 'add-picture', 'row-slides'];
+const SCREENS = ['who-filter', 'who-photo', 'mode-menu', 'redo-two', 'add-empty', 'add-picture', 'row-slides', 'table-speaking', 'table-failed'];
 const AT = ['440x956 night', '440x956 day', '375x812 night', '375x812 day'];
 const FAULTS: Array<[string, string, string]> = [['sideways', 'nothing_scrolls_sideways', 'wider than the screen'], ['outside', 'no_control_reaches_outside_the_window', 'outside the window'], ['overlaps', 'no_two_controls_overlap', 'one control on another'],
   ['unnamed', 'every_control_has_a_name', 'without a name'], ['small', 'every_enabled_control_is_40_points', 'under 40 CSS px'], ['faint', 'words_read_at_4_5_to_1', 'faint'], ['flatPills', 'every_pill_has_its_edge', 'a pill without its 1px edge']];
-for (const [field, name, what] of FAULTS) sees(name, ['looks'], 'pocket/pocket.css; composer.ts; worlds.tsx', () => {
+for (const [field, name, what] of FAULTS) sees(name, ['looks'], 'pocket/pocket.css; composer.ts; rim.ts; worlds.tsx', () => {
   const bad = new Map<string, string[]>(); const missing: string[] = [];
   for (const screen of SCREENS) for (const at of AT) {
     const m = r.looks?.[`${screen} ${at}`]; if (!m) { missing.push(`${screen} ${at}`); continue; }
@@ -200,6 +256,86 @@ sees('no_page_error_and_nothing_the_pages_policy_refused', [], 'every pass of th
 const DRIVEN = ['src/pocket/camera.ts', 'src/pocket/composer.ts', 'src/pocket/gallery.ts', 'src/pocket/offer.ts', 'src/pocket/pocket.css', 'src/pocket/worlds.tsx'];
 sees('the_files_that_were_driven_are_in_the_packed_app', [], 'scripts/remote/pocket-assets.mjs bundlePocket', () => { for (const f of DRIVEN) assert.ok(r.sources.includes(f), f); });
 
-/* ── desktop: the Distill to Build Plan modal and the Roundtable's thread on the phone go here ── */
+/* ── desktop: "Distill to Build Plan" (../support/distill-ui/) ── */
+const desk = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/distill-ui/run.mjs')], { encoding: 'utf8', timeout: 120_000, maxBuffer: 1 << 24 });
+const deskLine = String(desk.stdout ?? '').trim().split('\n').pop();
+let d: Any;
+try { d = deskLine ? JSON.parse(deskLine) : { failed: `no result: ${String(desk.stderr).slice(0, 300)}` }; } catch { d = { failed: `unreadable result: ${String(deskLine).slice(0, 200)}` }; }
+if (process.env.POCKET_TIMES) console.error(String(desk.stderr));
+function distill(name: string, keys: string[], sourceRef: string, check: (...seen: Any[]) => void) {
+  const what = { claim: undefined as never, id: `v69.s2.ui.distill_${name}`, evidence: 'production-mount' as const, sourceRef };
+  if (d.notRun) { notRun(what, `headless browser not available: ${d.notRun}`); return; }
+  proves(what, () => {
+    assert.equal(d.failed, undefined, d.failed);
+    for (const k of keys) { assert.ok(d[k], `the drive never reached ${k}`); assert.equal(d[k].error, undefined, `${k}: ${d[k].error}`); }
+    check(...keys.map(k => d[k]));
+  });
+}
+const buttons = (s: Any) => s.buttons.map((b: Any) => b.text);
+const HUB_BUTTON = 'Open in Hub › Build from a plan', PAID = 'Gemini 4 Hydrogen', LOCAL = 'Qwen 3.5 4B', PLAN_FILE = 'AUTUMN_MENU_PAGE_BUILD_PLAN.md';
+distill('the_button_stands_beside_Export_and_is_shut_with_no_turns', ['button'], 'components/TaiTranscriptHistory.tsx; DistillPlanModal.tsx DistillButton', s => {
+  assert.equal(s.full.words, 'Distill to Build Plan'); assert.equal(s.full.disabled, false); assert.ok(s.full.export && s.full.beside, 'beside Export');
+  assert.equal(s.empty.disabled, true); assert.match(s.empty.title, /Nothing has been said/);
+});
+distill('it_opens_with_the_conversation_its_own_model_and_a_cost_and_sends_nothing_until_pressed', ['question'], 'DistillPlanModal.tsx; distillBuildPlan.ts startModel, quoteDistill', q => {
+  assert.equal(q.first.title, 'Distill to Build Plan'); assert.match(q.first.sub, /Make the autumn menu page.* · 4 turns$/); assert.equal(q.first.who, PAID); assert.match(q.first.cost, /^About (\$[\d.]+|under \$0\.01)/);
+  assert.match(q.local.cost, /^Free\./); assert.equal(q.local.who, LOCAL); assert.equal(q.back.who, PAID); assert.ok(q.options.some((o: Any) => o.text.startsWith(LOCAL)));
+  assert.equal(q.sentBefore, 0, 'nothing went before the press'); assert.equal(q.after, 1); assert.deepEqual(buttons(q.first), ['Write the plan']); assert.deepEqual(q.first.head, { titleLeft: true, closeRight: true }, 'its header is the transcript’s');
+});
+distill('a_turn_with_Mail_is_said_to_stay_for_a_paid_model_and_not_for_the_one_on_this_Mac', ['held', 'question'], 'distillBuildPlan.ts withoutPrivate', (h, q) => {
+  assert.match(h.paid.held, /^1 turn stays on this Mac, because it carries your Mail\./); assert.ok(h.paid.held.includes(PAID)); assert.match(h.paid.held, /it is there, and not what it says/); assert.equal(h.local.held, null);
+  assert.ok(!q.prompt.includes('rent goes up'), 'its words did not go'); assert.match(q.prompt, /\[T4\][^\n]*kept on this Mac/);
+});
+distill('while_it_writes_it_says_the_step_grows_can_be_stopped_and_survives_closing', ['writing'], 'DistillPlanModal.tsx Writing; distillBuildPlan.ts startDistill', w => {
+  assert.match(w.one.step, new RegExp(`^${PAID}: Writing the plan\\.`)); assert.ok(w.two.draft > w.one.draft, 'the text grows'); assert.deepEqual(buttons(w.one), ['Stop']);
+  assert.equal(w.outside, 'Writing the plan…'); assert.ok(w.again.draft >= w.two.draft, 'nothing lost'); assert.equal(w.sent, 1); assert.equal(w.sentAtEnd, 1, 'not sent twice');
+  assert.equal(w.after, 'Distill to Build Plan'); assert.ok(w.finished.done, 'finished while shut, and there');
+});
+distill('Stop_says_Stopped_and_what_it_cost_and_offers_Try_again', ['stopped'], 'distillBuildPlan.ts stopDistill, DistillStopped', x => {
+  assert.equal(x.aborted, true); assert.equal(x.s.stopped, `Stopped; it cost ${fmtUsd(0.012)}.`); assert.deepEqual(buttons(x.s), ['Try again']); assert.deepEqual(x.booked, [0.012]); assert.equal(x.again, 2);
+});
+distill('done_shows_the_plan_downloads_it_exactly_and_hands_it_to_the_Hub_once', ['done'], 'DistillPlanModal.tsx download, toHub; distillBuildPlan.ts openPlanInHub', x => {
+  assert.equal(x.plan.claims, 2); assert.equal(x.s.done, `2 claims, each with the turn it comes from. ${PAID} wrote it from 4 turns; it cost ${fmtUsd(0.0421)}.`);
+  assert.match(x.s.check, /^Check before you build: 1 turn stayed on this Mac.*The end of the plan says which\.$/);
+  const lines = x.s.plan.split('\n').map((l: string) => l.trim()), at = ['Autumn menu page — Build Plan', 'Goal & Scope', 'Locked Decisions', 'Claim Appendix'].map(h => lines.indexOf(h)); assert.ok(at.every((n, i) => n >= 0 && (!i || n > at[i - 1]!)), `its headings, in order and without marks: ${at}`);
+  assert.deepEqual(buttons(x.s), ['Write it again', 'Download .md', HUB_BUTTON]);
+  assert.deepEqual(x.files, [{ name: PLAN_FILE, text: x.plan.markdown }]); assert.equal(x.downloaded.note, `Download started: ${PLAN_FILE}`);
+  assert.equal(x.hub.length, 1); assert.deepEqual(x.hub[0].files, [{ name: PLAN_FILE, text: x.plan.markdown }]); assert.equal(x.hub[0].sha, x.plan.sha); assert.equal(x.hub[0].name, 'Autumn menu page'); assert.equal(x.hub[0].standalone, true);
+  assert.deepEqual(buttons(x.again), ['Write the plan']); assert.equal(x.sent, 1);
+});
+distill('a_plan_the_Hub_cannot_take_says_why_and_can_still_be_downloaded', ['refused'], 'distillBuildPlan.ts freezeBuildPlanText refusal', x => {
+  assert.match(x.s.refused, /^The Hub cannot take this one yet\. No claim in it is backed/); const hub = x.s.buttons.find((b: Any) => b.text === HUB_BUTTON); assert.equal(hub.disabled, true); assert.match(hub.title, /No claim/);
+  assert.deepEqual(x.files, [PLAN_FILE]); assert.equal(x.hub, 0);
+});
+distill('with_Zero_egress_on_only_the_model_on_this_Mac_can_be_picked_and_it_says_so', ['sealed'], 'DistillPlanModal.tsx sealed', x => {
+  assert.equal(x.s.who, LOCAL); assert.match(x.s.sealed, /Zero-egress is on/); assert.equal(x.options.length, 4); for (const o of x.options) assert.equal(o.disabled, !o.text.startsWith(LOCAL), o.text);
+  assert.equal(x.paid, 0); assert.ok(x.local >= 1);
+});
+distill('the_list_of_models_takes_the_keyboard_and_Escape_shuts_it_alone', ['sealed'], 'components/ui Select portal; DistillPlanModal.tsx', x => {
+  assert.equal(x.keyboard, 'listbox', 'the open list has the keyboard'); assert.deepEqual(x.afterEscape, { list: false, window: true });
+});
+distill('a_failure_shows_its_words_and_offers_Try_again', ['failure'], 'DistillPlanModal.tsx failed', x => {
+  assert.equal(x.s.failed, 'The maker is over its limit. Try again in a minute. So far what it cost is not known.'); assert.deepEqual(buttons(x.s), ['Try again']); assert.equal(x.sent, 2);
+});
+distill('in_the_sheet_Escape_shuts_the_window_first_and_the_transcript_second', ['escape'], 'HubSheet useEscape; DistillPlanModal.tsx DistillButton stay', x => {
+  assert.deepEqual(x.pressedInside, { distill: true, transcript: true });
+  assert.deepEqual(x.once, { distill: false, transcript: true }, `the first Escape shuts the distill window alone (it reached the window’s own listeners ${x.reached} times)`); assert.deepEqual(x.twice, { distill: false, transcript: false }, `the second, with the keyboard on the button (${x.onTheButton}), shuts the transcript`);
+});
+distill('a_press_in_the_window_does_not_reach_the_row_its_button_stands_in', ['row'], 'DistillPlanModal.tsx DistillButton stay', x => { assert.deepEqual(x.pressed, []); assert.deepEqual(x.rowItself, ['click'], 'the row does hear its own'); });
+distill('the_button_in_a_Roundtable_session_opens_the_same_window', ['roundtable'], 'components/RoundtableWorkspace.tsx actionsWorkspace', x => {
+  assert.equal(x.button.words, 'Distill to Build Plan'); assert.equal(x.button.disabled, false); assert.ok(x.button.w >= 27.5 && x.button.h >= 27.5, `${x.button.w}x${x.button.h}`);
+  assert.equal(x.s.title, 'Distill to Build Plan'); assert.match(x.s.sub, /Corner bakery — Autumn menu · 3 turns/); assert.equal(x.s.who, 'Grok 4.6', 'the first seat’s model'); assert.deepEqual(buttons(x.s), ['Write the plan']);
+});
+const DESK = ['question', 'writing', 'done', 'refused'].flatMap(s => ['1280x800 light', '1280x800 dark', '900x700 light', '900x700 dark'].map(at => `${s} ${at}`));
+/* What the shared blocks do on every page, not this window's own drawing: the light theme's white on the accent and its red words (ui-button, ui-alert: 3.7 to 4.4 to 1), and
+   MessageContent's two small buttons on a code block. Named one by one, so that anything else still fails. */
+const SHARED: Record<string, RegExp[]> = { faint: [/^button\.ui-button "(?:Write the plan|Stop|Open in Hub[^"]*|Try again)" (?:4\.[0-4]\d)$/, /^p\.ui-alert "[^"]*" 3\.[7-9]\d$/], small: [/^button\. "⎘ Copy" \d+x1[67]$/, /^button\. "↓ Download" \d+x1[67]$/] };
+for (const [field, name] of [['cut', 'nothing_is_cut_off'], ['overlaps', 'nothing_lies_on_something_else'], ['unnamed', 'every_control_has_a_name'], ['small', 'every_control_is_28_px'], ['faint', 'words_read_at_4_5_to_1']] as const) distill(name, [], 'styles/78-ui-blocks.css .distill-*; HubSheet', () => {
+  assert.equal(d.failed, undefined); const bad = new Map<string, string[]>(), missing = DESK.filter(k => !d.looks?.[k]);
+  assert.deepEqual(missing, [], JSON.stringify(Object.entries(d).filter(([k]) => k.startsWith('looks ')).map(([, v]: Any) => v.error).filter(Boolean)));
+  for (const k of DESK) { assert.ok(d.looks[k].texts > 5, `${k}: there were words to read`); for (const f of d.looks[k][field].filter((x: string) => !(k.endsWith('dark') && field === 'faint' ? [] : SHARED[field] ?? []).some(re => re.test(x)))) bad.set(f, [...(bad.get(f) ?? []), k]); }
+  assert.equal(bad.size, 0, `${bad.size}: ${[...bad].slice(0, 8).map(([f, w]) => `${f} [${w[0]}${w.length > 1 ? ` +${w.length - 1}` : ''}]`).join(' | ')}`);
+});
+distill('no_page_error', [], 'every page of the drive', () => { assert.deepEqual(d.errors, []); });
 
 finishEvidenceSuite('v69-s2-pocket-and-distill-ui');

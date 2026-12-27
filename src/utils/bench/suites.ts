@@ -1145,6 +1145,12 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v69-s1-today-and-files.ts',
   // v6.9 s1 Gate B: Today on the Mac holds what waits for a decision, counted once; a Hub job opens or is cleared there; the watch line follows TIA Home
   'tests/mounted-ui/v69-s1-today-ui.tsx',
+  // v6.9 s2 Gate A (money, privacy): what Generate does with his pictures, the full Redo and his own pictures into the Gallery from his iPhone, over the real TIA Link and LocAI's real desk
+  'tests/live-session/v69-s2-mobile-gen-and-gallery.ts',
+  // v6.9 s2 Gates B, C (money, privacy, security, Stop): a whole Roundtable answered live on his iPhone, one store for the Mac's tables and the phone's; a conversation distilled into a frozen build plan, a private turn kept on the Mac
+  'tests/live-session/v69-s2-roundtable-and-distill.ts',
+  // v6.9 s2: the phone's composer, Add and a table as it answers, at iPhone sizes, night and day; "Distill to Build Plan" on the Mac, light and dark, in a real browser
+  'tests/mounted-ui/v69-s2-pocket-and-distill-ui.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

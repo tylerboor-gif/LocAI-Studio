@@ -1,5 +1,6 @@
 import {StarReply} from './StarReply';
 import {ExportButton} from './ExportButton';
+import {DistillButton} from './DistillPlanModal';   // v6.9 s2 (Gate C)
 import {HubSheet} from './HubMissionControlUI';
 import {useEffect,useRef,useState,useSyncExternalStore,type ReactNode,type RefObject} from 'react';
 import {taiHistoryIndex,subscribeTaiHistory,transcriptStoreVersion,loadTaiTranscript,annotateTaiHistory,deleteTaiTranscripts,reviewTaiTranscript,taiTranscriptRecord,type TaiHistoryIndex,type TaiTranscriptRecord} from '../utils/tai/transcriptStore';
@@ -160,6 +161,7 @@ export function TaiTranscriptSheet({onClose,...review}:TranscriptReviewProps&{on
   const target=review.record?.session??review.session;
   return <HubSheet title="TIA transcript" subtitle={`${review.record?"Retained conversation":"Current conversation"} \u00b7 ${TRANSPORT_LABEL[target.mode]??target.mode} \u00b7 ${new Date(target.startedAt).toLocaleString()} \u00b7 read-only \u00b7 no connection or replay`} wide className="tai-transcript-sheet" onClose={onClose}><TaiTranscriptReview {...review}/></HubSheet>;
 }
+const conversationTitle=(turns:readonly TaiTurnV1[])=>{const first=turns.flatMap(t=>t.role==='user'&&t.text.trim()?[t.text.trim().split('\n')[0]!]:[])[0]??'';return first?first.length>60?`${first.slice(0,57).trimEnd()}…`:first:'TIA conversation';};
 type TranscriptReviewProps={record:TaiTranscriptRecord|null;session:TaiSessionV1;exportChoice?:ReactNode;onDelete?:()=>void;focusTurnId?:string};
 /** The conversation itself, read-only: in the sheet, or in its own column on a wide Activity page. */
 export function TaiTranscriptReview({record,session,exportChoice,onDelete,focusTurnId}:TranscriptReviewProps) {
@@ -167,7 +169,7 @@ export function TaiTranscriptReview({record,session,exportChoice,onDelete,focusT
   const target=record?.session??session,reviewed=record?reviewTaiTranscript(record):session;
   return <div className="tai-history-review" data-tai-export-session={target.sessionId}>
       {record&&<p className="tai-fine">Review only · no live connection or automatic replay. {reviewed.error?.reason}</p>}
-      {exportChoice&&<div className="tai-review-actions">{exportChoice}</div>}<ol className="tai-transcript" aria-label="Reviewed transcript">{transcriptLines(reviewed).map(l=>{const turn=reviewed.turns.find(t=>t.id===l.id);const here=!!focusTurnId&&(turn?.id===focusTurnId||(turn as {responseId?:string}|undefined)?.responseId===focusTurnId);
+      <div className="tai-review-actions"><DistillButton kind="tia" id={target.sessionId} disabled={!target.turns.length} now={paidChoice()?.model} source={()=>({kind:'tia',id:target.sessionId,title:conversationTitle(target.turns),session:target})}/>{exportChoice}</div><ol className="tai-transcript" aria-label="Reviewed transcript">{transcriptLines(reviewed).map(l=>{const turn=reviewed.turns.find(t=>t.id===l.id);const here=!!focusTurnId&&(turn?.id===focusTurnId||(turn as {responseId?:string}|undefined)?.responseId===focusTurnId);
         const ty=l.who==='You',detail=turn?(ty?l.note:[answeredByPhrase(turn),deliveryPhrase(turn)].filter(Boolean).join(' \u00b7 ')):l.note,timings=turn?timingLines(turn):[];
         return <li key={l.id} className={`tai-turn ${ty?'tai-turn--ty':'tai-turn--tai'}`} data-speaker={ty?'ty':'tai'} aria-current={here?'true':undefined} data-focus-turn={here?'true':undefined}>
           <Surface as="div" level={ty?2:1} className="tai-turn-bubble"><strong className="tai-review-speaker">{l.label}</strong><span className="tai-turn-text">{l.text||'(Nothing reported heard)'}</span>{detail&&<small className="tai-turn-detail">{detail}</small>}

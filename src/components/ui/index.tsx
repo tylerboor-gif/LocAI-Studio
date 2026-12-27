@@ -103,7 +103,7 @@ export function Select<T extends string>({ value, options, onChange, label, disa
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
-  useEffect(() => { if (open) list.current?.focus(); }, [open]);
+  useEffect(() => { if (open && (!portal || at)) list.current?.focus(); }, [open, portal, !at]);   // v6.9 s2: a list on the shell is hidden until it is placed, and nothing hidden takes the focus
   const openAt = () => { setActive(Math.max(0, options.findIndex(o => o.value === value))); setOpen(true); };
   const choose = (i: number) => { const o = options[i]; if (o?.disabled) return; if (o) onChange(o.value); setOpen(false); (root.current?.querySelector('button') as HTMLButtonElement | null)?.focus(); };
   const key = (e: KeyboardEvent) => {

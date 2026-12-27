@@ -494,5 +494,5 @@ for (const c of closers) await c();
 endWindow?.(); desk.close(); setWorldsDesk(null);
 await act(async () => root.unmount());
 for (const d of dirs) rmSync(d, { recursive: true, force: true });
-finishEvidenceSuite();
+finishEvidenceSuite('v6.9 s2 · Redo, source pictures and gallery.add from his iPhone · $0');
 process.exit(process.exitCode ?? 0);

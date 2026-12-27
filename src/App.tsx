@@ -2829,14 +2829,21 @@ export default function App() {
       const confidence = c.usd === null ? 'unknown' as const : 'derived' as const;
       recordLedger({ space: provider, provider, model, usd: c.usd ?? 0, images: c.images, videoSeconds: c.seconds, spendClassification: confidence, billing: { pricingConfidence: confidence }, region: provider === 'alibaba' ? alibabaCtx?.deployment.region : undefined, accountScope: provider === 'alibaba' ? activeAlibabaProfile()?.profileId : undefined, note: 'Made from your iPhone; provider-reported USD unavailable' });
     },
-    asked: (provider, model, usd, o) => { ({ xai: onSpend, openai: addGptSpend, gemini: addGeminiSpend, kimi: addKimiSpend, anthropic: addClaudeSpend, deepseek: addDeepseekSpend, zai: addZaiSpend, alibaba: addAlibabaSpend } as Record<string, (usd: number, o?: SpendOpts) => void>)[provider]?.(usd, { taskId: o.taskId, taskClass: 'interact-turn', model, receipt: o.receipt }); },
+    asked: (provider, model, usd, o) => { ({ xai: onSpend, openai: addGptSpend, gemini: addGeminiSpend, kimi: addKimiSpend, anthropic: addClaudeSpend, deepseek: addDeepseekSpend, zai: addZaiSpend, alibaba: addAlibabaSpend } as Record<string, (usd: number, o?: SpendOpts) => void>)[provider]?.(usd, { taskId: o.taskId, taskClass: o.taskClass ?? 'interact-turn', model, receipt: o.receipt }); },
   };
   React.useEffect(() => {
     let end = () => {}, on = true;
+    /* v6.9 s2 (Gate C): who may write a build plan from a conversation: every model with a key here, through the same sender and into the same books, and the model on this Mac. */
+    void Promise.all([import('./utils/distillBuildPlan'), import('./utils/tai/link/composerContract'), import('./utils/tai/localModels'), import('./utils/tai/scribe/minutesBrains'), import('./utils/tai/brains/paidSight')]).then(([distill, { composerPayload }, local, { createQwenCompletion }, { paidLaneRow }]) => {
+      if (!on) return; const now = () => worlds.current, models = composerPayload().interact.models.map(model => ({ model, speaker: (model.provider === 'openai' ? 'gpt' : model.provider) as Speaker }));
+      const off = distill.setDistillHost({ paid: () => models.filter(m => now().hasKeyFor(m.speaker)), local: () => { const p = local.seatedLocalModel(); return { key: p.key, name: local.nameOf(p), context: local.contextOf(p), output: local.outputLimitOf(p) }; },
+        speak: a => now().speak(a), askLocal: key => createQwenCompletion(undefined, undefined, key), permitted: paidLaneRow, booked: (provider, model, usd, o) => now().asked(provider, model, usd, { ...o, taskClass: 'distill-plan' }) });
+      const before = end; end = () => { before(); off(); };
+    }).catch(e => console.warn('[locai] build plans could not start here', e));
     void import('./utils/tai/link/worldsDesk').then(({ createWorldsDesk }) => {
       if (!on) return; const now = () => worlds.current;
       const desk = createWorldsDesk({ keys: () => now().keys(), openaiKey: () => now().openaiKey(), hasKeyFor: s => now().hasKeyFor(s), speak: a => now().speak(a), seated: c => now().seated?.(c), file: e => now().file(e), booked: (...a) => now().booked(...a), asked: (...a) => now().asked(...a) }), off = setWorldsDesk(desk);
-      end = () => { off(); desk.close(); };
+      const before = end; end = () => { before(); off(); desk.close(); };
     }).catch(e => console.warn('[locai] his iPhone’s Generate, Interact and Gallery could not start here', e));
     return () => { on = false; end(); };
   }, []);

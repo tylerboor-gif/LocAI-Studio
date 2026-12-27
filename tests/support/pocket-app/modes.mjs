@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { browser, errors, exe, pause } from './browser.mjs';
-import { VIEWS, asked, attrs, buds, cameraJpeg, files, frame, has, lacks, look as lookInto, S, spot, tap, type, watched as watchedInto, words } from './helpers.mjs';
+import { VIEWS, asked, attrs, body, buds, cameraJpeg, files, frame, has, lacks, look as lookInto, S, slide, spot, tap, type, watched as watchedInto, words } from './helpers.mjs';
 
 const say = o => { console.log(JSON.stringify(o)); };
 if (!exe) { say({ notRun: 'no Playwright and no Chrome, Chromium or Edge found here (set CHROME_PATH to one)' }); process.exit(0); }
@@ -197,7 +197,9 @@ async function addPass(b, rig, win) {
 /** Waits until the composer and what rides on it have stopped moving. */
 async function still(p) {
   const at = () => p.eval(() => JSON.stringify([...document.querySelectorAll('.cz,.lobe:not([aria-hidden=true])')].map(e => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; })));
-  let was = await at(); for (let i = 0; i < 40; i++) { await pause(90); const is = await at(); if (is === was) return; was = is; }
+  // A bud that is born again waits its turn before it is placed, and stands still meanwhile.
+  const placed = () => p.eval(() => [...document.querySelectorAll('.lobe:not([aria-hidden=true])')].every(e => getComputedStyle(e).visibility !== 'hidden'));
+  let was = await at(); for (let i = 0; i < 40; i++) { await pause(90); const is = await at(); if (is === was && await placed()) return; was = is; }
   throw new Error('the composer never stopped moving');
 }
 /** The setting buds: all of them, and where the ones he can see stand against the composer. */
@@ -269,6 +271,57 @@ async function tallPass(b, rig) {
   }, page);
 }
 
+/* ── the whole table ── */
+/** The table's conversation as it stands: his questions, and under each what every seat said. */
+const thread = p => p.eval(() => [...document.querySelectorAll('.chat > *')].map(e => e.matches('.me') ? { me: e.textContent } : e.matches('.them.table') ? {
+  writing: e.classList.contains('writing'), total: e.querySelector(':scope > .meta')?.textContent ?? null,
+  says: [...e.querySelectorAll('.say')].map(s => ({ seat: s.dataset.seat, name: s.querySelector('header b')?.textContent ?? null, model: s.querySelector('header small')?.textContent ?? null, dot: getComputedStyle(s.querySelector('.dt')).backgroundColor, now: s.classList.contains('now'), label: s.getAttribute('aria-label'), text: [...s.querySelectorAll('p')].map(x => x.textContent).join('\n'), meta: s.querySelector('.meta')?.textContent ?? '' })) } : { other: e.textContent }));
+const settled = (p, n) => p.until(`${n} answers from the table`, k => { const t = [...document.querySelectorAll('.chat .them.table')]; return t.length === k && !t[k - 1].classList.contains('writing') && !!t[k - 1].querySelector(':scope > .meta') && !document.querySelector('.lobe[data-st=stop]:not([aria-hidden=true])'); }, [n]);
+const bud = st => `.lobe[data-st="${st}"]`;
+/** The room's row slides where it does not fit: a bud out of sight comes in when it is focused. */
+const inView = async (p, css) => { await p.until(css, c => !!document.querySelector(`${c}:not([aria-hidden=true])`), [css]); await p.eval(c => { const e = document.querySelector(`${c}:not([aria-hidden=true])`); if (e.classList.contains('tuck')) e.focus(); }, css); await still(p); };
+async function tablePass(b, rig, win) {
+  let p; const page = () => p;
+  const ask = async text => { await type(p, '.cz textarea', text); await tap(p, S('send')); };
+  const sent = () => asked(win, 'ask').at(-1).body;
+  const fresh = async () => { await tap(p, '.barend .pill'); await p.until('a new table', () => !document.querySelector('.chat .me')); await frame(p); };
+  await step('tableSit', async () => {
+    p = await watched(b, rig); win.slow = 8; await tap(p, '.side.r'); await p.screen('interact'); await tap(p, S('p:table')); await has(p, S('sit'));
+    for (const s of P.table.seats) await tap(p, S(`p:${s}`));
+    await p.until('three in', () => document.querySelectorAll('.drop[aria-pressed=true]').length === 3); await tap(p, S('sit')); await has(p, '.chat .none'); await still(p);
+    const empty = await p.text('.chat');
+    const beads = await p.eval(() => Object.fromEntries([...document.querySelectorAll('.lobe.bead[data-st^="rim:"]:not([aria-hidden=true])')].filter(e => e.querySelector('.dt')).map(e => [e.dataset.st.slice(4), getComputedStyle(e.querySelector('.dt')).backgroundColor])));
+    await tap(p, bud('rim:room')); await has(p, bud('rset:preset')); await still(p);
+    await inView(p, bud('rset:preset')); await tap(p, bud('rset:preset')); await has(p, '[data-st^="set:preset:"]'); const ways = (await attrs(p, '[data-st^="set:preset:"]', 'data-st')).map(x => x.slice(11));
+    await tap(p, S(`set:preset:${P.table.preset}`)); await still(p); await shutPanel(p); await still(p);
+    await inView(p, bud('rset:rounds')); await tap(p, bud('rset:rounds')); await has(p, '[data-st^="set:rounds:"]'); await tap(p, S(`set:rounds:${P.table.rounds}`)); await still(p); await shutPanel(p); await still(p);
+    await inView(p, bud('rset:target')); await tap(p, bud('rset:target')); await has(p, 'input[aria-label="Spend target"]'); await slide(p, 'Spend target', P.table.target); await still(p); await shutPanel(p); await still(p);
+    await inView(p, bud('flip:hard')); await tap(p, bud('flip:hard')); await still(p); await tap(p, bud('rim:room')); await still(p);
+    return { empty, beads, ways };
+  }, page);
+  await step('tableAsk', async () => {
+    win.holdAt = 1; await ask('Which of the two weeks is better?');
+    await p.until('the second speaking', () => (document.querySelectorAll('.chat .say')[1]?.querySelector('p:not(.soft)')?.textContent ?? '').split(' ').length > 2); await pause(150); await still(p);
+    const during = { thread: await thread(p), bud: await p.text(bud('stop')) };
+    await look(p, 'table-speaking');
+    win.holdAt = null; await settled(p, 1); await still(p);
+    const first = sent(), after = await thread(p);
+    await ask('And if it rains?'); await settled(p, 2); const second = { sent: sent(), thread: await thread(p) };
+    await fresh(); const empty = await p.text('.chat'); await ask('Start again'); await settled(p, 1);
+    return { during, first, after, second, anew: { empty, sent: sent(), thread: await thread(p) } };
+  }, page);
+  await step('tableStop', async () => {
+    await fresh(); win.holdAt = 1; await ask('Stop me halfway');
+    await p.until('the second speaking', () => (document.querySelectorAll('.chat .say')[1]?.querySelector('p:not(.soft)')?.textContent ?? '').split(' ').length > 2); await still(p);
+    await tap(p, bud('stop')); await settled(p, 1); win.holdAt = null; await pause(200);
+    return { thread: await thread(p), box: await body(p) };
+  }, page);
+  await step('tableFailed', async () => {
+    await fresh(); win.seatFails = [P.table.seats[1]]; win.seatSkips = [P.table.seats[2]]; await ask('Two of you cannot'); await settled(p, 1); await still(p);
+    const seen = { thread: await thread(p), words: await p.text('.chat') }; await look(p, 'table-failed'); win.seatFails = win.seatSkips = null; return seen;
+  }, page);
+}
+
 /* ── how it looks ── */
 async function looksPass(b, rig) {
   let p; const page = () => p;
@@ -296,7 +349,7 @@ try {
   const theWall = () => { const old = wallOf(), own = (id, more) => ({ id, day: old[0].day, at: Date.now(), ratio: 1.5, prompt: `${id}: a porch in the evening`, label: 'Imagine', provider: 'xai', hue: 2, ...more }); return [own('two', { from: [1.1, 4.2] }), own('one', { from: [2.6] }), own('clip', { seconds: P.clip.seconds }), own('gone', { from: [.3, 3.3], retired: true }), ...old]; };
   const more = async () => { const rig = await startRig({ pocket }); rigs.push(rig); const win = await openWindow(rig, { composer: K.contract, wall: theWall() }); wins.push(win); rig.win = win; return { rig, win }; };
   b = await browser(dir);
-  await Promise.all([composePass, redoPass, addPass, looksPass, slidePass, tallPass, ...VIEWS.map(rowsPass)].map(async pass => { const { rig, win } = await more(); await pass(b, rig, win); }));
+  await Promise.all([composePass, redoPass, addPass, looksPass, slidePass, tallPass, tablePass, ...VIEWS.map(rowsPass)].map(async pass => { const { rig, win } = await more(); await pass(b, rig, win); }));
   say({ ...out, looks, errors, csp });
 } catch (e) {
   say({ failed: String(e?.stack ?? e).split('\n').slice(0, 3).join(' · ') });

@@ -1016,3 +1016,17 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .tai-pick-pin { flex: none; width: 34px; height: 34px; background: none; border: 0; border-radius: 10px; color: var(--text-dim); font-size: 17px; line-height: 1; cursor: pointer; }
 .tai-pick-pin[aria-pressed="true"] { color: var(--ui-amber); }
 :is(.tai-pick-model, .tai-pick-pin):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+
+/* ── v6.9 session 2 (Gate C): "Distill to Build Plan", one window for TIA, Interact and the Roundtable (DistillPlanModal.tsx) ── */
+.distill { display: inline-flex; }
+.distill-sheet { text-align: left; font-size: 13px; line-height: 1.5; white-space: normal; }
+.distill-line { margin: 0; color: var(--text-dim); text-wrap: pretty; }
+.distill-who { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.distill-label { font-weight: 640; }
+.distill-cost { color: var(--text-dim); }
+.distill-plan { min-height: 160px; max-height: 46vh; overflow-y: auto; padding: 12px 16px; border: 1px solid var(--ui-glass-border); border-radius: 12px; background: color-mix(in srgb, var(--text) 3%, transparent); overflow-wrap: anywhere; }
+.distill-plan:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.distill-sheet .hub-sheet-foot { flex-wrap: wrap; }
+/* Its headings and list lines are blocks already: the line break that chat text keeps after each one would double every gap here. */
+.distill-plan .msg-rich > div + br, .distill-plan .msg-rich > div[style*="font-weight:700"] + br + br, .distill-plan .msg-rich > br:has(+ div[style*="font-weight:700"]) { display: none; }
+.distill-plan .msg-rich > div:first-child { margin-top: 0 !important; }

@@ -8,9 +8,8 @@ export const VIEWS = [['440x956', 440, 956], ['375x812', 375, 812]], SCHEMES = [
 /** What this screen looks like to somebody: what is wider than it, outside it, on top of something, without a name, too small or too faint. */
 export function lookAt() {
   const W = innerWidth, o = { sideways: [], outside: [], overlaps: [], unnamed: [], small: [], faint: [], flatPills: [], heading: !!document.querySelector('.view h1'), sky: document.documentElement.dataset.sky, controls: 0, texts: 0 };
-  // v6.9 S2: while a modal sheet is up, what is behind it (and its veil) cannot be reached, so only the sheet is looked at.
-  const modal = document.querySelector('[role=dialog][aria-modal=true]');
-  const gone = e => e.closest('[aria-hidden=true],.sr,.ruler,[inert]') || (modal && !modal.contains(e));
+  // v6.9 S2: a sheet's veil is its backdrop: it lies under the sheet on purpose (what else is behind is inert).
+  const gone = e => e.closest('[aria-hidden=true],.sr,.ruler,[inert],.veil');
   const vis = e => { for (let p = e; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (s.display === 'none' || s.visibility === 'hidden' || +s.opacity < .05) return false; } return e.getClientRects().length > 0; };
   const seen = e => { const r = e.getBoundingClientRect(); let l = r.left, t = r.top, x = r.right, y = r.bottom; for (let p = e.parentElement; p && p !== document.body; p = p.parentElement) { const s = getComputedStyle(p); if (s.overflowX === 'visible' && s.overflowY === 'visible') continue; const q = p.getBoundingClientRect(); t = Math.max(t, q.top); y = Math.min(y, q.bottom); if (p.scrollWidth <= p.clientWidth + 1) { l = Math.max(l, q.left); x = Math.min(x, q.right); } } return { l, t: Math.max(0, t), r: x, b: Math.min(innerHeight, y) }; };
   const what = e => `${e.tagName.toLowerCase()}.${String(e.getAttribute('class') ?? '').split(' ').slice(0, 2).join('.')} "${window.__t.name(e).slice(0, 36)}"`;
@@ -88,7 +87,7 @@ export const asked = (win, ...kinds) => win.asked.filter(a => kinds.includes(a.k
 /** Her body behind, or the see-through skin on the stage: no style says what colour is there. So the words are made clear for a moment and the screen's own pixels say. */
 const UNDER = '.tellher,.shutters .fine,.time,.take';
 export async function underneath(p, m) {
-  const list = await p.eval(css => [...document.querySelectorAll(css)].filter(e => !e.closest('[aria-hidden=true]') && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > .5 && e.getClientRects().length && (document.querySelector('[role=dialog][aria-modal=true]')?.contains(e) ?? true)).map((e, i) => { e.dataset.under = i; const r = e.getBoundingClientRect(); return { i, what: `${e.getAttribute('class').split(' ')[0]} "${e.textContent.slice(0, 30)}"`, color: getComputedStyle(e).color, x: r.x, y: r.y, width: r.width, height: r.height }; }), UNDER);
+  const list = await p.eval(css => [...document.querySelectorAll(css)].filter(e => !e.closest('[aria-hidden=true],[inert]') && getComputedStyle(e).visibility !== 'hidden' && +getComputedStyle(e).opacity > .5 && e.getClientRects().length).map((e, i) => { e.dataset.under = i; const r = e.getBoundingClientRect(); return { i, what: `${e.getAttribute('class').split(' ')[0]} "${e.textContent.slice(0, 30)}"`, color: getComputedStyle(e).color, x: r.x, y: r.y, width: r.width, height: r.height }; }), UNDER);
   for (const t of list) {
     await p.eval(i => { const e = document.querySelector(`[data-under="${i}"]`); e.style.setProperty('color', 'transparent'); e.style.setProperty('text-shadow', 'none'); }, t.i); await frame(p);
     const png = (await p.cdp('Page.captureScreenshot', { format: 'png', clip: { x: t.x, y: t.y, width: t.width, height: t.height, scale: 1 } })).data;

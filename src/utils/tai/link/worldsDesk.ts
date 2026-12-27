@@ -30,7 +30,7 @@ export interface DeskDeps {
   /** What the app has now: read each time, never kept. */
   keys: () => MakeKeys; openaiKey: () => string; hasKeyFor: (speaker: Speaker) => boolean;
   /** The one sender behind every provider (senders.ts makeRunRoundtableSpeaker). */ speak: (a: SpeakerRunArgs) => Promise<void>;
-  file: (e: HistoryEntry) => void; booked: (provider: string, model: string, c: MakeCharge) => void; asked: (provider: string, model: string, usd: number, o: { taskId: string; receipt?: UsageReceipt }) => void;
+  file: (e: HistoryEntry) => void; booked: (provider: string, model: string, c: MakeCharge) => void; asked: (provider: string, model: string, usd: number, o: { taskId: string; receipt?: UsageReceipt; /** what the books call it; none: an Interact turn */ taskClass?: string }) => void;
   /** v6.9 S2 (B2): a Roundtable seat, as that page books it */ seated?: (c: SeatCharge) => string | undefined;
   contract?: () => ComposerPayload; /* tests */ make?: typeof runMake; filedWithinMs?: number;
 }

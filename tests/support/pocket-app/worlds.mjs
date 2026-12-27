@@ -223,10 +223,10 @@ async function interactPass(b, rig, win) {
     const rows = await p.eval(() => [...document.querySelectorAll('.rrow')].map(e => ({ seat: e.dataset.st.slice(4), model: e.querySelector('b').textContent, line: e.querySelector('small').textContent, price: e.querySelector('span').textContent })));
     const head = (await words(p, '.panel header'))[0]; await look(p, 'receipt'); await closePanel(p);
     const quiet = asked(win, 'ask', 'work.quote').length - before;
-    await ask('Who is right, boss or the others?'); await has(p, '.panel .pn.big'); await pause(200);
-    const refused = { line: (await words(p, '.panel .pn.big'))[0], head: (await words(p, '.panel header b'))[0], text: await p.eval(() => document.querySelector('.cz textarea').value), me: await words(p, '.chat .me'), sent: asked(win, 'ask').at(-1).body };
-    await look(p, 'table-later');
-    return { rows, head, quiet, refused };
+    const slow = win.slow; win.slow = 4; await ask('Who is right, boss or the others?'); await answered(); await frame(p); win.slow = slow;
+    const answer = { says: await p.eval(() => [...document.querySelectorAll('.them.table .say')].map(e => ({ seat: e.dataset.seat, name: e.querySelector('header b').textContent, text: e.querySelector('p').textContent, meta: e.querySelector('.meta')?.textContent ?? '' }))), total: await p.text('.them.table > .meta'), box: await p.eval(() => document.querySelector('.cz textarea').value), me: await words(p, '.chat .me'), panel: await words(p, '.panel'), sent: asked(win, 'ask').at(-1).body };
+    await look(p, 'table-answered');
+    return { rows, head, quiet, answer };
   });
 }
 
@@ -466,7 +466,7 @@ try {
   const selfRoot = fileURLToPath(new URL('../../../', import.meta.url));
   const pocket = createPocket({ selfRoot, bundle: async () => { const made = await bundlePocket({ selfRoot }); out.sources = made.inputs.filter(f => f.startsWith('src/pocket/')).sort(); return made; } });
   await pocket.ready();
-  more = async () => { const rig = await startRig({ pocket }); rigs.push(rig); const win = await openWindow(rig, { composer: K.contract, wall: wallOf(), tableLater: K.tableLater }); wins.push(win); return { rig, win }; };
+  more = async () => { const rig = await startRig({ pocket }); rigs.push(rig); const win = await openWindow(rig, { composer: K.contract, wall: wallOf() }); wins.push(win); return { rig, win }; };
   b = await browser(dir);
   await Promise.all([generatePass, interactPass, galleryPass, showPass].map(async pass => { const { rig, win } = await more(); await pass(b, rig, win); }));
   say({ ...out, looks, errors, csp });

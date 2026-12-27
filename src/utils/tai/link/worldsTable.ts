@@ -86,7 +86,7 @@ export function createWorldsTable(d: TableDeps) {
             onMessage: (m, s) => {
               appendRoundtableMessage(projectId, chatId, m); if (!s) return; flush();
               const { text, line } = sayOf(m.content), truth = m.receipt ? usageSpendTruth(m.receipt) : null, status = m.participation?.status ?? 'completed';
-              const turn: LinkTableTurn = { turnIndex: s.index, speaker: provider(s.speaker), label: seatName(s.speaker), model: label(s.speaker), status, ...(line || m.participation?.reason ? { line: (line || m.participation!.reason!).slice(0, 380) } : {}), spentUsd: status === 'skipped' ? 0 : truth?.unresolved ? (truth.knownUsd || null) : m.cost ?? 0 };
+              const turn: LinkTableTurn = { turnIndex: s.index, speaker: provider(s.speaker), label: seatName(s.speaker), model: label(s.speaker), status, ...(line || m.participation?.reason ? { line: (line || m.participation!.reason!).slice(0, 380) } : {}), spentUsd: status === 'skipped' ? 0 : truth?.unresolved ? (truth.knownUsd || null) : m.cost ?? (status === 'failed' && !truth ? null : 0) };
               turns.push({ ...turn, text }); tell('ask.delta', { askId: id, text, replace: true, turnIndex: turn.turnIndex, speaker: turn.speaker, label: turn.label, model: turn.model, ended: turn }); run.tell(null, '');
             },
             onSpend: c => { addRoundtableSpend(projectId, c.speaker, c.usd); return d.seated?.(c); },
