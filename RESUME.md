@@ -36,7 +36,7 @@ npm run tai:native-check
 
 ## Status and links
 
-- CI: the session's one run is under way. Wait for it to be green before this check.
+- CI: green, [52028801433](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52028801433) on `3d9e635b`. The commit after it changes only papers.
 - Report: [GATE_S1](docs/build-contract/v6.9/GATE_S1.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.9/SESSION_1.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - Not merged, no milestone grid: those are yours, at the build's end. `package.json` stays 6.8.8.14 until Gate Z.
 

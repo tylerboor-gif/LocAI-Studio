@@ -1,6 +1,6 @@
 # v6.9 "First Light" session 1 (NOT RELEASED; `claude/loving-wright-aojtfz`, from `main` `992bd7eb`)
 
-Report: [GATE_S1](docs/build-contract/v6.9/GATE_S1.md). Kickoff: [SESSION_1](docs/build-contract/v6.9/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.9/PLAN.md), the full one as Ty sent it. v6.8.8.14 is merged (PR #133, merge `992bd7eb`); its milestone grid was green, by Ty's plan. `package.json` stays 6.8.8.14. CI: the session's one run is on its last code push; its result is recorded here when it ends. No provider was called; $0. **Swift changed: LocAI Voice and LocAI Senses are rebuilt; sessions 2 to 4 change none.**
+Report: [GATE_S1](docs/build-contract/v6.9/GATE_S1.md). Kickoff: [SESSION_1](docs/build-contract/v6.9/SESSION_1.md). Plan: [PLAN](docs/build-contract/v6.9/PLAN.md), the full one as Ty sent it. v6.8.8.14 is merged (PR #133, merge `992bd7eb`); its milestone grid was green, by Ty's plan. `package.json` stays 6.8.8.14. CI: green on the second try, [52028801433](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52028801433) on `3d9e635b`, 159 of 159 test files; the first run, [52027003970](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52027003970) on `0ad98942`, compiled the Swift, passed every native simulation and 561 of 563 test files, and the two it named are mended. No provider was called; $0. **Swift changed: LocAI Voice and LocAI Senses are rebuilt; sessions 2 to 4 change none.**
 
 | Gate | State |
 |---|---|

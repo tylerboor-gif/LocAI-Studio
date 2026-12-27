@@ -2,7 +2,7 @@
 
 **NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from merged `main` at `992bd7eb`. Kickoff: [SESSION_1](SESSION_1.md). Plan: [PLAN](PLAN.md), the full one as Ty sent it during the session; it changed nothing in this session. `package.json` stays 6.8.8.14. No provider was called; $0. Nothing here has run on Ty's Mac or on an iPhone.
 
-CI: the first run, [52027003970](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52027003970) on `0ad98942`, was red: 13 steps passed, 1 failed, and in it 2 of 563 test files. The four Mac apps were built and every native simulation passed. Both files were mended (below); the run on the fix: under way.
+**CI: green on the second try**, [52028801433](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52028801433) on `3d9e635b`, 4 min 19 s, receipt valid (9 passed, 0 failed); 159 of 159 test files, none on a second try. It ran what had failed and what had changed since the first run, [52027003970](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52027003970) on `0ad98942`, 13 min 54 s, which was red: 13 steps passed and 1 failed, 2 of its 563 test files. **The Swift was compiled in that first run**: its production build built LocAI Voice and LocAI Senses from the changed sources (65 s; 2 s when no Swift changed), so the step after it and the second run report them as up to date; all five native simulations passed. Both test files are mended (below). For the milestone grid: `src/utils/bench/suites.ts` changed (E1), and 4 test files are left to it.
 
 ## Item by item
 
