@@ -1,11 +1,11 @@
 # v6.9 "First Light" session 3 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 2's `4441390a`)
 
-Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: the run on this commit is not finished yet.
+Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: green on the first try, [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c`, 4 min 11 s, receipt valid (9 passed, 0 failed); all 142 test files of the lane, measured from session 2's green commit. The commit after it changes only papers.
 
 | Gate | State |
 |---|---|
 | Gate A: Test Bench's views in the page header like every other page's; one rule for what "chosen" looks like; light-theme buttons and red notices at 4.5 to 1 and better; a code block's buttons at 28 px | `f71269d9`, `943b1a94` (skip marker) |
-| Gate B: sandbox-ci says its size before it starts; the launcher measures finished runs; the bar of a going run goes by time | `fa7cdce2` (skip marker), then the session's CI push |
+| Gate B: sandbox-ci says its size before it starts; the launcher measures finished runs; the bar of a going run goes by time | `fa7cdce2` (skip marker), `d743574b` (skip marker), then the CI push `e9065b9c`, green |
 
 Not done and not claimed: anything on Ty's Mac; the page against the real GitHub through his launcher; the milestone grid; the merge.
 

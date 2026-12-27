@@ -2,7 +2,7 @@
 
 **NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from `4441390a` (session 2). Kickoff: [SESSION_3](SESSION_3.md). Plan: [PLAN](PLAN.md). `package.json` stays 6.8.8.14. **Zero Swift changed**: no `.swift` file and not `scripts/tai-native/build.mjs`; no Mac app is rebuilt. No provider was called; $0.
 
-**CI:** the run on this commit is not finished yet.
+**CI:** green on the first try, [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c`, 4 min 11 s, receipt valid (9 passed, 0 failed); all 142 test files of the lane, measured from session 2's green commit. The commit after it changes only papers.
 
 ## Item by item
 
@@ -28,6 +28,7 @@ Measured on the last 25 finished push runs, one focus run and the last six miles
 
 - **Its range held the real time for 20 of 31 runs;** its middle was off by 24% on average. The CI Mac itself varies that much: 652 files took 8.4 minutes, 617 took 13.5.
 - So the page says a range ("About 3–9 min left", "Typical 8–14 min · 6 similar runs (464–629 files)"), and about one run in five (6 of 31) will say "Taking longer than usual". That is a fact about the run, not a fault of the page.
+- **This session's own CI run was the first to say its size:** 142 files, 29 seconds into the job, and the launcher's reader unpacked it from GitHub while the run was going. The estimate for it was "Typical 2–4 min · 2 similar runs (91–158 files)" (119 to 257 s); it took 251 s.
 - The milestone grid reads "Typical 29–39 min · 5 runs".
 
 ## What was different from the kickoff, and why
