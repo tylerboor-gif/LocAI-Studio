@@ -3,7 +3,7 @@
 // rules (tai-native/remote-ears.mjs); her mind is scripted and says what happened through link.fromHome (house rule 22).
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -16,7 +16,7 @@ import { CHECK_PAGE } from './link-check-page.mjs';
 import { RUN_HEADERS } from './link-tickets.mjs';
 import { sealPage } from './sealed-lockdown.mjs';
 import { readEvent } from './tia-link-protocol.mjs';
-import { OWNER, makeDevice, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { askHttp, OWNER, makeDevice, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
 const START = Date.UTC(2031, 0, 5, 12), SETTLE = 40, PCM = Buffer.alloc(640).toString('base64');
 const open = [];
@@ -24,10 +24,7 @@ afterEach(async () => { while (open.length) await open.pop().close(); });
 
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const until = async (f, what) => { for (let i = 0; i < 2000; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 2)); } throw new Error(`never: ${what}`); };
-const http = (port, path, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
-  const req = request({ host: '127.0.0.1', port, path, method, headers }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => { const text = Buffer.concat(c).toString(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } resolve({ status: res.statusCode, headers: res.headers, json, text }); }); });
-  req.on('error', reject); req.end(body === undefined ? undefined : JSON.stringify(body));
-});
+const http = askHttp;
 
 function voiceStandIn() {
   const ears = createRemoteEars(), ops = [], calls = [], mode = { fail: null };

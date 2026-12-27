@@ -8,7 +8,7 @@
 // Chromium is not Safari: nothing here says what an iPhone does.
 import { after, afterEach, test } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -19,15 +19,12 @@ import { CHECK_PAGE } from './link-check-page.mjs';
 import { RUN_HEADERS, createTickets } from './link-tickets.mjs';
 import { pocketPolicy } from './pocket-assets.mjs';
 import { LOCKDOWN_SCRIPT, SEALED_OFF, sealPage } from './sealed-lockdown.mjs';
-import { OWNER, makeDevice, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { askHttp, OWNER, makeDevice, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
 const HEAD = `<!doctype html>${LOCKDOWN_SCRIPT}`;
 const TRUSTED = "; require-trusted-types-for 'script'; trusted-types default";
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
-const http = (port, path, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
-  const req = request({ host: '127.0.0.1', port, path, method, headers }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => { const text = Buffer.concat(c).toString(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } resolve({ status: res.statusCode, headers: res.headers, json, text }); }); });
-  req.on('error', reject); req.end(body === undefined ? undefined : JSON.stringify(body));
-});
+const http = askHttp;
 
 /* ── the headers and the body ── */
 const open = [];

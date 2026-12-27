@@ -26,7 +26,7 @@ import { guardRequest } from '../locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
 import { REMOTE_EARS_TIMEOUT_MS, REMOTE_PROBLEMS, createRemoteEars } from '../tai-native/remote-ears.mjs';
 import { createShelf } from '../tai-store/shelf.mjs';
-import { OWNER, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { askHttp, OWNER, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
 const START = Date.UTC(2031, 0, 5, 12), PAGE = 'http://localhost:5173';
 const FIXTURES = join(import.meta.dirname, '../../contracts/tia-link/fixtures');
@@ -36,10 +36,7 @@ afterEach(async () => { while (open.length) await open.pop().close(); });
 
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const until = async (f, what) => { for (let i = 0; i < 2000; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 2)); } throw new Error(`never: ${what}`); };
-const http = (port, path, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
-  const req = request({ host: '127.0.0.1', port, path, method, headers }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => { const buf = Buffer.concat(c); let json = null; try { json = JSON.parse(buf); } catch { /* not JSON */ } resolve({ status: res.statusCode, headers: res.headers, json, text: buf.toString() }); }); });
-  req.on('error', reject); req.end(body === undefined ? undefined : JSON.stringify(body));
-});
+const http = askHttp;
 
 function voiceStandIn(now) {
   const ears = createRemoteEars(), ops = [], mode = { minutes: false };
@@ -1149,6 +1146,22 @@ test('before proof: empty pieces, too many pieces, a ping flood and a large firs
   const d = await pair(R), known = await phone(R, d);
   known.raw(JSON.stringify({ v: 1, id: 'a-large-ping-000001', type: 'ping', at: START, tz: 'UTC', body: { pad: 'x'.repeat(20_000) } }));
   await known.until((m) => m.type === 'pong', 'a proved device may send more');
+});
+
+/* v6.9 S2 (Gate 0): both used to depend on who was faster. */
+test('one that is refused while it is still sending is told why, over the line and over plain HTTP', async () => {
+  const R = await rig();
+  const line = keep(R, await openLine({ port: R.port, headers: phoneHeaders() })), large = frame(OP.text, 'x'.repeat(60_000));
+  line.socket.pause();   // it goes on writing for a while before it looks
+  for (let k = 0; k < 4; k++) { line.bytes(large.subarray(k * 9000, (k + 1) * 9000)); await new Promise((r) => setTimeout(r, 5)); }
+  line.socket.resume();
+  assert.deepEqual((({ code }) => code)(await line.closed), 1009, 'the goodbye, not a line that was reset');
+  // More than one whole message after the goodbye: it is not read for ever.
+  const loud = keep(R, await openLine({ port: R.port, headers: phoneHeaders() })); let over = false; void loud.closed.then(() => { over = true; });
+  loud.socket.on('error', () => {}); for (let k = 0; k < 400 && !over && !loud.socket.destroyed; k++) { loud.bytes(large); await new Promise((r) => setImmediate(r)); }
+  await loud.closed; assert.ok(loud.socket.bytesWritten < 400 * 60_000, 'cut before he had sent it all');
+  const post = (path, body, type = 'image/jpeg') => http(R.port, path, { method: 'POST', headers: phoneHeaders({ 'Content-Type': type }), body });
+  for (let i = 0; i < 10; i++) { const r = await post(`/link/v1/look/${'A'.repeat(43)}`, Buffer.alloc(6 * 1024 * 1024 + 1)); assert.deepEqual([r.status, r.json?.reason], [404, 'gone'], `try ${i + 1}`); }
 });
 
 test('the real launcher answers an address it cannot read, and goes on', { timeout: 40_000 }, async () => {

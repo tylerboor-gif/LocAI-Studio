@@ -2,7 +2,7 @@
 // The real Remote access on a real socket, asked as Tailscale Serve would forward a phone's request, and the real packing of src/pocket/.
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -13,7 +13,7 @@ import { MANIFEST, POCKET_FILES, bundlePocket, createPocket } from './pocket-ass
 import { pocketIcon } from './pocket-icon.mjs';
 import { REMOTE_PAGE } from './remote-page.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
-import { OWNER, PHONE_HOST, phoneHeaders } from '../../tests/support/linkClient.mjs';
+import { askHttp, OWNER, PHONE_HOST, phoneHeaders } from '../../tests/support/linkClient.mjs';
 
 const START = Date.UTC(2031, 0, 5, 12), ROOT = join(import.meta.dirname, '../..');
 const bundled = bundlePocket({ selfRoot: ROOT });   // packed once for every rig here
@@ -22,10 +22,7 @@ const open = [];
 afterEach(async () => { while (open.length) await open.pop().close(); });
 
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
-const http = (port, path, { method = 'GET', headers = phoneHeaders({ Origin: null }), body } = {}) => new Promise((resolve, reject) => {
-  const req = request({ host: '127.0.0.1', port, path, method, headers, agent: false }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => { const buf = Buffer.concat(c), text = buf.toString(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } resolve({ status: res.statusCode, headers: res.headers, buf, text, json }); }); });
-  req.on('error', reject); req.end(body === undefined ? undefined : JSON.stringify(body));
-});
+const http = (port, path, o = {}) => askHttp(port, path, { headers: phoneHeaders({ Origin: null }), ...o });
 
 async function rig({ pocket: p = pocket, triggers = null } = {}) {
   const R = { dir: mkdtempSync(join(tmpdir(), 'tia-pocket-')), prefs: {} };

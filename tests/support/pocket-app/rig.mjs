@@ -74,8 +74,8 @@ export async function startRig({ pocket, /** v6.8.8.14 s3: a real Shelf, the pus
 
   const served = h => ({ ...h, 'tailscale-user-login': 'owner@example.com', 'x-forwarded-for': '100.64.0.7' }), socks = new Set();
   const front = createServer((q, s) => {
-    const r = request({ host: '127.0.0.1', port: inner, path: q.url, method: q.method, headers: served(q.headers) }, x => { s.writeHead(x.statusCode, x.headers); x.pipe(s); });
-    r.on('error', () => s.destroy()); q.pipe(r);
+    const r = request({ host: '127.0.0.1', port: inner, path: q.url, method: q.method, headers: served(q.headers) }, x => { s.writeHead(x.statusCode, x.headers); x.pipe(s); x.on('error', () => s.destroy()); });
+    r.on('error', () => { if (!s.headersSent) s.destroy(); }); q.pipe(r);   // v6.9 S2 (Gate 0): refused while the phone still sends its picture: the answer has begun, and goes through
   });
   front.on('upgrade', (q, s, head) => {
     const c = connect(inner, '127.0.0.1', () => { c.write(`GET ${q.url} HTTP/1.1\r\n${Object.entries(served(q.headers)).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`); c.write(head); s.pipe(c); c.pipe(s); });

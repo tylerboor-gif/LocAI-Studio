@@ -7,10 +7,10 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { OWNER, makeDevice, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { askHttp, OWNER, makeDevice, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
 const H = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
@@ -27,7 +27,7 @@ test('he asks out loud on his phone; TIA Home answers; her voice comes back to t
   try {
     await new Promise((ok, no) => { const read = (x) => { log += x; if (/listening on/.test(log)) ok(); }; c.stdout.on('data', read); c.stderr.on('data', read); c.once('exit', (code) => no(new Error(`the launcher stopped (${code}): ${log.slice(-600)}`))); });
     const mac = async (path, body) => { const r = await fetch(`http://127.0.0.1:${port}${path}`, body === undefined ? { headers: H } : { method: 'POST', headers: H, body: JSON.stringify(body) }); return r.json(); };
-    const post = (path, body) => new Promise((ok, no) => { const q = request({ host: '127.0.0.1', port: door, path, method: 'POST', headers: phoneHeaders({ 'Content-Type': 'application/json' }) }, (r) => { let b = ''; r.on('data', (x) => { b += x; }); r.on('end', () => ok(JSON.parse(b))); }); q.on('error', no); q.end(JSON.stringify(body)); });
+    const post = (path, body) => askHttp(door, path, { method: 'POST', headers: phoneHeaders({ 'Content-Type': 'application/json' }), body }).then((r) => r.json);
     assert.equal((await mac('/tai/remote/settings', { ownerLogin: OWNER, enabled: true })).listening, true);
     // She is awake: just after LocAI starts, a phone's message waits for a window that may still have her.
     assert.equal((await mac('/tai/home/turn', { text: 'hello' })).accepted, true, log.slice(-600));

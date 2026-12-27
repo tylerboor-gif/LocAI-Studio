@@ -1,13 +1,30 @@
 // A paired phone or a LocAI window, for tests of TIA Link: a WebSocket opened by hand, so a test can send any Host, Origin and Tailscale
 // header (Node's own WebSocket may not), and a device with a real P-256 key. It holds no list of its own: what it signs and
 // the frames it writes come from the contract's own files (house rule 22).
-import { request } from 'node:http';
+import { Agent, request } from 'node:http';
 import { generateKeyPairSync, randomBytes, sign, createHash } from 'node:crypto';
 import { encodeFrame, encodeClose, createFrameReader, acceptKey, OP } from '../../scripts/remote/ws-frame.mjs';
 import { pairingSeal, pairingWords, publicKeyOf } from '../../scripts/remote/link-identity.mjs';
 import { LINK, approvalRecord, approveText, canonicalJson, proofText } from '../../scripts/remote/tia-link-protocol.mjs';
 
 export const PHONE_HOST = 'mac.tailnet-1234.ts.net', OWNER = 'owner@example.com';
+/** One plain request, answered: { status, headers, buf, text, json }. `body`: an object goes as JSON, words and bytes as they are.
+ *  v6.9 S2 (Gate 0): the one copy for every TIA Link test. A server may refuse while the body is still being written, and four things made that a race: a client that
+ *  says it will close is cut by the server the moment it has answered (EPIPE before the answer was read); a line left over in Node's pool may be one a closed rig ended; the port
+ *  of one may be another rig's by now; and an error of the writing half was taken for the answer. So each request has a line of its own, says that it stays, and once an answer has
+ *  begun it is read to its end; then the line is let go, whatever was not written. */
+export function askHttp(port, path, { method = 'GET', headers = {}, body } = {}) {
+  return new Promise((resolve, reject) => {
+    const agent = new Agent({ keepAlive: true, maxSockets: 1 }), over = (f, x) => { f(x); agent.destroy(); }; let answered = false;
+    const failed = (e) => { if (!answered) over(reject, new Error(`${method} ${path} got no answer: ${e.code ?? ''} ${e.message}`)); };
+    const req = request({ host: '127.0.0.1', port, path, method, headers, agent }, (res) => {
+      answered = true; const c = []; res.on('data', (d) => c.push(d)); res.on('error', () => {});
+      res.on('close', () => { if (!res.complete) over(reject, new Error(`${method} ${path}: its answer (${res.statusCode}) was cut off`)); });
+      res.on('end', () => { const buf = Buffer.concat(c), text = buf.toString(); let json = null; try { json = JSON.parse(text); } catch { /* not JSON */ } over(resolve, { status: res.statusCode, headers: res.headers, buf, text, json }); });
+    });
+    req.on('error', failed); req.end(body === undefined || typeof body === 'string' || Buffer.isBuffer(body) ? body : JSON.stringify(body));
+  });
+}
 /** Opens a line. Resolves { status } when refused, or the open line. */
 export function openLine({ port, path = LINK.path.remote, headers = {}, protocols = [LINK.subprotocol] }) {
   return new Promise((resolve, reject) => {

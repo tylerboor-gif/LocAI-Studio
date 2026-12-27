@@ -20,7 +20,7 @@ import { LINK, canonicalJson, proofText } from '../../scripts/remote/tia-link-pr
 import { ingressDecision } from '../../scripts/launcher-boundary.mjs';
 import { guardRequest } from '../../scripts/locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../../scripts/zero-egress.mjs';
-import { OWNER, helloBody, openLine, phoneHeaders } from '../support/linkClient.mjs';
+import { askHttp, OWNER, helloBody, openLine, phoneHeaders } from '../support/linkClient.mjs';
 import { picture } from '../support/pocket-app/window.mjs';
 import { beginPairing, finishPairing } from '../../src/pocket/pairing';
 import { signText, type PocketDevice } from '../../src/pocket/deviceKey';
@@ -156,12 +156,8 @@ async function rig({ tabAck = 1500, windowBack = 5000 } = {}) {
 }
 
 /** One HTTP request to the phone's door, with what Tailscale Serve adds. `more`: headers to change (null: leave out). */
-const door = (R: any, path: string, { method = 'GET', body, headers = {} }: { method?: string; body?: Buffer | string; headers?: Record<string, string | null> } = {}) => new Promise<{ status: number; bytes: Buffer; json: any; type: string }>((ok, no) => {
-  const r = request({ host: '127.0.0.1', port: R.port, path, method, headers: phoneHeaders({ ...(body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body)) }), ...headers } as any) }, res => {
-    const parts: Buffer[] = []; res.on('data', c => parts.push(c)); res.on('end', () => { const bytes = Buffer.concat(parts); let json: any = null; try { json = JSON.parse(bytes.toString()); } catch { /* bytes */ } ok({ status: res.statusCode ?? 0, bytes, json, type: String(res.headers['content-type'] ?? '') }); });
-  });
-  r.on('error', no); r.end(body);
-});
+const door = (R: any, path: string, { method = 'GET', body, headers = {} }: { method?: string; body?: Buffer | string; headers?: Record<string, string | null> } = {}): Promise<{ status: number; bytes: Buffer; json: any; type: string }> =>
+  askHttp(R.port, path, { method, body, headers: phoneHeaders({ ...(body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body)) }), ...headers } as any) }).then((r: any) => ({ status: r.status, bytes: r.buf, json: r.json, type: String(r.headers['content-type'] ?? '') }));
 
 /* ── the phone: its fetch and its socket ── */
 const fetchFor = (R: any): typeof fetch => ((input: any, init: any = {}) => (async () => {
