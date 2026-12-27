@@ -1,7 +1,8 @@
 // ── pocket/gallery.ts (v6.8.8.14 session 2, Gate A2) — his pictures, on the phone ──
 //
 // Ty's approved prototype (design/tia-ios-companion, gallery.js) on the Mac's own Gallery. Days, newest first, with a time spine down the edge; Randomize shuffles afresh on every
-// press and what was made since waits at the top. One picture opens over the wall, a swipe goes to the next, and there is one button: Redo, which only fills the composer.
+// press and what was made since waits at the top. One picture opens over the wall, a swipe goes to the next, and there is one button: Redo, which only fills the composer
+// (v6.9 S2: a clip's too, and with the pictures it was made from).
 //
 // The wall is laid out from the days alone (ids and shapes); small copies come for what is near the screen, a few at a time, and live in memory: nothing of his is kept on the
 // phone. While the Gallery is locked on the Mac, nothing is shown and what was in memory is let go.
@@ -107,16 +108,16 @@ export function createGallery(d: GalleryKit) {
   }
 
   /* ── one picture, open ── */
-  function fit(g: Item) { const { W } = size(), t = top() + 14, bot = foot() - (W < 350 ? 188 : 164) + (g.seconds !== undefined ? 42 : 0), high = Math.max(80, Math.min(bot - t, (W - 24) / g.ratio)), w = high * g.ratio; return { x: (W - w) / 2, y: t + (bot - t - high) / 2, w, h: high }; }
+  function fit(g: Item) { const { W } = size(), t = top() + 14, bot = foot() - (W < 350 ? 188 : 164), high = Math.max(80, Math.min(bot - t, (W - 24) / g.ratio)), w = high * g.ratio; return { x: (W - w) / 2, y: t + (bot - t - high) / 2, w, h: high }; }
   const letGoOpen = () => { if (openUrl) URL.revokeObjectURL(openUrl); openUrl = ''; };
   function show(id: string, from?: { x: number; y: number; w: number; h: number }) {
     const g = items.get(id); if (!g) return; const t = tiles.get(id), b = fit(g), a = from ?? (t ? { x: t.r.x, y: t.r.y - wall.scrollTop, w: t.r.w, h: t.r.h } : b), was = open; unhold(); if (was) tiles.get(was.id)?.el.classList.remove('gone'); open = g; t?.el.classList.add('gone'); letGoOpen(); const mine = ++look;
     const img = h('img', { alt: g.prompt ?? '', ...(g.thumb ? { src: g.thumb } : {}) }); big.replaceChildren(img); big.classList.toggle('soft', !g.thumb); const s = big.style; s.transition = 'none'; s.width = `${b.w}px`; s.height = `${b.h}px`; s.transform = `translate(${a.x}px,${a.y}px) scale(${a.w / b.w},${a.h / b.h})`; big.classList.add('on'); void big.offsetWidth; s.transition = ''; s.transform = `translate(${b.x}px,${b.y}px)`;
     shade.classList.add('on'); wall.inert = true; spine.inert = true; spine.classList.add('off'); drip(.5); caption(g, b); const { W } = size(), y = foot() - 27;
-    if (g.seconds === undefined) lobe('g:redo', { x: W / 2, y, w: 146, h: 54, r: 27, a: 1, tint: hueOf(g.provider ?? ''), from: goo.has('g:r') ? 'g:r' : { x: W / 2, y: y + 60, w: 6, h: 6 }, stiff: 180, damp: 14 }, `redo:${id}`, icon('redo'), h('b', { text: 'Redo' })).classList.add('big'); else goo.drop('g:redo', { x: W / 2, y: y + 90 }); for (const k of ['g:t', 'g:r', 'g:all']) goo.drop(k, g.seconds !== undefined ? { x: W / 2, y: y + 90 } : 'g:redo'); bead(); cap.focus({ preventScroll: true });
+    lobe('g:redo', { x: W / 2, y, w: 146, h: 54, r: 27, a: 1, tint: hueOf(g.provider ?? ''), from: goo.has('g:r') ? 'g:r' : { x: W / 2, y: y + 60, w: 6, h: 6 }, stiff: 180, damp: 14 }, `redo:${id}`, icon('redo'), h('b', { text: 'Redo' })).classList.add('big'); for (const k of ['g:t', 'g:r', 'g:all']) goo.drop(k, 'g:redo'); bead(); cap.focus({ preventScroll: true });
     void full(g, mine);
   }
-  function caption(g: Item, b = fit(g), extra = '') { cap.replaceChildren(...(g.prompt ? [h('p', { text: g.prompt })] : []), h('small', { text: [g.label, dayName(g.day, now(), true), g.seconds !== undefined ? `${g.seconds ? `${g.seconds} seconds` : 'a clip'}. Redo works on pictures for now` : '', extra].filter(Boolean).join(', ') }), h('button', { class: 'sr', 'data-gal': 'step:-1', text: 'Previous picture' }), h('button', { class: 'sr', 'data-gal': 'step:1', text: 'Next picture' }), h('button', { class: 'sr', 'data-gal': 'shut', text: 'Close the picture' })); cap.style.top = `${b.y + b.h + 16}px`; cap.classList.add('on'); }
+  function caption(g: Item, b = fit(g), extra = '') { cap.replaceChildren(...(g.prompt ? [h('p', { text: g.prompt })] : []), h('small', { text: [g.label, dayName(g.day, now(), true), g.seconds !== undefined ? (g.seconds ? `${g.seconds} seconds` : 'a clip') : '', extra].filter(Boolean).join(', ') }), h('button', { class: 'sr', 'data-gal': 'step:-1', text: 'Previous picture' }), h('button', { class: 'sr', 'data-gal': 'step:1', text: 'Next picture' }), h('button', { class: 'sr', 'data-gal': 'shut', text: 'Close the picture' })); cap.style.top = `${b.y + b.h + 16}px`; cap.classList.add('on'); }
   /** The one he looks at, as his phone's screen can show it. A clip plays, without sound. */
   async function full(g: Item, mine: number) {
     const a = await d.link.send('gallery.open', { id: g.id }); if (!on || mine !== look || open !== g) return; if (!a.ok) { if (a.code === 'locked') { fine(a); return; } return caption(g, undefined, a.reason ?? 'the larger one did not come'); }
@@ -133,17 +134,18 @@ export function createGallery(d: GalleryKit) {
     shade.classList.remove('on'); cap.classList.remove('on'); cap.replaceChildren(); if (now2) return; t()?.el.focus({ preventScroll: true }); drip(.25); bar(); goo.drop('g:redo', 'g:r'); drawSpine(); see(); tell();
   }
   function step(by: number) { const l = rows.map(r => r.g), i = l.findIndex(x => x.id === open?.id) + by; if (!open || !l[i]) return; const b = fit(l[i]!); show(l[i]!.id, { ...b, x: b.x + by * size().W }); }
-  /** Back to the composer with its words, its maker and its shape. The Mac says whether that maker can still be used. */
+  /** Back to the composer with its words, its maker, its settings and what it was made from. The Mac says whether that maker can still be used. */
   async function redo(id: string) {
     const a = await d.link.send('gallery.redo', { id }); if (!on) return; const g = items.get(id), r = a.result as Partial<Redone> | undefined;
     if (!a.ok && !(a.code === 'retired' && typeof r?.prompt === 'string')) { if (a.code === 'locked' || a.code === 'tab-not-awake') fine(a); d.say(a.reason ?? 'That could not be redone.'); return; }
-    drip(.6); d.ripple?.(); d.redo({ prompt: String(r!.prompt), ratio: Number(r!.ratio) || g?.ratio || 1, ...(a.ok ? { provider: r!.provider, model: r!.model, values: r!.values, picture: { id, thumb: g?.thumb, ratio: Number(r!.ratio) || g?.ratio } } : { note: a.reason }) });
+    const ratio = Number(r!.ratio) || g?.ratio || 1; drip(.6); d.ripple?.(); if (a.ok && r!.note) d.say(r!.note);
+    d.redo({ prompt: String(r!.prompt), ratio, ...(Array.isArray(r!.sources) ? { sources: r!.sources } : {}), ...(a.ok ? { provider: r!.provider, model: r!.model, values: r!.values, picture: { id, thumb: g?.thumb, ratio, ...(g?.seconds !== undefined ? { seconds: g.seconds } : {}) } } : { note: a.reason, video: r!.video === true }) });
   }
 
   /* ── press and hold: Redo buds straight out of the picture ── */
   let timer: ReturnType<typeof setTimeout> | undefined, px = 0, py = 0, moved = false, eat = false;
   function unhold() { if (!held) return; tiles.get(held)?.el.classList.remove('held'); held = null; const g = goo.get('g:pop'); goo.drop('g:pop', { x: g?.x ?? 200, y: (g?.y ?? 300) + 26 }); }
-  function hold(id: string) { const t = tiles.get(id), g = items.get(id); if (!t || !g || moved || g.seconds !== undefined) return; unhold(); held = id; eat = true; t.el.classList.add('held'); const r = t.r, { W } = size(), y0 = r.y - wall.scrollTop, y = y0 - 20 < top() + 30 ? y0 + r.h + 16 : y0 - 16, x = Math.max(70, Math.min(W - 70, r.x + r.w / 2)); lobe('g:pop', { x, y, w: 118, h: 46, r: 23, a: 1, tint: hueOf(g.provider ?? ''), from: { x, y: y0 + r.h / 2, w: 6, h: 6 }, stiff: 230, damp: 14 }, `redo:${id}`, icon('redo'), h('b', { text: 'Redo' })); drip(.6); }
+  function hold(id: string) { const t = tiles.get(id), g = items.get(id); if (!t || !g || moved) return; unhold(); held = id; eat = true; t.el.classList.add('held'); const r = t.r, { W } = size(), y0 = r.y - wall.scrollTop, y = y0 - 20 < top() + 30 ? y0 + r.h + 16 : y0 - 16, x = Math.max(70, Math.min(W - 70, r.x + r.w / 2)); lobe('g:pop', { x, y, w: 118, h: 46, r: 23, a: 1, tint: hueOf(g.provider ?? ''), from: { x, y: y0 + r.h / 2, w: 6, h: 6 }, stiff: 230, damp: 14 }, `redo:${id}`, icon('redo'), h('b', { text: 'Redo' })); drip(.6); }
   const pull = (e: PointerEvent) => { const s = spine.getBoundingClientRect(); wall.scrollTop = Math.min(1, Math.max(0, (e.clientY - s.top) / s.height)) * room(); bead(); };
   const down = (e: PointerEvent) => { px = e.clientX; py = e.clientY; moved = false; unlockBloops(); if (spine.contains(e.target as Node)) { e.preventDefault(); try { spine.setPointerCapture(e.pointerId); } catch { /* a made-up finger */ } drag = true; pull(e); drip(.4); return; } const t = (e.target as HTMLElement).closest<HTMLElement>('.tile'); clearTimeout(timer); if (t && !open) { const id = t.dataset.gal!.slice(5); timer = setTimeout(() => hold(id), 380); } };
   const mv = (e: PointerEvent) => { if (drag) return pull(e); if (Math.hypot(e.clientX - px, e.clientY - py) > 9) { moved = true; clearTimeout(timer); } };

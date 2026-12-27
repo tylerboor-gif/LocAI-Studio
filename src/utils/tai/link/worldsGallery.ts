@@ -1,34 +1,59 @@
 // ── link/worldsGallery.ts (v6.8.8.14 session 2, Gate B1) — LocAI's Gallery, read for his iPhone ──
 //
 // The Gallery is this browser's own store (idb.ts): `meta:` what it is, `thumb:` a small copy, `out:` the original. A phone gets the days with what is in them, then small
-// copies as he scrolls, and one picture when he opens it. Nothing is changed from here. While the Gallery is locked on the Mac everything is answered `locked`;
-// his PIN, typed on the phone and checked here, opens it for the phone and leaves the Mac's own wall as it is.
+// copies as he scrolls, and one picture when he opens it. While the Gallery is locked on the Mac everything is answered `locked`; his PIN, typed on the phone and
+// checked here, opens it for the phone and leaves the Mac's own wall as it is.
+//
+// v6.9 S2 (Gate A): Redo brings a clip back as it does a picture, with what either was made from (`in:` and its smaller copy `prev-in:`, as useStorage.ts files them). Those
+// pictures stay here: the phone gets a small copy of each and its name, and `make` reads the original by that name (`source`). One thing is written from here: a picture of his own
+// (`add`), filed as LocAI files any picture it is given.
 import { idbGet, idbGetAll, makeThumbnail, subscribeArchive } from '../../idb';
 import { dayKey, galleryDisplayTimestamp, type IndexRecord } from '../../galleryIndex';
 import { checkGalleryPin, galleryLockState, loadGalleryLock, subscribeGalleryLock } from '../../galleryLock';
 import { ensureEmbeddings, semanticRank } from '../../embeddings';
 import { fitValues, ratioOf, type Values } from './composerMath';
+import type { HistoryEntry, ProviderRecipe } from '../../../types';
 import type { ComposerMaker } from './composerContract';
 import type { MindAnswer } from './protocol';
 
 const no = (code: MindAnswer['code'], reason: string, result?: Record<string, unknown>): MindAnswer => ({ ok: false, code, reason, ...(result ? { result } : {}) });
 /** The most a phone lays out at once; the rest is said, not hidden. */
 export const WALL_MAX = 5000;
-const VIDEO = /video/, FIND_MS = 25_000, PIN_TRIES = 5, PIN_REST_MS = 5 * 60_000, OPEN_FOR_MS = 10 * 60_000, CLIP_MAX = 8 * 1024 * 1024;
-type Rec = IndexRecord & { aspectRatio?: string; resolution?: string; imageResolution?: string; imageQuality?: string; duration?: number; negativePrompt?: string };
+const VIDEO = /video/, FIND_MS = 25_000, PIN_TRIES = 5, PIN_REST_MS = 5 * 60_000, OPEN_FOR_MS = 10 * 60_000, CLIP_MAX = 8 * 1024 * 1024, SOURCES_MAX = 16;
+type Rec = IndexRecord & { aspectRatio?: string; resolution?: string; imageResolution?: string; imageQuality?: string; duration?: number; negativePrompt?: string; inputCount?: number; generateAudio?: boolean; settings?: string; providerRecipe?: ProviderRecipe };
 const isClip = (r: Rec) => VIDEO.test(String(r.mode));
 /** Width over height, from what was asked for; 1 where the model decided. */
 export const ratioOfRecord = (r: Rec): number => { const x = ratioOf(r.aspectRatio) ?? ratioOf(r.imageResolution) ?? ratioOf(r.resolution) ?? 1; return Math.round(Math.min(4, Math.max(0.25, x)) * 1000) / 1000; };
-/** What Redo puts in the composer: the maker and values that made it, as today's record allows them. Pure. */
-export function redoOf(r: Rec, makers: readonly ComposerMaker[]): MindAnswer {
-  if (isClip(r)) return no('refused', 'Redo works on pictures for now.');
-  const provider = String(r.provider ?? 'xai') === 'gpt' ? 'openai' : String(r.provider ?? 'xai'), m = makers.find(x => x.provider === provider && x.model === r.model && x.controls), prompt = r.prompt ?? '';
-  if (!m) return no('retired', `${makers.find(x => x.model === r.model)?.label ?? r.model ?? 'What made it'} cannot be used from here any more. Your words are kept: pick who makes it now.`, { prompt, ratio: ratioOfRecord(r) });
-  const kept: Values = { shape: r.aspectRatio ?? r.imageResolution ?? r.resolution ?? null, resolution: r.imageResolution ?? r.resolution ?? null, quality: r.imageQuality ?? null, negative: r.negativePrompt ?? '' };
-  return { ok: true, result: { provider, model: m.model, label: m.label, prompt, values: fitValues({ controls: m.controls! }, kept), ratio: ratioOfRecord(r) } };
+/** One picture an entry was made from. The original stays on the Mac under this name; `thumb` is only to look at. */
+export interface RedoSource { gallerySource?: { id: string; index: number }; /** the entry itself */ gallery?: string; thumb: string; ratio: number }
+/** He gave it to the Gallery himself: nobody made it, so there is no maker and no recipe (the Reference Builder files the same way). */
+const isOwn = (r: Rec) => r.provider === 'local' && !r.model && r.mode === 'image-to-image';
+const UNNAMED = 'Added from your iPhone';
+/** Made from another clip, or from pictures that are no first frame: only LocAI's own pages carry those. */
+const ON_THE_MAC = /^(?:video-edit|video-extend|video-capture|reference-to-video)$/;
+/** What made it, by the names the composer's controls have. What a maker does not take goes in `fitValues`. */
+function recipeOf(r: Rec): Values {
+  const x = (r.providerRecipe ?? {}) as { size?: string; aspectRatio?: string; quality?: string; negativePrompt?: string; audio?: boolean; fps?: number; promptExtend?: boolean; watermark?: boolean; duration?: number | 'smart'; kind?: string };
+  const long = Number(r.duration ?? x.duration), aspect = /Aspect: (\d+:\d+)/.exec(r.settings ?? '')?.[1];
+  return { shape: r.aspectRatio ?? x.size ?? x.aspectRatio ?? aspect ?? r.imageResolution ?? r.resolution ?? null, resolution: r.imageResolution ?? r.resolution ?? null, quality: r.imageQuality ?? (x.kind === 'cogvideo' ? null : x.quality ?? null), negative: r.negativePrompt ?? x.negativePrompt ?? '',
+    ...(long > 0 ? { duration: Math.round(long) } : {}), ...(x.kind === 'cogvideo' && x.quality ? { mode: x.quality } : {}), ...(x.fps ? { fps: x.fps } : {}), ...(typeof (r.generateAudio ?? x.audio) === 'boolean' ? { audio: (r.generateAudio ?? x.audio)! } : {}),
+    ...(typeof x.promptExtend === 'boolean' ? { promptExtend: x.promptExtend } : {}), ...(typeof x.watermark === 'boolean' ? { watermark: x.watermark } : {}) };
 }
+/** What Redo puts in the composer: the maker, the values and the pictures that made it, as today's record allows them. `lost`: how many of those pictures are not kept any more. Pure. */
+export function redoOf(r: Rec, makers: readonly ComposerMaker[], sources: readonly RedoSource[] = [], lost = 0): MindAnswer {
+  const clip = isClip(r), ratio = ratioOfRecord(r), prompt = r.prompt ?? '', kept = { prompt, ratio, ...(clip ? { video: true } : {}), ...(sources.length ? { sources: [...sources] } : {}) };
+  if (isOwn(r)) return no('retired', 'This one is your own picture. Say what to do with it, and who does it.', { ...kept, prompt: prompt === UNNAMED ? '' : prompt });
+  if (ON_THE_MAC.test(String(r.mode))) return no('retired', 'It was made from another clip or from reference pictures, which LocAI does on your Mac. Your words are kept: pick who makes it now.', { prompt, ratio, video: true });
+  const was = String(r.provider ?? 'xai'), provider = ({ gpt: 'openai', google: 'gemini' } as Record<string, string>)[was] ?? was, m = makers.find(x => x.provider === provider && x.model === r.model && x.controls && x.kinds.includes('video') === clip);
+  if (!m) return no('retired', `${makers.find(x => x.model === r.model)?.label ?? r.model ?? 'What made it'} cannot be used from here any more. Your words are kept: pick who makes it now.`, kept);
+  const most = m.sources?.max ?? 0, given = sources.slice(0, most), left = sources.length - given.length, n = (k: number) => (k === 1 ? 'One of its pictures' : `${k} of its pictures`);
+  const note = lost ? `${n(lost)} ${lost === 1 ? 'is' : 'are'} not kept any more.` : left ? `${n(left)} ${left === 1 ? 'was' : 'were'} left out: ${m.label} takes ${most ? `at most ${most}` : 'none'}.` : '';
+  return { ok: true, result: { provider, model: m.model, label: m.label, prompt, values: fitValues({ controls: m.controls! }, recipeOf(r), given.length), ratio, ...(given.length ? { sources: given } : {}), ...(note ? { note } : {}) } };
+}
+/** Width over height, as the page itself reads it; null: it cannot. */
+export const shapeOfPicture = (uri: string): Promise<number | null> => new Promise(ok => { const i = new Image(); i.onload = () => ok(i.naturalWidth && i.naturalHeight ? i.naturalWidth / i.naturalHeight : null); i.onerror = () => ok(null); i.src = uri; });
 
-export interface GalleryDeps { makers: () => readonly ComposerMaker[]; openaiKey: () => string; now?: () => number }
+export interface GalleryDeps { makers: () => readonly ComposerMaker[]; openaiKey: () => string; /** files a new entry as every page does (App.tsx addEntryFiled) */ file?: (e: HistoryEntry) => void; /** is it in the Gallery's own store? */ filed?: (ids: string[]) => Promise<boolean>; now?: () => number }
 export function createWorldsGallery(d: GalleryDeps) {
   const now = d.now ?? (() => Date.now());
   let list: Rec[] | null = null, judging = false; const phones = new Map<string, { tries: number; restUntil: number; openUntil: number }>();
@@ -47,7 +72,7 @@ export function createWorldsGallery(d: GalleryDeps) {
     if (!s.locked || now() < phone(id).openUntil) return null;
     return s.configured ? no('locked', 'Your Gallery is locked on your Mac.', { pin: true }) : no('locked', 'Your Mac hides its Gallery while its screen is being captured.', { pin: false });
   }
-  const line = (r: Rec) => ({ id: r.id, at: galleryDisplayTimestamp(r), prompt: (r.prompt ?? '').slice(0, 1200), label: d.makers().find(m => m.model === r.model)?.label ?? r.model ?? '', provider: r.provider ?? 'xai', ratio: ratioOfRecord(r), ...(isClip(r) ? { seconds: Number(r.duration) || 0 } : {}) });
+  const line = (r: Rec) => ({ id: r.id, at: galleryDisplayTimestamp(r), prompt: (r.prompt ?? '').slice(0, 1200), label: isOwn(r) ? 'Added by you' : d.makers().find(m => m.model === r.model)?.label ?? r.model ?? '', provider: r.provider ?? 'xai', ratio: ratioOfRecord(r), ...(isClip(r) ? { seconds: Number(r.duration) || 0 } : {}) });
   async function unlock(pin: string, id: unknown): Promise<MindAnswer> {
     const p = phone(id); if (now() < p.restUntil) return no('locked', `Too many tries. Wait ${Math.ceil((p.restUntil - now()) / 60_000)} min, or unlock it on your Mac.`, { pin: false });
     if (judging) return no('locked', 'One at a time.', { pin: true });
@@ -85,6 +110,38 @@ export function createWorldsGallery(d: GalleryDeps) {
     const type = /^data:image\/([a-z0-9]+)/.exec(shown)?.[1] ?? 'jpeg';
     return { ok: true, result: { ...line(r), dataUri: shown, name: `${id}.${type === 'jpeg' ? 'jpg' : type}`, whole: full && !!original && !large } };
   }
+  /** One picture an entry was made from: the original while it is kept, else the smaller copy that always is. */
+  async function inputOf(id: string, index: number): Promise<string> {
+    for (const k of [`in:${id}:${index}`, `prev-in:${id}:${index}`, ...(index === 0 ? [`in:${id}`, `prev-in:${id}`] : [])]) { const v = await idbGet(k); if (typeof v === 'string' && v.startsWith('data:image/')) return v; }
+    return '';
+  }
+  /** All of them, in their order. An older record does not say how many there were: then until one is missing. */
+  async function sourcesOf(r: Rec): Promise<{ sources: RedoSource[]; lost: number }> {
+    if (isOwn(r)) { const t = await idbGet(`thumb:${r.id}`); return { sources: [{ gallery: r.id, thumb: typeof t === 'string' ? t : '', ratio: ratioOfRecord(r) }], lost: 0 }; }
+    if (/^text-to-/.test(String(r.mode)) || ON_THE_MAC.test(String(r.mode))) return { sources: [], lost: 0 };
+    const said = typeof r.inputCount === 'number' ? Math.min(SOURCES_MAX, r.inputCount) : null, sources: RedoSource[] = []; let lost = 0;
+    for (let i = 0; i < (said ?? SOURCES_MAX); i++) {
+      const uri = await inputOf(r.id, i); if (!uri) { if (said === null) break; lost++; continue; }
+      const thumb = await makeThumbnail(uri, 240, 0.72); sources.push({ gallerySource: { id: r.id, index: i }, thumb: thumb.length < 200_000 ? thumb : '', ratio: Math.min(4, Math.max(0.25, await shapeOfPicture(uri) ?? 1)) });
+    }
+    return { sources, lost };
+  }
+  /** The original of one of them, for a make that names it (worldsDesk.ts). Locked, like everything here. */
+  async function source(ref: unknown, device: unknown): Promise<MindAnswer> {
+    const shut = await locked(device); if (shut) return shut;
+    const { id, index } = (ref && typeof ref === 'object' ? ref : {}) as { id?: unknown; index?: unknown };
+    const r = typeof id === 'string' && Number.isInteger(index) && Number(index) >= 0 && Number(index) < SOURCES_MAX ? (await records()).find(x => x.id === id) : undefined, uri = r ? await inputOf(r.id, Number(index)) : '';
+    return uri ? { ok: true, result: { dataUri: uri } } : no('not-found', 'A picture it was made from is not kept any more. Take it out, or add another.');
+  }
+  /** A picture of his own, filed as LocAI files one it is given (mode, provider and price as in ReferenceBuilder.tsx). Said to be there once its record is. */
+  async function add(b: Record<string, unknown>): Promise<MindAnswer> {
+    const uri = String(b.dataUri ?? ''), w = Number(b.width), h = Number(b.height), at = now(); if (!d.file || !d.filed) return no('not-in-this-build', 'Your Mac’s LocAI cannot do that yet.');
+    if (!/^data:image\/(?:jpeg|png);base64,/.test(uri)) return no('invalid', 'That is not a picture LocAI can keep.');
+    const e: HistoryEntry = { id: globalThis.crypto.randomUUID(), mode: 'image-to-image', provider: 'local', prompt: String(b.prompt ?? '').trim().slice(0, 4000) || UNNAMED, inputImageUrl: '', outputUrl: uri, thumbnailUrl: uri, timestamp: at, estimatedCost: 0, originSurface: 'iphone', ...(w > 0 && h > 0 ? { resolution: `${w}x${h}` } : {}) };
+    d.file(e);
+    if (!await d.filed([e.id])) return no('failed', 'Your Mac took it, but its Gallery has not said that it is there. Look there before you add it again.');
+    list = null; return { ok: true, result: { id: e.id, ratio: ratioOfRecord(e as never), day: dayKey(at) } };
+  }
   async function gallery(kind: string, b: Record<string, unknown>): Promise<MindAnswer> {
     if (kind === 'unlock') return unlock(String(b.pin ?? ''), b.device);
     const shut = await locked(b.device); if (shut) return shut;
@@ -99,10 +156,12 @@ export function createWorldsGallery(d: GalleryDeps) {
         return { ok: true, result: { items: (await Promise.all(ids.map(async id => { const r = by.get(id); if (!r) return null; const t = await idbGet(`thumb:${id}`); return { ...line(r), thumb: typeof t === 'string' && t.startsWith('data:image/') ? await makeThumbnail(t, 300, 0.72) || t : '' }; }))).filter(Boolean) } };
       }
       case 'open': return open(String(b.id ?? ''), b.full === true);
-      case 'redo': { const r = (await records()).find(x => x.id === b.id); return r ? redoOf(r, d.makers()) : no('not-found', 'That picture is not in your Gallery any more.'); }
+      case 'may': return { ok: true };
+      case 'add': return add(b);
+      case 'redo': { const r = (await records()).find(x => x.id === b.id); if (r) { const x = await sourcesOf(r); return redoOf(r, d.makers(), x.sources, x.lost); } return no('not-found', 'That picture is not in your Gallery any more.'); }
       case 'find': return find(String(b.query ?? '').trim());
       default: return no('not-in-this-build', 'Your Mac’s LocAI cannot do that yet.');
     }
   }
-  return { gallery, stop: () => { for (const f of offs) f(); } };
+  return { gallery, source, stop: () => { for (const f of offs) f(); } };
 }

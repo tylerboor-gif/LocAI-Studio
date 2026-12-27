@@ -2,7 +2,7 @@
  "about": "A card her mind raised, challenged and signed on the phone.",
  "device": {
   "id": "dev-fixture-approval",
-  "publicKey": "BNo55cBJexgVkQehe81-zloYQUJHDTk8AXE4ZGvtjlm6W_LciOS-QT_o0ysPfv2AP3oZ-cWcZ_vJl3jGUIo490o"
+  "publicKey": "BMlyeG-Q4Uor1VSVrrnGEc1KNtmaKFBpLUFyZb10bSMiZC0_HBcsgR4BlckZBFAZY0dmAOofBoB0mJIzxoKpAEI"
  },
  "messages": [
   {
@@ -73,7 +73,9 @@
       "look",
       "notices",
       "files-recent",
-      "review-files"
+      "review-files",
+      "gallery-add",
+      "table"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -190,7 +192,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "Ni4c1RhkYB6kJ7oJTXaeibKdkqrpG4vCaEJuEKukJk9OA_ZdMWFLa9f_bAbaeUsUcJDxGvU9x6CsqJDSrcFRRA"
+     "signature": "1XMIxuk9JdukuV0jNGxlpyzRhy05RArTv1R9gNd5EaRh0J709Lirdg3Y00sDjNL0kCHiQQBvBnlu8oLoCtNHpQ"
     }
    }
   },
@@ -231,7 +233,9 @@
       "look",
       "notices",
       "files-recent",
-      "review-files"
+      "review-files",
+      "gallery-add",
+      "table"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -477,7 +481,7 @@
      "requestId": "req-1",
      "digest": "580515d57dc2bbe3a9b0f06bc1469aab48c5bb7c81455984c467f2fd2b98e2ef",
      "challenge": "jAmzcSPrDZ3OxjeIFJ5XaxYU7Uga0AJRLQpHoJy_Wfw",
-     "signature": "SNlguywtUnkvR2MvN-xqDP2luELRu9IQWuug6d8GQaOxTXjHlNhWQWGhUcDnaqpBR99Ywns8u4ufKuV4gEf13w"
+     "signature": "Yo_rhfuItwycEWj4OMYJAmCosxCt3a53Py7HwvL3Mv429fC35Q7jigTtuCE9lI4sDP4U7peTCLhH_C0qvNDsOw"
     }
    }
   },

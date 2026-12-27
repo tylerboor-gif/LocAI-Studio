@@ -374,11 +374,11 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const address = addressOf(req), waits = link && !limited(`look:${address}`, 60) ? link.lookWaits(path, address) : null, type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), said = Number(req.headers['content-length']);
     const refuse = (code, error, reason) => { req.resume(); return send(code, { error, reason }); };
     if (!waits) return refuse(404, 'That picture’s address has ended. Take it again.', 'gone');
-    if (type !== waits.type) return refuse(415, 'Only a JPEG or PNG picture can be shown to her.', 'invalid');
-    if (Number.isFinite(said) && said > LOOK_MAX_BYTES) return refuse(413, 'That picture is too large to show her (6 MB at most).', 'too-large');
+    if (type !== waits.type) return refuse(415, 'Only a JPEG or PNG picture can be sent from here.', 'invalid');
+    if (Number.isFinite(said) && said > LOOK_MAX_BYTES) return refuse(413, 'That picture is too large (6 MB at most).', 'too-large');
     const data = await new Promise((resolve) => { let size = 0; const parts = []; req.on('data', (b) => { size += b.length; if (size > waits.bytes) { for (const p of parts) p.fill(0); parts.length = 0; return; } parts.push(b); }); req.on('end', () => { const whole = size === waits.bytes ? Buffer.concat(parts) : null; for (const p of parts) p.fill(0); resolve(whole); }); req.on('error', () => resolve(null)); });
     if (!state.enabled || egress()) { data?.fill(0); return send(503, { error: egress() ? zeroEgressLine(egress()) : 'Remote access is off.', reason: egress() ? 'zero-egress' : 'off' }); }
-    if (!data) return send(422, { error: 'The picture did not arrive whole. Nothing was shown to her.', reason: 'invalid' });
+    if (!data) return send(422, { error: 'The picture did not arrive whole. It was not used.', reason: 'invalid' });
     const r = link.pictureCame(path, data, address); audit('look', { device: waits.deviceId, reason: r.ok ? 'taken' : r.code });
     return send(r.ok ? 202 : r.status ?? 409, r.ok ? r.result : { error: r.reason, reason: r.code });
   }

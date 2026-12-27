@@ -30,6 +30,10 @@ export interface LinkToday { items: Array<{ id: string; kind: string; line: stri
 /** One picture or clip of LocAI's Gallery, small. */
 export interface LinkPicture { id: string; thumb?: string; /** width over height */ ratio?: number; seconds?: number }
 
+/** v6.9 S2 (B2): one seat's turn at a Roundtable, over. `turnIndex` counts the turns of one answer from 0; `text` is left out where it was streamed; `line`: why it was
+ *  skipped or failed. */
+export interface LinkTableTurn { turnIndex?: number; speaker: string; label?: string; model?: string; text?: string; status: 'completed' | 'failed' | 'skipped'; line?: string; spentUsd?: number | null }
+
 export interface EventBodies {
   challenge: { nonce: string; expiresAt: number };
   welcome: { protocol: number; home: { version: string; epoch: string }; features: string[]; resume: 'delta' | 'snapshot'; device?: string; pingEveryMs?: number; pongWithinMs?: number; /** v6.8.8.14 s2: what became of the makes and asks this phone named in its hello */ works?: Array<{ id: string; state: 'running' | 'ended' | 'unknown'; type?: 'make.done' | 'ask.done'; body?: Fields }> };
@@ -65,8 +69,8 @@ export interface EventBodies {
   /** `pictures`: what was made, as small copies; the originals are in LocAI's Gallery by these ids. */
   'make.done': { makeId: string; ok: boolean; line?: string; spentUsd?: number | null; stopped?: boolean; pictures?: LinkPicture[] };
   /** v6.8.8.14 s2 (B1): an answer of Interact's for a phone's `ask`, as it grows, and its end. */
-  'ask.delta': { askId: string; text: string; replace?: boolean };
-  'ask.done': { askId: string; ok: boolean; text: string; line?: string; label?: string; stopped?: boolean; spentUsd?: number | null; conversation?: string };
+  'ask.delta': { askId: string; text: string; replace?: boolean; /** v6.9 S2 (B2): whose words these are, in an answer of several; none of it: Interact's one answer */ turnIndex?: number; speaker?: string; label?: string; model?: string; /** that seat is done */ ended?: LinkTableTurn };
+  'ask.done': { askId: string; ok: boolean; text: string; line?: string; label?: string; stopped?: boolean; spentUsd?: number | null; conversation?: string; /** v6.9 S2 (B2): every seat's turn of a Roundtable's answer, whole */ turns?: LinkTableTurn[] };
   'voice.go': { sampleRate: number; channels: number; maxChunkBytes: number; timeoutMs: number; input?: string };
   'voice.busy': { owner: string; input: string; why?: string; code?: string };
   /** v6.8.8.14 s1: his words as her ears on the Mac have them. `final`: they became the message `turn`, or `why` they did not. */
@@ -94,7 +98,7 @@ export interface IntentBodies {
   stop: { responseId?: string; say?: string; /** v6.8.8.14 s1: his message, by the name Home gave it */ asked?: string; /** v6.8.8.14 s2: a make or an ask, by the id it was sent with */ make?: string };
   'floor.take': Record<never, never>;
   /** `phone`: a picture he took there (v6.8.8.14 s2, B2). Home answers with an address for exactly these bytes, once; `text` is what he asks about it. */
-  look: { source: 'screen' | 'camera' | 'desk' } | { source: 'phone'; for?: 'her' | 'composer'; sha256: string; bytes: number; type: 'image/jpeg' | 'image/png'; width: number; height: number; text?: string };
+  look: { source: 'screen' | 'camera' | 'desk' } | { source: 'phone'; for?: 'her' | 'composer' | 'gallery'; sha256: string; bytes: number; type: 'image/jpeg' | 'image/png'; width: number; height: number; text?: string };
   'approval.challenge': { requestId: string };
   approve: { requestId: string; digest: string; signature: string; challenge: string };
   decline: { requestId: string };
@@ -121,6 +125,8 @@ export interface IntentBodies {
   'gallery.redo': { id: string };
   'gallery.find': { query: string };
   'gallery.unlock': { pin: string };
+  /** v6.9 S2 (A3): one of his own pictures, sent before (`look`, for the Gallery), with what he wrote about it. */
+  'gallery.add': { picture: string; prompt?: string };
   /** v6.8.8.14 s3 (A1): an empty query gives the newest. */
   'file.find': { query: string; limit?: number };
   'file.open': { fileId?: string; run?: { jobId: string; artifactId: string; revision: number; contentHash: string; /** v6.8.8.14 s3 (A2): one of that result's own files, by its name on the card */ file?: string }; /** v6.8.8.14 s1: a page made for the phone's own check, no file of his */ check?: 'sealed-preview' };

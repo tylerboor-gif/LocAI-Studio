@@ -3,10 +3,12 @@
 // The phone holds no list of models, controls or prices (D37). This turns the record the Mac sent (tai/link/composerContract.ts) into what the composer draws: who, which models, which
 // controls each really has, what it would cost. A model added to LocAI is here the same minute. Pure but for the quick seats, which are his and stay on this phone.
 import type { ComposerContract, ComposerMaker, ComposerModel } from '../utils/tai/link/composerContract';
-import { controlsWith, fitAsk, fitValues, optionsNow, quoteAsk, quoteMake, type Option, type Value, type Values } from '../utils/tai/link/composerMath';
+import { controlsWith, fitAsk, fitValues, optionsNow, quoteAsk, quoteMake, type MakeMode, type Option, type Value, type Values } from '../utils/tai/link/composerMath';
 import type { RGB } from './goo';
 
 export type World = 'generate' | 'interact';
+/** What is made. */
+export type Kind = 'image' | 'video';
 /** A provider's colour on black, day and night: the one thing about a provider that is the phone's own drawing. One not named here takes LocAI's blue. */
 const HUES: Readonly<Record<string, RGB>> = { xai: [.72, .75, 1], openai: [.18, .83, .73], gemini: [.36, .62, 1], anthropic: [.95, .55, .36], deepseek: [.42, .52, 1], kimi: [.75, .55, 1], zai: [.5, .56, 1], alibaba: [1, .5, .12] };
 const SHORT: Readonly<Record<string, string>> = { alibaba: 'Qwen', zai: 'GLM', openai: 'GPT', anthropic: 'Claude', xai: 'Grok' };
@@ -22,13 +24,21 @@ const group = <T extends { provider: string; providerName: string; model: string
 };
 const usd = (n: number) => (n >= 1 ? `$${n.toFixed(2)}` : `$${n.toFixed(n < .1 ? 3 : 2).replace(/0$/, '')}`);
 export const isVideo = (m: Pick<ComposerMaker, 'kinds'>) => m.kinds.includes('video');
-/** Who can make something from here: only what the contract gives controls for. */
-export const makers = (c: ComposerContract | null, video = false): Offer[] => group((c?.generate.models ?? []).filter(m => m.controls && (!video || isVideo(m))), m => { const f = { controls: m.controls!, quote: m.quote ?? null }, v = fitValues(f, {}, m.sources?.needs ? 1 : 0), n = quoteMake(f, v, m.sources?.needs ? 1 : 0); return n === null ? 'Its price is known after' : isVideo(m) ? `≈ ${usd(n)}${v.duration ? ` for ${v.duration} s` : ' a clip'}` : `≈ ${usd(n)} an image`; }, isVideo);
+/** Who can make something from here: only what the contract gives controls for. `kind`: pictures or video only; `takes`: only who can start from a picture of his. */
+export const makers = (c: ComposerContract | null, only: { kind?: Kind | null; takes?: boolean } = {}): Offer[] => group((c?.generate.models ?? []).filter(m => m.controls && (!only.kind || isVideo(m) === (only.kind === 'video')) && (!only.takes || (m.sources?.max ?? 0) > 0)), m => { const f = { controls: m.controls!, quote: m.quote ?? null }, v = fitValues(f, {}, m.sources?.needs ? 1 : 0), n = quoteMake(f, v, m.sources?.needs ? 1 : 0); return n === null ? 'Its price is known after' : isVideo(m) ? `≈ ${usd(n)}${v.duration ? ` for ${v.duration} s` : ' a clip'}` : `≈ ${usd(n)} an image`; }, isVideo);
 export const askable = (c: ComposerContract | null): Offer[] => group(c?.interact.models ?? [], m => (m.price ? `$${m.price.input}/M in · $${m.price.output}/M out` : 'Price not listed')).map(o => ({ ...o, start: c?.interact.starts?.[o.provider] }));
 /** Who can sit at a Roundtable: its seats, with the models each may use there. */
 export const tableSeats = (c: ComposerContract | null): Offer[] => (c?.roundtable.seats ?? []).filter(s => s.models.length).map(s => group(s.models, m => (m.price ? `$${m.price.input}/M in · $${m.price.output}/M out` : 'Price not listed'))[0]!).filter(Boolean);
 export const maker = (c: ComposerContract | null, s: Seat): ComposerMaker | null => c?.generate.models.find(m => m.provider === s.provider && m.model === s.model && m.controls) ?? null;
 export const chatModel = (c: ComposerContract | null, s: Seat): ComposerModel | null => c?.interact.models.find(m => m.provider === s.provider && m.model === s.model) ?? c?.roundtable.seats.flatMap(x => x.models).find(m => m.provider === s.provider && m.model === s.model) ?? null;
+
+/** v6.9 S2 (A1): the five things Generate does, by LocAI's own names for them, and what each asks of a model. */
+export const MODES: ReadonlyArray<{ mode: MakeMode; kind: Kind; pictures: number; line: string }> = [
+  { mode: 'text-to-image', kind: 'image', pictures: 0, line: 'From your words' }, { mode: 'image-to-image', kind: 'image', pictures: 1, line: 'Change a picture of yours' }, { mode: 'multi-image-edit', kind: 'image', pictures: 2, line: 'Put several pictures into one' },
+  { mode: 'text-to-video', kind: 'video', pictures: 0, line: 'A clip from your words' }, { mode: 'image-to-video', kind: 'video', pictures: 1, line: 'Make a picture move' }];
+export const does = (m: ComposerMaker, x: { kind: Kind; pictures: number }): boolean => isVideo(m) === (x.kind === 'video') && (x.pictures ? (m.sources?.max ?? 0) >= x.pictures : !m.sources?.needs);
+/** Who does it at this maker's: the model he is on if it can, else the maker's first that can. Null: nobody there. */
+export const doer = (c: ComposerContract | null, s: Seat, x: { kind: Kind; pictures: number }): ComposerMaker | null => { const mine = (c?.generate.models ?? []).filter(m => m.provider === s.provider && m.controls && does(m, x)); return mine.find(m => m.model === s.model) ?? mine[0] ?? null; };
 
 const cap = (s: string) => (s ? s[0]!.toUpperCase() + s.slice(1) : s);
 export function makerControls(m: ComposerMaker, values: Values, sources: number): Ctl[] {

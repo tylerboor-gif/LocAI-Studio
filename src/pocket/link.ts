@@ -74,7 +74,7 @@ export function createPocketLink(o: PocketLinkOptions) {
     spoken(text: string, asked: string) { if (state.turns.some(t => t.asked === asked)) return; state = { ...state, sending: [...state.sending, { id: asked, text, at: Date.now(), state: 'sent', asked }] }; tell(); },
     drop(id: string) { state = { ...state, sending: state.sending.filter(m => m.id !== id) }; tell(); },
     /** One picture of his to the address Home gives for exactly these bytes (v6.8.8.14 s2, B2). For her: her answer comes as this phone's message `turn`. */
-    async give(p: { blob: Blob; sha256: string; width: number; height: number }, to: 'her' | 'composer', text = ''): Promise<{ ok: true; picture?: string; turn?: string } | { ok: false; code?: string; reason: string }> {
+    async give(p: { blob: Blob; sha256: string; width: number; height: number }, to: 'her' | 'composer' | 'gallery', text = ''): Promise<{ ok: true; picture?: string; turn?: string } | { ok: false; code?: string; reason: string }> {
       const type = p.blob.type === 'image/png' ? 'image/png' as const : 'image/jpeg' as const, a = await client.send('look', { source: 'phone', for: to, sha256: p.sha256, bytes: p.blob.size, type, width: p.width, height: p.height, ...(text ? { text } : {}) });
       if (!a.ok || typeof a.result?.url !== 'string') return { ok: false, code: a.code, reason: a.reason ?? 'Your Mac did not take the picture.' };
       try {
@@ -82,7 +82,7 @@ export function createPocketLink(o: PocketLinkOptions) {
         if (!r.ok) return { ok: false, code: b.reason, reason: b.error ?? 'Your Mac did not take the picture.' };
         if (b.turn && !state.turns.some(t => t.asked === b.turn)) { state = { ...state, sending: [...state.sending, { id: b.turn, text: text || 'What is this?', at: Date.now(), state: 'sent', asked: b.turn }] }; tell(); }
         return { ok: true, ...(b.picture ? { picture: b.picture } : {}), ...(b.turn ? { turn: b.turn } : {}) };
-      } catch { return { ok: false, code: 'gone', reason: 'The picture did not reach your Mac. Nothing was shown to her.' }; }
+      } catch { return { ok: false, code: 'gone', reason: `The picture did not reach your Mac.${to === 'her' ? ' Nothing was shown to her.' : ''}` }; }
     },
     /** Stops this one reply. */
     stopReply: (responseId: string) => client.send('stop', { responseId }),

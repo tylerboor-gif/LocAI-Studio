@@ -29,7 +29,7 @@ import { createAlerts } from './link-push.mjs';
 const CLOSE = LINK.close, WHY = LINK.closeReasons;
 const PUBLISHED = new Set(LINK.published), STATE = new Set(LINK.state), LOCAL_ONLY = new Set(LINK.localOnly.intents);
 /** What a client loses when its version cannot be spoken any more (the `upgrade` answer). */
-const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files']);
+const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files', 'gallery-add', 'table']);
 /** In the contract for v6.8.8.14's phone and answered honestly until then: nothing is started for them. */
 export const NOT_YET = Object.freeze(['voice.token', 'voice.tool', 'handover']);
 /** A hello and a proof are small; nothing larger is read from someone who has not said who they are. */
@@ -372,6 +372,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'verdict': return askWindow(windows().find((w) => w.window.capabilities.includes('hub-review')) ?? null, 'verdict', { ...body, remote: !c.local });
       case 'make': case 'ask': return spending(c, d, type, id, body);
       case 'gallery.days': case 'gallery.thumbs': case 'gallery.redo': case 'gallery.find': case 'gallery.unlock': return askWindow(galleryWindow(), type, { ...body, device: d?.id ?? null }, type === 'gallery.find' ? 30_000 : 15_000);
+      case 'gallery.add': return d ? addPicture(c, d, body) : no('refused', 'Add it in LocAI’s Gallery here.');
       case 'gallery.open': return d ? openPicture(c, d, body) : no('refused', 'Open it on this Mac.');
       case 'look': return d ? lookAt(c, d, body) : no('refused', 'Show her that here.');
       case 'voice.start': return d ? voice.start(c, body) : no('refused', 'The Mac has its own microphone.');
@@ -442,18 +443,28 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id)) return no('refused', 'Your phone’s line to your Mac ended meanwhile.');
     return { ok: true, result: { ...rest, type: m[1], ...tickets.bytes({ deviceId: d.id, address: c.address, data: Buffer.from(m[2], 'base64'), type: m[1], name: String(rest.name ?? 'picture').slice(0, 120), check: true }) } };
   }
+  /** v6.9 S2 (A3): a picture of his own for the Gallery. Its bytes are here already, in the slot they were announced for (hash, size, kind, no EXIF); it is taken out of it once, and only
+   *  while the Gallery is open to this phone: a refusal leaves it there, so that after his PIN he need not send it again. "Added" is the window's word, once the record is there. */
+  async function addPicture(c, d, { picture, prompt = '' }) {
+    const w = galleryWindow(); if (!w) return no('tab-not-awake', TAB_ASLEEP);
+    const open = await askWindow(w, 'gallery.may', { device: d.id }, 10_000); if (!open.ok) return open;
+    if (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id)) return no('refused', 'Your phone’s line to your Mac ended meanwhile. Nothing was added.');
+    const p = looks.take(picture, d.id, 'gallery'); if (!p) return no('gone', 'That picture did not arrive in time. Add it again.');
+    return askWindow(w, 'gallery.add', { device: d.id, prompt, dataUri: p.dataUri, width: p.width, height: p.height }, 30_000);
+  }
   /** Gate B2: he pressed the shutter. Home says where exactly that picture may be written, once. */
   function lookAt(c, d, body) {
     if (body.source !== 'phone') return no('not-in-this-build', 'Ask her to look, and she uses your Mac’s own screen or camera if you let her.');
     const to = body.for ?? 'her'; if (!body.sha256 || !body.bytes || !body.type || !body.width || !body.height) return no('invalid', 'That picture did not say what it is.');
     if (to === 'her') { if (!mindReady()) return nobodyHome(); const sees = brainsFor(state.get('brains'), pickOf(c))?.sees; if (sees && !sees.ready) return no('refused', sees.why ?? 'She cannot see pictures now.'); }
+    if (to === 'gallery' && !galleryWindow()) return no('tab-not-awake', TAB_ASLEEP);   // before he sends it for nothing
     const r = looks.issue({ deviceId: d.id, address: c.address, sha256: body.sha256, bytes: body.bytes, type: body.type, width: body.width, height: body.height, text: body.text ?? '', to });
     return r.ok ? { ok: true, result: { id: r.id, url: r.url, expiresAt: r.expiresAt } } : no(r.code, r.reason);
   }
   /** The picture itself, written to that address (remote-tai.mjs has read it and judged who asks). For her: it becomes that phone's message, with the picture. */
   function pictureCame(id, data, address) {
     const got = looks.receive(id, data, address); if (!got.ok) return got;
-    const { deviceId, to } = got.slot; if (to === 'composer') return { ok: true, result: { picture: id } };
+    const { deviceId, to } = got.slot; if (to !== 'her') return { ok: true, result: { picture: id } };
     const d = liveDevice(deviceId), p = looks.take(id, deviceId, 'her'); if (!d || !p) return { ...no('refused', 'Your phone’s line to your Mac ended.'), status: 409 };
     if (!mindReady()) return { ...nobodyHome(), status: 503 };
     const r = remote.say(d, p.text.trim() || 'What is this?', { paid: paidNow(), picture: { dataUri: p.dataUri, sha256: p.sha256, width: p.width, height: p.height } });
