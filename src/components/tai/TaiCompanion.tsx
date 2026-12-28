@@ -40,7 +40,6 @@ import { useTaiConversationParts, type TaiConversationProps } from './TaiConvers
 import { useComposerClearance } from './stageLayout';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
-import { FirstLightSettings } from '../FirstLightSettings';
 import { firstLight, noteCalmMotion, subscribeFirstLight } from '../../utils/firstLight';
 import { useTaiDock, type TaiDockMover } from './useTaiDock';
 import { remotePresence, subscribeRemotePresence } from '../../utils/tai/remote/remotePresence';   // v6.8.8.14 s2 (Gate 0.4)
@@ -218,6 +217,8 @@ export interface TaiCompanionProps {
   renderSettings?: (content:ReactNode)=>ReactNode;
   /** v6.8.7 — the working-mode control, built and persisted by the host; this view only places it. */
   workingMode?: ReactNode;
+  /** v6.9 s4 — First Light's controls (Replay, its soundtrack), built by the host for the Visuals drawer; Replay goes to another page, which this view never does. */
+  openingFilm?: ReactNode;
   /** Existing Tuning Diagnostics owns reaction previews; no session or graphics authority is duplicated. */
   diagnosticsHost?: HTMLElement | null;
   imageDraft?: Pick<TaiImageDropProps, 'context' | 'onOpenDraft' | 'onReadText' | 'onAskTai' | 'onAskImage' | 'documents'>;
@@ -289,7 +290,7 @@ export function HandsActionOverlay({ look }: { look: HandsActionLook }) {
     <span className="tai-hands-act-label">{yours ? 'Yours' : look.act === 'type' ? `Typing in ${look.app}` : `Pressing${look.control ? ` ${look.control}` : ''} in ${look.app}`}</span>
   </div>;
 }
-export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, background = null, dockSpendUsd = null, doingOnStage = null }: TaiCompanionProps) {
+export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserStep = null, liveView, active, stageVisible = true, stageHost, selected, onOpenCompanion, createRenderer, webgl, lifecycle, conversation, imageDraft, renderSettings, openingFilm, workingMode, diagnosticsHost, ambient, vision, appearance, scribing, scribeBeat, routeKey, micStartError, nativeBuilding = null, working: work = null, handsAction: handsActionLive = null, documentWork = false, background = null, dockSpendUsd = null, doingOnStage = null }: TaiCompanionProps) {
   const prefersReduced = usePrefersReducedMotion();
   /* v6.8.8.10 s5 (Gate A4): the Visual-State Previewer. While a state plays, the scene, the horizon, a look's aperture and her
      hands' look are drawn from it (visualPreview.ts previewLook) instead of the session; a session that draws anything but
@@ -802,7 +803,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
                 <Segmented label="Render quality" fill columns={4} value={quality} tabs={[{ id: 'auto', label: 'Auto' }, { id: 'high', label: 'High' }, { id: 'balanced', label: 'Balanced' }, { id: 'low', label: 'Low' }]} onChange={q => setQuality(q as TaiQualityChoice)} />
                 <CapabilitySwitch glyph="◌" label="Calm motion" blurb={prefersReduced ? 'Reduced motion follows your system setting.' : 'Reduce visual motion.'} hint="Does not change conversation or microphone state." on={calm || prefersReduced} disabled={prefersReduced} onToggle={setCalm}/>
               </Card>
-              {conversation && <Card title="First Light" className="taui-drawer-section" data-taui-first-light><FirstLightSettings /></Card>}
+              {openingFilm && <Card title="First Light" className="taui-drawer-section" data-taui-first-light>{openingFilm}</Card>}
               <Card title="Look" className="taui-drawer-section" data-taui-sliders>
                 {rangeRow('Volatility', volatility, 0, 100, setVolatility)}
                 {rangeRow('Horizon intensity', hz.intensity, 0, 150, v => setHz({ intensity: v }), !hz.enabled)}

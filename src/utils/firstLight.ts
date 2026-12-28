@@ -4,7 +4,7 @@
 //   · it plays by itself once a day, on the first fresh open; a reload in the same tab goes back to where he was;
 //   · with Reduce Motion or her Calm motion on, it does not play by itself; Replay plays it whenever he asks;
 //   · as he enters, her voice, LocAI Senses and her model start warming (TaiAppHost.tsx, the one warm walk);
-//   · while it plays, nothing else of hers speaks (standing/live.ts, standing/timers.ts), and her stage under it rests.
+//   · while it plays, nothing else of hers speaks by itself (standing/live.ts; a timer still chimes), and her stage under it rests.
 import { localDateKey } from './welcomeLines';
 import type { Soundtrack } from './firstLightScore';
 
@@ -48,14 +48,19 @@ export const landFirstLight = (): void => { if (state.phase === 'film') set({ ph
 export function endFirstLight(now = new Date()): void {
   if (state.phase === 'off') return;
   if (state.phase === 'gate') write(FIRST_LIGHT_DAY_KEY, localDateKey(now));
-  set({ phase: 'off', manual: false, covers: false });
-  for (const f of waiting.splice(0)) f();
+  set({ phase: 'off', manual: false, covers: false }); paused = false; letGo();
 }
 
 /* ── who waits ── */
 const waiting: Array<() => void> = [];
-/** What of hers would speak by itself waits for the film and her line in it. Resolves at once when none plays. */
-export const afterFirstLight = (): Promise<void> => (state.phase === 'film' || state.phase === 'landed' ? new Promise(r => { waiting.push(r); }) : Promise.resolve());
+/** What of hers would speak by itself waits for the film and her line in it; `gate`: also for him to enter or go past the black page
+ *  (the start brief, which is for when he is in). A film that stands still holds nobody. Resolves at once when nothing plays. */
+export const afterFirstLight = (o: { gate?: boolean } = {}): Promise<void> =>
+  ((state.phase === 'film' || state.phase === 'landed') && !paused) || (o.gate === true && state.phase === 'gate') ? new Promise(r => { waiting.push(r); }) : Promise.resolve();
+let paused = false;
+const letGo = () => { for (const f of waiting.splice(0)) f(); };
+/** He paused the film, or LocAI's tab is not in sight; or it goes on. */
+export function pauseFirstLight(p: boolean): void { paused = p; if (p) letGo(); }
 
 /* ── asked for again ── */
 const replays = new Set<() => void>();
@@ -87,4 +92,4 @@ let voice: FirstLightVoice | null = null;
 export const setFirstLightVoice = (v: FirstLightVoice | null): void => { voice = v; };
 export const firstLightVoice = (): FirstLightVoice | null => voice;
 
-export function resetFirstLightForTests(): void { state = { phase: 'off', manual: false, covers: false, run: 0 }; hasEntered = false; onEnter.clear(); waiting.length = 0; voice = null; }
+export function resetFirstLightForTests(): void { state = { phase: 'off', manual: false, covers: false, run: 0 }; hasEntered = false; paused = false; onEnter.clear(); waiting.length = 0; voice = null; }

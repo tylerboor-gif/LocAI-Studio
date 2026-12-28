@@ -3,7 +3,7 @@
 // TIA's live stage, which is already there under it. utils/firstLight.ts says when; firstLight/player.ts keeps the time.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { createPortal } from 'react-dom';
-import { endFirstLight, enterFirstLight, firstLight, firstLightVoice, landFirstLight, loadSoundtrack, saveSoundtrack, subscribeFirstLight, uncoverFirstLight } from '../utils/firstLight';
+import { endFirstLight, enterFirstLight, firstLight, firstLightVoice, landFirstLight, loadSoundtrack, pauseFirstLight, saveSoundtrack, subscribeFirstLight, uncoverFirstLight } from '../utils/firstLight';
 import type { Soundtrack } from '../utils/firstLightScore';
 import { createFirstLightFilm, type FilmLanding } from './firstLight/film';
 import { createFirstLightPlayer, type FirstLightPlayer } from './firstLight/player';
@@ -32,7 +32,7 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
   const [score, setScore] = useState<Soundtrack>(loadSoundtrack), [tuning, setTuning] = useState(0), [waiting, setWaiting] = useState(manual), [sound, setSound] = useState(false), [paused, setPaused] = useState(false);
   const [caption, setCaption] = useState<string | null>(null), [active, setActive] = useState(true), [under, setUnder] = useState<FilmLanding | null>(null);
 
-  const start = useCallback((withSound: boolean) => { setWaiting(true); void player.current?.begin(withSound).finally(() => setWaiting(false)); }, []);
+  const start = useCallback((withSound: boolean) => { const p = player.current; setWaiting(true); void p?.begin(withSound).finally(() => { if (player.current === p) setWaiting(false); }); }, []);   // a player StrictMode has replaced says nothing
 
   useLayoutEffect(() => {
     let p: FirstLightPlayer | null = null;
@@ -42,7 +42,7 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
     try {
       const film = createFirstLightFilm(cv, words.current!);
       p = player.current = createFirstLightPlayer(film, {
-        tuning: setTuning, sound: setSound, paused: setPaused, caption: line => { setUnder(liveLanding()); setCaption(line); },
+        tuning: setTuning, sound: setSound, paused: p => { setPaused(p); pauseFirstLight(p); }, caption: line => { setUnder(liveLanding()); setCaption(line); },
         uncover: uncoverFirstLight, land: landFirstLight, end: () => endFirstLight(), landing: () => liveLanding(), voice: firstLightVoice,
       });
     } catch (e) { console.warn(`First Light cannot play here: ${String((e as Error)?.message ?? e).slice(0, 200)}`); endFirstLight(); return () => cv.remove(); }   // no graphics: straight to her stage
@@ -54,7 +54,7 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
     void p.tune(loadSoundtrack());
     // his click on Replay lets the sound start; while he talks with her the film stays silent, or her microphone would hear it
     if (manual) start(!firstLightVoice()?.live());
-    root.current?.focus({ preventScroll: true });
+    if (!root.current?.contains(document.activeElement)) root.current?.focus({ preventScroll: true });   // at the black page Enter LocAI has it: Return enters
     return () => { mq?.removeEventListener?.('change', dark); window.removeEventListener('resize', onResize); cv.removeEventListener('webglcontextlost', onLost); document.removeEventListener('visibilitychange', onVis); p!.destroy(); cv.remove(); player.current = null; };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -73,15 +73,16 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
     const onKey = (e: KeyboardEvent) => {
       const button = (e.target as HTMLElement | null)?.closest?.('.first-light button');
       if (e.key === 'Escape' || (e.key.toLowerCase() === 's' && phase === 'film' && !e.metaKey && !e.ctrlKey && !e.altKey)) { e.preventDefault(); e.stopImmediatePropagation(); skip(); }
-      else if (e.code === 'Space' && phase === 'film' && !button) { e.preventDefault(); e.stopImmediatePropagation(); const p = player.current; p?.pause(!p.paused()); wake(); }
+      else if (e.code === 'Space' && phase === 'film' && !button) { e.preventDefault(); e.stopImmediatePropagation(); if (waiting) return; const p = player.current; p?.pause(!p.paused()); wake(); }
       else if (e.key === 'Tab') {   // the keyboard stays on what can be seen
         const all = [...(root.current?.querySelectorAll<HTMLElement>('button:not([disabled])') ?? [])]; if (!all.length) return;
         const i = all.indexOf(document.activeElement as HTMLElement); e.preventDefault(); e.stopImmediatePropagation(); all[(i + (e.shiftKey ? -1 : 1) + all.length) % all.length]!.focus(); wake();
-      } else if (e.metaKey || e.ctrlKey || !button) e.stopImmediatePropagation();   // nothing behind it answers
+      } else if (e.metaKey || e.ctrlKey) e.stopImmediatePropagation();   // the browser's own shortcuts work; LocAI's do not
+      else if (!button) { e.stopImmediatePropagation(); e.preventDefault(); }   // nothing behind it answers, whatever had the keyboard
     };
     window.addEventListener('keydown', onKey, true);
     return () => window.removeEventListener('keydown', onKey, true);
-  }, [phase, skip, wake]);
+  }, [phase, skip, wake, waiting]);
 
   const pick = (className: string) => <div className={className} role="radiogroup" aria-label="Soundtrack">{SOUNDTRACKS.map(s =>
     <button key={s.id} type="button" role="radio" aria-checked={score === s.id} title={s.title} onClick={() => choose(s.id)} data-first-light-score={s.id}>{s.label}</button>)}</div>;
@@ -98,7 +99,7 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
         <button type="button" className="fl-quiet" onClick={() => enter(false)} data-first-light-enter="silent">Enter without sound</button>
         {pick('fl-scores')}
       </div>}
-      {preparing && <p className="fl-tuning" role="status">Tuning the piano · {Math.round(tuning * 100)}%</p>}
+      {preparing && <p className="fl-tuning" role="status">Tuning the score · {Math.round(tuning * 100)}%</p>}
       {phase === 'film' && <div className="fl-controls" data-first-light-controls>
         {!waiting && <button type="button" onClick={() => player.current?.pause(!paused)} aria-keyshortcuts="Space" data-first-light-action="pause">{paused ? 'Play' : 'Pause'}</button>}
         <button type="button" onClick={skip} aria-keyshortcuts="Escape S" data-first-light-action="skip">Skip</button>

@@ -142,7 +142,8 @@ export function createFirstLightPlayer(film: FirstLightFilm, hooks: PlayerHooks,
       picture?.setLanding(hooks.landing()); picture?.seek(0); picture?.setMusic(Score.events(name)); T = 0; going = true; last = clock.now(); raf = clock.frame(frame);
       if (soundOn) await play();
     },
-    pause(p) { if (!going || dead || p === held || landed) return; held = p; last = clock.now(); if (ac) void (p ? ac.suspend() : ac.resume()).catch(() => undefined); hooks.paused(p); },
+    /** Also before the first frame (he went to another tab while the piece was prepared): then it starts standing still. */
+    pause(p) { if (dead || p === held || landed) return; held = p; last = clock.now(); if (ac && going) void (p ? ac.suspend() : ac.resume()).catch(() => undefined); hooks.paused(p); },
     paused: () => held,
     async setSound(on) { if (dead || on === soundOn) return; soundOn = on; hooks.sound(on); if (!on) { asked++; silence(); hush(); if (spoke) finished(); return; } void context()?.resume().catch(() => undefined); void recording(); if (going) await play(); },
     /** Straight to her stage: the music fades and she does not speak. */

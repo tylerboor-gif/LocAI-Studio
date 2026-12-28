@@ -27,7 +27,7 @@ import { decideSpeakUp, DUE_SOON_MIN, inQuiet, notificationText, speaksFor, type
 import { afterReplay as replayOver } from '../telemetry/replayGate';
 import { afterFirstLight } from '../../firstLight';
 /** v6.9 s4: what she would say by herself waits out a replay, and First Light with her welcome in it. */
-const afterReplay = (): Promise<void> => replayOver().then(afterFirstLight);
+const afterReplay = (): Promise<void> => replayOver().then(() => afterFirstLight());
 import { createDueClock, dueLine, dueNotice, notifyId, type NativeEvent } from './dueClock';
 import { startTimers, chime, noteDueCountdown } from './timers';   // v6.8.8.7 s4 (Gate C)
 import { gatherStartBrief, writeStartBrief, startBriefWanted, showStartBrief, deliveredBriefKeys, noteBriefDelivered, LAST_OPEN_KEY } from './startBrief';   // v6.8.8.7 s4 (Gate D1); s5 (B1-B4)
@@ -248,6 +248,7 @@ export async function runStartBrief(host: StandingHost, md: Pick<typeof import('
   if (!text) { await recordBriefRow('none', 'Nothing could be written for it.', items.length, now); return 'none'; }
   await afterReplay();   // U3: the brief waits out a replay
   await (o.ready ?? warmWalkDone)();   // B2: her voice is loaded before the brief is said
+  await afterFirstLight({ gate: true });   // v6.9 s4: he may have entered First Light meanwhile, or be about to
   const deliver = (basis: 'spoken' | 'text-shown') => {
     for (const i of items) if (i.noticeId) void consumeTriggerNotice(i.noticeId, basis).catch(() => undefined);
     noteBriefDelivered(items.flatMap(i => [...(i.noticeId ? [] : [i.key]), ...(i.alsoKeys ?? [])]));

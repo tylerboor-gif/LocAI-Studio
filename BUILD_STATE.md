@@ -1,3 +1,16 @@
+# v6.9 "First Light" session 4 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 3's `e79015b9`)
+
+Report: [GATE_S4](docs/build-contract/v6.9/GATE_S4.md). Kickoff: [SESSION_4](docs/build-contract/v6.9/SESSION_4.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: __CI__
+
+| Gate | State |
+|---|---|
+| Gate 0: Apple cloud turned off with its switch stays off, whatever a phone picks | `459a5e9f` (skip marker) |
+| Gates A and C: First Light Rev 8 opens LocAI, onto TIA's stage with nothing round it; her welcome live or recorded, never another voice; Cmd+K; the Welcome page is retired | `d146cba4`, `2ca36c0d` (skip marker) |
+| Gate B: First Light on the iPhone in her own body; clips of her voice to welcome him, kept on the phone | `84a875cb` (skip marker) |
+| The desktop tests, what they and an independent review found, all fixed; the records | the session's CI push |
+
+Not done and not claimed: anything on Ty's Mac or a real iPhone; Safari; how the film, the piano and her line sound, by ear; the milestone grid; the merge.
+
 # v6.9 "First Light" session 3 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 2's `4441390a`)
 
 Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: green on the first try, [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c`, 4 min 11 s, receipt valid (9 passed, 0 failed); all 142 test files of the lane, measured from session 2's green commit. The commit after it changes only papers.

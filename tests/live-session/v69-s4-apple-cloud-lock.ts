@@ -8,7 +8,7 @@ import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
 import { createLinkMind } from '../../src/utils/tai/link/mindSide';
 import { loadDeepBrain, loadDeepBrainChoice, saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
-import { CLOUD_PREF_DEFAULTS, loadCloudPrefs, saveCloudPrefs, setAppleCloudSwitch } from '../../src/utils/tai/cloudPrefs';
+import { CLOUD_PREF_DEFAULTS, loadCloudPrefs, saveCloudPrefs, setAppleCloudSwitch, lendAppleCloud } from '../../src/utils/tai/cloudPrefs';
 import { CONTROL_MASTERS, setMaster } from '../../src/utils/tai/capabilities/controls';
 import { CloudSettingsBanner, TaiCapabilitiesView } from '../../src/components/TaiCapabilitiesView';
 import { setDispatchInputsForTests } from '../../src/utils/tai/capabilities/dispatch';
@@ -146,6 +146,59 @@ await proof('zero_egress_on_then_off_puts_apple_cloud_back_as_it_was', 'capabili
   onPcc(); setAppleCloudSwitch(false);
   await setMaster('zero-egress', true); await setMaster('zero-egress', false);
   await phoneIsRefused('off before Zero-egress, still off after');
+});
+
+/** The record on disk, as a new window would read it. */
+const stored = () => JSON.parse(localStorage.getItem(CLOUD_PREFS_KEY)!) as { appleCloud: boolean; appleCloudOffBySwitch: boolean };
+/** While a replay has the lane, this page reads it as on; the phone is still refused and nothing moves. */
+async function phoneIsRefusedDuringAReplay(why: string) {
+  const brain = localStorage.getItem(DEEP_BRAIN_KEY), record = localStorage.getItem(CLOUD_PREFS_KEY);
+  for (const id of [PCC_ID, CLOUD_PRO_ID]) { const r = await pick(id, true) as { ok: boolean; reason?: string }; assert.equal(r.ok, false, `${why}: ${id}`); assert.equal(r.reason, REFUSAL, why); }
+  assert.equal(localStorage.getItem(DEEP_BRAIN_KEY), brain, why); assert.equal(localStorage.getItem(CLOUD_PREFS_KEY), record, why);
+}
+
+await proof('a_replay_for_the_private_cloud_borrows_the_lane_and_the_record_keeps_the_switch_off', 'insights/runSeat.ts seatForRun; cloudPrefs.ts lendAppleCloud; deepSeat.ts saveDeepBrain lent', async () => {
+  for (const before of [CLOUD_PRO_ID, LOCAL_BRAIN]) {
+    fresh(); saveDeepBrain(before === CLOUD_PRO_ID ? 'cloud-pro' : LOCAL); setAppleCloudSwitch(false);
+    const was = loadDeepBrainChoice(), restore = seatForRun(PCC_ID);
+    try {
+      assert.equal(loadDeepBrainChoice(), 'pcc'); assert.equal(loadCloudPrefs().appleCloud, true, `${before}: the run uses it`);
+      assert.equal(stored().appleCloudOffBySwitch, true, `${before}: and the record still says off`);
+      await phoneIsRefusedDuringAReplay(`during a replay from ${before}`);
+    } finally { restore(); }
+    assert.equal(loadDeepBrainChoice(), was); assert.equal(loadCloudPrefs().appleCloud, false, before); assert.equal(loadCloudPrefs().appleCloudOffBySwitch, true, before);
+  }
+});
+
+await proof('a_window_closed_in_the_middle_of_a_replay_leaves_apple_cloud_off', 'cloudPrefs.ts readStored', async () => {
+  onPcc(); saveDeepBrain(LOCAL); setAppleCloudSwitch(false);
+  seatForRun(PCC_ID); assert.equal(loadCloudPrefs().appleCloud, true);
+  lendAppleCloud(false);   // a new page: nothing is lent, and nothing was restored
+  assert.equal(loadCloudPrefs().appleCloud, false); assert.equal(loadCloudPrefs().appleCloudOffBySwitch, true);
+  await phoneIsRefused('after a window closed in the middle');
+});
+
+await proof('what_he_does_with_the_switch_during_a_replay_stays', 'insights/runSeat.ts seatForRun restore', async () => {
+  for (const [onBefore, onDuring] of [[true, false], [false, true]] as const) {
+    fresh(); saveDeepBrain(LOCAL); setAppleCloudSwitch(onBefore);
+    const restore = seatForRun(PCC_ID); setAppleCloudSwitch(onDuring); restore();
+    const why = `${onBefore ? 'on' : 'off'} before, turned ${onDuring ? 'on' : 'off'} during`;
+    assert.equal(loadDeepBrainChoice(), LOCAL, why); assert.equal(loadCloudPrefs().appleCloud, onDuring, why); assert.equal(loadCloudPrefs().appleCloudOffBySwitch, !onDuring, why);
+    if (onDuring) await phoneIsAllowed(); else await phoneIsRefused(why);
+  }
+});
+
+await proof('zero_egress_saved_on_elsewhere_then_off_turns_nothing_on', 'capabilities/controls.ts setMaster with nothing remembered', async () => {
+  const web = CONTROL_MASTERS.flatMap(m => m.switches).find(s => s.id === 'cap:web.search')!;
+  const fetchWas = globalThis.fetch;
+  globalThis.fetch = (async () => new Response('{"ok":true}', { headers: { 'Content-Type': 'application/json' } })) as typeof fetch;   // the launcher would let a consent be armed
+  try {
+    onPcc(); setAppleCloudSwitch(false); await web.set(false); assert.equal(web.on(), false);
+    saveCloudPrefs({ zeroEgress: true });   // as his phone's change and "Keep everything on this Mac" save it: nothing remembered
+    assert.deepEqual(await setMaster('zero-egress', false), [], 'nothing is turned on');
+    assert.equal(loadCloudPrefs().zeroEgress, false); assert.equal(loadCloudPrefs().appleCloud, false); assert.equal(loadCloudPrefs().appleCloudOffBySwitch, true); assert.equal(web.on(), false, 'the web search he had off stays off');
+    await phoneIsRefused('after Zero-egress was turned on elsewhere and off here');
+  } finally { globalThis.fetch = fetchWas; }
 });
 
 mind.stop();

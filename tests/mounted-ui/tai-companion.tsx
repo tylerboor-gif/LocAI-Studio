@@ -396,7 +396,8 @@ proves({ claim: 'plan.35.18', id: "v681.tai.contained_no_authority", evidence: "
   const allowed = /^(react|three|three\/examples\/jsm\/postprocessing\/[A-Za-z]+\.js|\.\/taiModel|\.\/taiScene|\.\/TaiConversation|\.\.\/\.\.\/utils\/testLab\/events|\.\.\/\.\.\/utils\/tai\/(sessionProtocol|behaviorContract))$/;
   // v6.8.3.5: approved shared radial host, local validation, and isolated read-only backdrop rendering.
   // Exact dependencies only; executable transports/financial/navigation modules remain forbidden.
-  const v635 = new Set(['./sessionPresentation','../CapabilitySwitch','./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol',
+  /* v6.9 s4 (rule 19): whether First Light's film covers her, so that she rests under it (utils/firstLight.ts: a small store). Its Replay, which goes to another page, is handed in by the host. */
+  const v635 = new Set(['../../utils/firstLight','../../../utils/firstLight','./sessionPresentation','../CapabilitySwitch','./useTaiDock', 'react-dom','./TaiImageDrop','../RadialSendTo','../../utils/tai/localImage','../../utils/tai/imageDraft','./horizon/horizonBus','./horizon/useTaiHorizon','./horizonBus','./horizonShader','./horizonCanvas','./dockRing','../taiModel','../taiScene','../../../surface/palette','../../../surface/tier','../../../utils/tai/sessionProtocol',
     /* v6.8.5.3 Gate P: the horizon reads the composer void (pure geometry + shared GLSL); the drop target registers its own picker. */
     '../../../surface/voidGlsl','../../../surface/voidField','../../../surface/voidLattice','./taiAttach',
     /* v6.8.5.3 D2: the resting Mini claims its own void (the honeycomb falls into his photon ring). Pure geometry. */

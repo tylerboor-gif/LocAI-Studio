@@ -39,6 +39,12 @@ export function setCloudPrefsIsolation(o: { raw?: string | null; prefs?: Partial
 }
 export const cloudPrefsIsolated = () => isolation != null;
 
+/* v6.9 s4 (Gate 0): a replay he starts for the private cloud uses it although its switch is off (insights/runSeat.ts). The record keeps
+   the switch's off all the while, so a phone is still refused, and a window closed in the middle leaves Apple cloud off: only this
+   page reads the lane as on, and only until the run ends. */
+let lent = false;
+export function lendAppleCloud(on: boolean): void { if (lent === on) return; lent = on; revision++; for (const f of [...listeners]) f(); }
+
 export function loadCloudPrefs(): CloudPrefsRead {
   const read = readStored();
   return isolation?.prefs ? { ...read, ...isolation.prefs } : read;
@@ -52,7 +58,8 @@ function readStored(): CloudPrefsRead {
   if (r.state === 'damaged') return { ...FAIL_CLOSED, unreadable: `TIA’s saved cloud settings are damaged (${r.why}).` };
   const o = r.value;
   const pick = (k: keyof CloudPrefs) => (typeof o[k] === 'boolean' ? o[k] as boolean : CLOUD_PREF_DEFAULTS[k]);
-  return { appleCloud: pick('appleCloud'), autoEscalate: pick('autoEscalate'), macgptShare: pick('macgptShare'), zeroEgress: pick('zeroEgress'), appleCloudOffBySwitch: pick('appleCloudOffBySwitch') };
+  const off = pick('appleCloudOffBySwitch');
+  return { appleCloud: pick('appleCloud') && (!off || lent), autoEscalate: pick('autoEscalate'), macgptShare: pick('macgptShare'), zeroEgress: pick('zeroEgress'), appleCloudOffBySwitch: off };
 }
 
 /** Why nothing may leave this Mac right now, or null. Settings that cannot be read are named as that, not as his choice. */

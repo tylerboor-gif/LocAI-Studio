@@ -1,38 +1,44 @@
-# v6.9 "First Light", session 3: a 5-minute check on your Mac
+# v6.9 "First Light", session 4: a 10-minute check on your Mac and iPhone
 
-> **Zero Swift changed: no Mac app is rebuilt.** Nothing here costs money. Sessions 1 and 2 have their own checks in [GATE_S1](docs/build-contract/v6.9/GATE_S1.md) and [GATE_S2](docs/build-contract/v6.9/GATE_S2.md) if you have not done them.
+> **Zero Swift changed: no Mac app is rebuilt.** Nothing here costs money. Sessions 1 to 3 have their own checks in [GATE_S1](docs/build-contract/v6.9/GATE_S1.md), [GATE_S2](docs/build-contract/v6.9/GATE_S2.md) and [GATE_S3](docs/build-contract/v6.9/GATE_S3.md) if you have not done them.
 
 ## Before you start (1 minute)
 
-Pull `claude/loving-wright-aojtfz` in GitHub Desktop, **restart LocAI's launcher** (it has two new addresses for the progress bar) and reload LocAI in Chrome.
+Pull `claude/loving-wright-aojtfz` in GitHub Desktop and **restart LocAI's launcher** (it serves the iPhone its new sounds). **Close LocAI's tab in Chrome and open a new one:** a reload goes back to where you were, by design. On the iPhone, open TIA and tap "App updated" if it is offered.
 
 ## The check
 
 | Minute | Do | Expect |
 |---|---|---|
-| 1 | Hub › **Test Bench**, then Squad, Global Ledger and Decision Lab | New run, Runs, Report and GitHub Actions stand beside the title, as on the other pages. On GitHub Actions nothing lies on Workflow or Branch |
-| 2 | Mac in the light theme: look at **Run workflow** and at any red notice or Cancel button. Then open a chat with code in it | A deeper blue and a deeper red, easy to read. Preview, Copy and Download on the code are proper buttons |
-| 3 | Test Bench › **GitHub Actions**: pick a finished run, then the slow one of 12-26 ("Apple takes this Mac's notices") | "It took …" and how many test files. The slow one says 3m 38s and that it waited about 57 min in queue, not an hour of work. The first look reads eight runs at a time, so older ones fill in over a minute or so |
-| 4 | Start **LocAI sandbox CI** with `tests/ui-honesty/test-bench-ux.tsx` in **focus**, and watch it | It runs for about a minute. The size shows about half a minute in. The bar counts steps, because only one focus run is on record; from the next one on it goes by time |
-| 5 | Watch the next real push there | "About 3–9 min left", what it is judged by, and a bar that moves every second and stops at 95% until GitHub says that it is done |
+| 1 | The new tab: a black page, **First Light**. Flutter is chosen. Click **Enter LocAI** | A short "Tuning the score", then the film with the piano. Move the mouse: Pause, Skip, Sound and Flutter / Organ, bottom right |
+| 2 | Let it run to the end (48 seconds) | The black hole becomes TIA, and the film melts into the real TIA on her stage, in the same place. Then Azelma welcomes you, with her words under her |
+| 3 | Look at the stage | No sidebars; the top bar is faint until the mouse is on it. **Show sidebars**, upper left, brings everything back; **Focus stage** puts it away. Any other page has everything |
+| 4 | **⌘K**, type `ledg`, Enter. Then ⌘K, `replay`, Enter, choose **Organ**, then Skip | Hub › Global Ledger. Then the film again, with the organ, and Skip goes straight to TIA, in silence |
+| 5 | Mac: Abilities › Permissions & Sources: turn **Apple’s private cloud (deep brain)** off. iPhone: Brains › pick **Private cloud** | Refused: "Apple cloud is off. Turn it on at your Mac." It is still off on the Mac |
+| 6 | Turn it on again at the Mac, and pick Private cloud on the iPhone again | Now it is taken |
+| 7 | iPhone: close TIA in the app switcher and open it. Tap the screen once | Black hole, her points falling in, her states, then the Now screen with "Welcome back, boss." The tap turns the sound on |
+| 8 | iPhone: Brains › This iPhone › **Replay First Light**, then **Skip** in the corner | It plays with sound from the start. Skip glides to Now |
+| 9 | This iPhone › **Welcome voice clips**: copy the command, run it in Terminal on your Mac, put the file in iCloud Drive, add it here with its words. Replay | The two lines take turns |
+| 10 | Turn off Wi-Fi and mobile data on the iPhone, then Replay | "Looking for home", then after six seconds "No signal, boss. I'm slower on my own, but I've got your day.", in words only |
 
-**If something is not right,** tell Claude the minute and what you saw.
+**If something is not right,** tell Claude the minute and what you saw or heard.
 
 ## Know before you go on
 
-- **The time left is a range, and it is sometimes passed.** The same number of files has taken your CI Mac 8 minutes one day and 13 the next. About one run in five ends up "Taking longer than usual".
-- **The size of a run shows only for runs of this branch's new workflow file.** A branch without it shows the usual time of its last five runs, which is wider.
+- **Once a day by itself, on both.** Not when your Mac or iPhone reduces motion, or Calm motion is on. Replay always plays it: ⌘K, TIA's Visuals drawer, About LocAI, This iPhone.
+- **Her line is live only when her Pocket voice is loaded** by the end of the film. If it is not, you hear the recording of her, always "Welcome back, boss. What are we working on today?". Apple's voice never stands in.
+- **The Welcome page is gone,** with its strip of sixteen pictures. LocAI's name in the top bar now goes to TIA's stage.
 
 ## Status and links
 
-- CI: green, [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c`. The commit after it changes only papers.
-- Report: [GATE_S3](docs/build-contract/v6.9/GATE_S3.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_3](docs/build-contract/v6.9/SESSION_3.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+- CI: __CI__
+- Report: [GATE_S4](docs/build-contract/v6.9/GATE_S4.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_4](docs/build-contract/v6.9/SESSION_4.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - Not merged, no milestone grid: those are yours, at the build's end. `package.json` stays 6.8.8.14 until Gate Z.
 
 ## Continue here
 
-Session 4, from [PLAN](docs/build-contract/v6.9/PLAN.md). No Swift. What sessions 1 to 3 left is under "Not done and not claimed" in their reports.
+Session 5 and Gate Z, from [PLAN](docs/build-contract/v6.9/PLAN.md): the real-site errand, the desktop wrapper decision, the closeout. What sessions 1 to 4 left is under "Not done and not claimed" in their reports.
 
 ## Questions for Ty
 
-None.
+- **The film still says "Compare · Roundtable"** over the two colliding worlds, as in the Rev 8 you approved, but LocAI has had no Compare space since it was folded into the Roundtable. Keep it, or should it say "Roundtable"? It is one line.

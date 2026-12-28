@@ -6,6 +6,7 @@ import { createPortal } from 'react-dom';
 import { GLOBAL_DESTINATIONS, type GlobalDestinationId } from '../globalNavigation';
 import { navFor } from '../nav';
 import { TIA_PAGES } from '../utils/tai/hostBridge';
+import { firstLight } from '../utils/firstLight';
 import { Surface, Field } from './ui';
 
 export type PaletteTarget = { kind: 'page'; page: string } | { kind: 'destination'; id: GlobalDestinationId } | { kind: 'action'; id: 'replay-first-light' | 'toggle-focus-stage' };
@@ -35,13 +36,14 @@ export const isPaletteKey = (e: Pick<KeyboardEvent, 'key' | 'metaKey' | 'ctrlKey
 export function CommandPalette({ onPick, onClose }: { onPick: (t: PaletteTarget) => void; onClose: () => void }) {
   const [query, setQuery] = useState(''), [at, setAt] = useState(0), list = useRef<HTMLUListElement | null>(null);
   const items = useMemo(() => filterPalette(query), [query]), index = Math.min(at, items.length - 1);
-  /* The keyboard goes back to where it was. */
-  useEffect(() => { const was = document.activeElement as HTMLElement | null; return () => { if (was?.isConnected) was.focus?.({ preventScroll: true }); }; }, []);
+  /* The keyboard goes back to where it was (read as this first draws: the box takes it on the way in), unless First Light has it now. */
+  const [was] = useState(() => document.activeElement as HTMLElement | null);
+  useEffect(() => () => { const p = firstLight().phase; if (was?.isConnected && p !== 'gate' && p !== 'film') was.focus?.({ preventScroll: true }); }, [was]);
   useEffect(() => { list.current?.querySelector('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest' }); }, [index, items]);
   const pick = (i: PaletteItem | undefined) => { if (!i) return; onClose(); onPick(i.target); };
   const step = (d: number) => { if (items.length) setAt((index + d + items.length) % items.length); };
   return createPortal(
-    <div className="palette-backdrop" data-palette onMouseDown={e => { if (e.target === e.currentTarget) onClose(); }}
+    <div className="palette-backdrop" data-palette onMouseDown={e => { if (e.target === e.currentTarget) { e.preventDefault(); onClose(); } }}
       onKeyDown={e => {
         if (e.key === 'Escape') onClose(); else if (e.key === 'ArrowDown') step(1); else if (e.key === 'ArrowUp') step(-1); else if (e.key === 'Enter') pick(items[index]);
         else if (e.key !== 'Tab') { e.stopPropagation(); return; }

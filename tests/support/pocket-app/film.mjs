@@ -23,7 +23,7 @@ function spy() {
     createBufferSource() { const s = super.createBufferSource(), start = s.start.bind(s); s.start = (...x) => { a.played.push(+(s.buffer?.duration ?? 0).toFixed(2)); return start(...x); }; return s; } };
   const g = window.__gl = { made: 0, dropped: 0 }, P = WebGL2RenderingContext.prototype; for (const [n, k] of [['createFramebuffer', 'made'], ['deleteFramebuffer', 'dropped']]) { const f = P[n]; P[n] = function (...x) { g[k]++; return f.apply(this, x); }; }
   const f = window.fetch, door = window.__door = { how: 'open', open: [] }; window.__asked = [];
-  window.fetch = (u, o) => { const url = String(u?.url ?? u); if ((o?.method ?? 'GET') !== 'GET') window.__asked.push(`${o.method} ${url}`); if (!url.endsWith('/link/v1')) return f(u, o); return door.how === 'open' ? f(u, o) : door.how === 'away' ? Promise.reject(new TypeError('Load failed')) : door.how === 'shut' ? Promise.resolve(Response.json({ reason: 'zero-egress' }, { status: 503 })) : new Promise(r => door.open.push(() => r(f(u, o)))); };
+  window.fetch = (u, o) => { const url = String(u?.url ?? u); if (door.sounds === 'held' && url.includes('/audio/')) return new Promise(() => {}); if ((o?.method ?? 'GET') !== 'GET') window.__asked.push(`${o.method} ${url}`); if (!url.endsWith('/link/v1')) return f(u, o); return door.how === 'open' ? f(u, o) : door.how === 'away' ? Promise.reject(new TypeError('Load failed')) : door.how === 'shut' ? Promise.resolve(Response.json({ reason: 'zero-egress' }, { status: 503 })) : new Promise(r => door.open.push(() => r(f(u, o)))); };
 }
 /** A paired phone that has not had First Light today. `door`: how the Mac's door is when it opens next. */
 async function phone(b, rig, o = {}) { const p = await newPage(b, rig, { film: 'hand', ...o }); await p.cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${spy})();` }); await p.cdp('DOM.enable');
@@ -73,6 +73,21 @@ async function apart(b, rig) {
   await watch('shut', async () => { await again(p, { door: 'shut' }); await plays(p); await p.until('the door', () => document.querySelector('.pill.line')?.textContent.startsWith('Blocked')); const a = await step(p, .1); await step(p, 5.3); return { a, said: await look(p) }; });
   await watch('skipAlone', async () => { await again(p, { door: 'away' }); await plays(p); await p.until('the door', () => document.querySelector('.pill.line')?.textContent.startsWith('Reconnecting')); await step(p, 3); await tapped(p, '.fl-skip'); await step(p, 3.4); return look(p); });
 }
+/** A yes she needs from him, during the film; and Skip on a Replay whose sounds have not come. */
+async function asks(b, rig) {
+  const p = await phone(b, rig), need = () => p.eval(() => document.querySelector('.view.now button.need')?.textContent ?? null);
+  const line = () => p.until('the line', () => document.querySelector('.pill.line')?.textContent.startsWith('Home'));
+  /** To the skip the card brings, and on to Now. */
+  const toNow = async () => { await p.until('the film to make way', () => window.__filmByHand.step?.(.01)?.mode === 'skip'); await step(p, .4); const landing = await look(p); await step(p, .7); await pause(60); return { landing, after: await look(p), need: await need(), over: await p.eval(() => window.__filmByHand.step === undefined) }; };
+  await watch('replaySkip', async () => {
+    await home(p); await p.click({ css: '.duo .round[aria-label^="Brains"]' }); await p.screen('brains'); await p.click({ name: '^This iPhone' }); await p.screen('phone');
+    await p.eval(() => { window.__door.sounds = 'held'; [...document.querySelectorAll('button')].find(e => e.textContent.includes('Replay First Light')).click(); }); await plays(p);
+    const waiting = await step(p, .2); await tapped(p, '.fl-skip'); await step(p, 1.2); await pause(60);   // a skip is .95 s, well inside the 2.5 s it would wait
+    return { waiting, over: await p.eval(() => window.__filmByHand.step === undefined), after: await look(p) };
+  });
+  await watch('asksMid', async () => { await again(p); await plays(p); await line(); const before = await step(p, 2.4); rig.card('yes-mid'); return { before, ...(await toNow()) }; });
+  await watch('asksThere', async () => { await again(p); await plays(p); return toNow(); });
+}
 /** iOS asks for less motion; and a phone with no WebGL2. */
 async function still(b, rig) {
   await watch('reduced', async () => { const p = await phone(b, rig, { reduced: true }); await again(p); await home(p); return { ...(await look(p)), day: await p.eval(k => localStorage.getItem(k), DAY) }; });
@@ -109,7 +124,7 @@ try {
   const selfRoot = fileURLToPath(new URL('../../../', import.meta.url));
   const pocket = createPocket({ selfRoot, bundle: async () => { const made = await bundlePocket({ selfRoot }); out.sources = made.inputs.filter(f => f.startsWith('src/pocket/')).sort(); return made; } }); await pocket.ready();
   b = await browser(dir);
-  await Promise.all([whole, apart, still, flat, clips].map(async pass => { const rig = await startRig({ pocket }); rigs.push(rig); try { await pass(b, rig); } catch (e) { out[`${pass.name}Pass`] = { error: String(e?.message ?? e).split('\n')[0] }; } }));
+  await Promise.all([whole, apart, asks, still, flat, clips].map(async pass => { const rig = await startRig({ pocket }); rigs.push(rig); try { await pass(b, rig); } catch (e) { out[`${pass.name}Pass`] = { error: String(e?.message ?? e).split('\n')[0] }; } }));
   say({ ...out, errors });
 } catch (e) { say({ failed: String(e?.stack ?? e).split('\n').slice(0, 3).join(' · ') }); } finally {
   clearTimeout(deadline); await b?.close().catch(() => {}); await Promise.all(rigs.map(r => r.close().catch(() => {})));

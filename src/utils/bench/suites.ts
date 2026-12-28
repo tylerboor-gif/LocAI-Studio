@@ -1157,6 +1157,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v69-s3-ci-benchmarks.ts',
   // v6.9 s4: a phone never turns Apple Cloud on again after his switch turned it off
   'tests/live-session/v69-s4-apple-cloud-lock.ts',
+  'tests/mounted-ui/v69-s4-desktop-first-light-and-front-door.tsx',
+  'tests/mounted-ui/v69-s4-pocket-first-light.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

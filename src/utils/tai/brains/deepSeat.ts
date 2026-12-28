@@ -151,21 +151,21 @@ export function loadDeepBrainChoice(): DeepBrainChoice {
  *  saved before the switch was recorded: a cloud brain chosen with the lane off can only have come from the switch. */
 export function appleCloudOffAtMac(): boolean {
   const p = loadCloudPrefs();
-  if (p.unreadable) return true;
+  if (p.unreadable || p.appleCloudOffBySwitch) return true;
   if (p.appleCloud) return false;
-  if (p.appleCloudOffBySwitch) return true;
   try { const v = taiPrefGet(DEEP_BRAIN_KEY); return v == null || v === 'pcc' || v === 'cloud-pro'; } catch { return true; }
 }
 /** `remote`: a paired phone picked it. A phone never undoes the switch: a cloud brain is refused before it comes here
- *  (link/mindSide.ts pickBrain), and here it changes nothing. */
-export function saveDeepBrain(v: DeepBrainChoice, o: { remote?: boolean } = {}): void {
+ *  (link/mindSide.ts pickBrain), and here it changes nothing. `lent`: seated for one replay (insights/runSeat.ts), which is no
+ *  choice of his, so the switch's off stays on the record. */
+export function saveDeepBrain(v: DeepBrainChoice, o: { remote?: boolean; lent?: boolean } = {}): void {
   // G2: `qwen` (a caller that means "the model on this Mac") stores the local model he chose last; a profile's key is stored as it is.
   const local = v === 'qwen' ? localModelKeyNow() : localKeyOfStored(v), stored = local ?? v;
   const offAtMac = appleCloudOffAtMac();   // read before the choice below is stored: the stored brain is part of the answer
   if (o.remote && !local && offAtMac) return;
   if (local) rememberLocalModel(local);
   try { taiPrefSet(DEEP_BRAIN_KEY, stored); } catch { /* the earlier choice stands */ }
-  saveCloudPrefs({ appleCloud: !local, appleCloudOffBySwitch: !!local && offAtMac });   // Cloud Pro is Apple's cloud too; a cloud brain picked at the Mac ends the switch's off, a local one keeps it
+  saveCloudPrefs({ appleCloud: !local, appleCloudOffBySwitch: offAtMac && (!!local || o.lent === true) });   // Cloud Pro is Apple's cloud too; a cloud brain picked at the Mac ends the switch's off, a local one keeps it
   noteDeepChange();   // v6.8.8.9 s6 (0b.5): an error line from before this choice is not his now (deepChange.ts)
   deepRevision++; for (const f of [...deepListeners]) f();
 }

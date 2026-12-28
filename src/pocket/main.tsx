@@ -97,6 +97,8 @@ function Home({ device, body, prefs, day, opens, setPrefs, onGone }: { device: P
   useEffect(() => { const w = navigator.serviceWorker; if (!w) return; const on = (e: MessageEvent) => { const m = e.data as { tia?: string; id?: string } | null; if (m?.tia === 'open' && m.id) { asked.current = m.id; settleAsked(false); if (link.view().line.state === 'ready') void prove(); } }; w.addEventListener('message', on); return () => w.removeEventListener('message', on); }, [settleAsked, prove, link]);
   /* v6.8.8.14 s3 (Gate B): the Mac is told whether TIA is in front of him here, so a notice comes only when she is not; and a notice about something that no longer waits goes away. */
   useEffect(() => { const tell = () => { link.tell('here', { visible: document.visibilityState !== 'hidden' }); }; if (ready) tell(); document.addEventListener('visibilitychange', tell); return () => document.removeEventListener('visibilitychange', tell); }, [link, ready]);
+  /* She needs a yes from him: that comes first, so the film goes straight to Now, where it is shown. */
+  const asksYes = view.approvals.length > 0; useEffect(() => { if (playing && asksYes) film.current?.skip(); }, [playing, asksYes]);
   // First Light's sounds are kept here for a day the Mac cannot be reached, once there is nothing better to do with the line.
   useEffect(() => { if (!current) return; const t = setTimeout(() => tellWorker({ tia: 'sounds' }), 5000); return () => clearTimeout(t); }, [current]);
   const standing = [...view.approvals.map(a => a.requestId), ...view.needs.map(n => n.id)].join('\n');

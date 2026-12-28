@@ -143,6 +143,7 @@ import { HANDS_LIVE } from './tai/TaiCompanion';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { sayAloud, sayingNow, stopSaying, lastSayStopAt } from '../utils/tai/triggers/sayAloud';
+import { FirstLightSettings } from './FirstLightSettings';
 import { onFirstLightEntered, setFirstLightVoice, FIRST_LIGHT_SAY, type FirstLightVoice } from '../utils/firstLight';   // v6.9 s4
 import { TaiSayingNow } from './TaiSayingNow';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
@@ -772,7 +773,8 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
       seatedModel: () => { if (loadDeepBrain() !== 'qwen') return null; const p = seatedLocalModel(); return { key: p.key, label: p.label }; },
       model: (signal) => controller.warmLocalSeat(signal),
     }, ac.signal).finally(() => keepReadyRef.current?.kick('start')); };
-    const t = setTimeout(begin, KEEP_READY_START_DELAY_MS); let offEnter: () => void = () => {}; offEnter = onFirstLightEntered(begin);
+    // one turn later, never inside this effect: StrictMode's first mount (npm run dev) is taken down at once, and would stop the only walk there is
+    let t = setTimeout(begin, KEEP_READY_START_DELAY_MS); let offEnter: () => void = () => {}; offEnter = onFirstLightEntered(() => { if (begun) return; clearTimeout(t); t = setTimeout(begin, 0); });
     return () => { clearTimeout(t); offEnter(); ac.abort(); };
   }, [controller]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { setFirstLightVoice(welcomeVoice(() => hostVoiceRef.current?.() ?? null, () => keepReadyState.current.live)); return () => setFirstLightVoice(null); }, []);
@@ -925,7 +927,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         <BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
-      <TaiCompanion
+      <TaiCompanion openingFilm={<FirstLightSettings />}
         micStartError={error || undefined}
         nativeBuilding={nativeBuilding}
         working={work}

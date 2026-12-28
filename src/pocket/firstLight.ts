@@ -204,7 +204,7 @@ export function playFirstLight(o: PlayOptions): Film {
     K += dt; const shut = o.home() !== 'ready' && o.home() !== 'waiting'; paint(take.skipping(K, from), '', dt); show(K < .3 ? 'film' : 'landing', shut && K >= .3 ? typed(NO_SIGNAL, K - SKIP) : null);
     if (K >= SKIP + (shut ? 3.2 : 0)) finish();
   }
-  const step = (dt: number) => { if (over) return; if (waits > 0) { waits -= dt; body.film(take.at(0).frame, .001); return; } listen(); if (mode === 'run') run(dt); else if (mode === 'alone') alone(dt); else skipping(dt); };
+  const step = (dt: number) => { if (over) return; if (waits > 0 && mode === 'run') { waits -= dt; body.film(take.at(0).frame, .001); return; } listen(); if (mode === 'run') run(dt); else if (mode === 'alone') alone(dt); else skipping(dt); };
   function stop(now = false) {
     if (over) return; over = true; cancelAnimationFrame(raf); document.removeEventListener('visibilitychange', hidden); for (const t of TAPS) o.stage.removeEventListener(t, tap); for (const e of [word, svg, skipIt, tapIt]) e.remove(); o.stage.classList.remove('over');
     body.film(null); S.close(now); if (hand) delete hand.step; o.onEnd();
