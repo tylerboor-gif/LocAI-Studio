@@ -2,8 +2,9 @@
 // motion on; Flutter is the default and Organ is kept; the film's clock uncovers her stage, lands, lets the picture go and ends; her
 // welcome is said live only in her own voice, else the recording of it plays with its own words; nothing else of hers speaks over it.
 // LocAI opens on TIA's stage with the side list and the rail put away and the bar quiet; any other place has its whole chrome; Cmd+K
-// goes anywhere. Real: utils/firstLight*, frontDoor, firstLight/player, CommandPalette, and (in headless Chromium, with the real
-// stylesheet) the whole App. Stand-ins: the film's picture and Web Audio for the player; no launcher. $0, no network.
+// goes anywhere. Real: utils/firstLight*, frontDoor, firstLight/player, CommandPalette, and (in an installed headless Chrome, Chromium or
+// Edge, over its DevTools socket, told it is a Mac) the whole App with the real stylesheet. Stand-ins: the film's picture and Web Audio for
+// the player; no launcher. $0, no network.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
@@ -19,6 +20,7 @@ import { createFirstLightPlayer, DISSOLVE_S, type FirstLightPlayer } from '../..
 import { filterPalette, isPaletteKey, PALETTE_ITEMS } from '../../src/components/CommandPalette';
 import { FirstLightSettings } from '../../src/components/FirstLightSettings';
 import { proves, provesAsync, provesStatic, notRun, finishEvidenceSuite } from '../support/evidence';
+import { chrome, exe } from '../support/front-door/page.mjs';
 
 const src = (p: string) => readFileSync(p, 'utf8');
 const P = (id: string, sourceRef: string, evidence: 'production-behavior' | 'production-mount' = 'production-behavior') => ({ claim: undefined as never, evidence, id: `v69.s4.desktop.${id}`, sourceRef });
@@ -249,7 +251,7 @@ provesStatic({ claim: undefined as never, id: 'v69.s4.desktop.its_piano_voice_an
   for (const f of code) assert.doesNotMatch(src(f), /data:audio|[A-Za-z0-9+/]{2000,}/, f);
 });
 
-/* ── the whole App in headless Chromium, with the real stylesheet ── */
+/* ── the whole App in a headless browser, with the real stylesheet ── */
 const req = createRequire(join(process.cwd(), 'package.json'));
 type Page = any;   // eslint-disable-line @typescript-eslint/no-explicit-any
 const results = new Map<string, unknown>();
@@ -258,16 +260,14 @@ const errors: string[] = [];
 const step = async (name: string, run: () => Promise<void>) => { try { await run(); results.set(name, null); } catch (e) { results.set(name, e); } };
 
 async function inChromium() {
-  let chromium: any, build: any;   // eslint-disable-line @typescript-eslint/no-explicit-any
-  try { ({ chromium } = req('playwright')); ({ build } = req('esbuild')); } catch { skipped = 'Playwright or esbuild is not installed here'; return; }
+  let build: any;   // eslint-disable-line @typescript-eslint/no-explicit-any
+  if (!exe) { skipped = 'no Chrome, Chromium or Edge found here (set CHROME_PATH to one)'; return; }
+  try { ({ build } = req('esbuild')); } catch { skipped = 'esbuild is not installed here'; return; }
   const dir = mkdtempSync(join(tmpdir(), 'locai-front-door-'));
-  let browser: any = null, server: ReturnType<typeof createServer> | null = null;   // eslint-disable-line @typescript-eslint/no-explicit-any
+  const profile = mkdtempSync(join(tmpdir(), 'locai-front-door-profile-'));
+  let browser: Awaited<ReturnType<typeof chrome>> | null = null, server: ReturnType<typeof createServer> | null = null;
   try {
-    const args = ['--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'];
-    try { browser = await chromium.launch({ args }); } catch {
-      const exe = [process.env.CHROME_PATH, '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', '/Applications/Chromium.app/Contents/MacOS/Chromium', '/usr/bin/google-chrome', '/usr/bin/chromium', '/opt/pw-browsers/chromium'].find(p => p && existsSync(p));
-      try { browser = await chromium.launch({ args, executablePath: exe }); } catch { skipped = 'no Chromium starts here'; return; }
-    }
+    browser = await chrome(profile, errors);
     await build({ stdin: { contents: "import './src/index.css';\nimport { StrictMode } from 'react';\nimport { createRoot } from 'react-dom/client';\nimport App from './src/App';\ncreateRoot(document.getElementById('root')).render(<StrictMode><App /></StrictMode>);", resolveDir: process.cwd(), loader: 'tsx' },
       outdir: dir, bundle: true, splitting: true, platform: 'browser', format: 'esm', jsx: 'automatic', logLevel: 'silent', define: { 'import.meta.env': '{}', 'process.env.NODE_ENV': '"production"' },
       loader: { '.woff': 'dataurl', '.woff2': 'dataurl', '.ttf': 'dataurl', '.svg': 'dataurl', '.png': 'dataurl', '.jpg': 'dataurl', '.wasm': 'empty' }, external: ['@huggingface/transformers', 'onnxruntime-node'],
@@ -285,21 +285,16 @@ async function inChromium() {
     });
     await new Promise<void>(r => server!.listen(0, '127.0.0.1', () => r()));
     const url = `http://127.0.0.1:${(server.address() as { port: number }).port}/`;
-    const context = async (o: object = {}, init = '') => {
-      const c = await browser.newContext({ viewport: { width: 1440, height: 900 }, ...o });
-      c.setDefaultTimeout(8000);
-      // no sound and no drawn pixels here: the piece is not rendered, and software WebGL would hold every page for seconds
-      await c.addInitScript(`window.OfflineAudioContext = undefined; window.AudioContext = undefined; for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear']) for (const G of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (G && G.prototype[n]) G.prototype[n] = () => {}; if (!localStorage.getItem('locai-rail-pinned')) localStorage.setItem('locai-rail-pinned', '1'); ${init}`);
-      return c;
-    };
-    const open = async (c: any, at = url) => { const p = await c.newPage(); p.on('pageerror', (e: Error) => errors.push(e.message.slice(0, 200))); await p.goto(at); await p.waitForSelector('.app-shell .studio-mark'); return p; };   // eslint-disable-line @typescript-eslint/no-explicit-any
+    // LocAI is a Mac app, so every page says it is on one. No sound and no drawn pixels here: the piece is not rendered, and software WebGL would hold every page for seconds
+    const context = (o: { reducedMotion?: string } = {}, init = '') => browser!.context(o, `Object.defineProperty(Navigator.prototype, 'platform', { configurable: true, get: () => 'MacIntel' }); window.OfflineAudioContext = undefined; window.AudioContext = undefined; for (const n of ['drawArrays', 'drawElements', 'drawArraysInstanced', 'drawElementsInstanced', 'clear']) for (const G of [window.WebGLRenderingContext, window.WebGL2RenderingContext]) if (G && G.prototype[n]) G.prototype[n] = () => {}; if (!localStorage.getItem('locai-rail-pinned')) localStorage.setItem('locai-rail-pinned', '1'); ${init}`);
+    const open = async (c: any, at = url) => { const p = await c.newPage(); await p.goto(at); await p.waitForSelector('.app-shell .studio-mark'); return p; };   // eslint-disable-line @typescript-eslint/no-explicit-any
     const shell = (p: Page) => p.evaluate(() => { const s = document.querySelector('.app-shell') as HTMLElement; const box = (q: string) => { const e = s.querySelector(q) as HTMLElement | null; return e ? { w: Math.round(e.getBoundingClientRect().width), v: getComputedStyle(e).visibility } : null; };
       const zone = s.querySelector(':scope > .srail-zone'), railSeen = zone ? [zone, ...zone.querySelectorAll('*')].filter(e => getComputedStyle(e).visibility !== 'hidden' && e.getBoundingClientRect().width > 0).length : 0;
       return { page: s.dataset.page, door: s.dataset.frontDoor ?? null, side: box(':scope > .sidebar'), railSeen, mainWidth: Math.round(s.querySelector('main').getBoundingClientRect().width), bar: Number(getComputedStyle(s.querySelector(':scope > .topbar')!).opacity), nav: sessionStorage.getItem('locai-navigation-v1'), gate: document.querySelector('[data-first-light]')?.getAttribute('data-first-light') ?? null }; });
     const until = (p: Page, js: string) => p.waitForFunction(js);
     const atPage = (p: Page, page: string) => until(p, `document.querySelector('.app-shell').dataset.page === ${JSON.stringify(page)}`);
     const noFilm = (p: Page) => until(p, `!document.querySelector('.first-light')`);
-    const palette = async (p: Page, label: string) => { await p.keyboard.press('Control+k'); await p.waitForSelector('[data-palette] input'); await p.keyboard.type(label); await p.keyboard.press('Enter'); await until(p, `!document.querySelector('[data-palette]')`); };
+    const palette = async (p: Page, label: string) => { await p.keyboard.press('Meta+k'); await p.waitForSelector('[data-palette] input'); await p.keyboard.type(label); await p.keyboard.press('Enter'); await until(p, `!document.querySelector('[data-palette]')`); };
     // the glide is over when the shell's own transitions are, however slowly this machine draws them
     const settle = async (p: Page) => { await p.evaluate(() => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)))); await until(p, `[document.querySelector('.app-shell'), ...document.querySelectorAll('.app-shell > *')].every(e => e.getAnimations().every(a => !(a instanceof CSSTransition) || a.playState === 'finished'))`); };
 
@@ -316,7 +311,7 @@ async function inChromium() {
       await page.click('[data-first-light-score="organ"]');
       assert.equal(await page.getAttribute('[data-first-light-score="organ"]', 'aria-checked'), 'true');
       assert.equal(await page.evaluate(() => localStorage.getItem('locai:first-light:score:v1')), 'organ');
-      await page.keyboard.press('Control+k'); assert.equal(await page.locator('[data-palette]').count(), 0, 'Cmd+K does nothing under the black page');
+      await page.keyboard.press('Meta+k'); assert.equal(await page.locator('[data-palette]').count(), 0, 'Cmd+K does nothing under the black page');
       await page.keyboard.press('Escape'); await noFilm(page);
       assert.equal((await shell(page)).page, 'tia-companion');
       assert.equal(await page.evaluate(() => { const d = new Date(), two = (n: number) => String(n).padStart(2, '0'); return (localStorage.getItem('locai:first-light:day:v1') ?? '').replace(/\D/g, '') === `${d.getFullYear()}${two(d.getMonth() + 1)}${two(d.getDate())}`; }), true, 'counted as today’s');
@@ -357,9 +352,9 @@ async function inChromium() {
       await page.hover('.topbar .studio-mark'); await settle(page); assert.equal((await shell(page)).bar, 1, 'brightens under the pointer');
       await page.mouse.move(700, 850); await page.focus('.topbar .studio-mark'); await settle(page); assert.equal((await shell(page)).bar, 1, 'and with the keyboard in it');
       assert.ok((await page.locator('.studio-dests button').allInnerTexts()).some((t: string) => /gallery/i.test(t)), 'Gallery is in the top bar');
-      await page.click('.focus-stage-pill:has-text("Show sidebars")'); await settle(page); await page.mouse.move(700, 850);
+      await page.locator('.focus-stage-pill', { hasText: 'Show sidebars' }).first().click(); await settle(page); await page.mouse.move(700, 850);
       s = await shell(page); assert.equal(s.door, null); assert.equal(s.side?.v, 'visible'); assert.ok(s.side!.w > 150, `side ${s.side!.w}`); assert.ok(s.railSeen > 0, 'the rail is back'); assert.ok(s.mainWidth <= 1440 - 224 - 250, `both take their columns: ${s.mainWidth}`);
-      await page.click('.focus-stage-pill:has-text("Focus stage")'); await settle(page);
+      await page.locator('.focus-stage-pill', { hasText: 'Focus stage' }).first().click(); await settle(page);
       s = await shell(page); assert.equal(s.door, 'on'); assert.equal(s.side!.w, 0); assert.equal(s.railSeen, 0); assert.equal(s.mainWidth, 1440);
     });
     await step('elsewhere', async () => {
@@ -374,7 +369,7 @@ async function inChromium() {
       await home();
     });
     await step('kept', async () => {
-      await page.click('.focus-stage-pill:has-text("Show sidebars")'); await page.reload(); await page.waitForSelector('.focus-stage-pill');
+      await page.locator('.focus-stage-pill', { hasText: 'Show sidebars' }).first().click(); await page.reload(); await page.waitForSelector('.focus-stage-pill');
       assert.equal((await shell(page)).door, null, 'his choice is kept over a reload');
       await page.click('.topbar [aria-label="About LocAI"]'); await atPage(page, 'about-locai');
       assert.match(await page.locator('[data-first-light-settings]').innerText(), /Salamander Grand Piano V3/);
@@ -383,16 +378,18 @@ async function inChromium() {
       assert.equal((await shell(page)).door, 'on', 'put away again after First Light');
     });
     await step('palette', async () => {
-      await page.focus('.topbar .studio-mark'); await page.keyboard.press('Control+k'); await page.waitForSelector('[data-palette] input:focus');
+      await page.focus('.topbar .studio-mark'); await page.keyboard.press('Control+k');
+      assert.equal(await page.locator('[data-palette]').count(), 0, 'on a Mac Ctrl+K is the text box’s own cut, not the palette');
+      await page.keyboard.press('Meta+k'); await page.waitForSelector('[data-palette] input:focus');
       const ids = await page.$$eval('[data-palette-item]', (n: Element[]) => n.map(e => e.getAttribute('data-palette-item')));
       assert.deepEqual(ids, PALETTE_ITEMS.map(i => i.id));
       const chosen = () => page.getAttribute('[data-palette-item][aria-selected="true"]', 'data-palette-item');
       assert.equal(await chosen(), ids[0]); await page.keyboard.press('ArrowUp'); assert.equal(await chosen(), ids.at(-1), 'wraps up'); await page.keyboard.press('ArrowDown'); assert.equal(await chosen(), ids[0], 'wraps down');
       await page.keyboard.type('hub'); assert.equal(await page.locator('[data-palette-item]').count(), 6);
       await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await atPage(page, 'hub-queue');
-      await page.focus('.topbar .studio-mark'); await page.keyboard.press('Control+k'); await page.keyboard.press('Escape'); await until(page, `!document.querySelector('[data-palette]')`);
+      await page.focus('.topbar .studio-mark'); await page.keyboard.press('Meta+k'); await page.keyboard.press('Escape'); await until(page, `!document.querySelector('[data-palette]')`);
       assert.equal(await page.evaluate(() => document.activeElement?.className), 'studio-mark', 'focus goes back');
-      await page.keyboard.press('Control+k'); await page.waitForSelector('[data-palette]'); await page.mouse.click(30, 870); await until(page, `!document.querySelector('[data-palette]')`);
+      await page.keyboard.press('Meta+k'); await page.waitForSelector('[data-palette]'); await page.mouse.click(30, 870); await until(page, `!document.querySelector('[data-palette]')`);
       assert.equal(await page.evaluate(() => document.activeElement?.className), 'studio-mark', 'focus goes back from a click outside');
       await palette(page, 'Toggle Focus'); await atPage(page, 'tia-companion'); await settle(page); assert.equal((await shell(page)).door, 'on');
       await palette(page, 'Toggle Focus'); await settle(page); assert.equal((await shell(page)).door, null);
@@ -401,7 +398,7 @@ async function inChromium() {
     await step('replay_from_palette', async () => {
       await page.focus('.topbar .studio-mark'); await palette(page, 'Replay First');
       await page.waitForSelector('[data-first-light="film"] [data-first-light-action="skip"]');
-      await page.keyboard.press('Control+k'); assert.equal(await page.locator('[data-palette]').count(), 0, 'Cmd+K does nothing while the film covers LocAI');
+      await page.keyboard.press('Meta+k'); assert.equal(await page.locator('[data-palette]').count(), 0, 'Cmd+K does nothing while the film covers LocAI');
       const focusInFilm = await page.evaluate(() => !!document.activeElement?.closest('.first-light'));
       await page.keyboard.press('Escape'); await noFilm(page);
       assert.equal(focusInFilm, true, 'the keyboard is in First Light, not on a control behind it');
@@ -411,7 +408,7 @@ async function inChromium() {
   } finally {
     await browser?.close().catch(() => {});
     server?.closeAllConnections(); server?.close();
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the temp folder is the system's to clear */ }
+    for (const d of [dir, profile]) try { rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the temp folder is the system's to clear */ }
   }
 }
 await inChromium();
@@ -427,8 +424,8 @@ for (const [name, id, ref] of [
   ['replay_from_palette', 'replay_from_cmd_k_takes_the_keyboard_into_the_film', 'CommandPalette → App replayFirstLight → FirstLightOverlay'],
 ] as const) {
   const claim = P(id, ref, 'production-mount');
-  if (skipped) notRun(claim, `headless Chromium not available: ${skipped}`);
+  if (skipped) notRun(claim, `headless browser not available: ${skipped}`);
   else proves(claim, () => { const e = results.has('setup') ? results.get('setup') : results.has(name) ? results.get(name) : new Error('the drive did not reach it'); if (e) throw e; });
 }
-if (!skipped) proves(P('the_app_threw_nothing_in_the_drive', 'src/App.tsx in headless Chromium', 'production-mount'), () => assert.deepEqual(errors, []));
+if (!skipped) proves(P('the_app_threw_nothing_in_the_drive', 'src/App.tsx in a headless browser', 'production-mount'), () => assert.deepEqual(errors, []));
 finishEvidenceSuite('v6.9 s4 · Desktop First Light, the front door and Cmd+K · $0');
