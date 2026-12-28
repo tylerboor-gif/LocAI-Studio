@@ -165,3 +165,14 @@ p,h1,h2,dl,dd,ol{margin:0}ol{padding:0;list-style:none}
 .fullpage{padding-left:0;padding-right:0;padding-bottom:0;max-width:none;background:#05070f;z-index:6}:root[data-sky=day] .fullpage{background:#f8f9fb}.fullpage .bar{padding:0 max(.8rem,env(safe-area-inset-right)) .5rem max(.8rem,env(safe-area-inset-left))}.fullpage .mid{flex:1;font-weight:400}.fullpage .mid b,.fullpage .mid span{max-width:100%;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.fullpage iframe{flex:1;width:100%;border:0;background:#fff}.fullpage .body{padding:1.5rem var(--pad)}
 .verdicts{display:grid;grid-auto-flow:column;grid-auto-columns:1fr;gap:.6rem;margin:1.2rem 0 .8rem}.review .scroll{margin-bottom:var(--kb)}.revise{display:grid;gap:.7rem;margin:1.2rem 0 .8rem}.field textarea{border:0;border-radius:1rem;padding:.8rem 1rem;background:var(--fill);color:var(--ink);font-size:1.06rem;line-height:1.4;resize:none;-webkit-user-select:text;user-select:text}.review .banner{margin-bottom:.6rem}.review .banner .undo{margin-top:.6rem}.review .onmac{margin:1rem 0}.review .scroll>.act{margin:.8rem 0}
 .switch+.act{margin:.8rem 0 .5rem}.names{padding:0;margin:.2rem 0 .8rem;list-style:none;font:.82rem/1.7 ui-monospace,Menlo,monospace;color:var(--soft);overflow-wrap:anywhere}.plus{color:var(--good)}.minus{color:var(--bad)}
+
+/* ── v6.9 s4 (Gate B): First Light. It is drawn on her own canvas; here are its words, its bars and its two buttons, and Now, which stands aside until she is in her place ── */
+.sky.dark{opacity:0}
+.fl{position:absolute;inset:0;z-index:6;overflow:hidden;touch-action:manipulation}.fl.over{pointer-events:none}
+.fl-word{position:absolute;left:0;right:0;text-align:center;font:500 1.47rem/1.2 var(--her);color:#fff;text-shadow:0 0 1rem #000;opacity:0;transition:opacity .18s}.fl-word.on{opacity:1}
+.fl-bars{position:absolute;opacity:0;overflow:visible;fill:#6b9eff;filter:drop-shadow(0 0 6px rgb(107 158 255))}
+.fl .pill{position:absolute;background:rgba(98,120,190,.34);border-color:rgba(210,224,255,.24);color:#fff;transition:opacity .3s;animation:in .5s both}.fl-skip{top:var(--top-offset);right:max(var(--pad),env(safe-area-inset-right))}.fl-tap{left:50%;transform:translateX(-50%);bottom:calc(var(--bot) + 1rem)}.fl .pill[hidden]{display:none}.fl.over .pill{opacity:0;visibility:hidden}
+[data-film] .now>*{transition:opacity .7s}[data-film=film] .now>*{opacity:0;visibility:hidden;transition:none}
+.hello span{opacity:0;transition:opacity .22s}.hello span.in{opacity:1}
+.clips+.sr+.act,.clips~.sure{margin-top:.8rem}.clips~.act+.fine,.clips~.sure+.fine,.clips~.error+.fine{margin-top:.7rem}.clips .undo{display:grid;place-items:center;width:2.6rem;padding:0}
+.command{display:block;margin:.6rem 0;padding:.8rem 1rem;border-radius:1rem;background:var(--fill);font:.82rem/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;overflow-wrap:anywhere;-webkit-user-select:all;user-select:all}.command+.act{margin-bottom:.9rem}

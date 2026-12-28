@@ -75,6 +75,7 @@ export const SERIAL_TESTS = Object.freeze({
   'tests/mounted-ui/v68814-s2-pocket-composer.tsx': 'drives four Chromium pages at once for about a minute, which starves the timed tests in the other lane processes',
   'tests/mounted-ui/v68814-s3-pocket-files-review.tsx': 'drives several Chromium pages at once, as the phone\'s other browser tests do',
   'tests/mounted-ui/v69-s2-pocket-and-distill-ui.tsx': 'drives several Chromium pages at once, as the phone\'s other browser tests do',
+  'tests/mounted-ui/v69-s4-pocket-first-light.tsx': 'drives several Chromium pages at once, as the phone\'s other browser tests do',
 });
 /** Why a file must run alone, or null. Swift tests compile a Swift program (swiftc uses every core). */
 export const serialReason = (file, requiresSwift = () => false) => SERIAL_TESTS[file] ?? (requiresSwift(file) ? 'builds Swift (swiftc uses every core)' : null);

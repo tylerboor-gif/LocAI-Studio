@@ -2,10 +2,10 @@
 //
 // A page the Mac serves over his own tailnet (scripts/remote/pocket-assets.mjs), opened from the Home Screen. Three things it can be: a guide to get it
 // there, a pairing, or her. She is always drawn, behind all of it.
-import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { createRoot } from 'react-dom/client';
 import './pocket.css';
-import { BACK, FROM, PocketContext, SITS, type Pocket, type Screen } from './app';
+import { BACK, FROM, homeLine, PocketContext, SITS, type Pocket, type Screen } from './app';
 import { loadDevice, wipeDevice, type PocketDevice } from './deviceKey';
 import { createPocketLink, type PocketLink } from './link';
 import { createTalk, type Talk } from './talk';
@@ -26,6 +26,9 @@ import { resetComposers } from './composer';
 import { forgetWall } from './gallery';
 import { bloops } from './goo';
 import { lookOf } from './state';
+import { notePlayed, playedToday, playFirstLight, SCORES, type Film, type FilmView } from './firstLight';
+import { createFilmSound, type FilmSound } from './firstLightSound';
+import { chooseWelcome, wipeClips, type Welcome } from './welcomeClips';
 
 const VERSION = 'pocket-3';
 const SCREENS: Record<Screen, () => React.JSX.Element> = { now: Now, talk: TalkScreen, thread: Thread, today: Today, brains: Brains, abilities: Abilities, phone: ThisPhone, checks: Checks, yes: Yes, generate: Generate, interact: Interact, gallery: Gallery, show: Show, files: Files, reviews: Reviews, review: Review };
@@ -53,8 +56,12 @@ function createSession(device: PocketDevice, onChange: () => void) {
   const talk = createTalk({ link: link as never, sound: createSound, onChange });
   return { link, talk, lend: (f: Talk['voice'] | null) => { borrowed = f; } };
 }
-/** A paired phone, on the line. */
-function Home({ device, body, prefs, day, setPrefs, onGone }: { device: PocketDevice; body: TiaBody | null; prefs: PocketPrefs; day: boolean; setPrefs: Pocket['setPrefs']; onGone: (note: string) => void }) {
+/* v6.9 s4 (Gate B2): First Light. By itself once a day, when the app is opened and she is all there is to see: not when a notice brought him to something, and not when he asked for less motion. */
+interface Showing { asked: boolean; sound: FilmSound; welcome: Promise<Welcome> }
+const newShowing = (asked: boolean): Showing => { const welcome = chooseWelcome(); return { asked, welcome, sound: createFilmSound({ scores: SCORES, welcome }) }; };
+const isDue = (standalone: boolean, calm: boolean): boolean => standalone && !calm && !location.hash && document.visibilityState !== 'hidden' && !playedToday() && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
+/** A paired phone, on the line. `opens`: First Light is due. */
+function Home({ device, body, prefs, day, opens, setPrefs, onGone }: { device: PocketDevice; body: TiaBody | null; prefs: PocketPrefs; day: boolean; opens: boolean; setPrefs: Pocket['setPrefs']; onGone: (note: string) => void }) {
   const [screen, setScreen] = useState<Screen>('now'), [about, setAbout] = useState<string | null>(null), [toast, setToast] = useState<string | null>(null), [dictate, setDictate] = useState<string | null>(null), [, again] = useState(0);
   const [{ link, talk, lend }] = useState(() => createSession(device, () => again(n => n + 1)));
   const view = useSyncExternalStore(link.subscribe, link.view), talking = talk.state(), ready = view.line.state === 'ready';
@@ -64,7 +71,17 @@ function Home({ device, body, prefs, day, setPrefs, onGone }: { device: PocketDe
   const say = useCallback((line: string) => setToast(line), []);
   useEffect(() => { if (!toast) return; const t = setTimeout(() => setToast(null), 5200); return () => clearTimeout(t); }, [toast]);
   const came = useRef<Partial<Record<Screen, Screen>>>({}), here = useRef(screen); here.current = screen;
-  const go = useCallback((s: Screen, what?: string) => { if (FROM[s]?.[here.current]) came.current[s] = here.current; if (s !== 'talk' && talk.state().phase !== 'off') void talk.end(); /* the microphone never outlives the screen that shows it */ if (s === 'yes' || s === 'review') setAbout(what ?? null); if (s !== 'thread') setDictate(null); setScreen(s); }, [talk]);
+  const film = useRef<Film | null>(null), heard = useRef<FilmSound | null>(null), stage = useRef<HTMLDivElement>(null), [playing, setPlaying] = useState<Showing | null>(() => (opens ? newShowing(false) : null)), [film1, setFilmView] = useState<FilmView | null>(() => (opens ? { stage: 'film', line: null } : null));
+  /** The film is over at once, and not a note of it goes on: her own voice may be next. */
+  const quiet = useCallback(() => { film.current?.stop(true); heard.current?.close(true); heard.current = null; }, []);
+  const go = useCallback((s: Screen, what?: string) => { quiet(); if (FROM[s]?.[here.current]) came.current[s] = here.current; if (s !== 'talk' && talk.state().phase !== 'off') void talk.end(); /* the microphone never outlives the screen that shows it */ if (s === 'yes' || s === 'review') setAbout(what ?? null); if (s !== 'thread') setDictate(null); setScreen(s); }, [talk, quiet]);
+  const replay = useCallback(() => { quiet(); const s = newShowing(true); s.sound.unlock(); go('now'); setFilmView({ stage: 'film', line: null }); setPlaying(s); }, [go, quiet]);
+  useLayoutEffect(() => { const d = document.documentElement.dataset; if (film1) d.film = film1.stage; else delete d.film; }, [film1]); useLayoutEffect(() => () => { delete document.documentElement.dataset.film; }, []);
+  useEffect(() => {
+    if (!playing || !body || !stage.current) return; notePlayed(); heard.current = playing.sound;
+    film.current = playFirstLight({ body, stage: stage.current, home: () => homeLine(link.view()), sound: playing.sound, welcome: playing.welcome, asked: playing.asked, onView: setFilmView, onEnd: () => { film.current = null; setFilmView(null); setPlaying(null); } });
+    return () => film.current?.stop(true);
+  }, [playing, body, link]);
   /** Never put down again as where he came from: back is back. */
   const from = came.current[screen], [backScreen, backTo] = from && FROM[screen]?.[from] ? [from, FROM[screen]![from]!] : BACK[screen], back = useCallback(() => { const was = { ...came.current }; go(backScreen); came.current = was; }, [go, backScreen]);
   /* Is this the picture as it stands now? The line says it is there before the picture, or what he missed, has come over it; and a phone that was put away can hold a line that is dead. So
@@ -80,11 +97,13 @@ function Home({ device, body, prefs, day, setPrefs, onGone }: { device: PocketDe
   useEffect(() => { const w = navigator.serviceWorker; if (!w) return; const on = (e: MessageEvent) => { const m = e.data as { tia?: string; id?: string } | null; if (m?.tia === 'open' && m.id) { asked.current = m.id; settleAsked(false); if (link.view().line.state === 'ready') void prove(); } }; w.addEventListener('message', on); return () => w.removeEventListener('message', on); }, [settleAsked, prove, link]);
   /* v6.8.8.14 s3 (Gate B): the Mac is told whether TIA is in front of him here, so a notice comes only when she is not; and a notice about something that no longer waits goes away. */
   useEffect(() => { const tell = () => { link.tell('here', { visible: document.visibilityState !== 'hidden' }); }; if (ready) tell(); document.addEventListener('visibilitychange', tell); return () => document.removeEventListener('visibilitychange', tell); }, [link, ready]);
+  // First Light's sounds are kept here for a day the Mac cannot be reached, once there is nothing better to do with the line.
+  useEffect(() => { if (!current) return; const t = setTimeout(() => tellWorker({ tia: 'sounds' }), 5000); return () => clearTimeout(t); }, [current]);
   const standing = [...view.approvals.map(a => a.requestId), ...view.needs.map(n => n.id)].join('\n');
   useEffect(() => { if (current) tellWorker({ tia: 'standing', ids: standing ? standing.split('\n') : [] }); }, [current, standing]);
   useEffect(() => { if (ready && prefs.notices) void keepNotices(device).catch(() => undefined); }, [ready, prefs.notices, device]);
   /* v6.8.8.14 s3 (0.1): a new TIA is on the Mac. He is told on Now; when he comes back to Now with nothing going on, she is simply the new one. */
-  const [newer, setNewer] = useState(false), idle = useRef(false); idle.current = newer && screen === 'now' && talking.phase === 'off' && !view.sending.length && !Object.values(view.works).some(w => !w.done);
+  const [newer, setNewer] = useState(false), idle = useRef(false); idle.current = newer && screen === 'now' && !playing && talking.phase === 'off' && !view.sending.length && !Object.values(view.works).some(w => !w.done);
   useEffect(() => watchUpdates(() => setNewer(true)), []);
   // Not at that instant: a tapped notice may be what brought him back, and it comes a moment later.
   useEffect(() => { let t: ReturnType<typeof setTimeout> | undefined; const on = () => { clearTimeout(t); if (document.visibilityState === 'visible') t = setTimeout(() => { if (idle.current && !asked.current) location.reload(); }, 1500); }; document.addEventListener('visibilitychange', on); return () => { clearTimeout(t); document.removeEventListener('visibilitychange', on); }; }, []);
@@ -98,11 +117,11 @@ function Home({ device, body, prefs, day, setPrefs, onGone }: { device: PocketDe
     const told = link.view().line.state === 'ready' ? (await Promise.race([link.send('control.set', { control: `device:${device.id}`, value: false }), new Promise<{ ok: false }>(r => setTimeout(() => r({ ok: false }), 4000))])).ok : false;
     link.stop();
     let problem = ''; try { await wipeDevice(); } catch (e) { problem = String((e as Error)?.message ?? e); }
-    resetComposers(); forgetWall(); wipePrefs(); try { const r = await navigator.serviceWorker?.getRegistration('/remote/'); await (await r?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* there was none */ }
+    resetComposers(); forgetWall(); wipePrefs(); await wipeClips(); try { const r = await navigator.serviceWorker?.getRegistration('/remote/'); await (await r?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* there was none */ }
     onGone(problem ? `This phone’s key could not be deleted: ${problem}` : told ? 'This phone’s key is deleted, and your Mac has removed it.' : 'This phone’s key is deleted. Your Mac could not be told: remove this phone there too, in System & Remote.');
   }, [device.id, link, onGone, talk]);
-  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, backTo, about, prefs, day, setPrefs, body, say, dictate, setDictate, makeSound: createSound, borrowVoice: lend, unpair }, Here = SCREENS[screen];
-  return <PocketContext.Provider value={pocket}><Here key={screen === 'review' ? `review ${about}` : screen} />{newer && screen === 'now' ? <button type="button" className="pill newer" onClick={() => location.reload()}><Icon name="redo" />App updated. Tap to refresh</button> : null}{toast ? <p className="toast" role="status">{toast}</p> : null}</PocketContext.Provider>;
+  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, backTo, about, prefs, day, setPrefs, body, say, dictate, setDictate, makeSound: createSound, borrowVoice: lend, welcome: film1?.line ?? null, replay, unpair }, Here = SCREENS[screen];
+  return <PocketContext.Provider value={pocket}><Here key={screen === 'review' ? `review ${about}` : screen} />{playing ? <div className="fl" ref={stage} /> : null}{newer && screen === 'now' && !playing ? <button type="button" className="pill newer" onClick={() => location.reload()}><Icon name="redo" />App updated. Tap to refresh</button> : null}{toast ? <p className="toast" role="status">{toast}</p> : null}</PocketContext.Provider>;
 }
 
 function tellWorker(m: unknown) { try { navigator.serviceWorker?.controller?.postMessage(m); } catch { /* there is none */ } }
@@ -112,7 +131,7 @@ async function whatIsHere(): Promise<Phase> {
   try { const d = await loadDevice(); return d?.state === 'paired' ? { at: 'home', device: d } : { at: 'pair', pending: d }; } catch (e) { return { at: 'broken', why: String((e as Error)?.message ?? e) }; }
 }
 export function PocketApp() {
-  const where = useMemo(() => whereAmI(window), []), [phase, setPhase] = useState<Phase>(() => ({ at: where.standalone ? 'opening' : 'install' })), [prefs, keep] = useState<PocketPrefs>(loadPrefs), day = useDay(prefs.sky), { host, body } = useBody(prefs, day);
+  const where = useMemo(() => whereAmI(window), []), [phase, setPhase] = useState<Phase>(() => ({ at: where.standalone ? 'opening' : 'install' })), [prefs, keep] = useState<PocketPrefs>(loadPrefs), day = useDay(prefs.sky), { host, body } = useBody(prefs, day), [due, setDue] = useState(() => isDue(where.standalone, prefs.calm));
   const setPrefs = useCallback((p: Partial<PocketPrefs>) => keep(x => { const n = { ...x, ...p }; savePrefs(n); return n; }), []);
   // Safari keeps the Home Screen app's storage apart. In Safari itself nothing is even looked for: no key, no database.
   useEffect(() => { if (where.standalone) void whatIsHere().then(setPhase); }, [where.standalone]);
@@ -122,10 +141,10 @@ export function PocketApp() {
   useEffect(() => { const v = window.visualViewport; if (!v) return; const on = () => document.documentElement.style.setProperty('--kb', `${Math.max(0, Math.round(window.innerHeight - v.height - v.offsetTop))}px`); v.addEventListener('resize', on); v.addEventListener('scroll', on); on(); return () => { v.removeEventListener('resize', on); v.removeEventListener('scroll', on); }; }, []);
   const [pairing, setPairing] = useState<'code' | 'words'>('code');
   useEffect(() => { if (phase.at === 'home') return; body?.sit('pair'); body?.look(phase.at === 'pair' && pairing === 'words' ? 'needs' : 'alone'); }, [body, phase.at, pairing]);
-  const paired = useCallback((device: PocketDevice) => { void navigator.storage?.persist?.().catch(() => undefined); body?.ripple(); setPhase({ at: 'home', device }); }, [body]), gone = useCallback((notice: string) => setPhase({ at: 'pair', pending: null, notice }), []);
-  return <main id="tia"><div className="sky" ref={host} />
+  const paired = useCallback((device: PocketDevice) => { void navigator.storage?.persist?.().catch(() => undefined); body?.ripple(); setDue(false); setPhase({ at: 'home', device }); }, [body]), gone = useCallback((notice: string) => setPhase({ at: 'pair', pending: null, notice }), []);
+  return <main id="tia"><div className={due && phase.at === 'opening' ? 'sky dark' : 'sky'} ref={host} />
     {phase.at === 'install' ? <InstallGuide ios={where.ios} onAnyway={() => { if (!where.ios) void whatIsHere().then(setPhase); }} /> : phase.at === 'pair' ? <PairScreen key={phase.notice ?? 'pair'} pending={phase.pending} notice={phase.notice ?? null} onPaired={paired} onStage={setPairing} />
-      : phase.at === 'home' ? <Home key={phase.device.id} device={phase.device} body={body} prefs={prefs} day={day} setPrefs={setPrefs} onGone={gone} /> : phase.at === 'broken' ? <section className="view pair" data-view="broken"><div className="body"><p className="hers">I can’t open my storage here.</p><p>{phase.why}</p><button type="button" className="act" onClick={() => location.reload()}>Try again</button></div></section> : null}
+      : phase.at === 'home' ? <Home key={phase.device.id} device={phase.device} body={body} prefs={prefs} day={day} opens={due} setPrefs={setPrefs} onGone={gone} /> : phase.at === 'broken' ? <section className="view pair" data-view="broken"><div className="body"><p className="hers">I can’t open my storage here.</p><p>{phase.why}</p><button type="button" className="act" onClick={() => location.reload()}>Try again</button></div></section> : null}
   </main>;
 }
 

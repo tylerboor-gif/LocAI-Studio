@@ -3,7 +3,7 @@
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { gunzipSync } from 'node:zlib';
@@ -11,6 +11,7 @@ import { createTiaLink } from './tia-link.mjs';
 import { createRemoteTai, REMOTE_ROUTES } from './remote-tai.mjs';
 import { MANIFEST, POCKET_FILES, bundlePocket, createPocket } from './pocket-assets.mjs';
 import { pocketIcon } from './pocket-icon.mjs';
+import { FIRST_LIGHT_PATH, FIRST_LIGHT_SOUNDS } from './first-light-files.mjs';
 import { REMOTE_PAGE } from './remote-page.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
 import { askHttp, OWNER, PHONE_HOST, phoneHeaders } from '../../tests/support/linkClient.mjs';
@@ -188,6 +189,28 @@ test('an app that cannot be packed is said plainly, with the older page, and tri
   assert.equal(script.status, 503); assert.ok(script.json.error); assert.equal(tries, 2);
   assert.equal((await R.get('/remote/legacy')).status, 200);
   assert.equal((await R.get('/remote/')).status, 200); assert.equal(tries, 3);
+});
+/* v6.9 S4 (Gate B4) */
+test('First Light’s sounds are served by their own names, as they are, and are in no script', async () => {
+  const R = await rig(), heard = Object.keys(POCKET_FILES).filter((p) => p.startsWith(FIRST_LIGHT_PATH));
+  assert.deepEqual(heard, FIRST_LIGHT_SOUNDS.map((n) => `${FIRST_LIGHT_PATH}${n}.mp3`)); assert.equal(heard.length, 47);
+  for (const path of heard) {
+    const r = await R.get(path, { headers: phoneHeaders({ Origin: null, 'Accept-Encoding': 'gzip' }) });
+    assert.equal(r.status, 200, path); assert.equal(r.headers['content-type'], 'audio/mpeg', path); assert.equal(r.headers['content-encoding'], undefined, 'an MP3 is not zipped');
+    assert.ok(r.buf.equals(readFileSync(join(ROOT, 'public/audio/first-light', path.split('/').pop()))), path); assert.ok(r.buf.length > 5000 && r.buf.length < 60_000);
+    assert.equal((await R.get(path, { headers: phoneHeaders({ Origin: null, 'If-None-Match': r.headers.etag }) })).status, 304, path);
+  }
+  for (const path of ['60_12.mp3', 'CREDITS.txt', '../voice.wav', '..%2f..%2fvite.svg', '', 'voice.MP3', 'toString'].map((n) => FIRST_LIGHT_PATH + n)) assert.equal((await R.get(path)).status, 404, path);
+  const b = await bundled, sw = (await R.get('/remote/sw.js')).text; for (const t of [b.app, b.sw]) assert.ok(!/SUQz|data:audio/.test(t) && t.length < 700_000, 'no sound is packed in');
+  assert.ok(!sw.includes('%SOUNDS%')); assert.match(sw, /tia-sounds-[A-Za-z0-9_-]{12}/);
+});
+test('an app without one of its sounds is served all the same', async () => {
+  const lines = [], away = mkdtempSync(join(tmpdir(), 'tia-no-sounds-')); mkdirSync(join(away, 'src/pocket'), { recursive: true }); mkdirSync(join(away, 'node_modules/pdfjs-dist/legacy/build'), { recursive: true });
+  try {
+    writeFileSync(join(away, 'src/pocket/index.html'), readFileSync(join(ROOT, 'src/pocket/index.html'))); writeFileSync(join(away, 'node_modules/pdfjs-dist/legacy/build/pdf.worker.min.mjs'), 'made up');
+    const p = createPocket({ selfRoot: away, bundle: () => bundled, log: (l) => lines.push(l) }); assert.equal((await p.file('/remote/')).unchanged, false); assert.equal(lines.length, 47);
+    await assert.rejects(p.file(`${FIRST_LIGHT_PATH}voice.mp3`));
+  } finally { rmSync(away, { recursive: true, force: true }); }
 });
 test('her icon is the same picture every time, a real PNG, and leaves room round her when it may be cropped', () => {
   const a = pocketIcon(48), b = pocketIcon(48); assert.ok(a.equals(b)); assert.equal(a.subarray(1, 4).toString('latin1'), 'PNG'); assert.equal(a.readUInt32BE(16), 48);

@@ -18,6 +18,9 @@ export const pause = ms => new Promise(r => setTimeout(r, ms));
 export function helpers(opts) {
   if (window.top !== window) return;   // the sealed preview's frame is left as it is
   window.__start = location.href;
+  // v6.9 S4: First Light plays by itself once a day. A drive that is not about it has had it today; one that is turns it by hand (src/pocket/firstLight.ts), or lets it run.
+  if (!opts.film) { const d = new Date(); try { localStorage.setItem('tia-pocket:first-light:day', `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`); } catch { /* a page with no store */ } }
+  if (opts.film === 'hand') window.__filmByHand = {};
   if (opts.standalone) Object.defineProperty(navigator, 'standalone', { get: () => true });
   if (opts.noGl) { const get = HTMLCanvasElement.prototype.getContext; HTMLCanvasElement.prototype.getContext = function (kind, ...a) { return kind === 'webgl2' ? null : get.call(this, kind, ...a); }; }
   const gum = window.__gum = { calls: 0, tracks: [], videos: [], deny: false };
@@ -99,7 +102,7 @@ export async function browser(profile) {
 }
 
 export const errors = [];
-export async function newPage(b, rig, { width = 440, height = 956, ua, standalone = true, noGl = false, reduced = false, mobile = true, permissions = [] } = {}) {
+export async function newPage(b, rig, { width = 440, height = 956, ua, standalone = true, noGl = false, reduced = false, mobile = true, permissions = [], /** v6.9 S4: 'hand' or 'live' */ film = null } = {}) {
   const { browserContextId } = await b.send('Target.createBrowserContext');
   const { targetId } = await b.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
   const { sessionId } = await b.send('Target.attachToTarget', { targetId, flatten: true });
@@ -109,7 +112,7 @@ export async function newPage(b, rig, { width = 440, height = 956, ua, standalon
   await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });
   if (ua) await cdp('Emulation.setUserAgentOverride', { userAgent: ua });
   await b.send('Browser.grantPermissions', { browserContextId, origin: new URL(rig.url).origin, permissions: ['audioCapture', 'notifications', ...permissions] });
-  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${helpers})(${JSON.stringify({ standalone, noGl })})` });
+  await cdp('Page.addScriptToEvaluateOnNewDocument', { source: `(${helpers})(${JSON.stringify({ standalone, noGl, film })})` });
   const page = {
     cdp, sessionId,
     /** `screenHeight`: a screen higher than the page iOS gives it (src/pocket/screenFit.ts). */

@@ -144,7 +144,7 @@ sees('no_page_error_anywhere', [], 'every pass of the drive', () => { assert.dee
 /* The app is packed from its sources as the Mac serves it, so nothing here imports them. These are the files that were driven; a new one is named here. */
 const DRIVEN = ['src/pocket/Pair.tsx', 'src/pocket/app.ts', 'src/pocket/camera.ts', 'src/pocket/checks.ts', 'src/pocket/composer.ts', 'src/pocket/deviceKey.ts', 'src/pocket/dom.ts', 'src/pocket/earsWorklet.ts', 'src/pocket/gallery.ts', 'src/pocket/goo.ts',
   'src/pocket/link.ts', 'src/pocket/main.tsx', 'src/pocket/offer.ts', /* v6.8.8.14 s3 */ 'src/pocket/files.tsx', 'src/pocket/notices.ts', 'src/pocket/pdf.ts', 'src/pocket/reader.tsx', 'src/pocket/review.tsx', 'src/pocket/swipe.ts', 'src/pocket/update.ts', 'src/pocket/words.tsx', 'src/pocket/pairing.ts', 'src/pocket/parts.tsx', 'src/pocket/pocket.css', 'src/pocket/prefs.ts', 'src/pocket/rim.ts', 'src/pocket/screenFit.ts', 'src/pocket/screens.tsx', 'src/pocket/settings.tsx', 'src/pocket/sound.ts',
-  'src/pocket/state.ts', 'src/pocket/sw.ts', 'src/pocket/talk.ts', 'src/pocket/tiaBody.ts', 'src/pocket/worlds.tsx'];
+  'src/pocket/state.ts', 'src/pocket/sw.ts', 'src/pocket/talk.ts', 'src/pocket/tiaBody.ts', 'src/pocket/worlds.tsx', /* v6.9 s4: driven by ../support/pocket-app/film.mjs */ 'src/pocket/firstLight.ts', 'src/pocket/firstLightSound.ts', 'src/pocket/welcomeClips.ts'];
 sees('the_app_that_was_driven_is_every_source_of_it', [], 'scripts/remote/pocket-assets.mjs bundlePocket; src/pocket/index.html', () => { assert.deepEqual(r.sources, [...DRIVEN].sort()); });
 
 finishEvidenceSuite('v68814-s1-pocket-ui');
