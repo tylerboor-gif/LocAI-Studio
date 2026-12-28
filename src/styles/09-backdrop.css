@@ -264,5 +264,4 @@
   }
 }
 .srail { background: var(--srail-bg); border-left: 1px solid var(--border); }
-.app-shell[data-welcome="on"] .srail-zone.pinned .srail { background: var(--srail-bg); }
 .srail-edge-grip { background: var(--srail-grip); }

@@ -25,13 +25,9 @@
    actually on screen. `data-welcome` is a separate flag set from separate
    state, and v4.3.9 was spent removing exactly that class of split. If the
    launcher is not mounted, this rule is not live, full stop. */
-body.locai-welcome .app-shell,
-body.locai-welcome .app-shell .main-content { background: transparent; }
 
 /* Retire the v4.3.9 in-flow aurora — superseded by .wl-sky, and leaving both
    would double the light and reinstate the clip. */
-.welcome-launcher::before,
-.welcome-launcher::after { content: none; }
 
 /* ── Fixed atmosphere ─────────────────────────────────────────────────────── */
 .wl-sky {
@@ -42,127 +38,19 @@ body.locai-welcome .app-shell .main-content { background: transparent; }
      shadow the values the pointer handler writes to :root. Defaults live in
      the var() fallbacks below instead. */
 }
-.wl-blob {
-  position: absolute; border-radius: 50%; filter: blur(105px);
-  will-change: transform; display: block;
-}
-.wl-b1 {
-  width: 124vw; height: 82vw; left: -12vw; top: -48vw; opacity: .44;
-  background: radial-gradient(circle at 50% 50%, var(--wl-bloom, var(--accent)) 0%, transparent 62%);
-  animation: wl-dA 28s ease-in-out infinite;
-}
-.wl-b2 {
-  width: 72vw; height: 72vw; left: 46vw; top: -16vw; opacity: .28;
-  background: radial-gradient(circle at 50% 50%,
-    color-mix(in srgb, var(--wl-bloom, var(--accent)) 55%, #2a7fff) 0%, transparent 60%);
-  animation: wl-dB 36s ease-in-out infinite;
-}
-.wl-b3 {
-  width: 58vw; height: 58vw; left: -18vw; top: 36vh; opacity: .20;
-  background: radial-gradient(circle at 50% 50%, var(--wl-bloom, var(--accent)) 0%, transparent 64%);
-  animation: wl-dB 46s ease-in-out infinite reverse;
-}
-@keyframes wl-dA {
-  0%,100% { transform: translate3d(0,0,0) scale(1); }
-  50%     { transform: translate3d(5vw,3vw,0) scale(1.14); }
-}
-@keyframes wl-dB {
-  0%,100% { transform: translate3d(0,0,0) scale(1.05); }
-  50%     { transform: translate3d(-7vw,4vw,0) scale(.9); }
-}
 
 /* Honeycomb. Two masks composited: a page vignette so it never reaches the
    edges, plus a pool of light that follows the cursor so the lattice reveals
    itself rather than sitting there as wallpaper. */
-.wl-comb {
-  position: absolute; inset: -2px; width: calc(100% + 4px); height: calc(100% + 4px);
-  color: var(--wl-bloom, var(--accent)); opacity: .5;
-  -webkit-mask:
-    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
-    radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
-  mask:
-    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
-    radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
-  -webkit-mask-composite: source-over; mask-composite: add;
-}
-.wl-grain {
-  position: absolute; inset: 0; opacity: .40; mix-blend-mode: overlay;
-  background-image: url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='140' height='140'><filter id='n'><feTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3'/></filter><rect width='140' height='140' filter='url(%23n)' opacity='.34'/></svg>");
-}
 
 /* ── Hero ─────────────────────────────────────────────────────────────────── */
-.welcome-launcher { position: relative; z-index: 1; max-width: 1000px; }
-
-.wl-eyebrow {
-  display: inline-flex; align-items: center; gap: 9px; min-height: 15px;
-}
 /* The pip is a real element now (the rotating line needs its own node), so the
    v4.3.9 pseudo-element pip has to go or there would be two. */
-.wl-eyebrow::before { content: none; }
-.wl-eyebrow > i {
-  width: 5px; height: 5px; border-radius: 50%; flex: none;
-  background: var(--wl-bloom, var(--accent));
-  box-shadow: 0 0 0 4px color-mix(in srgb, var(--wl-bloom, var(--accent)) 20%, transparent);
-  animation: wl-pip 2.6s ease-in-out infinite;
-}
 @keyframes wl-pip { 0%,100% { opacity: 1; } 50% { opacity: .3; } }
-.wl-eyebrow > span { animation: wl-line-in .5s cubic-bezier(.16,1,.3,1); }
-@keyframes wl-line-in { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: none; } }
-
-.wl-title {
-  font-size: clamp(40px, 6.6vw, 88px); line-height: .94; letter-spacing: -.045em;
-  background: linear-gradient(172deg, var(--text) 8%,
-    color-mix(in srgb, var(--text) 40%, var(--wl-bloom, var(--accent))) 92%);
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-  /* Descenders live outside a sub-1 line-height box and the clip follows the
-     box, not the glyphs. Pad it out, pull the layout back. */
-  padding-block-end: .14em; margin-block-end: -.14em;
-}
 
 /* ── Composer ─────────────────────────────────────────────────────────────── */
-.wl-box {
-  background: linear-gradient(170deg, rgba(23,23,31,.84), rgba(11,11,16,.92));
-  backdrop-filter: blur(26px) saturate(150%);
-  border: none;
-  box-shadow: 0 40px 90px -30px rgba(0,0,0,.8),
-              0 0 90px -42px var(--wl-bloom, var(--accent));
-}
-.wl-box::before {
-  background: linear-gradient(140deg, var(--wl-bloom, var(--accent)), transparent 38%,
-    transparent 62%, color-mix(in srgb, var(--wl-bloom, var(--accent)) 55%, #2a7fff));
-}
 
 /* ── Archive strip ────────────────────────────────────────────────────────── */
-.wl-recent-grid .wl-card { animation: wl-card-in .45s cubic-bezier(.16,1,.3,1) both; }
-@keyframes wl-card-in {
-  from { opacity: 0; transform: translateY(9px) scale(.97); }
-  to   { opacity: 1; transform: none; }
-}
-.wl-recent-grid .wl-card:nth-child(1)  { animation-delay: 0ms; }
-.wl-recent-grid .wl-card:nth-child(2)  { animation-delay: 35ms; }
-.wl-recent-grid .wl-card:nth-child(3)  { animation-delay: 70ms; }
-.wl-recent-grid .wl-card:nth-child(4)  { animation-delay: 105ms; }
-.wl-recent-grid .wl-card:nth-child(5)  { animation-delay: 140ms; }
-.wl-recent-grid .wl-card:nth-child(6)  { animation-delay: 175ms; }
-.wl-recent-grid .wl-card:nth-child(7)  { animation-delay: 210ms; }
-.wl-recent-grid .wl-card:nth-child(8)  { animation-delay: 245ms; }
-.wl-recent-grid .wl-card:nth-child(9)  { animation-delay: 280ms; }
-.wl-recent-grid .wl-card:nth-child(10) { animation-delay: 315ms; }
-
-.wl-exit:hover {
-  border-color: color-mix(in srgb, var(--wl-bloom, var(--accent)) 60%, transparent);
-  box-shadow: 0 0 26px -8px var(--wl-bloom, var(--accent));
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wl-blob, .wl-eyebrow > i, .wl-eyebrow > span,
-  .wl-recent-grid .wl-card { animation: none !important; }
-  .wl-comb {
-    -webkit-mask: radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
-    mask: radial-gradient(86% 70% at 50% 34%, #000 4%, transparent 76%);
-  }
-}
 
 /* ════════════════════════════════════════════════════════════════════════════
    v4.5 — LEGIBILITY FIX + TOPBAR HONEYCOMB
@@ -211,47 +99,14 @@ body.locai-welcome .app-shell .main-content { background: transparent; }
    Mask layer 2 — an explicit hole behind the hero block, so no amount of
                   cursor light can put lattice under the headline.
    Composited with `intersect`: a pixel needs BOTH to show. */
-.wl-comb {
-  opacity: var(--comb-strength);
-  -webkit-mask:
-    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
-    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
-  mask:
-    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
-    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
-  -webkit-mask-composite: source-in;
-  mask-composite: intersect;
-}
-.wl-blob { opacity: var(--blob-strength) !important; }
 
 /* A legibility plate behind the hero. Very soft, page-coloured, sized to the
    text — cheaper and far more reliable than trying to tune a gradient until
    the type happens to survive it. */
-.wl-hero { position: relative; }
-.wl-hero::before {
-  content: ''; position: absolute; z-index: -1;
-  left: 50%; top: 50%; transform: translate(-50%, -50%);
-  width: min(1100px, 116%); height: 190%;
-  background: radial-gradient(60% 56% at 50% 46%,
-    color-mix(in srgb, var(--bg) 88%, transparent) 0%,
-    color-mix(in srgb, var(--bg) 62%, transparent) 46%,
-    transparent 76%);
-  pointer-events: none;
-}
 
 /* The headline reads as TEXT first and as an effect second. The gradient now
    runs between two values that are both legible on their own background,
    rather than fading into the tint. */
-.wl-title {
-  background: linear-gradient(168deg,
-    var(--text) 0%,
-    color-mix(in srgb, var(--text) 82%, var(--wl-bloom, var(--accent))) 100%);
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-  padding-block-end: .14em; margin-block-end: -.14em;
-}
-.wl-sub { color: var(--text-dim); }
-.wl-eyebrow { color: var(--text-dim); }
 
 /* ── Topbar honeycomb ──────────────────────────────────────────────────────
    The same lattice, tinted per space, revealed by the same cursor pool.
@@ -326,18 +181,6 @@ body.locai-welcome .app-shell .main-content { background: transparent; }
      3. keep-out  — a hole behind the hero, punched through BOTH of the above
    Composite chain reads (ambient ADD pool) INTERSECT keep-out, so the cursor
    can light up the comb anywhere except under the headline. */
-.wl-comb {
-  -webkit-mask:
-    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
-    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
-    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
-  mask:
-    radial-gradient(120% 96% at 50% 30%, transparent 0%, #000 62%, #000 100%),
-    radial-gradient(230px 230px at var(--wl-mx, 50%) var(--wl-my, 38%), #000 0%, transparent 72%),
-    radial-gradient(560px 300px at 50% 26%, transparent 0%, transparent 46%, #000 92%);
-  -webkit-mask-composite: source-over, source-in;
-  mask-composite: add, intersect;
-}
 
 /* B5 — THE TOPBAR COMB IS A REAL ELEMENT NOW.
    v4.5 attached it to `.topbar::after` as a three-layer CSS mask over a flat
@@ -419,7 +262,6 @@ body.locai-welcome .app-shell .main-content { background: transparent; }
 
 /* The v4.6 rule targeted .wl-comb, which no longer exists. Retired explicitly
    rather than left to rot — dead CSS is how a selector bug hides. */
-.wl-comb { display: none; }
 
 /* Chrome above the texture, on every host. */
 .topbar { position: relative; }

@@ -112,7 +112,7 @@ export function SurfaceField() {
      * So it happens on the events that can actually change a colour, and not
      * otherwise. */
     const spaceObserver = new MutationObserver(() => r.repalette());
-    spaceObserver.observe(shell, { attributes: true, attributeFilter: ['data-space', 'data-welcome', 'data-wl-hover'] });
+    spaceObserver.observe(shell, { attributes: true, attributeFilter: ['data-space'] });
 
     let themeMq: MediaQueryList | null = null;
     const onTheme = () => r.repalette();

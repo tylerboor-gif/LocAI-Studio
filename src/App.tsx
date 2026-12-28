@@ -1979,6 +1979,8 @@ export default function App() {
     throw new Error(`Unsupported destination ${req.destination}.`);
   }), []);
   React.useEffect(() => { publishAppContext({ page, space: activeSpace }); }, [page, activeSpace]);
+  /* v6.9 s4: he has gone on from her stage while First Light's last chord and her welcome were still sounding: they stop. */
+  React.useEffect(() => { if (film.phase === 'landed' && page !== TIA_HOME) endFirstLight(); }, [film.phase, page]);
   React.useEffect(() => { localStorage.setItem('locai-rail-pinned', railPinned ? '1' : '0'); }, [railPinned]);
   React.useLayoutEffect(() => {
     if (!['projects', 'roundtable', 'hub'].includes(page)) setPreviewScope(page);

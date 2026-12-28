@@ -12,6 +12,8 @@ import type { FilmLanding, FirstLightFilm } from './film';
 export const DISSOLVE_S = 0.9, UNCOVER_LEAD_S = 1.6;
 /** A skip: the film's last frame and its music go in this long. */
 export const SKIP_S = 0.7;
+/** How long before her line is due she is asked whether her voice is ready. */
+const ASK_LEAD_S = 3;
 /** How long her line may take, when LocAI Voice never says that it ended. */
 const LINE_LIMIT_MS = 14_000;
 export interface PlayerHooks {
@@ -31,7 +33,7 @@ const browser: Timers = { frame: f => requestAnimationFrame(f), cancel: id => ca
 
 export function createFirstLightPlayer(film: FirstLightFilm, hooks: PlayerHooks, clock: Timers = browser): FirstLightPlayer {
   let picture: FirstLightFilm | null = film, piece: RenderedScore | null = null, name: Soundtrack = 'flutter', dead = false, going = false, held = false, soundOn = false;
-  let T = 0, raf = 0, last = 0, slow = 0, cap = 1.5, uncovered = false, landed = 0, spoke = false, lineDone = false, landingAt = -1e9;
+  let T = 0, raf = 0, last = 0, slow = 0, cap = 1.5, uncovered = false, landed = 0, spoke = false, lineDone = false, landingAt = -1e9, canSay: Promise<boolean> | null = null;
   let ac: AudioContext | null = null, src: AudioBufferSourceNode | null = null, gain: GainNode | null = null, t0 = 0, asked = 0, clip: Promise<AudioBuffer | null> | null = null, clipSrc: AudioBufferSourceNode | null = null, talking: FirstLightVoice | null = null;
 
   /* ── sound ── */
@@ -66,11 +68,14 @@ export function createFirstLightPlayer(film: FirstLightFilm, hooks: PlayerHooks,
   const heardAt = (): number | null => (src && ac && ac.state === 'running' ? ac.currentTime - t0 - (ac.outputLatency || 0) : null);
 
   /* ── her line ── */
+  /** Whether her own voice can say it: asked while the last chord rings, so that the line starts on time, and once more when it
+   *  is due if she was not ready yet. */
+  const ask = (ms: number) => { const v = hooks.voice(); return v && !v.live() ? within(v.ready(), ms, false) : Promise.resolve(false); };
   async function welcome(): Promise<void> {
     spoke = true;
     const v = hooks.voice();
-    // the recording comes first when her voice is not ready: a line is never started that cannot be finished in it
-    if (v && !v.live() && await within(v.ready(), 600, false) && !dead && soundOn) {
+    // when her voice is not ready the recording of it plays: a line is never started that cannot be finished in her voice
+    if ((await canSay || await ask(700)) && v && !dead && soundOn) {
       const i = nextWelcomeLine({ allWarm: v.allWarm() }); noteWelcomeLine(i);
       hooks.caption(WELCOME_LINES[i]!); lean(0.5, 0.3); talking = v;
       const heard = await within(v.say(WELCOME_LINES[i]!), LINE_LIMIT_MS, true); talking = null;
@@ -106,6 +111,7 @@ export function createFirstLightPlayer(film: FirstLightFilm, hooks: PlayerHooks,
     if (!uncovered && T >= T_SWEEP - UNCOVER_LEAD_S) { uncovered = true; hooks.uncover(); }
     if (!landed && T >= T_SWEEP) { landed = T; hooks.land(); }
     if (picture) { if (landed && T > landed + DISSOLVE_S) letGo(); else picture.draw(); }
+    if (!canSay && soundOn && T >= T_VOICE - ASK_LEAD_S) canSay = ask(ASK_LEAD_S * 1000);
     if (!spoke && soundOn && T >= T_VOICE - 0.25) void welcome();
     if (T >= T_END && (!spoke || lineDone || !soundOn)) return finish();
     // a display that cannot keep up gets a smaller picture, never a slower one

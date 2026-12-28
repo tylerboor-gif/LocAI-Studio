@@ -88,7 +88,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
   mq?.addEventListener('change', repalette);
   const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(repalette);
-  mo?.observe(shell, { attributes: true, attributeFilter: ['data-space', 'data-welcome'] });
+  mo?.observe(shell, { attributes: true, attributeFilter: ['data-space'] });
   const unTier = subscribeTier(repalette);
   const edge = () => {
     const field = document.querySelector('.surface-field[data-ready]');

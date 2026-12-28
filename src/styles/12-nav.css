@@ -151,18 +151,6 @@
    Welcome is a takeover — no top bar, so no version stamp, on the one screen
    you see before doing anything. Mirrors `.wl-exit` in the opposite corner and
    is deliberately quiet: it should be findable, not read. */
-.wl-version {
-  position: fixed;
-  top: 20px;
-  left: 22px;
-  z-index: 30;
-  font-family: var(--mono, monospace);
-  font-size: 10.5px;
-  letter-spacing: 0.14em;
-  color: var(--text-dimmer);
-  pointer-events: none;
-  user-select: none;
-}
 
 
 /* ══════════════════════════════════════════════════════════════════════════

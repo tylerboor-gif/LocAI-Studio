@@ -28,7 +28,7 @@ export default function FirstLightOverlay() {
 }
 
 function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film' | 'landed' }) {
-  const root = useRef<HTMLDivElement | null>(null), canvas = useRef<HTMLCanvasElement | null>(null), words = useRef<HTMLDivElement | null>(null), player = useRef<FirstLightPlayer | null>(null);
+  const root = useRef<HTMLDivElement | null>(null), words = useRef<HTMLDivElement | null>(null), player = useRef<FirstLightPlayer | null>(null);
   const [score, setScore] = useState<Soundtrack>(loadSoundtrack), [tuning, setTuning] = useState(0), [waiting, setWaiting] = useState(manual), [sound, setSound] = useState(false), [paused, setPaused] = useState(false);
   const [caption, setCaption] = useState<string | null>(null), [active, setActive] = useState(true), [under, setUnder] = useState<FilmLanding | null>(null);
 
@@ -36,23 +36,26 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
 
   useLayoutEffect(() => {
     let p: FirstLightPlayer | null = null;
+    /* A canvas of its own for each mount: letting the film go gives its graphics context back for good, and React's StrictMode mounts
+       twice (npm run dev). */
+    const cv = document.createElement('canvas'); cv.setAttribute('aria-hidden', 'true'); root.current!.prepend(cv);
     try {
-      const film = createFirstLightFilm(canvas.current!, words.current!);
+      const film = createFirstLightFilm(cv, words.current!);
       p = player.current = createFirstLightPlayer(film, {
         tuning: setTuning, sound: setSound, paused: setPaused, caption: line => { setUnder(liveLanding()); setCaption(line); },
         uncover: uncoverFirstLight, land: landFirstLight, end: () => endFirstLight(), landing: () => liveLanding(), voice: firstLightVoice,
       });
-    } catch (e) { console.warn(`First Light cannot play here: ${String((e as Error)?.message ?? e).slice(0, 200)}`); endFirstLight(); return; }   // no graphics: straight to her stage
+    } catch (e) { console.warn(`First Light cannot play here: ${String((e as Error)?.message ?? e).slice(0, 200)}`); endFirstLight(); return () => cv.remove(); }   // no graphics: straight to her stage
     const mq = window.matchMedia?.('(prefers-color-scheme: dark)'), dark = () => p!.setDark(mq ? mq.matches : true);
     dark(); mq?.addEventListener?.('change', dark);
     const onResize = () => p!.resize(); window.addEventListener('resize', onResize);
-    const onLost = (e: Event) => { e.preventDefault(); if (firstLight().phase !== 'landed') p!.skip(); }; const cv = canvas.current!; cv.addEventListener('webglcontextlost', onLost);
+    const onLost = (e: Event) => { e.preventDefault(); if (firstLight().phase !== 'landed') p!.skip(); }; cv.addEventListener('webglcontextlost', onLost);
     let hid = false; const onVis = () => { if (document.hidden) { hid = !p!.paused(); if (hid) p!.pause(true); } else if (hid) { hid = false; p!.pause(false); } }; document.addEventListener('visibilitychange', onVis);
     void p.tune(loadSoundtrack());
     // his click on Replay lets the sound start; while he talks with her the film stays silent, or her microphone would hear it
     if (manual) start(!firstLightVoice()?.live());
     root.current?.focus({ preventScroll: true });
-    return () => { mq?.removeEventListener?.('change', dark); window.removeEventListener('resize', onResize); cv.removeEventListener('webglcontextlost', onLost); document.removeEventListener('visibilitychange', onVis); p!.destroy(); player.current = null; };
+    return () => { mq?.removeEventListener?.('change', dark); window.removeEventListener('resize', onResize); cv.removeEventListener('webglcontextlost', onLost); document.removeEventListener('visibilitychange', onVis); p!.destroy(); cv.remove(); player.current = null; };
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
 
   const enter = (withSound: boolean) => { enterFirstLight(); start(withSound); root.current?.focus({ preventScroll: true }); };
@@ -87,7 +90,6 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
   return createPortal(
     <div ref={root} className="first-light" data-first-light={phase} data-waiting={waiting || undefined} data-controls={active || paused ? 'on' : undefined} tabIndex={-1}
       {...(phase === 'landed' ? {} : { role: 'dialog', 'aria-modal': true, 'aria-label': 'First Light' })} onPointerMove={wake}>
-      <canvas ref={canvas} aria-hidden="true" />
       <div ref={words} className="fl-words" aria-hidden="true" />
       {phase === 'gate' && !waiting && <div className="fl-gate" data-first-light-gate>
         <p className="fl-meta">LocAI</p>
