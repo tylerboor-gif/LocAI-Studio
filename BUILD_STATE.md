@@ -1,13 +1,14 @@
 # v6.9 "First Light" session 4 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 3's `e79015b9`)
 
-Report: [GATE_S4](docs/build-contract/v6.9/GATE_S4.md). Kickoff: [SESSION_4](docs/build-contract/v6.9/SESSION_4.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: __CI__
+Report: [GATE_S4](docs/build-contract/v6.9/GATE_S4.md). Kickoff: [SESSION_4](docs/build-contract/v6.9/SESSION_4.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: green, [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7`, after one red run ([52406104193](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52406104193))
 
 | Gate | State |
 |---|---|
 | Gate 0: Apple cloud turned off with its switch stays off, whatever a phone picks | `459a5e9f` (skip marker) |
 | Gates A and C: First Light Rev 8 opens LocAI, onto TIA's stage with nothing round it; her welcome live or recorded, never another voice; Cmd+K; the Welcome page is retired | `d146cba4`, `2ca36c0d` (skip marker) |
 | Gate B: First Light on the iPhone in her own body; clips of her voice to welcome him, kept on the phone | `84a875cb` (skip marker) |
-| The desktop tests, what they and an independent review found, all fixed; the records | the session's CI push |
+| The desktop tests, what they and an independent review found, all fixed; the records | `f1aed486` (CI red: one new test needed Playwright, which the CI Mac does not have) |
+| That test drives the installed browser; no app code changed | `1dafc1a7` (CI green) |
 
 Not done and not claimed: anything on Ty's Mac or a real iPhone; Safari; how the film, the piano and her line sound, by ear; the milestone grid; the merge.
 

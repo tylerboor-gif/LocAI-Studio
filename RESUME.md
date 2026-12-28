@@ -31,7 +31,7 @@ Pull `claude/loving-wright-aojtfz` in GitHub Desktop and **restart LocAI's launc
 
 ## Status and links
 
-- CI: __CI__
+- CI: green, [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7`, after one red run ([52406104193](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52406104193)). The red one was a fault in a new test, not in LocAI.
 - Report: [GATE_S4](docs/build-contract/v6.9/GATE_S4.md). Plan, as you sent it: [PLAN](docs/build-contract/v6.9/PLAN.md). Kickoff: [SESSION_4](docs/build-contract/v6.9/SESSION_4.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
 - Not merged, no milestone grid: those are yours, at the build's end. `package.json` stays 6.8.8.14 until Gate Z.
 

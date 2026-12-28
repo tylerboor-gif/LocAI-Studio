@@ -2,7 +2,7 @@
 
 **NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from `e79015b9` (session 3). Kickoff: [SESSION_4](SESSION_4.md). Plan: [PLAN](PLAN.md). `package.json` stays 6.8.8.14. **Zero Swift changed**: no `.swift` file and not `scripts/tai-native/build.mjs`; no Mac app is rebuilt. No provider was called; $0.
 
-**CI:** __CI__
+**CI:** green, [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7`, 2 min 7 s, receipt valid (9 passed, 0 failed). It is the second run: the first, [52406104193](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52406104193) on `f1aed486` (11 min 32 s), was red for one test file, the new desktop First Light test. **The fault was the test's, not LocAI's:** it drove the browser with Playwright, which the CI Mac does not have, so its nine browser claims were NOT RUN. It now drives the installed Chrome over its DevTools socket, as the phone's tests do, and presses ⌘K as on a Mac. No app code changed between the two. The second run took the 31 test files that change reaches; every other file passed in the first. So the session used two CI runs, not the one planned. The commit after the green one changes only papers.
 
 ## Item by item
 
