@@ -19,7 +19,7 @@ import { paidBrainAllowed } from '../brains/paidBrainPrefs';
 import { paidMaySee, subscribePaidSight } from '../brains/paidSight';
 import { lookUnsupportedReason } from '../senses/look';
 import type { TaiSessionMode } from '../sessionProtocol';
-import { loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain } from '../brains/deepSeat';
+import { appleCloudOffAtMac, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain } from '../brains/deepSeat';
 import { localModelOf } from '../localModels';
 import { memoryRemove, memoryStatus, memoryUpdate } from '../memory/client';
 import { sleepChanges, sleepStatus, sleepUndo } from '../sleep/client';
@@ -181,11 +181,14 @@ let roster: PocketRoster | null = null, asking = false;
         if (d.where === 'home') return no('refused', 'A paid model is chosen while LocAI is open on your Mac.');
         setPaidChoice(c);
       } else {
+        // v6.9 s4 (Gate 0): he turned Apple cloud off with its switch, so no phone turns it on again by picking a brain in it; also
+        // when that brain is the Mac's own choice, which cannot answer while the lane is off.
+        if (b.remote === true && (id === PCC_ID || id === CLOUD_PRO_ID) && appleCloudOffAtMac()) return no('mac-only-loosen', 'Apple cloud is off. Turn it on at your Mac.');
         // Back to the brain the Mac is on: the phone's own choice ends (the launcher's), and here nothing changes.
         if (b.remote === true && id === brainsNow(d.mode?.()).chosen.id) return { ok: true, result: { brain: id } };
         const v = id === PCC_ID ? 'pcc' as const : id === CLOUD_PRO_ID ? 'cloud-pro' as const : id.startsWith('local:') ? localModelOf(id.slice('local:'.length))?.key : undefined;
         if (!v) return no('refused', 'Choose that one on your Mac.');
-        setPaidChoice(null); saveDeepBrain(v);
+        setPaidChoice(null); saveDeepBrain(v, { remote: b.remote === true });
       }
     } catch (e) { return no('invalid', String((e as Error)?.message ?? e).slice(0, 300)); }
     brains(); return { ok: true, result: { brain: id } };

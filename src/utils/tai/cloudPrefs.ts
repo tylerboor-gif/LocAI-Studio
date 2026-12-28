@@ -14,13 +14,16 @@
  *  to read as Zero-egress OFF here, so every reader that asked for the switch alone let requests out. */
 import { macPrefsAttached, subscribeTaiPrefs, taiPrefGet, taiPrefSet } from './prefsStore';
 import { CLOUD_PREFS_KEY, ZERO_EGRESS_ON, readCloudRecord, zeroEgressLine, ZERO_EGRESS_UNREADABLE } from '../../../scripts/zero-egress.mjs';
-export interface CloudPrefs { appleCloud: boolean; autoEscalate: boolean; macgptShare: boolean; zeroEgress: boolean }
+export interface CloudPrefs { appleCloud: boolean; autoEscalate: boolean; macgptShare: boolean; zeroEgress: boolean;
+  /** v6.9 s4 (Gate 0): Apple cloud was turned off with its own switch, not because a model on this Mac was picked (which sets
+   *  `appleCloud` off too). While it stands, a phone's pick of a cloud brain is refused; only the Mac clears it. */
+  appleCloudOffBySwitch: boolean }
 export interface CloudPrefsRead extends CloudPrefs {
   /** Set when the stored settings could not be read; every cloud lane is then off until the owner saves a choice. */
   unreadable?: string;
 }
-export const CLOUD_PREF_DEFAULTS: Readonly<CloudPrefs> = Object.freeze({ appleCloud: true, autoEscalate: true, macgptShare: false, zeroEgress: false });
-const FAIL_CLOSED: Readonly<CloudPrefs> = Object.freeze({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: true });
+export const CLOUD_PREF_DEFAULTS: Readonly<CloudPrefs> = Object.freeze({ appleCloud: true, autoEscalate: true, macgptShare: false, zeroEgress: false, appleCloudOffBySwitch: false });
+const FAIL_CLOSED: Readonly<CloudPrefs> = Object.freeze({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: true, appleCloudOffBySwitch: true });
 
 const KEY = CLOUD_PREFS_KEY;
 const listeners = new Set<() => void>();
@@ -49,7 +52,7 @@ function readStored(): CloudPrefsRead {
   if (r.state === 'damaged') return { ...FAIL_CLOSED, unreadable: `TIA’s saved cloud settings are damaged (${r.why}).` };
   const o = r.value;
   const pick = (k: keyof CloudPrefs) => (typeof o[k] === 'boolean' ? o[k] as boolean : CLOUD_PREF_DEFAULTS[k]);
-  return { appleCloud: pick('appleCloud'), autoEscalate: pick('autoEscalate'), macgptShare: pick('macgptShare'), zeroEgress: pick('zeroEgress') };
+  return { appleCloud: pick('appleCloud'), autoEscalate: pick('autoEscalate'), macgptShare: pick('macgptShare'), zeroEgress: pick('zeroEgress'), appleCloudOffBySwitch: pick('appleCloudOffBySwitch') };
 }
 
 /** Why nothing may leave this Mac right now, or null. Settings that cannot be read are named as that, not as his choice. */
@@ -77,6 +80,8 @@ export function saveCloudPrefs(change: Partial<CloudPrefs>): CloudPrefs {
   for (const f of listeners) f();
   return next;
 }
+/** v6.9 s4 (Gate 0): the Apple cloud switch itself, wherever it stands on the Mac. Off is recorded as off by the switch; on clears it. */
+export const setAppleCloudSwitch = (on: boolean): CloudPrefs => saveCloudPrefs({ appleCloud: on, appleCloudOffBySwitch: !on });
 export const subscribeCloudPrefs = (f: () => void) => { listeners.add(f); return () => { listeners.delete(f); }; };
 export const cloudPrefsRevision = () => revision;
 /** Changed in another LocAI window (prefsStore.ts): this one's readers hear of it as of a change made here. */

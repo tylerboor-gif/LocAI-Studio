@@ -6,6 +6,7 @@
 import { loadDeepBrainChoice, saveDeepBrain, type DeepBrainChoice } from '../brains/deepSeat';
 import { paidChoice, setPaidChoice, type PaidChoice } from '../brains/paidChoice';
 import { PCC_ID } from '../brains/brainList';
+import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 
 export interface SeatDeps { deep?: () => DeepBrainChoice; saveDeep?: (v: DeepBrainChoice) => void; paid?: () => PaidChoice | null; setPaid?: (c: PaidChoice | null) => void }
 /** Seats the brain for one run (`pcc`, `local:<key>` or the chosen paid model, `paid:<id>`) and returns what puts his choice
@@ -17,7 +18,9 @@ export function seatForRun(brainId: string, d: SeatDeps = {}): () => void {
   const want: DeepBrainChoice | null = brainId === PCC_ID ? 'pcc' : brainId.startsWith('local:') ? brainId.slice(6) : null;
   if (!want) return () => undefined;
   if (was.paid) setPaid(null);
-  const moved = was.deep !== want;
+  const moved = was.deep !== want, { appleCloud, appleCloudOffBySwitch, unreadable } = loadCloudPrefs();
   if (moved) saveDeep(want);
-  return () => { if (moved) saveDeep(was.deep); if (was.paid) setPaid(was.paid); };
+  /* v6.9 s4 (Gate 0): seating a brain sets the Apple cloud lane with it, so putting his choice back puts the lane back as well,
+     and whether his switch is what turned it off. Before, a replay left Apple cloud on that he had turned off. */
+  return () => { if (moved) { saveDeep(was.deep); if (!unreadable) saveCloudPrefs({ appleCloud, appleCloudOffBySwitch }); } if (was.paid) setPaid(was.paid); };
 }

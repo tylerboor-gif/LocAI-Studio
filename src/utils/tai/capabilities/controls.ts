@@ -10,7 +10,7 @@
 import { loadShortcutPrefs, capabilitySwitchOn, setCapabilitySwitch, capabilityOnHerOwn, capabilityAsksFirst, setCapabilityAsksFirst, letTaiDecide, setLetTaiDecide, subscribeShortcutPrefs, shortcutPrefsRevision } from '../shortcutPrefs';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import { declaredCapability } from './declared';
-import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../cloudPrefs';
+import { loadCloudPrefs, saveCloudPrefs, setAppleCloudSwitch, subscribeCloudPrefs, cloudPrefsRevision } from '../cloudPrefs';
 import { setZeroEgress, loadPaidSight, setPaidMaySee, subscribePaidSight, paidSightRevision } from '../brains/paidSight';
 import { PAID_SEEABLE } from '../sourcePolicy';
 import { paidBrainAllowed, setPaidBrainAllowed, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
@@ -41,7 +41,7 @@ const cap = (id: string, label: string, byDefault = true, ledger?: string): Cont
    card shows it; one that asks by default (an event, a reminder: S8) is on only when he set On her own. */
 const free = (id: string, label: string, byDefault = true): ControlSwitch => ({ id: `own:${id}`, label, byDefault,
   on: () => capabilityOnHerOwn(id) || (!capabilityAsksFirst(id) && declaredCapability(id)?.defaultChoice === 'free'), set: on => setCapabilityAsksFirst(id, !on) });
-const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: string, byDefault: boolean): ControlSwitch => ({ id: `cloud:${k}`, label, byDefault, on: () => loadCloudPrefs()[k] === true, set: on => { saveCloudPrefs({ [k]: on }); } });
+const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: string, byDefault: boolean): ControlSwitch => ({ id: `cloud:${k}`, label, byDefault, on: () => loadCloudPrefs()[k] === true, set: on => { if (k === 'appleCloud') setAppleCloudSwitch(on); else saveCloudPrefs({ [k]: on }); } });
 /* v6.8.8.10 s3 (Gates A3, B1), s4 (0.5): his standing cloud voice switches (realtimePrefs.ts), off by default, named for what
    they allow and never for a model (a realtime adapter added later inherits them). Both are ways out, so both sit under
    Spending money and Zero-egress; a picture has no switch of its own (What they may see › pictures and looks, read by every

@@ -1155,6 +1155,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v69-s3-header-and-contrast.tsx',
   // v6.9 s3: how long a GitHub run takes, from finished runs of its size (launcher, plan, estimate)
   'tests/live-session/v69-s3-ci-benchmarks.ts',
+  // v6.9 s4: a phone never turns Apple Cloud on again after his switch turned it off
+  'tests/live-session/v69-s4-apple-cloud-lock.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
