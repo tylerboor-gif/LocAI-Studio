@@ -108,7 +108,7 @@ import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
-import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
+import { checkVoiceReadiness, ensureVoiceWarm } from '../utils/tai/voiceReadiness';
 import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel, modelPostureWord, seatWarmNeeded } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
 import { nativeEnsure } from '../utils/tai/nativeClient';
 import { seatedLocalModel, seatedName } from '../utils/tai/localModels';
@@ -143,6 +143,7 @@ import { HANDS_LIVE } from './tai/TaiCompanion';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { sayAloud, sayingNow, stopSaying, lastSayStopAt } from '../utils/tai/triggers/sayAloud';
+import { onFirstLightEntered, setFirstLightVoice, FIRST_LIGHT_SAY, type FirstLightVoice } from '../utils/firstLight';   // v6.9 s4
 import { TaiSayingNow } from './TaiSayingNow';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { BrowserLiveView } from './BrowserLiveView';
@@ -197,6 +198,14 @@ const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card
 /* v6.8.8.9 s5 (0.1e) [Ty, 12-17: "we don't give her apple's voice"]: a line of hers waits for her voice to load (it is loaded
    at LocAI's start) and is not spoken if it cannot load; an Apple voice never says it. */
 const sayInHerVoice = async (text: string, o: { id: string; name: string }, voiceId: () => string | null) => sayAloud(text, o, { voiceId, warmFirst: true });
+/** v6.9 s4 (Gate A3): her welcome as First Light ends, in her own Pocket voice and only in it. It is not asked to load here (the
+ *  warm walk does that); when it is not ready, or could not say the line, the film plays the recording of her voice. */
+const welcomeVoice = (voiceId: () => string | null, live: () => boolean): FirstLightVoice => ({
+  ready: async () => { const id = voiceId(); return isPocketVoice(id) && (await checkVoiceReadiness(id)).state === 'ready'; },
+  allWarm: () => { const w = warmWalkState(); return w.done && Object.values(w.parts).every(p => p === 'ready' || p === 'not-needed'); },
+  say: async line => { const r = await sayAloud(line, { id: FIRST_LIGHT_SAY, name: 'TIA' }, { voiceId, warmFirst: false }); return !r.fallback && (r.outcome === 'spoken' || r.outcome === 'unconfirmed' || r.outcome === 'stopped'); },
+  stop: () => { if (sayingNow()?.id === FIRST_LIGHT_SAY) stopSaying(); }, live,
+});
 const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local']);
 /** The local ways of talking to her: they all speak in the persona record's voice (v6.8.8 Gate T). */
 const LOCAL_VOICE_MODES = ['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'] as const;
@@ -752,16 +761,21 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => {
     if (!KEEP_READY_MODES.has(preferredModeRef.current)) { keepReadyRef.current?.kick('start'); return; }
     const ac = new AbortController();
-    const t = setTimeout(() => { void runWarmWalk({
+    /* v6.9 s4 (Gate A3): as he enters First Light the walk starts at once, so that her voice is loaded when the film ends. It is
+       the same walk, once: whichever comes first starts it. */
+    let begun = false;
+    const begin = () => { if (begun) return; begun = true; clearTimeout(t); offEnter(); void runWarmWalk({
       voice: async () => { const v = await nativeEnsure('voice'); if (v.state !== 'ready') return { ok: false, reason: v.lastError ?? `LocAI Voice is ${v.state}.` };
         const id = hostVoiceRef.current?.() ?? null; if (!isPocketVoice(id)) return { ok: true };
         const w = await ensureVoiceWarm(id); return w.state === 'ready' ? { ok: true } : { ok: false, reason: w.reason ?? `Her voice is ${w.state}.` }; },
       senses: async () => { const v = await nativeEnsure('senses'); return v.state === 'ready' ? { ok: true } : { ok: false, reason: v.lastError ?? `LocAI Senses is ${v.state}.` }; },
       seatedModel: () => { if (loadDeepBrain() !== 'qwen') return null; const p = seatedLocalModel(); return { key: p.key, label: p.label }; },
       model: (signal) => controller.warmLocalSeat(signal),
-    }, ac.signal).finally(() => keepReadyRef.current?.kick('start')); }, KEEP_READY_START_DELAY_MS);
-    return () => { clearTimeout(t); ac.abort(); };
+    }, ac.signal).finally(() => keepReadyRef.current?.kick('start')); };
+    const t = setTimeout(begin, KEEP_READY_START_DELAY_MS); let offEnter: () => void = () => {}; offEnter = onFirstLightEntered(begin);
+    return () => { clearTimeout(t); offEnter(); ac.abort(); };
   }, [controller]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFirstLightVoice(welcomeVoice(() => hostVoiceRef.current?.() ?? null, () => keepReadyState.current.live)); return () => setFirstLightVoice(null); }, []);
   useSyncExternalStore(subscribeWarmWalk, warmWalkRevision, warmWalkRevision);
   const warmNow = warmWalkState();
   /* v6.8.8.9 s6 (0.3): a part that failed says why in the composer until a conversation starts (then the conversation says it). */

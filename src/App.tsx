@@ -87,6 +87,9 @@ import { VideoEditPage } from './pages/VideoEdit';
 const ReleasesPage = lazy(() => import('./pages/Releases').then(m => ({ default: m.ReleasesPage })));
 /** v6.8.2 Lane B — pages whose workspace fills the available window height (shared shell contract). */
 export const WORKSPACE_FILL_PAGES: ReadonlySet<string> = new Set(['hub', 'hub-queue', 'hub-decision-lab', 'about-locai', ...TIA_PAGES.map(p => p.page)]);
+/* v6.9 s4 (Gate A2) — First Light, the film LocAI opens with: a file of its own, read only on a day's first open or a replay. If it
+   cannot be read, LocAI opens without it. */
+const FirstLightOverlay = lazy(() => import('./components/FirstLightOverlay').catch(() => { endFirstLight(); return { default: () => null }; }));
 const AboutLocaiPage = lazy(() => import('./pages/AboutLocai').then(m=>({default:m.AboutLocai})));
 const TestLabPage = lazy(() => import('./pages/TestLab').then(m => ({default:m.TestLab})));
 /* v6.8.5.3 Gate A — the one persistent TAI (Mini everywhere, the full stage inside Test Lab). Lazy: its own chunk. */
@@ -158,8 +161,6 @@ import { ComfySandboxPage } from './pages/ComfySandbox';
 import { CollectionProvider } from './components/CollectionSlot';
 import { ComfySettings } from './components/ComfySettings';
 import { APP_VERSION, LOCAL_PROMPT_MODE } from './types';
-import { idbGet, idbGetAll } from './utils/idb';
-import { isRemoved, subscribeGalleryRemovals } from './utils/galleryRecords';
 import type { McpServer } from './utils/mcp';
 import { mcpForRequest } from './utils/mcp';
 
@@ -234,7 +235,9 @@ import { TipsSlotProvider } from './components/TipsSlot';
 import { PromptDrawerProvider, ControlsSlotProvider } from './components/PromptDrawer';
 import { StickyNote, StickyWidget } from './components/StickyNote';
 import { loadNotes, saveNotes, putNote, excerpt, entryScope, type NoteMap, type Note } from './utils/notes';
-import { WelcomeLauncher } from './components/WelcomeLauncher';
+import { CommandPalette, isPaletteKey, type PaletteTarget } from './components/CommandPalette';   // v6.9 s4 (Gate C3)
+import { subscribeReplayFirstLight, firstLight, firstLightDue, openFirstLight, endFirstLight, subscribeFirstLight } from './utils/firstLight';   // v6.9 s4 (Gate A2)
+import { frontDoorFocus, setFrontDoorFocus, subscribeFrontDoor } from './utils/frontDoor';   // v6.9 s4 (Gate C2)
 import { navFor } from './nav';
 import { promptInScope, scopeLabel, entryOnTab, type ScopeBreadth } from './utils/promptScope';
 import { PROVIDER_TINT, PROVIDER_GLYPH } from './providerTints';
@@ -464,9 +467,12 @@ function openRequest(): { page?: Page; space?: SpaceId | 'kimi' } | null {
   } catch { /* no address to read */ }
   return openedAt;
 }
-function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; welcome?: boolean } {
-  const asked = openRequest(); if (asked) return { ...asked, welcome: false };
-  try { const saved = JSON.parse(sessionStorage.getItem('locai-navigation-v1') || '{}'); return saved && typeof saved === 'object' ? retiredLabNavigation(canonicalNavigation(saved)) : {}; } catch { return {}; }
+/** Where he was in this tab. Nothing saved: LocAI opens fresh, on TIA's stage (v6.9 s4, Gate C1; the Welcome page is retired, so a
+ *  tab that was left on it opens there too). */
+function lastNavigation(): { page?: Page; space?: SpaceId | 'kimi'; fresh?: boolean } {
+  const asked = openRequest(); if (asked) return asked;
+  try { const saved = JSON.parse(sessionStorage.getItem('locai-navigation-v1') || 'null') as { page?: Page; space?: SpaceId | 'kimi'; welcome?: boolean } | null; if (saved && typeof saved === 'object' && saved.page && !saved.welcome) return retiredLabNavigation(canonicalNavigation({ page: saved.page, space: saved.space })); } catch { /* opened fresh */ }
+  return { page: TIA_HOME, space: 'hub', fresh: true };
 }
 export default function App() {
   const accountLedger=useSyncExternalStore(subscribeLedger,getLedger,getLedger);
@@ -476,7 +482,13 @@ export default function App() {
   // v6.8.6.6 corrective: the Shelf catches up with file changes at LocAI start, in the background (indexing yields to live work).
   useEffect(()=>{const t=setTimeout(()=>{void import('./utils/knowing/shelf').then(m=>m.reconcileShelfOnce()).catch(()=>undefined);},3000);return()=>clearTimeout(t);},[]);
   const [apiKey, setApiKeyState] = useState(() => getApiKey());
-  const [page, setPage] = useState<Page>(() => lastNavigation().page || (getApiKey() || Object.values(storedAuxiliaryCredentials()).some(Boolean) ? 'image-to-video' : 'connections'));
+  const [page, setPage] = useState<Page>(() => {
+    const at = lastNavigation(); if (firstLight().phase === 'off' && firstLightDue({ fresh: at.fresh === true })) openFirstLight(false);
+    return at.page || TIA_HOME;
+  });
+  const film = useSyncExternalStore(subscribeFirstLight, firstLight, firstLight), doorFocus = useSyncExternalStore(subscribeFrontDoor, frontDoorFocus, frontDoorFocus);
+  const frontDoor = page === TIA_HOME && doorFocus;
+  const [paletteOpen, setPaletteOpen] = useState(false);
   /* v6.1.2 — same redirect for a page restored from a previous session. */
   React.useEffect(() => {
     if (/^(gpt|gemini|kimi|claude)-projects$/.test(page)) {
@@ -622,7 +634,7 @@ export default function App() {
   // ── Provider spaces (v2.8): 'xai' (LocAI Studio / xAI) and 'gpt' ──────────────────
   // Always boots into the Grok space; returning from GPT lands on the Welcome
   // screen per design. The GPT key is asked for ONCE (first click) and stored.
-  const [activeSpace, setActiveSpace] = useState<SpaceId | 'kimi'>(() => lastNavigation().space || 'xai');
+  const [activeSpace, setActiveSpace] = useState<SpaceId | 'kimi'>(() => lastNavigation().space || 'hub');
 
   // ── ComfyUI / unComfy space (v3.2) ───────────────────────────────────────
   // A second local backend, kept entirely separate from Forge's state so that
@@ -1585,9 +1597,6 @@ export default function App() {
       };
       const needsKey = target in KEY_PRESENT && !KEY_PRESENT[target];
       setPage((landing ?? (needsKey ? ACCOUNT_PAGE[target] : cfg.landing)) as Page);
-      // v4.3.6: always leave Studio Welcome when changing space — otherwise
-      // data-welcome stays on and the sidebar never returns.
-      setStudioWelcome(false);
 
       // Side effects stay explicit per space — these acquire locks and fire
       // network calls, so they are deliberately not data in the registry.
@@ -1613,17 +1622,6 @@ export default function App() {
   }
 
   /**
-   * v4.4 — the launcher's "Open workspace" used to call only
-   * `setStudioWelcome(false)`. That clears the splash but never sets a page, so
-   * you landed on whatever `page` happened to hold — which initialises to
-   * `image-to-video`. Main chrome came back over a tab nobody had chosen. That
-   * is the boot glitch logged as P0 since the 4.3.5 era.
-   *
-   * The destination comes from the space's OWN nav registry rather than a
-   * hardcoded page, so adding a space or reordering its tabs cannot leave this
-   * pointing at something that no longer exists.
-   */
-  /**
    * v4.5 — one pointer listener for the whole app.
    * v5.0 — that listener MOVED to `surface/pointerBus.ts`; it did not multiply.
    *
@@ -1647,14 +1645,6 @@ export default function App() {
     initTier();
     return attachPointerBus();
   }, []);
-
-  function defaultPageFor(space: SpaceId): Page {
-    for (const group of navFor(space)) {
-      const item = group.items.find(it => !['gallery', 'files', 'releases'].includes(it.page));
-      if (item) return item.page as Page;
-    }
-    return 'text-to-image';
-  }
 
   function switchSpace(target: SpaceId | 'kimi') {
     if (target === activeSpace) return;
@@ -1990,14 +1980,10 @@ export default function App() {
   }), []);
   React.useEffect(() => { publishAppContext({ page, space: activeSpace }); }, [page, activeSpace]);
   React.useEffect(() => { localStorage.setItem('locai-rail-pinned', railPinned ? '1' : '0'); }, [railPinned]);
-  /** Studio's Welcome is a destination, not an xAI-only overlay. */
-  const [studioWelcome, setStudioWelcome] = React.useState(() => lastNavigation().welcome
-    ?? !!(getApiKey() || Object.values(storedAuxiliaryCredentials()).some(Boolean)));
   React.useLayoutEffect(() => {
-    if (studioWelcome) setPreviewScope('welcome');
-    else if (!['projects', 'roundtable', 'hub'].includes(page)) setPreviewScope(page);
+    if (!['projects', 'roundtable', 'hub'].includes(page)) setPreviewScope(page);
     else window.dispatchEvent(new Event('locai-preview-rescope'));
-  }, [page, studioWelcome]);
+  }, [page]);
   const [recoveryError, setRecoveryError] = React.useState(false);
   React.useEffect(() => {
     const error = () => setRecoveryError(true);
@@ -2005,60 +1991,8 @@ export default function App() {
     return () => window.removeEventListener('locai-recovery-error', error);
   }, []);
   React.useEffect(() => {
-    try { sessionStorage.setItem('locai-navigation-v1', JSON.stringify({ page, space: activeSpace, welcome: studioWelcome })); } catch { /* navigation is optional */ }
-  }, [page, activeSpace, studioWelcome]);
-  // v5.1.9 — pages stay mounted after the first Welcome exit so drafts survive
-  // going back to Welcome. They are not mounted on the initial splash, so first
-  // paint does not pay for every keep-alive tab.
-  const [pagesUnlocked, setPagesUnlocked] = React.useState(false);
-  React.useEffect(() => {
-    if (!studioWelcome) setPagesUnlocked(true);
-  }, [studioWelcome]);
-  // Text-only metadata for the Welcome strip. Loaded once, lazily, and only
-  // while the launcher is actually on screen — thumbnails are hydrated per-card
-  // by useArchiveThumb, so this stays tiny even on a large archive.
-  // v4.8.4 B3 — the strip says "From your archive", and now it means it.
-  //
-  // The 4.8.3 loader stopped after 400 parsed records while walking the meta
-  // keys in ASCENDING KEY ORDER, then sorted that slice by timestamp. On an
-  // archive of four thousand entries that is a fixed, arbitrary tenth of the
-  // library — the shuffle could never reach the other nine tenths. It now reads
-  // the whole index in a single `getAll` transaction (one round trip instead of
-  // one per record) and shuffles across everything.
-  //
-  // `outputUrl` and `prompt` are optional here because they are optional in the
-  // archive: a record written before a field existed simply lacks it. Recent
-  // in WelcomeLauncher now says so too, rather than promising a string the
-  // spine does not guarantee.
-  const [archiveRecents, setArchiveRecents] = React.useState<Array<{
-    id: string; thumbnailUrl?: string; outputUrl?: string; provider?: string;
-    prompt?: string; mode?: string; model?: string; timestamp?: number;
-  }>>([]);
-  React.useEffect(() => {
-    if (!studioWelcome || archiveRecents.length) return;
-    let cancelled = false;
-    void (async () => {
-      try {
-        const rows = await idbGetAll('meta:');
-        if (cancelled) return;
-        const out: Array<Record<string, unknown>> = [];
-        for (const row of rows) {
-          if (typeof row.value !== 'string' || !row.value) continue;
-          try { out.push(JSON.parse(row.value) as Record<string, unknown>); } catch { /* skip corrupt */ }
-        }
-        out.sort((a, b) => Number(b.timestamp ?? 0) - Number(a.timestamp ?? 0));
-        setArchiveRecents(out.map(r => ({
-          id: String(r.id ?? ''), thumbnailUrl: r.thumbnailUrl as string | undefined,
-          outputUrl: r.outputUrl as string | undefined, provider: r.provider as string | undefined,
-          prompt: r.prompt as string | undefined, mode: r.mode as string | undefined,
-          model: r.model as string | undefined, timestamp: r.timestamp as number | undefined,
-        })).filter(r => r.id));
-      } catch { /* the launcher degrades to no strip rather than breaking */ }
-    })();
-    return () => { cancelled = true; };
-  }, [studioWelcome, archiveRecents.length]);
-  // Read once per run, so what the owner deletes in the Gallery has to leave this strip as well.
-  React.useEffect(() => subscribeGalleryRemovals(r => setArchiveRecents(prev => prev.filter(e => !isRemoved(r, e.id)))), []);
+    try { sessionStorage.setItem('locai-navigation-v1', JSON.stringify({ page, space: activeSpace })); } catch { /* navigation is optional */ }
+  }, [page, activeSpace]);
   const [promptBreadth, setPromptBreadth] = React.useState<ScopeBreadth>('page');
   /** Rail mount node for the mirrored composer controls (image/video only). */
   const [railControlsSlot, setRailControlsSlot] = React.useState<HTMLDivElement | null>(null);
@@ -2738,11 +2672,6 @@ export default function App() {
     setInjectedImageSlot(null);
     setInjectedVideoUrl('');
     setVideoContinueSourceId('');
-    // v3.3.2 B2: selecting a sidebar tab dismisses the xAI welcome screen, the
-    // same way it already does on the GPT home. Any real page leaves the splash.
-    // v4.3.6: Studio Welcome must clear too — leaving studioWelcome true kept
-    // data-welcome=on and hid the sidebar on every subsequent page (nav lock).
-    setStudioWelcome(false);
     /* v6.1.2 — the four per-provider project pages are gone from the nav but a
        saved page id, a deep link or an old session can still name one. Land on
        the one Projects surface with that provider answering, rather than on a
@@ -2758,10 +2687,24 @@ export default function App() {
     }, 0);
   }
 
+  /** Home: TIA's stage, as LocAI opens (v6.9 s4). */
   function goHome() {
-    const home = spaceConfig(activeSpace).home;
-    if (home) setPage(home as Page);
+    setFrontDoorFocus(true);
+    if (activeSpace === 'hub') navigate(TIA_HOME); else runSpaceTransition('hub', TIA_HOME);
   }
+  /** Replay First Light, from wherever he is: it ends on her stage, so it goes there first. */
+  function replayFirstLight() { goHome(); openFirstLight(true); }
+  function openFromPalette(t: PaletteTarget) {
+    if (t.kind === 'destination') { switchGlobalDestination(t.id); return; }
+    if (t.kind === 'page') { if (t.page === 'about-locai' || activeSpace === 'hub') navigate(t.page as Page); else runSpaceTransition('hub', t.page as Page); return; }   // TIA's rooms and the Hub's are one space
+    if (t.id === 'replay-first-light') replayFirstLight();
+    else if (page === TIA_HOME) setFrontDoorFocus(!doorFocus); else goHome();
+  }
+  const appKeys = React.useRef<(e: KeyboardEvent) => void>(() => {});
+  appKeys.current = e => { if (!isPaletteKey(e) || (film.phase !== 'off' && film.phase !== 'landed')) return; e.preventDefault(); e.stopPropagation(); if (!e.repeat) setPaletteOpen(o => !o); };
+  React.useEffect(() => { const on = (e: KeyboardEvent) => appKeys.current(e); window.addEventListener('keydown', on, true); return () => window.removeEventListener('keydown', on, true); }, []);
+  React.useEffect(() => subscribeReplayFirstLight(() => replayRef.current()), []);
+  const replayRef = React.useRef(replayFirstLight); replayRef.current = replayFirstLight;
 
   // Select: navigate to the page for this entry (for thumbnail clicks)
   // Gallery → jump to a mode's tab with the archived prompt pre-filled
@@ -3192,19 +3135,6 @@ export default function App() {
     ...(kimiKey ? ['kimi' as const] : []),
     ...(claudeKey ? ['anthropic' as const] : []),
   ]), [apiKey, openaiKey, geminiKey, kimiKey, claudeKey]);
-  /** Why a space cannot serve a request right now — shown, never hidden. */
-  const spaceUnavailable = React.useMemo<Partial<Record<SpaceId, string>>>(() => ({
-    ...(apiKey ? {} : { xai: 'no xAI key stored yet.' }),
-    ...(openaiKey ? {} : { gpt: 'no OpenAI key stored yet.' }),
-    ...(geminiKey ? {} : { gemini: 'no Gemini key stored yet.' }),
-    ...(kimiKey ? {} : { kimi: 'no Moonshot key stored yet.' }),
-    ...(claudeKey ? {} : { claude: 'no Anthropic key stored yet.' }),
-    ...(providerSelectable(providerConnections.find(c => c.id === 'deepseek')).ok ? {} : { deepseek: providerSelectable(providerConnections.find(c => c.id === 'deepseek')).detail }),
-    ...(providerSelectable(providerConnections.find(c => c.id === 'zai')).ok ? {} : { zai: providerSelectable(providerConnections.find(c => c.id === 'zai')).detail }),
-    ...(providerSelectable(providerConnections.find(c => c.id === 'alibaba')).ok ? {} : { alibaba: providerSelectable(providerConnections.find(c => c.id === 'alibaba')).detail }),
-    ...(comfyConnected ? {} : { comfy: 'the ComfyUI backend is not answering.' }),
-  }), [apiKey, openaiKey, geminiKey, kimiKey, claudeKey, providerConnections, comfyConnected]);
-
   /* ⚠️ v5.5.0.1 — THESE MOVED BACK ABOVE THE GATE, AND THE COMMENT BELOW SAYS
      WHY IT MATTERED THE FIRST TIME. Login returns early when there is no key,
      so every hook under that return runs only once a key exists. Safari has
@@ -3295,12 +3225,6 @@ export default function App() {
   // v6.4.1 — there is no mandatory-provider gate. A fresh install enters the
   // Connections destination with every provider branch visible and locked.
 
-  // v4.1.5 BUG FIX: this flag blanks the prompt shelf (`prompts={onWelcome ? []
-  // : ...}`). In Studio it stayed true on the xAI space because nothing there
-  // clears the legacy showWelcome, so every saved prompt vanished from the
-  // drawer while the sidebar counts still showed them. Studio has its own
-  // welcome state and must use it.
-  const onWelcome = studioWelcome;
   // v3.8.1: the third grid column is collapsed entirely in spaces that generate
   // nothing. Kimi's rail would be either empty or full of other providers' work,
   // and neither earns 272px on a space whose value is long context. Chat keeps
@@ -3355,7 +3279,7 @@ export default function App() {
               ))}
             </div>
           )}
-          prompts={onWelcome ? [] : prompts.map(pr => (
+          prompts={prompts.map(pr => (
             // v3.3.2 B4: prompts now save under their EXACT tab (comfy-txt2img,
             // forge-inpaint, …) and show only there. Legacy prompts saved under
             // the shared LOCAL_PROMPT_MODE before this build are surfaced on the
@@ -3463,13 +3387,9 @@ export default function App() {
       // NOT reserve 272px for it — that was the whole point of retiring the
       // history shelf. Pinned puts it back in the column exactly as before.
       data-rail={(() => {
-        // v4.3.6: never reserve the grid column on Welcome/home pages — pin stays
-        // an overlay there so the layout cannot be squished (Kimi home was the
-        // first visible case; same trap exists on GPT/Gemini/xAI home).
-        if (studioWelcome) return 'off';
         return railPinned && showRail ? 'on' : 'off';
       })()}
-      data-welcome={studioWelcome ? 'on' : undefined}
+      data-front-door={frontDoor ? 'on' : undefined}
       data-page={page}
       /* v6.8.2 Lane B — ONE workspace-shell contract (53-v682.css): app shell → main content → page mount →
          workspace root → scroll owner. Fill pages own their scroll panes; no per-page height selectors. */
@@ -3477,19 +3397,19 @@ export default function App() {
     >
       <header className="topbar">
           <StudioTopBar
-            mark={<div className="topbar-logo" onClick={goHome} style={{ cursor: 'pointer' }} title="Home">
+            mark={<div className="topbar-logo">
               <span className="logo-grok" style={spaceConfig(activeSpace).logo.nameColor ? { color: spaceConfig(activeSpace).logo.nameColor } : undefined}>{spaceConfig(activeSpace).logo.name}</span>
               {activeSpace !== 'comfy' && <span className="logo-studio">{isTiaPage(page) ? 'TIA' : 'Studio'}</span>}
             </div>}
             version={APP_VERSION}
-            onOpenReleases={() => { setStudioWelcome(false); navigate('releases'); }}
+            onOpenReleases={() => navigate('releases')}
             activeDestination={activeDestination}
             activeProvider={topbarProvider}
             destinationProviders={destinationProviders}
             projectsResponderTint={projectsArm.id === 'xai' ? SPACE_TINT.xai : projectsArm.accent}
-            onWelcome={studioWelcome}
-            onGoWelcome={() => setStudioWelcome(true)}
-            onSwitchDestination={(id) => { setStudioWelcome(false); switchGlobalDestination(id); }}
+            atHome={frontDoor}
+            onHome={goHome}
+            onSwitchDestination={switchGlobalDestination}
             gpuHolder={gpuHolder}
             seatRoster={seatRoster}
             attention={attention}
@@ -3647,10 +3567,7 @@ export default function App() {
             page={page}
             destination={activeDestination}
             providerConnected={providerConnected}
-            onNavigate={(p) => {
-              setStudioWelcome(false);
-              navigate(p as Page);
-            }}
+            onNavigate={(p) => navigate(p as Page)}
             onProviderNavigate={(provider, p) => {
               const providerSpace = spaceForProvider(provider);
               if (!providerConnected[provider] || !providerSpace) {
@@ -3692,7 +3609,7 @@ export default function App() {
             keep-alive children. `key={page}` was the thing that wiped drafts. */}
         <CrashGuard resetKey={page} where={`Page: ${page}`}>
       {/* v6.8.2 Lane A — Decision Lab, Test Lab and About use the canonical page header like every other page. */}
-      {!studioWelcome && page !== 'retired-local' && pageMeta.label && (
+      {page !== 'retired-local' && pageMeta.label && (
         <StudioPageHeader
           space={isTiaPage(page) ? 'TIA' : `${spaceConfig(activeSpace).label} · Studio`}
           page={pageMeta.label}
@@ -3717,94 +3634,7 @@ export default function App() {
           />
         );
       })()}
-      {studioWelcome && (
-        <WelcomeLauncher
-          onOpenAbout={()=>navigate('about-locai')}
-          // §12 — the landing routes through the app's own destination switcher,
-          // so Welcome cannot disagree with the top bar about where a door goes.
-          onOpenDestination={(id) => { setStudioWelcome(false); switchGlobalDestination(id); }}
-          gpuHolder={gpuHolder}
-          // navigate() clears the welcome flags itself and scrolls the new page
-          // to the top, so this is one call, not two pieces of state to keep
-          // in agreement.
-          onExit={() => navigate(defaultPageFor(activeSpace))}
-          onOpenGallery={() => navigate('gallery')}
-          unavailable={spaceUnavailable}
-          // v4.3.9 — reads the ARCHIVE, not the working set.
-          //
-          // WelcomeLauncher's own comment claimed it drew "from the WHOLE
-          // archive". It did not: `history` is capped at MAX_HISTORY = 50 in
-          // useStorage.ts, and the launcher then filters out every video mode.
-          // With eight stills among the last fifty generations, the strip could
-          // only ever show eight cards no matter what SHOWN was set to.
-          // `archiveRecents` reads meta: from IndexedDB, the same permanent
-          // index the Gallery uses, so the strip finally means what it says.
-          recents={archiveRecents}
-          onOpenRecent={(id) => {
-            // v4.8.3: thumbnail click → Gallery focused on this entry.
-            setStudioWelcome(false);
-            setGalleryFocusId(id);
-            navigate('gallery');
-          }}
-          onRedoRecent={(id) => {
-            // Redo → load meta if needed, restore recipe into originating tab.
-            void (async () => {
-              let entry: HistoryEntry | undefined = history.find(h => h.id === id);
-              if (!entry) {
-                try {
-                  const raw = await idbGet(`meta:${id}`);
-                  if (typeof raw === 'string' && raw) {
-                    const m = JSON.parse(raw) as Record<string, unknown>;
-                    entry = {
-                      id: String(m.id ?? id),
-                      provider: m.provider as string | undefined,
-                      mode: (m.mode as HistoryEntry['mode']) || 'text-to-image',
-                      prompt: String(m.prompt ?? ''),
-                      inputImageUrl: String(m.inputImageUrl ?? ''),
-                      inputImageUrls: m.inputImageUrls as string[] | undefined,
-                      inputVideoUrl: m.inputVideoUrl as string | undefined,
-                      outputUrl: String(m.outputUrl ?? ''),
-                      thumbnailUrl: m.thumbnailUrl as string | undefined,
-                      model: m.model as string | undefined,
-                      timestamp: Number(m.timestamp ?? Date.now()),
-                      estimatedCost: Number(m.estimatedCost ?? 0),
-                      negativePrompt: m.negativePrompt as string | undefined,
-                      settings: m.settings as string | undefined,
-                      aspectRatio: m.aspectRatio as string | undefined,
-                      resolution: m.resolution as string | undefined,
-                      duration: m.duration as number | undefined,
-                      collections: m.collections as string[] | undefined,
-                    };
-                  }
-                } catch { /* corrupt meta */ }
-              }
-              if (!entry) return;
-              setStudioWelcome(false);
-              const prov = String(entry.provider ?? '').toLowerCase();
-              if (prov.includes('gpt') || prov === 'openai') void handleRedoGpt(entry);
-              else void handleRedo(entry);
-            })();
-          }}
-          onLaunch={(space, target, text) => {
-            setStudioWelcome(false);
-            if (space !== activeSpace) switchSpace(space);
-            navigate(target as Page);
-            // Hand the prompt over through the same injection path the prompt
-            // library already uses, so every page consumes it the way it
-            // already knows how.
-            if (text) {
-              if (target === 'chat') setChatInput(text);
-              else if (target === 'code') setCodeInput(text);
-              else if (target === 'gpt-chat') setGptChatInput(text);
-              else if (target === 'gpt-code') setGptCodeInput(text);
-              else if (target.startsWith('comfy-')) setComfyPrompt(text);
-              else setInjectedPrompt(text);
-            }
-          }}
-        />
-      )}
-      {pagesUnlocked && (
-      <div style={{ display: studioWelcome ? 'none' : 'contents' }}>
+      <div style={{ display: 'contents' }}>
         <KeepAlive show={page === 'connections'} where="connections" fill>
           <ConnectionsPage
             connections={providerConnections}
@@ -4874,15 +4704,14 @@ export default function App() {
           />
         </KeepAlive>
       </div>
-      )}
         </CrashGuard>
       </main>
 
       {/* v4.1.1: Studio owns its rail rather than wrapping the old chain, which
           could resolve to nothing once HistoryPanel was retired. */}
-      {/* Tab sticky. Not on Welcome (no tab to annotate) and not on the Gallery,
+      {/* Tab sticky. Not at the front door and not on the Gallery,
           which carries the read-only summary and per-entry notes instead. */}
-      {!studioWelcome && page !== 'gallery' && notes[noteScopeKey]?.open && !notes[noteScopeKey]?.collapsed && (
+      {!frontDoor && page !== 'gallery' && notes[noteScopeKey]?.open && !notes[noteScopeKey]?.collapsed && (
         <StickyNote
           scope={noteScopeKey}
           label={pageMeta.label || 'This tab'}
@@ -4895,7 +4724,7 @@ export default function App() {
 
       <StudioRailHost
         quiet={accountSurface}
-        hide={studioWelcome || !showRail}
+        hide={!showRail}
         pageLabel={pageMeta.label || 'Settings'}
         pinned={railPinned}
         onTogglePin={setRailPinned}
@@ -5223,6 +5052,8 @@ export default function App() {
       <PreviewPane />
       {/* v6.8.5.3 Gate A — the persistent TAI host. Last for the same positional reason; everything it draws outside
           Test Lab is position:fixed, and the full stage is portaled into Test Lab's slot. */}
+      {film.phase !== 'off' && <Suspense fallback={<div className="first-light" aria-busy="true" />}><FirstLightOverlay /></Suspense>}
+      {paletteOpen && <CommandPalette onClose={() => setPaletteOpen(false)} onPick={openFromPalette} />}
       <Suspense fallback={null}><TaiAppHost route={page} space={activeSpace} onNavigate={routeLabCommand} xaiApiKey={apiKey} radialContext={radialContext} onTaiImageDraft={onTaiImageDraft} /></Suspense>
     </div>
     </CollectionProvider>

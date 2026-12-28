@@ -27,6 +27,7 @@ import { useEffect, useRef, useState } from 'react';
 import { createWebglRenderer } from './renderer.webgl';
 import { createCanvasRenderer } from './renderer.canvas';
 import { type FieldRenderer, effectiveDpr } from './renderer';
+import { firstLight, subscribeFirstLight } from '../utils/firstLight';
 import { getTier, subscribeTier, feedFrameCost, setUserTier, type Tier } from './tier';
 import { clearImpulses } from './impulses';
 import { setVoidRenderMode } from './voidField';
@@ -126,12 +127,14 @@ export function SurfaceField() {
     /* v6.0 — no frames while the tab is hidden or another window covers it.
        Chrome throttles rAF in background tabs but still schedules it; the
        cheapest frame is the one not requested. Resumes on visibilitychange. */
-    let hidden = document.hidden;
+    /* v6.9 s4: nor while First Light covers LocAI: the graphics are the film's. */
+    let hidden = document.hidden || firstLight().covers;
     const onVis = () => {
-      hidden = document.hidden;
+      const was = hidden; hidden = document.hidden || firstLight().covers; if (hidden === was) return;
       if (!hidden && !stopped) { cancelAnimationFrame(raf); raf = requestAnimationFrame(loop); }
     };
     document.addEventListener('visibilitychange', onVis);
+    const unCover = subscribeFirstLight(onVis);
     const loop = (now: number) => {
       if (stopped) return;
       if (hidden) return;   // onVis restarts the loop
@@ -153,7 +156,7 @@ export function SurfaceField() {
     return () => {
       stopped = true;
       cancelAnimationFrame(raf);
-      document.removeEventListener('visibilitychange', onVis);
+      document.removeEventListener('visibilitychange', onVis); unCover();
       window.removeEventListener('resize', sync);
       spaceObserver.disconnect();
       themeMq?.removeEventListener('change', onTheme);

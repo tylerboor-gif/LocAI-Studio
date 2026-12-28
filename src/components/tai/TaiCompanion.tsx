@@ -40,6 +40,8 @@ import { useTaiConversationParts, type TaiConversationProps } from './TaiConvers
 import { useComposerClearance } from './stageLayout';
 import { horizon, HORIZON_DEFAULTS, lookMorph, sameAppearance, sanitizeTaiAppearance, type HorizonSettings, type HorizonVisionKind, type HorizonVisionStage, type TaiAppearance, type TaiQualityChoice } from './horizon/horizonBus';
 import { useTaiHorizon } from './horizon/useTaiHorizon';
+import { FirstLightSettings } from '../FirstLightSettings';
+import { firstLight, noteCalmMotion, subscribeFirstLight } from '../../utils/firstLight';
 import { useTaiDock, type TaiDockMover } from './useTaiDock';
 import { remotePresence, subscribeRemotePresence } from '../../utils/tai/remote/remotePresence';   // v6.8.8.14 s2 (Gate 0.4)
 
@@ -64,6 +66,7 @@ let lookSnapshot: TaiAppearance = { quality: session.quality, volatility: sessio
 function setSessionLook(p: Partial<TaiAppearance>): void {
   Object.assign(session, p);
   lookSnapshot = { quality: session.quality, volatility: session.volatility, calm: session.calm, horizon: session.horizon };
+  noteCalmMotion(session.calm);   // v6.9 s4: First Light does not play by itself while Calm motion is on
   for (const f of lookListeners) f();
 }
 const subscribeLook = (f: () => void) => { lookListeners.add(f); return () => { lookListeners.delete(f); }; };
@@ -327,6 +330,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
   const lastSeen = useRef(0);
   const prevRect = useRef<DOMRect | null>(null);
   const flipRef = useRef<Animation | null>(null);
+  const filmCovers = useSyncExternalStore(subscribeFirstLight, () => firstLight().covers && firstLight().phase !== 'gate', () => false);   // v6.9 s4: the film is drawn in her place; she rests under it
   const [pageVisible, setPageVisible] = useState(() => typeof document === 'undefined' || !document.hidden);
   const moverRef = useRef<TaiDockMover | null>(null);
   /* v6.8.7.3 D10 — while a Desk Lab run is on, this same Mini sits on its preview (deskPresence.ts). In the 2× view the
@@ -600,7 +604,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
   }, [host]);
 
   // Loop runs only when Test Lab is active, the tab is visible and TAI is open.
-  const running = active && pageVisible && mode !== 'closed';
+  const running = active && pageVisible && mode !== 'closed' && !filmCovers;
   /* v6.8.6.1 Gate D — taking minutes is its own calm, low-power state (Full and Mini; never hidden). The host says
      when; this component imports no session authority. */
   const scribingNow = !!scribing;
@@ -798,6 +802,7 @@ export function TaiCompanion({ thought = null, dockBadge, hands, doing, browserS
                 <Segmented label="Render quality" fill columns={4} value={quality} tabs={[{ id: 'auto', label: 'Auto' }, { id: 'high', label: 'High' }, { id: 'balanced', label: 'Balanced' }, { id: 'low', label: 'Low' }]} onChange={q => setQuality(q as TaiQualityChoice)} />
                 <CapabilitySwitch glyph="◌" label="Calm motion" blurb={prefersReduced ? 'Reduced motion follows your system setting.' : 'Reduce visual motion.'} hint="Does not change conversation or microphone state." on={calm || prefersReduced} disabled={prefersReduced} onToggle={setCalm}/>
               </Card>
+              {conversation && <Card title="First Light" className="taui-drawer-section" data-taui-first-light><FirstLightSettings /></Card>}
               <Card title="Look" className="taui-drawer-section" data-taui-sliders>
                 {rangeRow('Volatility', volatility, 0, 100, setVolatility)}
                 {rangeRow('Horizon intensity', hz.intensity, 0, 150, v => setHz({ intensity: v }), !hz.enabled)}
