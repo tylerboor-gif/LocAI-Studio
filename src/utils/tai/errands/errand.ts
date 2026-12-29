@@ -29,6 +29,7 @@ import { newTripErrand, withFindings, withAnswer, termsLine, fieldSaid, missingO
 import { bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
 import { alreadyLine, outcomeLine, termsSentence, NEED_WORD } from './booking';
 import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (A1, B4)
+import { resolveOrigin } from '../origin/turnOrigin';   // v6.9 s5 (A2)
 import { runWebErrand, type WebErrandRun } from '../browser/computerUse';
 
 const TIA = PERSONA_RECORD.spokenName;
@@ -417,6 +418,12 @@ export function followsBooking(ctx: TaiResponderContext, now = Date.now()): bool
 /** B2: this turn answered the booking's question (the terms she read, or the details she asked for). */
 const answered = (ctx: TaiResponderContext) => ctx.onRoute?.({ errandTurn: 'answered' } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
 const QUESTION: Record<ReadKind, string> = { yes: 'Shall I go ahead with this exact step?', values: 'What are the details I asked for?', 'signed-in': 'Tell me when you have signed in, and I will go on.', paid: 'Tell me when you have paid, and I will read the confirmation.' };
+/** v6.9 session 5 (A2). Cause: his yes was taken from any turn in this conversation, and a message from his iPhone is a turn in it
+ *  too, so a yes sent from the phone pressed the booking's button on this Mac. Where a turn came from is asked the one way LocAI
+ *  asks it (origin/turnOrigin.ts, as remote/phoneSettle.ts does), never read from his words. A press is his at the Mac: a yes in
+ *  her conversation there, or the step's own card. From anywhere else he can stop the booking or change it, never press it. */
+export const PRESS_AT_THE_MAC = 'Pressing a booking button stays on your Mac. Confirm it there.';
+const atTheMac = (ctx: TaiResponderContext): boolean => resolveOrigin({ ...(ctx.currentTurnId ? { turnId: ctx.currentTurnId } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) }).origin.kind === 'local';
 export async function reviseBooking(text: string, ctx: TaiResponderContext, deps: ErrandDeps = {}): Promise<string | null> {
   const r = read;
   if (!r) return null;
@@ -440,6 +447,10 @@ export async function reviseBooking(text: string, ctx: TaiResponderContext, deps
   }
   const v = await decide(`${TIA} asked: ${QUESTION[r.kind]}\n\nTy said: ${text}`, BOOKING_REPLY_INSTRUCTIONS, BOOKING_REPLY_SCHEMA, ctx.signal).catch(() => null);
   if (!v || v.about_booking !== true || !['yes', 'no', 'change'].includes(String(v.answer))) return null;
+  if (r.kind === 'yes' && v.answer === 'yes' && !atTheMac(ctx)) {   // A2: the step keeps waiting, on its card and for his yes at the Mac
+    ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'A yes to a booking step came from away from this Mac: nothing was pressed, and the step waits for his yes at the Mac.', host: { kind: 'status', whole: true } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+    return PRESS_AT_THE_MAC;
+  }
   read = null; answered(ctx);
   if (v.answer !== 'yes') return stopped(`Ty said ${v.answer} at the booking's stop; nothing more was pressed.`, v.answer === 'change' ? 'Okay, I stopped before pressing anything. Tell me what to change.' : 'Okay, I stopped there. Nothing more was pressed.');
   try {

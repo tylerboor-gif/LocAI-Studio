@@ -33,7 +33,10 @@ test('commit rules: the moved file keeps its tiers, and the app\'s TypeScript fi
   for (const w of ['pay', 'book', 'reserve', 'confirm', 'sign in', 'delete']) assert.ok(COMMIT_WORDS.includes(w), `${w} is a commit word`);
   assert.equal(classifyStep(ctl(), 'press').tier, 'interact', 'a GET search button');
   assert.equal(classifyStep(ctl({ name: 'Check these details' }), 'press').tier, 'interact');
-  assert.equal(classifyStep(ctl({ name: 'Review booking' }), 'press').tier, 'interact', '"booking" is not the word "book"');
+  for (const name of ['Review booking', 'Complete booking']) {
+    assert.equal(classifyStep(ctl({ name }), 'press').tier, 'commit', `${name}: "booking" is a commit word`);
+    assert.equal(takesPayment(ctl({ name })), false, `${name} takes no payment`);
+  }
   assert.equal(classifyStep(ctl({ name: 'Confirm details' }), 'press').tier, 'commit', 'confirm is a commit word');
   assert.equal(classifyStep(ctl({ name: 'Reserve' }), 'press').tier, 'commit');
   assert.equal(classifyStep(ctl({ name: 'Go', form: form({ method: 'post' }) }), 'press').tier, 'commit', 'a POST form submit');

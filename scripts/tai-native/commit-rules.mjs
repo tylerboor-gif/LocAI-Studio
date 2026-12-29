@@ -19,8 +19,11 @@
 
 export const COMMIT_REFUSAL = 'That step needs you.';
 /** D1's word list: an accessible name with any of these words (or phrases) is Commit. */
-export const COMMIT_WORDS = Object.freeze(['pay', 'buy', 'purchase', 'order', 'checkout', 'subscribe', 'sign in', 'log in', 'sign up', 'register', 'create account', 'send', 'post', 'publish', 'delete', 'remove', 'confirm', 'donate', 'book', 'reserve']);
-const WORDS_RE = new RegExp(`(^|[^a-z])(${COMMIT_WORDS.map(w => w.replace(/ /g, '[\\s-]*')).join('|')})(?=$|[^a-z])`, 'i');
+export const COMMIT_WORDS = Object.freeze(['pay', 'buy', 'purchase', 'order', 'checkout', 'subscribe', 'sign in', 'log in', 'sign up', 'register', 'create account', 'send', 'post', 'publish', 'delete', 'remove', 'confirm', 'donate', 'book', 'booking', 'reserve',
+  'payment', 'transfer', 'sell', 'trade', 'withdraw', 'place bid']);
+/** One matcher for a list of words and phrases: whole words only ("Repay" is not "pay"), a phrase's words with spaces, hyphens or nothing between them. */
+const wordsRe = (words) => new RegExp(`(^|[^a-z])(${words.map(w => w.replace(/ /g, '[\\s-]*')).join('|')})(?=$|[^a-z])`, 'i');
+const WORDS_RE = wordsRe(COMMIT_WORDS);
 const SENSITIVE_TYPES = new Set(['password', 'file']);
 
 /** An input that is never typed into and never listed with a value (password, file, card fields, one-time codes). */
@@ -48,9 +51,13 @@ export function classifyStep(c, kind) {
   if (!c.enabled) commit.push('disabled');   // a disabled control is not TIA's to force
   return commit.length ? { tier: 'commit', rules: [...commit, ...interact] } : { tier: 'interact', rules: interact.length ? interact : ['interact-default'] };
 }
-/** Words in a control's name that mean the press spends money (a subset of COMMIT_WORDS): such a press is Ty's. */
-export const PAYMENT_WORDS = Object.freeze(['pay', 'buy', 'purchase', 'checkout', 'order', 'donate', 'subscribe']);
-const PAY_RE = new RegExp(`(^|[^a-z])(${PAYMENT_WORDS.join('|')})(?=$|[^a-z])`, 'i');
+/** Words in a control's name that mean the press spends or moves money (a subset of COMMIT_WORDS): such a press is Ty's, with
+ *  or without a yes. v6.9 session 5 (A1). Cause: a control outside a form was judged by its name alone, and "Transfer", "Sell",
+ *  "Trade", "Withdraw", "Place bid" and "Complete payment" held no word of either list ("pay" is not a word of "payment"), so
+ *  each passed as an ordinary press. "Complete booking" was the same ("book" is not a word of "booking"): it takes no payment,
+ *  so it is a Commit step, pressed only after his yes. */
+export const PAYMENT_WORDS = Object.freeze(['pay', 'payment', 'buy', 'purchase', 'checkout', 'order', 'donate', 'subscribe', 'transfer', 'sell', 'trade', 'withdraw', 'place bid']);
+const PAY_RE = wordsRe(PAYMENT_WORDS);
 /** G2, v6.8.8.6 session 6 (H1): a step that takes payment or a secret (a card field, a password or a one-time code in its
  *  form, or a control named for paying) is Ty's to press, always; she fills nothing in. */
 export const takesPayment = (c) => !!c?.form?.sensitive || isExcludedField(c ?? {}) || PAY_RE.test(String(c?.name ?? ''));

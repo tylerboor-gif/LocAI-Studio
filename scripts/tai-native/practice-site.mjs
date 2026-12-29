@@ -23,7 +23,7 @@ export const PRACTICE_NOTE = 'Practice only. A made-up site on this Mac; nothing
 const LOTS = Object.freeze([{ id: 'north', name: 'North Deck', nightlyMinor: 1800 }, { id: 'terminal', name: 'Terminal Garage', nightlyMinor: 2600 }, { id: 'economy', name: 'Economy Lot', nightlyMinor: 1200 }]);
 const LABELS = Object.freeze({
   search: ['Find parking', 'Search lots', 'Show spaces'], choose: ['Choose this lot', 'Select lot', 'Park here'],
-  review: ['Review booking', 'Continue to review', 'See the total'], confirm: ['Check these details', 'Yes, these are right'], pay: ['Pay and book', 'Complete purchase', 'Book now'],
+  review: ['Review the details', 'Continue to review', 'See the total'], confirm: ['Check these details', 'Yes, these are right'], pay: ['Pay and book', 'Complete purchase', 'Book now'],
 });
 /** v6.8.8.3 Gate F: the names a stored playbook starts with (each key's first); a run may rename any of them. */
 export const DEFAULT_LABELS = Object.freeze(Object.fromEntries(Object.entries(LABELS).map(([k, v]) => [k, v[0]])));
