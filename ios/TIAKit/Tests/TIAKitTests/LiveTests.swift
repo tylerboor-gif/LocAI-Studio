@@ -67,6 +67,9 @@ private let harness = ProcessInfo.processInfo.environment["TIA_HARNESS"]
     // the Hub's result, sealed, and accepting it
     let r = home.state.reviews[0], run: JSON = ["jobId": .string(r.jobId), "artifactId": .string(r.artifactId), "revision": .int(r.revision), "contentHash": .string(r.contentHash)]
     let page = await home.send("file.open", ["run": run]), sealed = await wire.page(page.result["url"].string ?? ""); #expect(sealed.map { String(decoding: $0.data, as: UTF8.self) }?.contains("Tip calculator") == true, "\(page)"); #expect(sealed?.policy?.contains("sandbox") == true)
+    #if canImport(WebKit)
+    if let sealed { try await SealingTests.works(sealed.data, Sealing.headers(sealed.policy), "20% is $9.60") }   // and it runs, as LocAI sends it, in Apple's own engine
+    #endif
     #expect(await home.send("verdict", .object(run.object.merging(["action": "accept"]) { $1 })).ok)
   }
   @Test func makingAndAsking() async throws {

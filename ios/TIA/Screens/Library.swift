@@ -213,26 +213,7 @@ struct SealedPage: View {
 }
 private struct Sealed: UIViewRepresentable {
   let data: Data, policy: String?, shut: @MainActor (String) -> Void
-  static let deny = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; webrtc 'block'; sandbox allow-scripts allow-forms"
-  final class Hand: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate {
-    func webView(_ v: WKWebView, decideMediaCapturePermissionsFor o: WKSecurityOrigin, initiatedBy f: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
-    let data: Data, policy: String; init(_ d: Data, _ p: String) { data = d; policy = p }
-    func webView(_ v: WKWebView, start t: any WKURLSchemeTask) {
-      guard let u = t.request.url, u.path() == "/", let r = HTTPURLResponse(url: u, statusCode: 200, httpVersion: "HTTP/1.1", headerFields: ["Content-Type": "text/html; charset=utf-8", "Content-Security-Policy": policy, "Referrer-Policy": "no-referrer", "X-DNS-Prefetch-Control": "off", "Permissions-Policy": "camera=(), microphone=(), geolocation=(), clipboard-read=(), clipboard-write=()"]) else { t.didFailWithError(URLError(.cancelled)); return }
-      t.didReceive(r); t.didReceive(data); t.didFinish()
-    }
-    func webView(_ v: WKWebView, stop t: any WKURLSchemeTask) {}
-    private var began = false
-    /// It opens once and goes nowhere: not even to itself again.
-    func webView(_ v: WKWebView, decidePolicyFor a: WKNavigationAction) async -> WKNavigationActionPolicy { if !began, a.request.url?.scheme == "sealed" { began = true; return .allow }; return .cancel }
-  }
-  func makeCoordinator() -> Hand { Hand(data, policy.map { "\($0), \(Self.deny)" } ?? Self.deny) }   // two policies: a page must please both
-  func makeUIView(context: Context) -> WKWebView {
-    let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.setURLSchemeHandler(context.coordinator, forURLScheme: "sealed"); c.allowsInlineMediaPlayback = true; c.preferences.javaScriptCanOpenWindowsAutomatically = false
-    let v = WKWebView(frame: .zero, configuration: c); v.navigationDelegate = context.coordinator; v.uiDelegate = context.coordinator; v.isOpaque = false; v.backgroundColor = .clear
-    // Under the policy, a second wall: nothing with a network address is ever loaded. The page is opened only once this stands.
-    WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "sealed", encodedContentRuleList: Sealing.rules) { l, _ in guard let l else { return shut("The page could not be sealed, so it stays shut.") }; v.configuration.userContentController.add(l); v.load(URLRequest(url: URL(string: "sealed://page/")!)) }
-    return v
-  }
+  func makeCoordinator() -> SealedWeb { SealedWeb(data, headers: Sealing.headers(policy), shut: shut) }
+  func makeUIView(context: Context) -> WKWebView { let v = context.coordinator.view!; v.isOpaque = false; v.backgroundColor = .clear; return v }
   func updateUIView(_ v: WKWebView, context: Context) {}
 }

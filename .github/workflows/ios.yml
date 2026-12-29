@@ -21,6 +21,7 @@ jobs:
       matrix:
         include:   # the journeys are shared out between two machines, so that they end sooner
           - { part: rules, on: macos-26 }
+          - { part: rules, on: macos-15 }
           - { part: app, on: macos-26, only: '-only-testing:TIAUITests/JourneyTests/testLibrary -only-testing:TIAUITests/JourneyTests/testMaking' }
           - { part: app, on: macos-15, only: '-skip-testing:TIAUITests/JourneyTests/testMaking' }
     steps:
