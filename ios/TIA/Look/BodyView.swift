@@ -30,8 +30,8 @@ struct BodyView: UIViewRepresentable {
     nonisolated private static func buildHole(_ d: MTLDevice) async -> (MTLRenderPipelineState, MTLRenderPipelineState)? {
       do {
         let lib = try await d.makeLibrary(source: holeShaders, options: nil), p = MTLRenderPipelineDescriptor(); p.vertexFunction = lib.makeFunction(name: "hole_v"); p.fragmentFunction = lib.makeFunction(name: "hole_f"); let c = p.colorAttachments[0]!; c.pixelFormat = .bgra8Unorm
-        let trace = try d.makeRenderPipelineState(descriptor: p); p.fragmentFunction = lib.makeFunction(name: "copy_f"); c.isBlendingEnabled = true; c.sourceRGBBlendFactor = .one; c.destinationRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one
-        return (trace, try d.makeRenderPipelineState(descriptor: p))
+        let trace = try await d.makeRenderPipelineState(descriptor: p); p.fragmentFunction = lib.makeFunction(name: "copy_f"); c.isBlendingEnabled = true; c.sourceRGBBlendFactor = .one; c.destinationRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one
+        return (trace, try await d.makeRenderPipelineState(descriptor: p))
       } catch { print("the black hole was not built: \(error)"); return nil }
     }
     /// The hole, at two fifths of the screen's own size: it is all glow, and the tracing is what costs.
