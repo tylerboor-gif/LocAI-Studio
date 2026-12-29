@@ -1159,6 +1159,9 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v69-s4-apple-cloud-lock.ts',
   'tests/mounted-ui/v69-s4-desktop-first-light-and-front-door.tsx',
   'tests/mounted-ui/v69-s4-pocket-first-light.tsx',
+  // v6.9 s5 (money, consent, privacy): steps that move money are never pressed and "Complete booking" needs his yes; a yes from a phone presses no booking and brings the step up there; a repeating reminder is refused; what a mail summary covers; "Good morning, TIA"; one Mac notice for a waiting card; no reminder claimed that was not made
+  'tests/live-session/v69-s5-safety-and-daily-use.ts',
+  'tests/mounted-ui/v69-s5-pocket-face-id.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1230,7 +1233,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.14';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z; v6.8.8.14 Gate Z: the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.9.0';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z; v6.8.8.14 Gate Z; v6.9 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1420,6 +1423,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.9.0',
+    note: 'v6.9.0 "First Light": the close (Gate Z). First Light opens LocAI and TIA on his iPhone, onto TIA\'s stage; Cmd+K; one count of what waits for him; Generate, the Gallery and a whole Roundtable on the iPhone; Distill to Build Plan; page headers and CI times; steps that move money are always his, and a booking is pressed on a yes at the Mac or Face ID on his iPhone over exactly that step; five honesty fixes. Swift changed in session 1 (LocAI Voice, LocAI Senses); session 5 changes a page rule of LocAI Browser. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.14',
     note: 'v6.8.8.14: the close (Gate Z). TIA on his iPhone as a free Home Screen app: her body, conversation, talking and approvals; Generate, Interact, the Gallery and the camera; his Mac\'s Shelf files, the Hub\'s results in a sealed frame, and notices sent by the Mac itself. No Swift changed. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

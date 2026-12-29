@@ -1,0 +1,80 @@
+# v6.9.0 "First Light": close
+
+**NOT RELEASED. Candidate.** Built in five sessions on `claude/loving-wright-aojtfz`, from `main` at `992bd7eb` (v6.8.8.14 merged). CI: its run stands here once it is green. Pull request: opened once CI is green. Ty does the final check in [RESUME](../../../RESUME.md), dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does any of the three.
+
+No provider was called by the builder in any session; $0. Built and checked on Linux in Chromium and, by CI, on the sandbox Mac. **Nothing in this build has been seen by the builder on Ty's Mac or on a real iPhone.** Plan: [PLAN](PLAN.md).
+
+## What was built, by session
+
+| Session | What | Report | Green CI |
+|---|---|---|---|
+| 1 | The build's one Swift pass: words up to 3.5 s late still stop her, and she looks through Chrome's windows. What waits for you is one count on Today, her network and the iPhone. Revising a Hub result is the Mac's alone. Shelf pictures and a search inside files on the phone, off until you turn them on | [GATE_S1](GATE_S1.md) | [52028801433](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52028801433) on `3d9e635b` |
+| 2 | Generate's modes, full Redo and your own photos on the iPhone; one Roundtable loop, so a whole table answers live there; Distill to Build Plan | [GATE_S2](GATE_S2.md) | [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078` |
+| 3 | Test Bench's views in the page header, light-theme contrast, a CI bar that goes by how long runs of its size took | [GATE_S3](GATE_S3.md) | [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c` |
+| 4 | First Light on the Mac and the iPhone; TIA's stage is the front door; Cmd+K; Apple cloud's switch holds against a phone | [GATE_S4](GATE_S4.md) | [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7` |
+| 5 and Gate Z | Safety before a real errand; a booking's step approved on the iPhone with Face ID (Ty's addition during the session); five honesty fixes; 6.9.0 and these papers | [GATE_S5](GATE_S5.md) | The close's run, its run stands here once it is green. |
+
+## Which Mac apps change
+
+| App | Session | Why |
+|---|---|---|
+| LocAI Voice, LocAI Senses | 1 | Their Swift |
+| LocAI Browser | 5 | Its rule file, `commit-rules.mjs`; its Swift is as it was |
+| LocAI Shape, LocAI Vault | none | |
+
+If sessions 1's apps are built on your Mac already, only LocAI Browser is rebuilt.
+
+## 6.9.0 in five places
+
+`package.json`; `package-lock.json` (both); `src/types.ts` `APP_VERSION`; `src/utils/bench/suites.ts` `DEVELOPMENT_RELEASE` and its manifest; `src/pages/Releases.tsx`. `scripts/check-version.mjs` and `scripts/preflight.mjs` pass. `contracts/tia-link/` holds no version. It gained a booking's approval, its answer and the passkey, with one new recorded session (`fixtures/booking-approval.json`).
+
+## Reviewed before CI
+
+Session 5 was read three times by reviewers that had not written it. Everything it found is fixed but one gap, which needs a file this session was told not to touch: [GATE_S5](GATE_S5.md), "What it cannot prove" and "One gap is open".
+
+## What each session left, and where it stands
+
+| Session | Left as "not done and not claimed" | Now |
+|---|---|---|
+| 1 | Late words and barge-in by ear; Chrome with several windows; `mdfind` on real files; HEIC on iOS | Yours, in [GATE_S1](GATE_S1.md)'s 8-minute check, if you have not done it |
+| 2 | A real provider's answer, so also how good a distilled plan is; Safari and Tailscale on the phone | One real Roundtable is step 7 of the final check; the rest is [GATE_S2](GATE_S2.md)'s 10-minute check |
+| 3 | The CI page against the real GitHub through your launcher | Open Test Bench › GitHub Actions while the milestone grid runs: it should say "Typical 29–39 min" |
+| 3 | Mini-TIA can lie on Test Bench's run list when the page is full | Left. She can be moved or closed |
+| 4 | How the film, the piano and her live line sound and run on your Mac and iPhone | Step 2 of the final check |
+| 5 | Face ID in the Home Screen app, above all whether iOS shows it as the finger lifts; a real booking site; the paid web errand; the Mac notification; Mail's real counts | Steps 3 to 6 of the final check |
+| All | The milestone grid; the merge | Step 8 |
+
+## Deferred on purpose, by Ty's calls of 12-29
+
+- **The desktop app wrapper** (native `WKWebView` or Electron). PLAN had it in session 5. It is a session of its own right after the merge, once you have done the 10-minute Safari check.
+- **Gallery out of the top bar.** It stays there in v6.9.
+
+## Carried on
+
+- Sending, deleting and spending by Face ID. The passkey opens bookings alone; `consentKey` in `scripts/remote/link-approvals.mjs` is as it was.
+- Repeating reminders themselves ("every 30 minutes", "every day"). She now says that she cannot.
+- One place for her tools and abilities (the unified capability spine).
+- Everything PLAN parks after v6.9, the Hub's execution first.
+
+## Tests
+
+| | New test files | Changed | Deleted |
+|---|---|---|---|
+| Sessions 1 to 5 | 14 | 48 | 0 |
+
+Counted from git against `992bd7eb`, `tests/` and `*.test.mjs` under `scripts/`, without the helpers in `tests/support/`. Each is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with its reason.
+
+Session 5, run here on Node 24:
+
+- `npx tsc -b` clean; `npm run check:design` passes with no new allowlist entry; `check-no-artifacts` passes; `scripts/preflight.mjs --runs-ci` passes. It lists 555 test files to run before the push, because the version changed; by the kickoff's rule they were left to CI, and the new and directly touched ones run here.
+- `scripts/boot-check.mjs`: 56 views, 0 failed.
+- `scripts/remote/*.test.mjs` with the booking, commit-rule and practice-site files: 342 of 342.
+- The 30 files under `tests/` that touch the booking, the rules or Remote access: all pass, the phone's own pages in Chromium with real touches among them.
+
+## The milestone grid
+
+`src/utils/bench/suites.ts`, `package.json` and `package-lock.json` changed (E1), so CI's lane is not the last word: the grid is. It has not run for this build.
+
+## The archive (house rule 16)
+
+Made at the next build's start from the merged `main`, before any trim, as v6.8.8.14's was: `archive/build-contracts-to-v6.9`. This folder holds its plan, five kickoffs, five reports and this page, 170 KB of the 400 allowed.

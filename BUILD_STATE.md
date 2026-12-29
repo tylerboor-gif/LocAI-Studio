@@ -1,3 +1,19 @@
+# v6.9.0 "First Light": session 5 and the close (safety before a real errand, five honesty fixes, a booking approved with Face ID, then Gate Z; NOT RELEASED; candidate on `claude/loving-wright-aojtfz`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S5](docs/build-contract/v6.9/GATE_S5.md). Kickoff: [SESSION_5](docs/build-contract/v6.9/SESSION_5.md). **Zero Swift changed; one Mac app is rebuilt, LocAI Browser, for its rule file.** `package.json` 6.9.0. No provider was called; $0. CI: its run stands here once it is green.
+
+| Gate | State |
+|---|---|
+| The kickoff | `6fb815ac` (skip marker) |
+| Gate 0: the colliding worlds are named Roundtable, once | `654758f2` (skip marker) |
+| Gate A: what moves money is never pressed, "Complete booking" needs his yes; a yes from a phone presses no booking | `21549876` (skip marker) |
+| Gate B: repeating reminders refused; what a mail summary covers; "Good morning, TIA"; one Mac notice for a waiting card; no reminder claimed that was not made | `3d24cbed` (skip marker) |
+| What an independent review of Gates A and B found, fixed, with the tests | `e4f1fe29` (skip marker) |
+| Added by Ty: a booking's step approved on the iPhone with Face ID; what two more reviews found, fixed | `cca5ed4a` (skip marker) |
+| Gate Z: 6.9.0 in five places, the release entry, the papers | the commit that ran CI; its run stands here once it is green. |
+
+Open, for Ty: a button's name comes from its screen-reader label, which a page can set to something other than what it shows (`observe.js`; GATE_S5). Not done and not claimed: anything on Ty's Mac or a real iPhone, Face ID in the Home Screen app first of all; a real booking site; the paid web errand; the milestone grid; the merge.
+
 # v6.9 "First Light" session 4 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 3's `e79015b9`)
 
 Report: [GATE_S4](docs/build-contract/v6.9/GATE_S4.md). Kickoff: [SESSION_4](docs/build-contract/v6.9/SESSION_4.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.8.8.14. No provider was called; $0. CI: green, [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7`, after one red run ([52406104193](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52406104193))
