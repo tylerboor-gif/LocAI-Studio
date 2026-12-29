@@ -3,7 +3,8 @@ import TIAKit
 
 /// "Ask TIA …" from Siri, the Action button, Spotlight or a Shortcut. The answer is her Mac's; without the Mac it says so, and answers nothing in her name.
 struct AskTIA: AppIntent {
-  static let title: LocalizedStringResource = "Ask TIA", description = IntentDescription("Asks TIA at your Mac, and gives you her answer.")
+  static let title: LocalizedStringResource = "Ask TIA"
+  static let description = IntentDescription("Asks TIA at your Mac, and gives you her answer.")
   static let authenticationPolicy: IntentAuthenticationPolicy = .requiresAuthentication   // her answers are his, not whoever holds the phone's
   @Parameter(title: "Question", requestValueDialog: "What shall I ask her?") var question: String
   static var parameterSummary: some ParameterSummary { Summary("Ask TIA \(\.$question)") }
@@ -19,7 +20,9 @@ struct AskTIA: AppIntent {
   }
 }
 struct TalkToTIA: AppIntent {
-  static let title: LocalizedStringResource = "Talk to TIA", description = IntentDescription("Opens TIA, listening."), supportedModes: IntentModes = .foreground(.immediate)
+  static let title: LocalizedStringResource = "Talk to TIA"
+  static let description = IntentDescription("Opens TIA, listening.")
+  static let supportedModes: IntentModes = .foreground(.immediate)
   @MainActor func perform() async throws -> some IntentResult {
     let app = App.shared; app.home?.wake(); for _ in 0..<40 where !app.ready { try? await Task.sleep(for: .milliseconds(150)) }
     if app.ready { app.startTalk() } else { app.place = .tia; app.face = .thread }; return .result()
