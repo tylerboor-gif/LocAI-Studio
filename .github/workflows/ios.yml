@@ -13,15 +13,16 @@ concurrency:
 jobs:
   check:
     if: github.repository == 'tylerboor-gif/LocAI-Studio'
-    name: ${{ matrix.part }}
+    name: ${{ matrix.part }}${{ matrix.on == 'macos-15' && '-15' || '' }}
     runs-on: ${{ matrix.on }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        include:   # macos-15 has Xcode 26 too, for a day when one queue is long
+        include:   # the app on two kinds of machine: GitHub drops a job that finds none free for 15 minutes, and one of the two is usually there
           - { part: rules, on: macos-26 }
           - { part: app, on: macos-26 }
+          - { part: app, on: macos-15 }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -47,7 +48,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: tia-ios-${{ matrix.part }}
+          name: tia-ios-${{ matrix.part }}-${{ matrix.on }}
           path: ${{ runner.temp }}/tia/out/
           retention-days: 14
           if-no-files-found: warn
