@@ -19,11 +19,11 @@
 
 export const COMMIT_REFUSAL = 'That step needs you.';
 /** D1's word list: an accessible name with any of these words (or phrases) is Commit. */
-export const COMMIT_WORDS = Object.freeze(['pay', 'buy', 'purchase', 'order', 'checkout', 'subscribe', 'sign in', 'log in', 'sign up', 'register', 'create account', 'send', 'post', 'publish', 'delete', 'remove', 'confirm', 'donate', 'book', 'booking', 'reserve',
-  'payment', 'transfer', 'sell', 'trade', 'withdraw', 'place bid']);
+const PRESS_WORDS = ['booking', 'payment', 'transfer', 'sell', 'trade', 'withdraw', 'place bid'];   // v6.9 s5 (A1): what a press does; a field so named ("Booking start date") is typed into as before
+export const COMMIT_WORDS = Object.freeze(['pay', 'buy', 'purchase', 'order', 'checkout', 'subscribe', 'sign in', 'log in', 'sign up', 'register', 'create account', 'send', 'post', 'publish', 'delete', 'remove', 'confirm', 'donate', 'book', 'reserve', ...PRESS_WORDS]);
 /** One matcher for a list of words and phrases: whole words only ("Repay" is not "pay"), a phrase's words with spaces, hyphens or nothing between them. */
 const wordsRe = (words) => new RegExp(`(^|[^a-z])(${words.map(w => w.replace(/ /g, '[\\s-]*')).join('|')})(?=$|[^a-z])`, 'i');
-const WORDS_RE = wordsRe(COMMIT_WORDS);
+const WORDS_RE = wordsRe(COMMIT_WORDS), FIELD_RE = wordsRe(COMMIT_WORDS.filter(w => !PRESS_WORDS.includes(w)));
 const SENSITIVE_TYPES = new Set(['password', 'file']);
 
 /** An input that is never typed into and never listed with a value (password, file, card fields, one-time codes). */
@@ -42,7 +42,7 @@ export function classifyStep(c, kind) {
   if (String(c.inputType ?? '').toLowerCase() === 'file') commit.push('upload');
   if (c.submit && c.form && String(c.form.method).toLowerCase() === 'post') commit.push('submit-post-form');
   if (c.submit && c.form?.sensitive) commit.push('submit-form-with-sensitive-field');
-  if (WORDS_RE.test(c.name ?? '')) commit.push(`name-word:${(WORDS_RE.exec(c.name ?? '')?.[2] ?? '').toLowerCase()}`);
+  { const w = (kind === 'press' ? WORDS_RE : FIELD_RE).exec(c.name ?? ''); if (w) commit.push(`name-word:${w[2].toLowerCase()}`); }
   if (c.submit && !c.form) commit.push('submit-without-form');   // cannot tell what it sends: the safer reading
   if (c.form && String(c.form.method).toLowerCase() === 'get' && c.form.onlyTextInputs && !c.form.sensitive) interact.push('get-form-text-inputs');
   if (!c.submit && kind === 'press' && (c.role === 'link' || c.tag === 'a')) interact.push('link');

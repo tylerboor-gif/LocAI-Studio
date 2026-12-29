@@ -76,23 +76,40 @@ export function claimsKeep(reply: string): boolean { return KEEP_CLAIM.test(repl
 /* v6.9 session 5 (Gate B5, house rule 4). Cause (Ty's 12-28 trace): "I'll remind you to stretch.", "Got it, a 30-minute reminder to
    stretch." and "I've set a reminder" went out as she wrote them on turns where no reminder and no timer was made. CLAIM above holds
    no "set", and a promise was only recorded (jobs/conversation.ts `promiseUnbacked`; Ty, 11-24). A reminder is a thing he then
-   relies on, so Ty asked for these to be corrected (12-29). The forms: she will remind him, or will make one; she has made one; one
-   "is set"; or a sentence that opens by agreeing and names one ("Got it, a …"). A question, an offer ("if you like") and a sentence
-   saying that there is none are none of these. Checked by the caller against what the turn made (actionTruth.ts). Her words, never his. */
-const RING = '(?:reminder|timer|alarm)s?\\b', NAMED = `(?:(?:a|an|the|that|your|another|\\d+)\\s+(?:[\\w:.'’-]+\\s+){0,6}?)`;
-const REMIND_CLAIMS: readonly RegExp[] = [
-  /\b(?:i(?:'|’)?ll|i will|i(?:'|’)?m going to|i am going to)\s+(?:(?:be sure to|make sure to|definitely|gently|also|just|then|go ahead and)\s+)*remind you(?=\s*(?:$|[.!,;:…—–-])|\s+(?:to|about|at|in|on|by|for|when|every|each|tomorrow|tonight|today|then|again|later|before|after|this|next|once|as soon)\b)/i,
-  new RegExp(`\\b(?:i(?:'|’)?ll|i will|i(?:'|’)?m going to|i am going to)\\s+(?:(?:also|just|then|go ahead and)\\s+)*(?:set|add|create|make|schedule|start)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
-  new RegExp(`\\bi(?:(?:'|’)?ve| have| just| went ahead and)?\\s+(?:(?:also|now|just|already|gone ahead and)\\s+)*(?:set|created|made|added|scheduled|started)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
-  new RegExp(`\\b(?:reminder|timer|alarm)s?(?:\\s+(?:to|for|about)\\s+[^.!?]{1,60}?)?\\s*(?:(?:'|’)s|\\s(?:is|are|has been|have been))?\\s+(?:now\\s+|all\\s+)?(?:set|scheduled|created|added|in place)\\b`, 'i'),
+   relies on, so Ty asked for these to be corrected (12-29). Two kinds, because most talk of a reminder or a timer is true:
+     · she says of herself that she will remind him, or sets or has set one: a claim whatever he said;
+     · one "is set", she "made" one, or a sentence that opens by agreeing and names one ("Got it, a …"): a claim only where he asked for
+       one (`asked`, asksForReminder below); anywhere else it speaks of one there is, or of something else ("the alarm is set off").
+   A question, an offer ("if you like") and a sentence saying that there is none are neither. Her words, never his. */
+const RING = '(?:reminder|timer|alarm)s?\\b', NAMED = `(?:(?:a|an|the|that|your|another|\\d+)\\s+(?:[\\w:.'’-]+\\s+){0,6}?)`, SOON = `\\b(?:i(?:'|’)?ll|i will|i(?:'|’)?m going to|i am going to)\\s+(?:(?:be sure to|make sure to|definitely|gently|also|just|then|go ahead and)\\s+)*`, HAVE = `\\bi(?:(?:'|’)?ve| have| just| went ahead and)?\\s+(?:(?:also|now|just|already|gone ahead and)\\s+)*`;
+const SHE_REMINDS: readonly RegExp[] = [
+  new RegExp(`${SOON}remind you(?=\\s*(?:$|[.!,;:…—–-])|\\s+(?:to|about|at|in|on|by|for|when|every|each|tomorrow|tonight|today|then|again|later|before|after|this|next|once|as soon)\\b)`, 'i'),
+  new RegExp(`${SOON}(?:set|schedule)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
+  new RegExp(`${HAVE}(?:set|scheduled)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
+];
+const ONE_IS_MADE: readonly RegExp[] = [
+  new RegExp(`${SOON}(?:add|create|make|start)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
+  new RegExp(`${HAVE}(?:created|made|added|started)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
+  new RegExp(`\\b(?:reminder|timer|alarm)s?(?:\\s+(?:to|for|about)\\s+[^.!?]{1,60}?)?\\s*(?:(?:'|’)s|\\s(?:is|are|has been|have been))?\\s+(?:now\\s+|all\\s+)?(?:set|scheduled|created|added|in place)\\b(?!\\s+off\\b)`, 'i'),
   new RegExp(`^\\s*(?:got it|okay|ok|sure(?: thing)?|done|all set|you got it|alright|all right|on it|noted|will do|roger|perfect)\\b[\\s,!.:;—–-]*(?:boss\\b[\\s,!.:;—–-]*)?(?:a|an|another|one)\\s+(?:[\\w:.'’-]+\\s+){0,5}?${RING}`, 'i'),
 ];
-const NOT_A_CLAIM = /\b(?:no|not|never|without|if|unless|until|once you|whenever you|want me|would you like)\b|n(?:'|’)t\b/i;
+/** A "no" counts in the claim's own clause ("No reminder is set"; not "No problem, I'll remind you"); a condition counts from anywhere before it. */
+const DENIED = /\b(?:no|not|never|without)\b[^,;:—–]*$|n(?:'|’)t\b[^,;:—–]*$/i, ON_TERMS = /\b(?:if|unless|until|once you|whenever you|want me|would you like)\b/i;
 const ON_CONDITION = /\bif you(?:(?:'|’)d)?\s+(?:want|like|ask|tell|say|need|wish|prefer|give)\b|\bwhenever you\b|\bjust (?:say|ask|tell me|let me know|give me)\b/i;
-/** Whether her sentence says that a reminder, a timer or an alarm is made or will ring for him. Pure. */
-export function claimsReminder(reply: string): boolean {
+/** Whether her sentence says that a reminder, a timer or an alarm is made or will ring for him. `asked`: he asked for one on this turn. Pure. */
+export function claimsReminder(sentence: string, asked = true): boolean {
+  const reply = sentence.replace(/“[^”]*”|"[^"]*"/g, '“”');   // what stands in quotes is someone else's (a mail's subject), or the reminder's own words
   if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply)) return false;
-  return REMIND_CLAIMS.some(r => { const m = r.exec(reply); return !!m && !NOT_A_CLAIM.test(reply.slice(0, m.index)); });
+  return (asked ? [...SHE_REMINDS, ...ONE_IS_MADE] : SHE_REMINDS).some(r => { const m = r.exec(reply), before = m ? reply.slice(0, m.index) : ''; return !!m && !DENIED.test(before) && !ON_TERMS.test(before); });
+}
+const RINGS_WORD = /\b(?:reminder|timer|alarm)s?\b/i;
+/** Did he ask for a reminder or a timer on this turn, or say yes to her question about one (`before`: her last words)? A question about one
+ *  there is ("Is it set?", "Did you set a timer?") asks for none. Pure. */
+export function asksForReminder(text: string, before = ''): boolean {
+  if (/\b(?:remind|wake) me\b/i.test(text)) return true;
+  if (/\?["'”’)\]\s]*$/.test(before) && RINGS_WORD.test(before)) return true;
+  if (/^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how|why|where)\b/i.test(text)) return false;
+  return /\b(?:set|start|make|add|create|schedule|give me|need|want|put)\b[^.!?]{0,60}\b(?:reminder|timer|alarm)s?\b|\b(?:reminder|timer|alarm)\s+(?:for|to|in|at)\b/i.test(text);
 }
 /** v6.8.8.1 B5 (house rule 4): a reply that PROMISES an action of TIA's own ("I'll be right back", "I'm going to check…",
  *  "let me go and fetch…"). The same method as CLAIM: the claim's form (here a promise) followed by an action verb, checked

@@ -54,34 +54,46 @@ const clockOf = (d: Date) => d.toLocaleTimeString(undefined, { hour: 'numeric', 
 /* v6.9 session 5 (Gate B1). Cause: "Remind me to stretch every 30 minutes" drafted a card "Stretch every 30 minutes" with no due
    time. A length after "every" is neither a day, a clock time nor a length from now, so nothing here read it; and LocAI makes a
    reminder once. What she cannot do is said, with the one thing she can: a single timer. */
-const ONES = 'one|two|three|four|five|six|seven|eight|nine';
-const EVERY = new RegExp(`\\b(?:once\\s+)?(?:every|each)\\s+(?:single\\s+)?(?:(half(?:\\s+an?)?|other|few|couple(?:\\s+of)?|\\d{1,4}|[a-z]+(?:[-\\s](?:${ONES}))?)(\\s+and\\s+a\\s+half)?[\\s-]+)?(hour|hr|minute|min|second|sec)s?\\b(?:(\\s+and\\s+a\\s+half)\\b|\\s+(?:and\\s+)?(\\d{1,2}|[a-z]+(?:[-\\s](?:${ONES}))?)\\s+min(?:ute)?s?\\b)?|\\bhourly\\b`, 'i');
+const ONES = 'one|two|three|four|five|six|seven|eight|nine', NUM = `half(?:\\s+an?)?|quarter(?:\\s+of\\s+an)?|other|few|couple(?:\\s+of)?|\\d{1,4}(?:\\.\\d{1,2})?(?:\\s*(?:-|–|to|or)\\s*\\d{1,4})?|[a-z]+(?:[-\\s](?:${ONES}))?`, UNIT = '(hour|hr|minute|min|second|sec)s?\\b';
+/** "every 30 minutes", "every hour and a half", "every 1 hour 30 minutes". Not "every second Tuesday", "every minute counts", "every hour of the day". */
+const EVERY = new RegExp(`\\b(?:once\\s+)?(?:every|each)\\s+(?:single\\s+)?(?:(${NUM})(\\s+and\\s+a\\s+half)?[\\s-]+)?${UNIT}(?!\\s+(?:of|counts?|matters?|one|(?:mon|tues|wednes|thurs|fri|satur|sun)days?|days?|weeks?|weekends?|months?|years?|mornings?|evenings?|nights?)\\b)(?:(\\s+and\\s+a\\s+half)\\b|\\s+(?:and\\s+)?(\\d{1,2}|[a-z]+(?:[-\\s](?:${ONES}))?)\\s+min(?:ute)?s?\\b)?`, 'i');
+/** "at 30 minute intervals". */
+const INTERVALS = new RegExp(`\\b(?:at|in|on)\\s+(${NUM})[\\s-]+(hour|hr|minute|min)s?\\s+intervals\\b`, 'i');
+/** "hourly", said of the reminder itself: not an hourly rate or an hourly check-in. */
+const HOURLY = /\bhourly\b(?=\s*(?:$|[,.!?;]|(?:to|please|reminders?|timers?|alarms?)\b))/i;
 /** Words that say when a repeat begins, ends or runs: with them, a time in the sentence is the repeat's own. */
 const RUNS = /\b(?:starting|beginning|from (?:now|noon|midnight|today|tomorrow|\d)|between|until|till|all day|all night|for the (?:next|rest))\b/i;
 export interface Repeat { /** as he said it */ every: string; /** its length; null when he names none ("every few hours") */ seconds: number | null; /** his sentence without it */ rest: string }
 /** The length his reminder is to come round at ("every 30 minutes", "every half hour", "hourly"). Null when he asks for no such
  *  thing, or when the words are part of what a reminder with a time of its own should say ("tomorrow at 3 PM to ask about pills
  *  every 8 hours"). Pure. */
-export function repeatsEvery(said: string, now = new Date()): Repeat | null {
-  const t = tidy(said), m = EVERY.exec(t);
+export function repeatsEvery(said: string): Repeat | null {
+  const t = tidy(said), e = EVERY.exec(t), v = e ? null : INTERVALS.exec(t), m = e ?? v ?? HOURLY.exec(t);
   if (!m) return null;
-  const count = (w: string) => lengthFromNow(`in ${w.toLowerCase()} minutes`)?.minutes ?? NaN;
-  const unit = !m[3] || /^h/i.test(m[3]) ? 3600 : /^m/i.test(m[3]) ? 60 : 1, word = m[1]?.toLowerCase();
-  const n = !word ? 1 : /^half/.test(word) ? 0.5 : word === 'other' ? 2 : /^(?:few|couple)/.test(word) ? null : count(word);
-  const more = (m[2] || m[4] ? unit / 2 : 0) + (m[5] ? count(m[5]) * 60 : 0);
+  const word = (e ?? v)?.[1]?.toLowerCase(), unitWord = e?.[3] ?? v?.[2] ?? 'hour', unit = /^h/i.test(unitWord) ? 3600 : /^m/i.test(unitWord) ? 60 : 1;
+  if (unit === 1 && !word) return null;   // "every second" on its own is a figure of speech
+  const count = (w: string) => (/^\d+(?:\.\d+)?$/.test(w) ? Number(w) : lengthFromNow(`in ${w.toLowerCase()} minutes`)?.minutes ?? NaN);
+  const n = !word ? 1 : /^half/.test(word) ? 0.5 : /^quarter/.test(word) ? 0.25 : word === 'other' ? 2 : /^(?:few|couple)/.test(word) || /\d\s*(?:-|–|to|or)\s*\d/.test(word) ? null : count(word);
+  const more = (e?.[2] || e?.[4] ? unit / 2 : 0) + (e?.[5] ? count(e[5]) * 60 : 0);
   if (Number.isNaN(n) || Number.isNaN(more)) return null;   // "every last minute": no length of time
   const rest = tidy(`${t.slice(0, m.index)} ${t.slice(m.index + m[0].length)}`).replace(/\s+([,.!?])/g, '$1').replace(/^[,\s]+/, '');
-  // Said before what the reminder is ("remind me every hour to …"), it is the reminder's own. Said after it, it is the reminder's
-  // own unless the sentence gives the reminder another time.
+  // Said before what the reminder is ("remind me every hour to …"), it is the reminder's own. Said after it, it is the reminder's own unless
+  // the sentence gives the reminder a time to ring at: a clock time, or a length from now. A day alone is none ("every 2 hours today").
   const after = /\b(?:remind me|reminder)\b.*\b(?:to|for|about|that)\b/i.test(t.slice(0, m.index)), l = rest.toLowerCase();
-  if (after && !RUNS.test(rest) && (dayOf(l, now) || timesOf(l) || lengthFromNow(l))) return null;
+  if (after && !RUNS.test(rest) && (timesOf(l) || lengthFromNow(l))) return null;
   return { every: m[0].toLowerCase(), seconds: n === null ? null : Math.round(n * unit + more), rest };
 }
-/** Whether a timer read from his sentence is really a repeat he asked for ("set a timer every 30 minutes", "remind me every 30
- *  minutes"), and not a length of its own beside one ("a 10 minute timer, as I do every hour"). `ms`: the timer as read. Pure. */
-export function timerRepeats(said: string, ms: number | null, now = new Date()): boolean {
-  const r = repeatsEvery(said, now);
-  return !!r && (ms === null || r.seconds === null || r.seconds * 1000 === ms || /\bremind/i.test(said));
+/** Whether a timer read from his sentence is really a repeat he asked for ("set a timer every 30 minutes"), and not one of a length he gives beside
+ *  it ("a 10 minute timer, as I do every hour"). `ms`: the timer as read. Pure. */
+export function timerRepeats(said: string, ms: number | null): boolean {
+  const r = repeatsEvery(said);
+  if (!r) return false;
+  if (ms === null || r.seconds === null) return true;
+  for (const m of r.rest.matchAll(new RegExp(`(\\d{1,4}|half an|[a-z]+(?:[-\\s](?:${ONES}))?)[\\s-]+${UNIT}`, 'gi'))) {
+    const w = m[1]!.toLowerCase().replace(/^an?\s+/, ''), n = /^half/.test(w) ? 0.5 : /^\d+$/.test(w) ? Number(w) : lengthFromNow(`in ${w} minutes`)?.minutes ?? NaN;
+    if (n * (/^h/i.test(m[2]!) ? 3_600_000 : /^m/i.test(m[2]!) ? 60_000 : 1000) === ms) return false;   // the timer is this one
+  }
+  return r.seconds * 1000 === ms || /\bremind/i.test(said);
 }
 /** What she says to a repeating reminder: that she cannot, and the single one she can. Pure. */
 export function repeatLine(r: Repeat): string {
@@ -101,7 +113,7 @@ export type ReminderDraft =
  *  is an all-day reminder; a time with no day is today (said back on the card), or asked about once it has passed. Pure. */
 export function draftReminder(text: string, now = new Date(), fields?: DraftFields | null): ReminderDraft {
   const t = tidy(text).toLowerCase();
-  const again = repeatsEvery(text, now);
+  const again = repeatsEvery(text);
   if (again) return { kind: 'unclear', missing: ['a single time'], read: [again.every], sentence: repeatLine(again), repeats: again.every };   // v6.9 s5 (B1)
   // v6.8.8.9 s6 (E1, E2): the brain's fields first, each checked (draftFields.ts); empty or refused: read from his words.
   const f = checkFields(fields, text, now, { dayOf, timesOf, norm: (x: string) => tidy(x).toLowerCase() });

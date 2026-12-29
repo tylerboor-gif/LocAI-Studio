@@ -1,7 +1,7 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, claimsReminder, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
+import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, asksForReminder, claimsReminder, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
 import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/turn-done.mjs';
@@ -52,9 +52,13 @@ export const REMINDER_NOT_SET = 'Correction: no reminder or timer was set on thi
 const RINGS: ReadonlySet<string> = new Set(['sense.reminders.create', 'timer.set', 'sense.calendar.create']);
 /** Whether a turn's route records a Mac command that made one of them. Pure. */
 export const ringsOn = (r: unknown): boolean => ((r as { macCommand?: { steps?: Array<{ cmd?: { kind?: unknown }; outcome?: unknown }> } } | null)?.macCommand?.steps ?? []).some(s => s?.outcome === 'done' && ['set_timer', 'add_reminder', 'add_event'].includes(String(s.cmd?.kind)));
-/** He asks about one that an earlier turn of this conversation made ("Is it set?"): her answer speaks of that one, so it stands. Pure. */
-const asksOfEarlier = (text: string, history: TaiResponderContext['history']): boolean => /^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how)\b/i.test(text) && !/\bremind me\b/i.test(text)
-  && (history ?? []).some(t => t.role === 'assistant' && ringsOn(t.route));
+/** What this turn's words about a reminder are judged by: did he ask for one now, and did an earlier turn of this conversation make one? Pure. */
+function reminderTalk(text: string, history: TaiResponderContext['history']): { asked: boolean; earlier: boolean } {
+  const said = (history ?? []).filter(t => t.role === 'assistant'), last = said.at(-1) as { heardText?: string; generatedText?: string } | undefined;
+  return { asked: asksForReminder(text, last?.heardText || last?.generatedText || ''), earlier: said.some(t => ringsOn(t.route)) };
+}
+/** The route says that what follows is LocAI's own line (its own commands, its own read of Mail or his reminders), never a brain's. Pure. */
+const saysItself = (r: unknown): boolean | null => { const x = r as { host?: { whole?: unknown }; read?: unknown; answeredBy?: unknown }; return x.host?.whole === true ? true : x.answeredBy === undefined ? null : x.answeredBy === 'none' && x.read === 'host-first'; };
 /** v6.8.8.10 s3 (0.2): said instead of her claim to have changed the file in play when the turn records no change made
  *  (LocAI's own words, never hers). */
 export const DOCUMENT_NOT_CHANGED = 'Correction: nothing was changed in the file on this turn. Ask me again and I will make the change.';
@@ -65,6 +69,8 @@ export const DEED_NOT_REPEATED = 'Correction: nothing ran on this turn, so that 
 /** The actions whose result the turn's own record carries, and the record's word for it done. */
 const RESULT_ON_RECORD: Readonly<Record<string, string>> = Object.freeze({ 'memory.remember': 'kept' });
 const UNSETTLED: ReadonlySet<string> = new Set(['authorized', 'executing', 'unknown', 'verified']);
+/** A reply's sentences, each with the space after it, cut where a streamed one is. Joined they are the reply. Pure. */
+const sentencesOf = (text: string): string[] => { const out: string[] = []; for (let rest = text; rest;) { const b = /[.!?](?:\s|$)|\n/.exec(rest), end = b ? b.index + b[0].length : rest.length; out.push(rest.slice(0, end)); rest = rest.slice(end); } return out; };
 export function withActionTruth<T extends TaiResponder>(responder: T): T {
   const wrapped = Object.create(responder) as T;
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
@@ -73,11 +79,11 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
     let finished = false;
     // s3 (0.2): a document in play on this turn (documents/withDocuments.ts says so on the route, below this layer), and
     // whether the document tool changed the file on it (its own record).
-    let docInPlay = !!context.document, docChanged = false, rings = false, saidNotSet = false;   // v6.9 s5 (B5): `rings`
-    const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); if ((r as { documentInPlay?: unknown }).documentInPlay === true) docInPlay = true; if (documentChangedOn(r)) docChanged = true; if (ringsOn(r)) rings = true; context.onRoute?.(r); };
+    let docInPlay = !!context.document, docChanged = false, rings = false, saidNotSet = false, own = false;   // v6.9 s5 (B5): `rings`; `own`, LocAI says this one itself
+    const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); if ((r as { documentInPlay?: unknown }).documentInPlay === true) docInPlay = true; if (documentChangedOn(r)) docChanged = true; if (ringsOn(r)) rings = true; { const o = saysItself(r); if (o !== null) own = o; } context.onRoute?.(r); };
     const didSomething = () => done.size > 0 || startedOnTurn(context.currentTurnId);
     const promises: string[] = [];
-    const deeds = deedSentencesOf(context.history), earlier = asksOfEarlier(text, context.history);
+    const deeds = deedSentencesOf(context.history), about = reminderTalk(text, context.history);
     const guard = (sentence: string): string | null => {
       // T1: one of LocAI's own deed lines from an earlier turn, said again on a turn where nothing ran, is not said as done.
       if (deeds.size && deeds.has(sameLine(sentence))) {
@@ -117,8 +123,9 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
         return fact + (/\s$/.test(sentence) ? ' ' : '');
       }
       /* v6.9 s5 (B5): a reminder or a timer she speaks of as made stands only when this turn made one (or put its card to him); until
-         the turn's work has ended that cannot be known, so the sentence waits. With none, LocAI says so, once a reply. */
-      if (claimsReminder(sentence) && !earlier) {
+         the turn's work has ended that cannot be known, so the sentence waits. With none, LocAI says so, once a reply. LocAI's own lines
+         are not judged, nor is what she says of one that an earlier turn made, when he asks for no new one. */
+      if (!own && (about.asked || !about.earlier) && claimsReminder(sentence, about.asked)) {
         const made = actionStatesFor(context.currentTurnId ?? '').filter(a => RINGS.has(a.capabilityId));
         if (!rings && !made.some(a => a.state !== 'refused' && a.state !== 'failed')) {
           if (!finished) return null;
@@ -188,7 +195,9 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
       return output;
     }
     finished = true;
-    const safe = guard(reply || '') ?? reply ?? '';
+    /* v6.9 s5 (B5): a reply that came whole is judged sentence by sentence, as a streamed one is. Cause: it was judged as one sentence,
+       so a question at its end hid a claim before it, and one claim took the true sentences beside it away. */
+    const safe = sentencesOf(reply || '').map(s => guard(s) ?? s).join('');
     settle();
     if (safe !== reply) context.onText?.(safe);
     return safe;

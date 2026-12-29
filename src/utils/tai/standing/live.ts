@@ -212,9 +212,12 @@ export function watchApprovalsForNotices(host: StandingHost, o: { afterMs?: numb
     for (const [id, notice] of told) if (!now.some(n => n.id === id)) { told.delete(id); void withdrawNotice(notice); }
     for (const n of now) if (!waiting.has(n.id) && !told.has(n.id)) again(n.id, o.afterMs ?? APPROVAL_NOTICE_AFTER_MS);
   };
-  const off = subscribeNeeds(look);
+  const off = subscribeNeeds(look), win = typeof window !== 'undefined' ? window : null;
+  /** The page goes, and its cards with it: a notice of one would say that it still waits. */
+  const takeBack = () => { for (const notice of told.values()) void withdrawNotice(notice); told.clear(); };
+  win?.addEventListener('pagehide', takeBack);
   look();
-  return () => { off(); attention.stop(); for (const t of waiting.values()) clearTimeout(t); waiting.clear(); };
+  return () => { off(); attention.stop(); win?.removeEventListener('pagehide', takeBack); takeBack(); for (const t of waiting.values()) clearTimeout(t); waiting.clear(); };
 }
 
 /** Offer one line to speak up. Returns what happened: spoken, board, or dropped (Stop). */

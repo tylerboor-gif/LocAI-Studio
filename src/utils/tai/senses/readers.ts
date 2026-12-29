@@ -239,12 +239,14 @@ export interface MailPart {
   /** The messages his words ask for, newest first, as far as they were fetched. */ matches: readonly MailMessage[];
   /** How many there are in all; `floor`: there may be more than that. */ total: number; floor: boolean;
   unread: boolean; range?: MailRange; sender?: string; subject?: string;
+  /** An account did not answer: the count is of these accounts alone (" in iCloud"). */ within?: string;
 }
 /** What a summary may be made from: the fetched messages his words ask for, and how many there are in all. Pure. */
 export function mailPart(found: MailList, ask: { unread?: boolean; range?: MailRange; sender?: string; subject?: string }, now = new Date()): MailPart {
   const b = ask.range ? mailRangeBounds(ask.range, now) : null, from = b ? Date.parse(b.since) : 0, to = b ? Date.parse(b.until) + 1000 : 0;
   const matches = found.messages.filter(m => (!ask.unread || m.unread) && (!b || (!!m.date && Date.parse(m.date) >= from && Date.parse(m.date) <= to)));
-  const kept = { unread: ask.unread === true, ...(ask.range ? { range: ask.range } : {}), ...(ask.sender ? { sender: ask.sender } : {}), ...(ask.subject ? { subject: ask.subject } : {}) };
+  const failed = (found.accountResults ?? []).some(r => r.status !== 'ok'), read = [...new Set((found.accountResults ?? []).filter(r => r.status === 'ok').map(r => ACCOUNT(r.kind)))];
+  const kept = { ...(failed ? { within: read.length ? ` in ${read.join(' and ')}` : ' that I could read' } : {}), unread: ask.unread === true, ...(ask.range ? { range: ask.range } : {}), ...(ask.sender ? { sender: ask.sender } : {}), ...(ask.subject ? { subject: ask.subject } : {}) };
   // A search takes neither "unread" nor a date (LocAI Senses' mail list), so with either the count is of the ones looked at.
   if (found.mode === 'search' && (ask.unread || b)) return { ...kept, matches, total: matches.length, floor: found.matched > found.messages.length };
   return { ...kept, matches, total: Math.max(matches.length, ask.unread ? found.unread : found.matched), floor: found.windowExhausted === true };
@@ -253,7 +255,7 @@ const NUMBER_WORD = ['', 'one', 'two', 'three'];
 /** LocAI's own words after a summary of `n` messages that began at `at`: how many of how many, the unread ones not opened, and the
  *  next ones on offer. From Mail's counts and headers, never from the model. Pure. */
 export function mailCountLine(p: MailPart, found: MailList, at: number, n: number): string {
-  const kind = p.unread ? ' unread' : '', of = `${p.sender ? ` from ${p.sender}` : ''}${p.subject ? ` about “${p.subject}”` : ''}${p.range ? ` from${RANGE_SAID[p.range]}` : ''}`;
+  const kind = p.unread ? ' unread' : '', of = `${p.sender ? ` from ${p.sender}` : ''}${p.subject ? ` about “${p.subject}”` : ''}${p.range ? ` from${RANGE_SAID[p.range]}` : ''}${p.within ?? ''}`;
   const all = `${p.floor ? 'at least ' : ''}${p.total}`, read = at + n;
   const count = at > 0 ? `That's the next ${n === 1 ? 'one' : n}: ${read} of ${all}${kind}${of} so far.`
     : !p.floor && p.total === n ? (n === 1 ? `That's your only${kind} email${of}.` : `That's all ${n} of your${kind} emails${of}.`)
@@ -265,12 +267,13 @@ export function mailCountLine(p: MailPart, found: MailList, at: number, n: numbe
   return `${count}${list}${rest.length ? ` ${nextOffer(rest.length)}` : ''}`;
 }
 const nextOffer = (left: number) => `I can read you the next ${NUMBER_WORD[Math.min(left, MAIL_SUMMARY_MAX)]} if you ask.`;
-/** "Read me the next three": the messages after the ones just summarized. `plain`: a bare yes, which counts only when she has just
- *  offered them. Null: neither. Pure. */
-export function nextMailAsk(text: string): 'next' | 'plain' | null {
+/** "Read me the next three": the messages after the ones just summarized. `named`: he says that he means emails; without that, and for a bare
+ *  yes (`plain`), it counts only right after her summary ("next one" may be about a song). Null: neither. Pure. */
+export function nextMailAsk(text: string): { kind: 'next'; n: number; named: boolean } | { kind: 'plain' } | null {
   const t = text.trim().replace(/[.!?\s]+$/, '');
-  if (/^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|please|great|and|now|tia|tai)\b[\s,.!]*)*(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:(?:read|summari[sz]e|do|show|give|tell)\b\s*)?(?:me\s+)?(?:the\s+)?next\s+(?:(?:three|two|one|few|3|2|1|ones|batch)\b)?\s*(?:unread\s+)?(?:e-?mails?|messages?|ones?)?(?:[\s,]+(?:please|too|then|now|as well))*$/i.test(t)) return 'next';
-  return /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|go on|keep going|do it|read (?:them|those)|please do|tia|tai)[\s,.!]*)+$/i.test(t) ? 'plain' : null;
+  const m = /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|please|great|and|now|tia|tai)\b[\s,.!]*)*(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:(?:read|summari[sz]e|do|show|give|tell)\b\s*)?(?:me\s+)?(?:the\s+)?next\s*\b(three|two|one|few|3|2|1|ones|batch)?\b\s*(?:unread\s+)?(e-?mails?|messages?|ones?)?(?:[\s,]+(?:please|too|then|now|as well))*$/i.exec(t);
+  if (m) return { kind: 'next', n: /^(?:one|1)$/i.test(m[1] ?? '') ? 1 : /^(?:two|2)$/i.test(m[1] ?? '') ? 2 : MAIL_SUMMARY_MAX, named: /mail|message/i.test(m[2] ?? '') };
+  return /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|go on|keep going|do it|read (?:them|those)|please do|tia|tai)[\s,.!]*)+$/i.test(t) ? { kind: 'plain' } : null;
 }
 
 /* ── the host wrapper ── */
@@ -289,11 +292,11 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
   };
   const cannot = (what: string, status: string, reason: string) => status === 'refused' || status === 'declined' ? `I can't read your ${what} right now: ${reason}` : `I couldn't read your ${what} this time (${reason}). I won't guess.`;
   /** B2: the summary last made in a conversation, for "the next three". In this page only. */
-  let last: { sessionId: string | undefined; at: number; found: MailList; part: MailPart; read: number } | null = null;
+  let last: { sessionId: string | undefined; at: number; found: MailList; part: MailPart; read: number; /** her closing words then */ line: string } | null = null;
   const NEXT_FOR_MS = 10 * 60_000;
   /** Read up to three messages, then ask the LOCAL brain (tools off, no cloud) to summarize them from the quoted text. */
-  async function summarize(found: MailList, part: MailPart, from: number, scope: MailScope, context: TaiResponderContext, base: { requestedBy: 'owner-intent'; turnId?: string; sessionId?: string; signal?: AbortSignal }): Promise<string> {
-    const picks = part.matches.slice(from, from + MAIL_SUMMARY_MAX);
+  async function summarize(found: MailList, part: MailPart, from: number, upTo: number, scope: MailScope, context: TaiResponderContext, base: { requestedBy: 'owner-intent'; turnId?: string; sessionId?: string; signal?: AbortSignal }): Promise<string> {
+    const picks = part.matches.slice(from, from + upTo);
     if (!picks.length) {
       last = null;
       // Unread mail there is, and none of it among the newest messages the read looked through: said, never "none".
@@ -315,18 +318,21 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
     onRoute({ answeredBy: 'none', tier: 'rules', reason: `A mail summary: LocAI read ${bodies.length} message(s) on this Mac; a local brain summarizes them, tools off, no cloud.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
     const summary = await responder.respond(`Summarize ${bodies.length === 1 ? 'this email' : `these ${bodies.length} emails`}.`, { ...context, onRoute, cloudAuto: undefined, toolScope: 'none', hostRead: MAIL_SUMMARY_INSTRUCTION, hostData: { text: mailDataBlock(bodies), items } });
     // Coverage is the host's statement, not the model's: a summary of what could be read never claims the rest was empty or absent.
-    const note = [mailCoverageNote(found), mailCountLine(part, found, from, picks.length)].filter(Boolean).join(' ');
-    last = { sessionId: context.sessionId, at: clock().getTime(), found, part, read: from + picks.length };
+    const line = mailCountLine(part, found, from, picks.length), note = [mailCoverageNote(found), line].filter(Boolean).join(' ');
+    last = { sessionId: context.sessionId, at: clock().getTime(), found, part, read: from + picks.length, line };
     context.onText?.(` ${note}`);
     return `${summary} ${note}`;
   }
   /** B2: he asks for the messages after the ones she just summarized (in this conversation, within ten minutes). */
-  const nextAsked = (text: string, context: TaiResponderContext): typeof last => {
+  const nextAsked = (text: string, context: TaiResponderContext): (NonNullable<typeof last> & { n: number }) | null => {
     if (!last || last.sessionId !== context.sessionId || clock().getTime() - last.at > NEXT_FOR_MS) return null;
     const ask = nextMailAsk(text);
-    if (ask === 'next') return last;
+    if (!ask) return null;
+    if (ask.kind === 'next' && ask.named) return { ...last, n: ask.n };
     const before = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant'), left = last.part.matches.length - last.read;
-    return ask === 'plain' && left > 0 && before?.role === 'assistant' && (before.heardText || before.generatedText || '').trimEnd().endsWith(nextOffer(left)) ? last : null;
+    const said = before?.role === 'assistant' ? (before.heardText || before.generatedText || '').trimEnd() : '';
+    if (ask.kind === 'plain') return left > 0 && said.endsWith(nextOffer(left)) ? { ...last, n: MAIL_SUMMARY_MAX } : null;
+    return !said || said.includes(last.line) || (before as { route?: { intent?: string } } | undefined)?.route?.intent === 'mail' ? { ...last, n: ask.n } : null;
   };
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
     const more = nextAsked(text, context);
@@ -334,7 +340,7 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
       const base = { requestedBy: 'owner-intent' as const, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal };
       if (responder.source === 'macgpt') return say(context, `${sourceLocalNotice(['mail'])} Ask with a local brain for a summary; nothing was read or sent.`, 'mail', 'A mail summary with a cloud model selected: Mail stays local-only; nothing was read.');
       if (more.read >= more.part.matches.length) return say(context, more.part.total > more.read || more.part.floor ? `Those ${more.read} are all I looked up, of ${more.part.floor ? 'at least ' : ''}${more.part.total}. Ask me about a sender, a subject or a day for the others.` : 'That was all of them.', 'mail', 'The next emails were asked for, and every one looked up was read.');
-      return summarize(more.found, more.part, more.read, more.part.range ? { range: more.part.range } : {}, context, base);
+      return summarize(more.found, more.part, more.read, more.n, more.part.range ? { range: more.part.range } : {}, context, base);
     }
     const rq = remindersRequest(text), mq = rq ? null : mailRequest(text), cq = rq || mq ? null : contactsRequest(text);
     if (!rq && !mq && !cq) return responder.respond(text, context);
@@ -365,7 +371,7 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
     if (list.status !== 'ran') return say(context, cannot('mail', list.status, list.reason), 'mail', `Mail read ${list.status}.`);
     const found = list.result!.value;
     if (m.op === 'list') return say(context, mailAnswer(found, scope), 'mail', `A mail question: LocAI read the switched-on accounts (${found.mode}) and answered from that read; no model.`, found.messages.length > 0);
-    if (m.op === 'summarize') return summarize(found, mailPart(found, m, clock()), 0, scope, context, base);
+    if (m.op === 'summarize') return summarize(found, mailPart(found, m, clock()), 0, MAIL_SUMMARY_MAX, scope, context, base);
     const newest = found.messages[0];
     if (!newest) return say(context, mailAnswer(found, scope), 'mail', 'A mail preview request: no matching message.');
     const body = await dispatch<MailBody>({ ...base, id: 'sense.mail.message', args: { ref: newest.ref }, why: 'Mail: preview one message (your question)' });

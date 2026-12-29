@@ -648,3 +648,39 @@ test('A1: a ParkRDU sign-in stop: show reopens her window on the same page when 
     assert.equal((await svc.show({ id })).ok, true); assert.equal(windows.length, 2);
   } finally { await svc.shutdown(); await site.close(); }
 });
+
+/** ParkRDU's details page as a stand-in: a plate field (it keeps what is typed) and a plain "Continue to payment" button, no form. */
+function detailsBrowser(acts) {
+  const PAGE = 'https://parkrdu.com/RaleighDurhamBooking/details';
+  let plate = '';
+  return async () => {
+    const call = async (op, args = {}) => {
+      if (op === 'open') return { ok: true, result: { url: args.url ?? PAGE } };
+      if (op === 'observe') return { ok: true, result: { url: PAGE, origin: 'https://parkrdu.com', observationId: 'ob-1', elements: [
+        { ref: 'e1', tag: 'input', role: 'textbox', name: 'Licence plate', inputType: 'text', value: plate, enabled: true },
+        { ref: 'e2', tag: 'button', role: 'button', name: 'Continue to payment', enabled: true, submit: false, form: null }] } };
+      if (op === 'extract') return { ok: true, result: { text: 'Your details' } };
+      if (op === 'act') { acts.push(args); if (args.kind === 'type') plate = args.value; }
+      return { ok: true, result: {} };
+    };
+    return { call, close: async () => {} };
+  };
+}
+
+/** Apple's picker as a stand-in for that page: the plate while the field is empty, then the button. The page reader is `decide`. */
+const detailsPicker = async (prompt, i, schema) => (schema.name !== 'BookingStep' ? decide(prompt, i, schema) : { values: /"Licence plate" \(textbox\)/.test(prompt)
+  ? { action: 'fill', control: 'Licence plate', value: 'plate', purpose: 'details' } : { action: 'press', control: 'Continue to payment', value: 'none', purpose: 'continue' } });
+
+test('v6.9 s5: a details page whose only button is payment: she shows his plate and asks, types it on his yes, then stops at payment with nothing pressed', async () => {
+  const acts = [];
+  const svc = createBookingService({ dir: tmp(), site: async () => null, browser: detailsBrowser(acts), decide: detailsPicker, pressWaitMs: 150 });
+  try {
+    const s = await svc.start({ errandId: 'errand-pppp0001', site: 'parkrdu', ...TRIP });
+    assert.equal(s.booking.state, 'step', JSON.stringify(s.booking));
+    assert.deepEqual(s.booking.fills.map((f) => [f.key, f.value]), [['plate', 'DEMO-123']]); assert.equal(s.booking.control, null);
+    assert.equal(acts.length, 0, 'nothing typed before his yes');
+    const y = await svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    assert.equal(y.booking.state, 'payment', JSON.stringify(y.booking));
+    assert.deepEqual(acts.map((a) => [a.kind, a.ref, a.value]), [['type', 'e1', 'DEMO-123']], 'the plate is typed, nothing is pressed');
+  } finally { await svc.shutdown(); }
+});

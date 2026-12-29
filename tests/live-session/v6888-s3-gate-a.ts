@@ -302,8 +302,8 @@ await provesAsync({ ...C, id: 'v6888.s3.a2.with_no_keep_on_the_record_the_old_co
   resetDispatcherForTests(); resetActionStatesForTests();
   for (const stream of [true, false]) {
     const r = await guarded([], { stream });
-    // streamed, the sentence before the claim ("Got it.") was already said; unstreamed, the reply is one claim and is replaced whole
-    assert.equal(r.text.trim(), stream ? `Got it. ${CORRECTION}` : CORRECTION, `streaming=${stream}: the correction, with its "it ran, but LocAI hasn’t confirmed the result"`); assert.ok(!r.text.includes("I've saved that"));
+    // the claim alone is replaced; the sentence before it stands, streamed or whole (v6.9 s5 B5: a whole reply is judged sentence by sentence too)
+    assert.equal(r.text.trim(), `Got it. ${CORRECTION}`, `streaming=${stream}: the correction, with its "it ran, but LocAI hasn’t confirmed the result"`); assert.ok(!r.text.includes("I've saved that"));
     assert.equal(CORRECTION, `Correction: ${actionSentence(actionStatesFor(r.turnId)[0]!)}`, 'it is the dispatcher\'s own sentence');
   }
   for (const route of [{ kept: { outcome: 'not-kept', refused: 'asked-before' } }, { deepTool: { called: ['remember'], ran: 'remember', outcome: 'done' } }, { macCommand: { outcome: 'done' } }]) {

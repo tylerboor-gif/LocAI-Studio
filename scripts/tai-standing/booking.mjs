@@ -113,7 +113,9 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
   const open = new Map();   // booking id → { runner, b, call, armed }
   let busy = Promise.resolve();
   const serial = (f) => { const r = busy.then(f, f); busy = r.catch(() => undefined); return r; };
-  const save = (b) => store.put(b);
+  /** v6.9 s5: whoever shows a booking's step elsewhere (remote/link-bookings.mjs) hears when it moves on. */
+  const watchers = new Set();
+  const save = (b) => { const x = store.put(b); for (const f of watchers) { try { f(x); } catch { /* one that shows it never stops it */ } } return x; };
 
   async function startUrlFor(b) {
     if (b.site === 'practice') return (await site()).book(BOOKING_SCENARIOS.includes(b.scenario) ? b.scenario : 'book');
@@ -184,7 +186,9 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
       }
       // A press. Commit tier: payment is his; anything else she asks first. Personal values waiting: she asks first.
       const tier = classifyStep(c, 'press').tier;
-      if (tier === 'commit' && takesPayment(c)) return atPayment(h, b, ob);
+      // v6.9 s5: his details are shown and typed on his yes first. A button on their page that is his ("Continue to payment") took the whole
+      // page for his, and what he had given was dropped without a word.
+      if (tier === 'commit' && takesPayment(c)) return fills.length ? askStep(h, b, ob, null, fills, 'details') : atPayment(h, b, ob);
       if (tier === 'commit' || fills.length) return askStep(h, b, ob, c, fills, pick.purpose, pick.key);
       const a = await h.runner.act(ob, c, 'press');
       if (!a.ok) { await showPage(h); return ended(b, 'failed', { code: `press-${a.code ?? 'failed'}` }); }
@@ -266,13 +270,17 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     return { ok: true, ob, control: control[0] ?? null, fields, terms, digest: termsDigest(terms, ctl, ob.result.url, b.fills ?? []) };
   }
 
-  /** yes {id, digest}: his yes to the step with that digest. Reads the page again; types what he saw, presses once. */
-  const yes = (args = {}) => serial(async () => {
+  /** yes {id, digest}: his yes to the step with that digest. Reads the page again; types what he saw, presses once. `still` (v6.9 s5; the launcher's
+   *  own caller only, never the route's body): asked as it begins, before anything is typed and before the press. False: his yes no longer counts,
+   *  and the step waits as it did. */
+  const yes = (args = {}, { still = () => true } = {}) => serial(async () => {
     const b = store.get(String(args.id ?? ''));
     if (!b) return { ok: false, code: 404, error: 'No such booking.' };
     if (b.state === 'payment') return { ok: false, code: 409, error: 'This step takes payment: it is yours to press.', booking: b };
     if (!['asking', 'step', 'changed'].includes(b.state)) return { ok: false, code: 409, error: `The booking is ${b.state}.`, booking: b };
     if (String(args.digest ?? '') !== b.digest) return { ok: false, code: 409, error: 'That yes was for another step.', booking: b };
+    const over = () => ({ ok: false, code: 409, error: 'That yes no longer counts.', booking: store.get(b.id) ?? b });
+    if (!still()) return over();
     const h = open.get(b.id);
     if (!h) return { ok: true, booking: save({ ...b, state: 'failed', code: 'page-closed' }) };   // her window closed: start again
     const s = await stepNow(h, b);
@@ -282,6 +290,7 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
       // Something on the step changed since he saw it: nothing is typed or pressed; she asks again with it marked.
       return { ok: true, booking: save({ ...b, state: 'changed', was: b.terms, changed: changedTerms(b.terms, s.terms), terms: s.terms, digest: s.digest, page: s.ob.result.url, askedAt: now() }) };
     }
+    if (!still()) return over();
     const path = pathOf(s.ob.result.url);
     let ob = s.ob;
     const trail = [...(b.trail ?? [])];
@@ -294,6 +303,7 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     if (s.fields.length) { const again = await h.runner.observe(); if (!again.ok) return { ok: true, booking: save({ ...b, state: 'failed', code: again.code ?? 'observe-failed' }) }; ob = again; }
     const control = (ob.result.elements ?? []).find((e) => e.role === s.control.role && squash(e.name) === squash(s.control.name) && squash(e.context) === squash(s.control.context)) ?? null;
     if (!control) return { ok: true, booking: save({ ...b, state: 'failed', code: 'control-gone' }) };
+    if (!still()) return over();
     // A press on a page that shows the terms (the exact-terms card) is the one that may reserve: a final press.
     const commit = classifyStep(control, 'press').tier === 'commit', final = b.state === 'asking' || (b.state === 'changed' && !!b.terms?.total && b.terms.total !== NOT_SHOWN);
     trail.push(trailStep(path, 'press', control, b.stepKey ?? null, b.purpose, commit ? 'commit' : 'interact'));
