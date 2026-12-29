@@ -66,6 +66,8 @@ struct Source: Identifiable, Equatable { enum Kind: Equatable { case phone(Ready
 
   func add(_ d: Data) async { guard sources.count < sourcesMax else { return }; guard let p = await Pictures.ready(d) else { why = "That is not a picture this phone can read."; return }; sources.append(Source(kind: .phone(p), small: await Pictures.shown(p.data, longest: 300))) }
 
+  func take(_ p: ReadyPicture, small: UIImage?) { guard sources.count < sourcesMax else { return }; sources.append(Source(kind: .phone(p), small: small)) }
+
   func send(unknownOk: Bool = false) {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines); guard !sending, let c, let h = app.home, let pick, !t.isEmpty else { return }; why = nil
     if case .no(let by, let r) = withinLimits(estimate, Limits(hardStop: app.hardStop, unknownOk: unknownOk, day: app.spend)) { why = by == "no-price" ? "LocAI has no price for this before it is made." : r; return }

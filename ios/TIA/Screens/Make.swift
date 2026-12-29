@@ -32,7 +32,7 @@ struct Make: View {
       strip {
         if let p = m.at { Menu { models(p, m) } label: { HStack(spacing: 5) { Text(name(m.pick)); Image(systemName: "chevron.up.chevron.down").font(.caption2) }.pill() }.accessibilityIdentifier("model") }
         if m.canTable, case .chat = m.pick { table(m) }
-        ForEach(m.table ? [] : m.controls) { control($0, m) }
+        ForEach(m.controls) { control($0, m) }   // at a table: of the one in front, each has its own
       }
       if m.sourcesMax > 0 { sources(m) }
       HStack(alignment: .bottom, spacing: 8) {
@@ -69,7 +69,7 @@ struct Make: View {
   private func sources(_ m: Making) -> some View {
     HStack(spacing: 8) {
       ForEach(m.sources) { s in ZStack(alignment: .topTrailing) { Group { if let i = s.small { Image(uiImage: i).resizable().scaledToFill() } else { Thumb(uri: s.thumb) } }.frame(width: 52, height: 52).clipShape(.rect(cornerRadius: 12)); Button { m.sources.removeAll { $0.id == s.id } } label: { Image(systemName: "xmark.circle.fill").symbolRenderingMode(.palette).foregroundStyle(.white, .black.opacity(0.6)) }.accessibilityLabel("Leave this picture out").offset(x: 5, y: -5) } }
-      if m.sources.count < m.sourcesMax { PhotosPicker(selection: $photos, maxSelectionCount: m.sourcesMax - m.sources.count, matching: .images) { Label("Start from a picture", systemImage: "photo.badge.plus").pill() }.accessibilityIdentifier("add-source") }
+      if m.sources.count < m.sourcesMax { PhotosPicker(selection: $photos, maxSelectionCount: m.sourcesMax - m.sources.count, matching: .images) { Label("Start from a picture", systemImage: "photo.badge.plus").pill() }.accessibilityIdentifier("add-source"); Button { on = false; app.sheet = .source } label: { Image(systemName: "camera").pill() }.accessibilityLabel("Take a picture to start from").accessibilityIdentifier("take-source") }
     }
   }
   /// The price, and the most one send may cost. Both by the Mac's own arithmetic.

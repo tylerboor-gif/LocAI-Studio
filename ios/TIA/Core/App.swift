@@ -5,8 +5,8 @@ import TIAKit
 enum Place: String, CaseIterable { case tia, today, make, library }
 enum Face { case now, thread, talk }
 enum Sheet: Identifiable, Equatable {
-  case approval(String), settings, camera, review(String), page(Review), file(FileRow), resultFile(Review, String), picture(Shot), addPicture
-  var id: String { switch self { case .approval(let i): "a\(i)"; case .settings: "settings"; case .camera: "camera"; case .review(let i): "r\(i)"; case .page(let r): "p\(r.id)"; case .file(let f): "f\(f.id)"; case .resultFile(let r, let n): "o\(r.id)\(n)"; case .picture(let s): "g\(s.id)"; case .addPicture: "add" } }
+  case approval(String), settings, camera, source, review(String), page(Review), file(FileRow), resultFile(Review, String), picture(Shot), addPicture
+  var id: String { switch self { case .approval(let i): "a\(i)"; case .settings: "settings"; case .camera: "camera"; case .source: "source"; case .review(let i): "r\(i)"; case .page(let r): "p\(r.id)"; case .file(let f): "f\(f.id)"; case .resultFile(let r, let n): "o\(r.id)\(n)"; case .picture(let s): "g\(s.id)"; case .addPicture: "add" } }
 }
 struct FileRow: Identifiable, Equatable { var id: String, name: String, folder: String, size: Int, at: Double, kind: String, inside: Bool }
 struct Shot: Identifiable, Equatable { var id: String, ratio: Double, seconds: Double?, at = 0.0, prompt: String?, label: String?, thumb: String? }

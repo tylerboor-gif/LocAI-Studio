@@ -14,12 +14,14 @@ jobs:
   check:
     if: github.repository == 'tylerboor-gif/LocAI-Studio'
     name: ${{ matrix.part }}
-    runs-on: macos-26
+    runs-on: ${{ matrix.on }}
     timeout-minutes: 30
     strategy:
       fail-fast: false
       matrix:
-        part: [rules, app]
+        include:   # both have Xcode 26; on two kinds of machine, one full queue does not hold up everything
+          - { part: rules, on: macos-26 }
+          - { part: app, on: macos-15 }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:

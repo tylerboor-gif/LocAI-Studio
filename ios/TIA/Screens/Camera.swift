@@ -6,12 +6,14 @@ import UIKit
 
 /// Something to show her. The shutter is the yes: what it takes goes to her at once, and is not kept here.
 struct CameraSheet: View {
+  /// A picture to start another from: it stays on this iPhone until he sends what he makes of it.
+  var forMake = false
   @Environment(App.self) private var app; @Environment(\.openURL) private var open; @FocusState private var asking: Bool
   @State private var lens = Lens(), at = At.opening, text = "", item: PhotosPickerItem?, chosen: ReadyPicture?, shown: UIImage?, busy = false, why: String?
   private enum At { case opening, ready, denied, none }
   var body: some View {
     VStack(spacing: 14) {
-      HStack { Button { app.sheet = nil } label: { Image(systemName: "xmark").pill() }.accessibilityLabel("Close").accessibilityIdentifier("camera-close"); Spacer(); Text("Show TIA").font(.headline); Spacer()
+      HStack { Button { app.sheet = nil } label: { Image(systemName: "xmark").pill() }.accessibilityLabel("Close").accessibilityIdentifier("camera-close"); Spacer(); Text(forMake ? "Start from this" : "Show TIA").font(.headline); Spacer()
         Button { Task { await lens.flip() } } label: { Image(systemName: "arrow.triangle.2.circlepath.camera").pill() }.accessibilityLabel("The other camera").accessibilityIdentifier("flip").disabled(at != .ready || busy || chosen != nil).opacity(at == .ready ? 1 : 0) }.buttonStyle(.plain)
       ZStack {
         Color.fill
@@ -26,17 +28,17 @@ struct CameraSheet: View {
         if busy { Color.black.opacity(0.35); ProgressView("Showing her…").tint(.white).foregroundStyle(.white) }
       }.clipShape(.rect(cornerRadius: 26)).frame(maxHeight: .infinity).onTapGesture { asking = false }
       if let why { Quiet(why, .bad).accessibilityIdentifier("camera-why") }
-      TextField("What is this?", text: $text, axis: .vertical).lineLimit(1...3).focused($asking).padding(.horizontal, 16).padding(.vertical, 13).pane().disabled(busy).accessibilityLabel("What you ask about it").accessibilityIdentifier("camera-question")
+      if !forMake { TextField("What is this?", text: $text, axis: .vertical).lineLimit(1...3).focused($asking).padding(.horizontal, 16).padding(.vertical, 13).pane().disabled(busy).accessibilityLabel("What you ask about it").accessibilityIdentifier("camera-question") }
       if let chosen {
-        Button(busy ? "Showing her…" : "Show her this") { give(chosen) }.buttonStyle(Act()).disabled(busy || !app.ready).accessibilityIdentifier("show-her")
+        Button(forMake ? "Start from this" : busy ? "Showing her…" : "Show her this") { give(chosen) }.buttonStyle(Act()).disabled(busy || !app.ready).accessibilityIdentifier("show-her")
         Button("Leave it") { self.chosen = nil; shown = nil; item = nil; why = nil }.buttonStyle(Act(quiet: true)).disabled(busy)
       } else {
         HStack {
           PhotosPicker(selection: $item, matching: .images) { Image(systemName: "photo.on.rectangle").font(.title3).frame(width: 58, height: 58).background(Color.fill, in: .circle) }.accessibilityLabel("Choose a photo").accessibilityIdentifier("camera-photos").disabled(busy)
-          Spacer(); Button(action: shutter) { Circle().fill(Color.act).frame(width: 62, height: 62).padding(6).overlay(Circle().strokeBorder(Color.ink, lineWidth: 3)) }.disabled(at != .ready || busy || !app.ready).opacity(at == .ready && app.ready ? 1 : 0.35).accessibilityLabel("Take it and show her").accessibilityIdentifier("shutter")
+          Spacer(); Button(action: shutter) { Circle().fill(Color.act).frame(width: 62, height: 62).padding(6).overlay(Circle().strokeBorder(Color.ink, lineWidth: 3)) }.disabled(at != .ready || busy || !app.ready).opacity(at == .ready && app.ready ? 1 : 0.35).accessibilityLabel(forMake ? "Take it" : "Take it and show her").accessibilityIdentifier("shutter")
           Spacer(); Color.clear.frame(width: 58, height: 58)
         }.buttonStyle(.plain)
-        Quiet(app.ready ? "The shutter sends it to your Mac at once, without where it was taken." : app.line.why ?? "She can look when the line to your Mac is back.", app.ready ? .faint : .warn).multilineTextAlignment(.center)
+        Quiet(forMake ? "It stays on this iPhone until you send what you make of it." : app.ready ? "The shutter sends it to your Mac at once, without where it was taken." : app.line.why ?? "She can look when the line to your Mac is back.", app.ready ? .faint : .warn).multilineTextAlignment(.center)
       }
     }.padding(20).presentationBackground(Color.sky).interactiveDismissDisabled(busy)
     .task { switch await lens.open() { case .ready: at = .ready; case .denied: at = .denied; case .none: at = .none } }.onDisappear { lens.close() }
@@ -50,6 +52,7 @@ struct CameraSheet: View {
     }
   }
   private func give(_ p: ReadyPicture) {
+    if forMake { app.make.take(p, small: shown); app.sheet = nil; return }
     guard !busy else { return }; guard let h = app.home, app.ready else { why = "The line to your Mac is not there now. Nothing was sent."; return }; busy = true; why = nil
     Task {
       switch await h.give(p, for: "her", text: text.trimmingCharacters(in: .whitespacesAndNewlines)) {

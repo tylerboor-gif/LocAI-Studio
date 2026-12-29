@@ -32,6 +32,7 @@ private struct Sheeted: View {
     case .approval(let id): ApprovalSheet(id: id).presentationDetents([.medium, .large])
     case .settings: SettingsSheet()
     case .camera: CameraSheet()
+    case .source: CameraSheet(forMake: true)
     case .review(let id): ReviewSheet(id: id)
     case .page(let r): SealedPage(card: r)
     case .file(let f): Reader(name: f.name, about: "\(f.folder) · \(ByteCountFormatter.string(fromByteCount: Int64(f.size), countStyle: .file)) · \(when(f.at))", open: ["fileId": .string(f.id)])
