@@ -19,10 +19,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:   # the app on two kinds of machine: GitHub drops a job that finds none free for 15 minutes, and one of the two is usually there
+        include:   # the journeys are shared out between two machines, so that they end sooner
           - { part: rules, on: macos-26 }
-          - { part: app, on: macos-26 }
-          - { part: app, on: macos-15 }
+          - { part: app, on: macos-26, only: '-only-testing:TIAUITests/JourneyTests/testLibrary -only-testing:TIAUITests/JourneyTests/testMaking' }
+          - { part: app, on: macos-15, only: '-skip-testing:TIAUITests/JourneyTests/testLibrary -skip-testing:TIAUITests/JourneyTests/testMaking' }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -45,6 +45,7 @@ jobs:
         if: matrix.part == 'app'
         env:
           TIA_PRINT: 1
+          TIA_ONLY: ${{ matrix.only }}
         run: ios/ci-app.sh "$RUNNER_TEMP/tia/out"
       - name: Logs and pictures, also when something fails
         if: always()
