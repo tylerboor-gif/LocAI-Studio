@@ -19,9 +19,9 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        include:   # both have Xcode 26; on two kinds of machine, one full queue does not hold up everything
+        include:   # macos-15 has Xcode 26 too, for a day when one queue is long
           - { part: rules, on: macos-26 }
-          - { part: app, on: macos-15 }
+          - { part: app, on: macos-26 }
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
