@@ -18,12 +18,11 @@ xcrun simctl spawn "$SIM" defaults write com.apple.keyboard.preferences DidShowC
 rm -rf "$OUT/../r.xcresult"; code=0; TEST_RUNNER_TIA_HARNESS=http://127.0.0.1:8931 xcodebuild test-without-building "${X[@]}" -resultBundlePath "$OUT/../r.xcresult" > "$OUT/test.txt" 2>&1 || code=$?
 grep -E "error:|Test Case .*(passed|failed)|TEST .*(SUCCEEDED|FAILED)" "$OUT/test.txt" | sort -u | head -60 || true
 echo "How fast it opens here (a debug build in a simulator, on the same machine as the pretend Mac):"
-xcrun simctl spawn "$SIM" log show --last 15m --style compact --predicate 'subsystem == "tia.opened"' 2>/dev/null | grep -oE "(screen|home) [0-9]+ ms" | tee "$OUT/opened.txt" || true
+xcrun simctl spawn "$SIM" log show --last 15m --style compact --predicate 'subsystem == "tia.opened"' 2>/dev/null | grep -oE "((begun|screen|home|body on .*) [0-9]+ ms|(her body|the black|a frame).*)" | sort | uniq -c | tee "$OUT/opened.txt" || true
 xcrun xcresulttool export attachments --path "$OUT/../r.xcresult" --output-path "$OUT/../raw" > /dev/null || true
 node -e '
   const fs = require("fs"), [raw, out] = process.argv.slice(1); if (!fs.existsSync(`${raw}/manifest.json`)) process.exit(0); fs.mkdirSync(out, { recursive: true });
   for (const t of JSON.parse(fs.readFileSync(`${raw}/manifest.json`))) for (const a of t.attachments ?? []) { const n = String(a.suggestedHumanReadableName ?? a.exportedFileName).replace(/_\d+_[0-9A-F-]{36}(?=\.)/, "").replace(/[^\w.-]/g, "-"); fs.copyFileSync(`${raw}/${a.exportedFileName}`, `${out}/${n}`); }' "$OUT/../raw" "$OUT/pictures" || true
 ls "$OUT/pictures" 2>/dev/null || true
-# With TIA_PRINT the pictures also stand in the log, small: for a reader that cannot fetch the artifacts. They show the pretend Mac's made-up data.
-if [ -n "${TIA_PRINT:-}" ]; then for f in "$OUT"/pictures/*.png; do [ -f "$f" ] || continue; sips -s format jpeg -s formatOptions 60 --resampleWidth 620 "$f" --out "$OUT/../small.jpg" > /dev/null 2>&1 && echo "PICTURE $(basename "$f" .png) $(base64 -i "$OUT/../small.jpg" | tr -d '\n')"; done; fi
+if [ -n "${TIA_PRINT:-}" ]; then ios/print-pictures.sh "$OUT/pictures"; fi
 exit $code

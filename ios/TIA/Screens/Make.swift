@@ -106,7 +106,7 @@ private struct WorkView: View {
   var body: some View {
     let w = app.her.works[id], q = app.make.asked[id]
     VStack(alignment: .leading, spacing: 10) {
-      if let q { HStack { Spacer(minLength: 50); Text(q.text).padding(.horizontal, 16).padding(.vertical, 11).background(Color.pane, in: .rect(cornerRadius: 20)) } }
+      if let q { HStack { Spacer(minLength: 50); Text(q.text).padding(.horizontal, 16).padding(.vertical, 11).background(Color.fill, in: .rect(cornerRadius: 20)) } }
       if let w {
         ForEach(w.turns) { t in VStack(alignment: .leading, spacing: 6) { Text(t.label ?? t.speaker.capitalized).font(.footnote.weight(.semibold)).foregroundStyle(Color.hue(t.speaker)); Words(t.text); if let l = t.line { Quiet(l) } }.padding(.leading, 12).overlay(alignment: .leading) { Capsule().fill(Color.hue(t.speaker)).frame(width: 2.5) } }
         if w.turns.isEmpty, !w.text.isEmpty { Words(w.text) }

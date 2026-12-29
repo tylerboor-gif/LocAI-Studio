@@ -24,7 +24,8 @@ public struct Decision: Identifiable, Equatable, Sendable { public var id: Strin
 public struct ApprovalCard: Identifiable, Equatable, Sendable {
   public var id: String { requestId }
   public var requestId: String, shown: String, tier: String, macOnly: Bool, at: Double, expiresAt: Double, from: String?, needId: String?, raw: JSON
-  public var title: String { Approval.title(raw["capabilityId"].string ?? "") }
+  /// As v6.9 says it: the first line of what she asks.
+  public var title: String { shown.split(separator: "\n").first.map { $0.trimmingCharacters(in: .whitespaces) } ?? "Something of hers" }
   public var lines: [(String, String)] { shown.split(separator: "\n").dropFirst().map { l in let p = l.trimmingCharacters(in: .whitespaces); guard let c = p.range(of: ": ") else { return (p, "") }; return (String(p[..<c.lowerBound]), String(p[c.upperBound...])) } }
   init?(_ b: JSON) {
     guard let id = b["requestId"].string, let shown = b["shown"].string else { return nil }

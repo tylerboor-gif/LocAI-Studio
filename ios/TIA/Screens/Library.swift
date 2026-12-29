@@ -62,13 +62,13 @@ struct PictureSheet: View {
 /// One of the Gallery's, whole: it comes from the Mac when it is opened, and is not kept.
 private struct PictureView: View {
   let shot: Shot, before: (() -> Void)?, after: (() -> Void)?; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss
-  @State private var image: UIImage?; @State private var player: AVQueuePlayer?; @State private var loop: AVPlayerLooper?; @State private var file: URL?; @State private var why: String?; @State private var about = ""; @State private var zoom = 1.0; @State private var busy = false
+  @State private var image: UIImage?; @State private var player: AVQueuePlayer?; @State private var loop: AVPlayerLooper?; @State private var file: URL?; @State private var why: String?; @State private var about = ""; @State private var zoom = 1.0; @State private var whole = false; @State private var busy = false
   var body: some View {
     VStack(spacing: 14) {
       ZStack { if let player { VideoPlayer(player: player) } else if let image { Image(uiImage: image).resizable().scaledToFit().scaleEffect(zoom).gesture(MagnifyGesture().onChanged { zoom = max(1, $0.magnification) }.onEnded { _ in withAnimation(.snappy) { zoom = 1 } }).accessibilityLabel(shot.prompt ?? "Picture").accessibilityIdentifier("whole") } else { Thumb(uri: shot.thumb).aspectRatio(shot.ratio, contentMode: .fit).blur(radius: 6); if why == nil { ProgressView() } } }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
         .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in guard zoom == 1, abs(g.translation.width) > 60, abs(g.translation.width) > 2 * abs(g.translation.height) else { return }; g.translation.width < 0 ? after?() : before?() })
         .overlay(alignment: .leading) { arrow("chevron.left", "The one before", before) }.overlay(alignment: .trailing) { arrow("chevron.right", "The next one", after) }
-      VStack(alignment: .leading, spacing: 6) { if let p = shot.prompt { ScrollView { Text(p).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }.frame(maxHeight: 96).scrollBounceBehavior(.basedOnSize) }; Quiet([shot.label, shot.at > 0 ? when(shot.at) : nil, about.isEmpty ? nil : about].compactMap { $0 }.joined(separator: " · ")); if let why { Quiet(why, .bad) } }.frame(maxWidth: .infinity, alignment: .leading)
+      VStack(alignment: .leading, spacing: 6) { if let p = shot.prompt { if whole { ScrollView { Text(p).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }.frame(maxHeight: 260) } else { Text(p).font(.subheadline).lineLimit(3).frame(maxWidth: .infinity, alignment: .leading).onTapGesture { whole = p.count > 100 } } }; Quiet([shot.label, shot.at > 0 ? when(shot.at) : nil, about.isEmpty ? nil : about].compactMap { $0 }.joined(separator: " · ")); if let why { Quiet(why, .bad) } }.frame(maxWidth: .infinity, alignment: .leading)
       if shot.seconds == nil { HStack(spacing: 10) { Button("Make it move", systemImage: "play.rectangle") { app.make.from(shot, moving: true) }.buttonStyle(Act(quiet: true)); Button("Change it", systemImage: "paintbrush") { app.make.from(shot, moving: false) }.buttonStyle(Act(quiet: true)) }.disabled(!app.ready || app.her.composer == nil) }
       HStack(spacing: 10) {
         Button("Redo", systemImage: "arrow.clockwise") { redo() }.buttonStyle(Act()).disabled(busy || !app.ready).accessibilityIdentifier("redo")
@@ -204,11 +204,11 @@ struct ReviewSheet: View {
 
 /// A finished page, where it reaches nothing: no network, no storage that lasts, nothing of this app. Its bytes are fetched by the app and handed to it under an address of its own.
 struct SealedPage: View {
-  let card: Review; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var got: (data: Data, policy: String?)?; @State private var why: String?; @State private var round = 0
+  let card: Review; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var got: (data: Data, policy: String?)?; @State private var why: String?; @State private var round = 0; @State private var again = 0
   var body: some View {
-    NavigationStack { Group { if let got { Sealed(data: got.data, policy: got.policy).id(round).ignoresSafeArea(edges: .bottom).accessibilityIdentifier("sealed") } else if let why { Quiet(why, .bad).padding(24) } else { ProgressView("Getting it from your Mac…") } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.sky)
+    NavigationStack { Group { if let got { Sealed(data: got.data, policy: got.policy).id(round).ignoresSafeArea(edges: .bottom).accessibilityIdentifier("sealed") } else if let why { VStack(spacing: 16) { Quiet(why, .bad); Button("Try again") { self.why = nil; again += 1 }.buttonStyle(Act(quiet: true)).accessibilityIdentifier("page-again") }.padding(24) } else { ProgressView("Getting it from your Mac…") } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.sky)
       .navigationTitle(card.title).navigationSubtitle("Sealed: it reaches nothing").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }; ToolbarItem(placement: .primaryAction) { Button("Start it again", systemImage: "arrow.clockwise") { round += 1 } } } }
-    .task { guard let h = app.home, let w = app.wire else { return }; let a = await h.send("file.open", ["run": card.run()]); if a.ok, let u = a.result["url"].string, let p = await w.page(u) { got = p } else { why = a.reason ?? "Your Mac did not give it." } }
+    .task(id: again) { guard got == nil, let h = app.home, let w = app.wire else { return }; let a = await h.send("file.open", ["run": card.run()]); if a.ok, let u = a.result["url"].string, let p = await w.page(u) { got = p } else { why = a.reason ?? "Your Mac did not give it." } }
   }
 }
 private struct Sealed: UIViewRepresentable {

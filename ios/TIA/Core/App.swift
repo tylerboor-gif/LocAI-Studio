@@ -21,7 +21,7 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString; v
 
   private(set) var paired: Paired?; private(set) var her = HerState(); private(set) var line = LineWords(pill: "Connecting…", tone: .wait, why: nil); private(set) var ready = false; private(set) var spend: Spend?; private(set) var talking = TalkState(); private(set) var decisions: [Decision] = []; private(set) var finished: [Decision] = []
   var place = Place.tia { didSet { if place != oldValue { typing = false; film.quiet(); sit() } } }
-  var face = Face.now { didSet { if face != oldValue { film.quiet() }; sit() } }
+  var face = Face.now { didSet { if face != oldValue { typing = false; film.quiet() }; sit() } }
   var sheet: Sheet? { didSet { if sheet != nil { film.quiet() } } }
   var toast: String?; var typing = false; var own: [OwnTurn] = []
   var waiting: [Waiting] = [] { didSet { keepWaiting() } }
@@ -43,9 +43,9 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString; v
 
   private init() {
     #if DEBUG && targetEnvironment(simulator)
-    if CommandLine.arguments.contains("-fresh") { Keep.wipe(); try? FileManager.default.removeItem(at: Self.waitingFile); for k in ["sky", "calm", "hardStop", "keepTalking", "notices", "seen", "first-light", "make"] { UserDefaults.standard.removeObject(forKey: k) }; sky = "auto"; calm = false; keepTalking = false; hardStopKept = 0 }
+    if CommandLine.arguments.contains("-fresh") { Keep.wipe(); try? FileManager.default.removeItem(at: Self.waitingFile); for k in ["sky", "calm", "hardStop", "keepTalking", "notices", "seen", "first-light", "make"] { UserDefaults.standard.removeObject(forKey: k) }; sky = UserDefaults.standard.string(forKey: "sky") ?? "auto"; calm = false; keepTalking = false; hardStopKept = 0 }
     #endif
-    body.calm = calm; make.app = self; wall.app = self; readWaiting(); Pictures.sweep()
+    Opened.mark("begun"); body.calm = calm; make.app = self; wall.app = self; readWaiting(); Pictures.sweep()
     if let p = Keep.load() { open(p) }
     sit()
   }
@@ -157,11 +157,12 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString; v
 
 /// How fast it opens, from the moment iOS starts it: written once each to this phone's own log, times only.
 @MainActor enum Opened {
-  private static var said = Set<String>()
+  private static var said = Set<String>(), log = Logger(subsystem: "tia.opened", category: "open")
+  nonisolated static func tell(_ s: String) { Logger(subsystem: "tia.opened", category: "open").error("\(s, privacy: .public)") }
   static func mark(_ what: String) {
     guard said.insert(what).inserted else { return }; var i = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, q = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
     guard sysctl(&q, 4, &i, &n, nil, 0) == 0 else { return }; let t = i.kp_proc.p_starttime, ms = Int(Date().timeIntervalSince1970 * 1000 - Double(t.tv_sec) * 1000 - Double(t.tv_usec) / 1000)
-    Logger(subsystem: "tia.opened", category: "open").notice("\(what, privacy: .public) \(ms) ms")
+    log.notice("\(what, privacy: .public) \(ms) ms")
   }
 }
 

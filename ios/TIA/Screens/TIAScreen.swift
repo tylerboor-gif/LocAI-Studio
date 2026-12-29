@@ -64,14 +64,16 @@ struct Conversation: View {
       }.buttonStyle(.plain).glassEffect(.regular, in: .rect(cornerRadius: 26)).padding(.horizontal, 14).padding(.bottom, 8)
     }.onChange(of: on) { _, v in app.typing = v }
   }
-  private func mine(_ t: String) -> some View { HStack { Spacer(minLength: 50); Text(t).padding(.horizontal, 16).padding(.vertical, 11).background(Color.pane, in: .rect(cornerRadius: 20)).textSelection(.enabled) } }
+  private func mine(_ t: String) -> some View { HStack { Spacer(minLength: 50); Text(t).padding(.horizontal, 16).padding(.vertical, 11).background(Color.fill, in: .rect(cornerRadius: 20)).textSelection(.enabled) } }
+  /// The Mac says "from" and the phone's name; from this one it needs no saying.
+  private func mineHere(_ f: String) -> Bool { f == app.her.device || f == "from \(app.paired?.name ?? "")" }
   private func small(_ t: String, right: Bool = false) -> some View { Text(t).font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity, alignment: right ? .trailing : .leading) }
   @ViewBuilder private func row(_ i: Item) -> some View {
     switch i {
     case .hers(let t, let gap):
       VStack(alignment: .leading, spacing: 6) {
         if gap { Text(when(t.at)).font(.caption).foregroundStyle(Color.faint).frame(maxWidth: .infinity) }
-        if t.mine { mine(t.text); if let f = t.from, f != app.her.device { small("From \(f)", right: true) } else if t.home { small("Said at your Mac", right: true) } }
+        if t.mine { mine(t.text); if let f = t.from { if !mineHere(f) { small(f.prefix(1).uppercased() + f.dropFirst(), right: true) } } else if t.home { small("Said at your Mac", right: true) } }
         else {
           if t.text.isEmpty, !t.done { Hers("…", .body) } else { Words(t.text, serif: true) }
           if let th = t.thought, !th.isEmpty { DisclosureGroup("What she thought") { Text(th).font(.footnote).foregroundStyle(Color.soft).frame(maxWidth: .infinity, alignment: .leading) }.font(.caption).foregroundStyle(Color.faint) }

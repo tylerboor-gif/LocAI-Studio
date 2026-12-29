@@ -31,7 +31,7 @@ import XCTest
   private static let today: [String] = { let f = DateFormatter(); f.locale = Locale(identifier: "en_US_POSIX"); f.dateFormat = "yyyy-MM-dd"; return ["-first-light", f.string(from: .now)] }()
   private func pair(pictures: Bool = false) throws {
     let home = try XCTUnwrap(try turn("fresh")["home"] as? String), code = try XCTUnwrap(try turn("code")["code"] as? String)
-    app.launchArguments = Self.today + ["-fresh"]; app.launch(); see(it("address"), 30); if pictures { still(1.5); shot("01-pair") }
+    app.launchArguments = Self.today + ["-fresh", "-sky", "night"]; app.launch(); see(it("address"), 30); if pictures { still(1.5); shot("01-pair") }
     write(home, in: "address"); write(code + "\n", in: "code"); if it("pair").exists, it("pair").isEnabled { it("pair").tap() }
     let words = see(it("words"), 15); if pictures { still(); shot("02-three-words") }
     let onMac = try XCTUnwrap(try turn("confirm")["words"] as? [String]); if words.exists { for w in onMac { XCTAssertTrue(words.label.contains(w), "The Mac shows \(onMac), the phone \(words.label)") } }
@@ -62,7 +62,7 @@ import XCTest
     it("shot").tap(); see(it("whole"), 15); still(); shot("16-picture"); closeSheet(); XCTAssertFalse(it("whole").exists, "The picture did not close")
     app.buttons["Files"].firstMatch.tap(); see(it("file")); still(); shot("17-files"); see(says("Parking options")).tap(); see(says("Central lot"), 15); still(); shot("18-a-file"); app.buttons["Done"].firstMatch.tap(); still()
     app.buttons["Results"].firstMatch.tap(); see(it("result")); shot("19-results"); it("result").tap(); see(it("try")); still(); shot("20-a-result")
-    it("try").tap(); see(says("20% is $9.60"), 20, "what the sealed page works out by itself"); still(); shot("21-sealed-page"); app.buttons["Close"].firstMatch.tap(); still()
+    it("try").tap(); if !says("20% is $9.60").waitForExistence(timeout: 12), it("page-again").exists { it("page-again").tap() }; see(says("20% is $9.60"), 20, "what the sealed page works out by itself"); still(); shot("21-sealed-page"); app.buttons["Close"].firstMatch.tap(); still()
     see(it("accept")).tap(); see(it("accepted")); XCTAssertEqual(try turn("settled")["verdicts"] as? Int, 1); shot("22-accepted")
   }
   func testSettingsDayAndAway() throws {

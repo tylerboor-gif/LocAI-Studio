@@ -38,7 +38,9 @@ jobs:
           mkdir -p "$RUNNER_TEMP/tia/out"
       - name: Her rules, held to LocAI's own code and to its real link
         if: matrix.part == 'rules'
-        run: set -o pipefail; ios/check.sh 2>&1 | tee "$RUNNER_TEMP/tia/out/rules.txt"
+        run: |
+          set -o pipefail; export TIA_PICTURES="$RUNNER_TEMP/tia/out/pictures"; code=0; ios/check.sh 2>&1 | tee "$RUNNER_TEMP/tia/out/rules.txt" || code=$?
+          ios/print-pictures.sh "$TIA_PICTURES"; exit $code
       - name: The app, built and tried in the simulator
         if: matrix.part == 'app'
         env:

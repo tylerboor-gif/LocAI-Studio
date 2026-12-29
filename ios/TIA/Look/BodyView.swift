@@ -32,7 +32,7 @@ struct BodyView: UIViewRepresentable {
         let lib = try await d.makeLibrary(source: holeShaders, options: nil), p = MTLRenderPipelineDescriptor(); p.vertexFunction = lib.makeFunction(name: "hole_v"); p.fragmentFunction = lib.makeFunction(name: "hole_f"); let c = p.colorAttachments[0]!; c.pixelFormat = .bgra8Unorm
         let trace = try await d.makeRenderPipelineState(descriptor: p); p.fragmentFunction = lib.makeFunction(name: "copy_f"); c.isBlendingEnabled = true; c.sourceRGBBlendFactor = .one; c.destinationRGBBlendFactor = .one; c.sourceAlphaBlendFactor = .zero; c.destinationAlphaBlendFactor = .one
         return (trace, try await d.makeRenderPipelineState(descriptor: p))
-      } catch { print("the black hole was not built: \(error)"); return nil }
+      } catch { Opened.tell("the black hole was not built: \(error)"); return nil }
     }
     /// The hole, at two fifths of the screen's own size: it is all glow, and the tracing is what costs.
     private func drawHole(_ h: BodyHole, _ v: MTKView, _ c: MTLCommandBuffer) -> Bool {
@@ -53,7 +53,7 @@ struct BodyView: UIViewRepresentable {
           return try d.makeRenderPipelineState(descriptor: p)
         }
         return (try one("sky", adds: false), try one("line", adds: true), try one("point", adds: true))
-      } catch { print("her body was not built: \(error)"); return nil }
+      } catch { Opened.tell("her body was not built: \(error)"); return nil }
     }
     func mtkView(_ v: MTKView, drawableSizeWillChange s: CGSize) {}
     func draw(in v: MTKView) {
@@ -73,7 +73,7 @@ struct BodyView: UIViewRepresentable {
       if traced, let hole, let copy { var gain = hole.place.w; e.setRenderPipelineState(copy); e.setFragmentTexture(small, index: 0); e.setFragmentBytes(&gain, length: 4, index: 0); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4) }
       if ln > 0 { e.setRenderPipelineState(line); e.setVertexBuffer(lb, offset: 0, index: 0); e.setVertexBytes(&k, length: 16, index: 1); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: ln) }
       if pn > 0 { e.setRenderPipelineState(point); e.setVertexBuffer(pb, offset: 0, index: 0); e.setVertexBytes(&k, length: 16, index: 1); e.drawPrimitives(type: .triangleStrip, vertexStart: 0, vertexCount: 4, instanceCount: pn) }
-      e.endEncoding(); let free = free; c.addCompletedHandler { _ in free.signal() }; c.present(screen); c.commit()
+      e.endEncoding(); let free = free; c.addCompletedHandler { b in if let e = b.error { Opened.tell("a frame failed: \(e)") }; free.signal() }; Opened.mark("body on \(device?.name ?? "")"); c.present(screen); c.commit()
     }
   }
 }
