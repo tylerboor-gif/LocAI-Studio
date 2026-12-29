@@ -6,10 +6,10 @@ trap 'kill $P $B 2>/dev/null || true' EXIT
 SIM=$(xcrun simctl list devices available -j | node -e '
   const d = Object.entries(JSON.parse(require("fs").readFileSync(0)).devices).filter(([k]) => /iOS-2[6-9]/.test(k)).sort(([a], [b]) => b.localeCompare(a, "en", { numeric: true })).flatMap(([, v]) => v);
   const x = d.find(x => / Pro Max$/.test(x.name)) ?? d.find(x => /^iPhone/.test(x.name)); if (!x) { console.error("There is no iPhone simulator here."); process.exit(1); } console.error(`On ${x.name}`); console.log(x.udid);')
-xcrun simctl bootstatus "$SIM" -b > "$OUT/boot.txt" 2>&1 & B=$!
 X=(-project ios/TIA.xcodeproj -scheme TIA -destination "id=$SIM" -derivedDataPath "$OUT/../dd" -skipPackagePluginValidation COMPILER_INDEX_STORE_ENABLE=NO)
 if ! xcodebuild build-for-testing "${X[@]}" > "$OUT/build.txt" 2>&1; then grep -E "error:|BUILD FAILED" "$OUT/build.txt" | grep -v swiftmacro | sort -u | head -90; grep swiftmacro "$OUT/build.txt" | grep error: | sort -u | head -8; exit 1; fi
-echo "Built. Warnings: $(grep -cE 'ios/.*warning:' "$OUT/build.txt" || true)"
+xcrun simctl bootstatus "$SIM" -b > "$OUT/boot.txt" 2>&1 & B=$!
+echo "Built in ${SECONDS} s. Warnings: $(grep -cE 'ios/.*warning:' "$OUT/build.txt" || true)"
 node ios/harness/golden.mjs "$OUT/../golden.json"; node ios/harness/home.mjs "$OUT/../golden.json" 8931 > "$OUT/home.txt" 2>&1 & P=$!
 wait $B || true; B=
 for _ in $(seq 60); do grep -q control "$OUT/home.txt" && break; sleep 0.25; done; grep -q control "$OUT/home.txt" || { cat "$OUT/home.txt"; echo "The pretend Mac did not start."; exit 1; }
