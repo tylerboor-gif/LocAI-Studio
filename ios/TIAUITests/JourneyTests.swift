@@ -32,7 +32,7 @@ import XCTest
   private func pair(pictures: Bool = false) throws {
     let home = try XCTUnwrap(try turn("fresh")["home"] as? String), code = try XCTUnwrap(try turn("code")["code"] as? String)
     app.launchArguments = Self.today + ["-fresh", "-sky", "night"]; app.launch(); see(it("address"), 30); if pictures { still(1.5); shot("01-pair") }
-    write(home, in: "address"); write(code + "\n", in: "code"); if it("pair").exists, it("pair").isEnabled { it("pair").tap() }
+    write(home, in: "address"); write(code + "\n", in: "code"); if !it("words").waitForExistence(timeout: 5), it("pair").exists, it("pair").isEnabled { it("pair").tap() }   // the return key may have sent it already
     let words = see(it("words"), 15); let onPhone = words.label; if pictures { still(); shot("02-three-words") }
     let onMac = try XCTUnwrap(try turn("confirm")["words"] as? [String]); for w in onMac { XCTAssertTrue(onPhone.contains(w), "The Mac shows \(onMac), the phone \(onPhone)") }
     see(it("hello"), 15); let there = expectation(for: NSPredicate(format: "value == 'Home'"), evaluatedWith: it("line")); wait(for: [there], timeout: 15)
@@ -62,7 +62,7 @@ import XCTest
     it("shot").tap(); see(it("whole"), 15); still(); shot("16-picture"); closeSheet(); XCTAssertFalse(it("whole").exists, "The picture did not close")
     app.buttons["Files"].firstMatch.tap(); see(it("file")); still(); shot("17-files"); see(says("Parking options")).tap(); see(says("Central lot"), 15); still(); shot("18-a-file"); app.buttons["Done"].firstMatch.tap(); still()
     app.buttons["Results"].firstMatch.tap(); see(it("result")); shot("19-results"); it("result").tap(); see(it("try")); still(); shot("20-a-result")
-    it("try").tap(); if !says("20% is $9.60").waitForExistence(timeout: 12), it("page-again").exists { it("page-again").tap() }; see(says("20% is $9.60"), 20, "what the sealed page works out by itself"); still(); shot("21-sealed-page"); app.buttons["Close"].firstMatch.tap(); still()
+    it("try").tap(); if !says("20% is $9.60").waitForExistence(timeout: 12), it("page-again").exists { print("chrome", try turn("state")["chrome"] ?? ""); it("page-again").tap() }; see(says("20% is $9.60"), 20, "what the sealed page works out by itself"); still(); shot("21-sealed-page"); app.buttons["Close"].firstMatch.tap(); still()
     see(it("accept")).tap(); see(it("accepted")); XCTAssertEqual(try turn("settled")["verdicts"] as? Int, 1); shot("22-accepted")
   }
   func testSettingsDayAndAway() throws {

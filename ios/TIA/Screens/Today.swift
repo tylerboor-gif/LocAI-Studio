@@ -50,7 +50,7 @@ struct ApprovalSheet: View {
         Button(c.macOnly ? "Decline it here" : "Not now, decline") { answer(c, false) }.buttonStyle(Act(quiet: true)).disabled(busy || !app.ready).accessibilityIdentifier("decline")
         if let why { Quiet(why, .bad) }; if !app.ready { Quiet(app.line.why ?? "The line to your Mac is not there now.", .warn) }
       } else { Hers("That’s already handled.") }
-    }.padding(24) }.presentationBackground(.regularMaterial).onAppear { kept = card }
+    }.padding(24) }.presentationBackground(Color.sky).onAppear { kept = card }
   }
   private func answer(_ c: ApprovalCard, _ yes: Bool) {
     guard !busy else { return }; busy = true; why = nil

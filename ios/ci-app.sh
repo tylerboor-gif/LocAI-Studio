@@ -17,6 +17,7 @@ xcrun simctl status_bar "$SIM" override --time 9:41 --batteryState charged --bat
 xcrun simctl spawn "$SIM" defaults write com.apple.keyboard.preferences DidShowContinuousPathIntroduction -bool true || true
 rm -rf "$OUT/../r.xcresult"; code=0; TEST_RUNNER_TIA_HARNESS=http://127.0.0.1:8931 xcodebuild test-without-building "${X[@]}" -resultBundlePath "$OUT/../r.xcresult" > "$OUT/test.txt" 2>&1 || code=$?
 grep -E "error:|Test Case .*(passed|failed)|TEST .*(SUCCEEDED|FAILED)" "$OUT/test.txt" | sort -u | head -60 || true
+grep "window was gone" "$OUT/home.txt" || true
 echo "How fast it opens here (a debug build in a simulator, on the same machine as the pretend Mac):"
 xcrun simctl spawn "$SIM" log show --last 15m --style compact --predicate 'subsystem == "tia.opened"' 2>/dev/null | grep -oE "((begun|screen|home|body on .*) [0-9]+ ms|(her body|the black|a frame).*)" | sort | uniq -c | tee "$OUT/opened.txt" || true
 xcrun xcresulttool export attachments --path "$OUT/../r.xcresult" --output-path "$OUT/../raw" > /dev/null || true

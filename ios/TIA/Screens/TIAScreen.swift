@@ -112,7 +112,7 @@ struct TalkFace: View {
         if t.phase == .listening, asked == nil, t.hearing.isEmpty { Text("I’m listening.").font(.system(.title2, design: .serif)).foregroundStyle(Color.soft) }
         if let w = t.why { Text(w).foregroundStyle(Color.soft).accessibilityIdentifier("talk-why") }; if let s = t.silent { Quiet(s) }
         if t.phase == .speaking { Quiet("Tap her to cut in.") }
-      }.frame(maxWidth: .infinity, alignment: .leading) }.defaultScrollAnchor(.bottom).scrollBounceBehavior(.basedOnSize)
+      }.frame(maxWidth: .infinity, alignment: .leading).padding(.bottom, 16) }.defaultScrollAnchor(.bottom).scrollBounceBehavior(.basedOnSize)
       switch t.phase {
       case .busy: if t.mayTake { Button("Talk here instead") { Task { await app.talk?.start(take: true) } }.buttonStyle(Act()).accessibilityIdentifier("take") }; Button("Leave it there") { app.endTalk() }.buttonStyle(Act(quiet: true)).padding(.top, 8)
       case .off, .blocked, .lost: if t.denied { Button("Open Settings") { open(URL(string: UIApplication.openSettingsURLString)!) }.buttonStyle(Act()) } else { Button("Talk") { app.startTalk() }.buttonStyle(Act()).disabled(!app.ready).accessibilityIdentifier("again") }; Button("Done") { app.endTalk() }.buttonStyle(Act(quiet: true)).padding(.top, 8)
