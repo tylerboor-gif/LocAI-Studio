@@ -9,7 +9,7 @@ struct CameraSheet: View {
   /// A picture to start another from: it stays on this iPhone until he sends what he makes of it.
   var forMake = false
   @Environment(App.self) private var app; @Environment(\.openURL) private var open; @FocusState private var asking: Bool
-  @State private var lens = Lens(), at = At.opening, text = "", item: PhotosPickerItem?, chosen: ReadyPicture?, shown: UIImage?, busy = false, why: String?
+  @State private var lens = Lens(); @State private var at = At.opening; @State private var text = ""; @State private var item: PhotosPickerItem?; @State private var chosen: ReadyPicture?; @State private var shown: UIImage?; @State private var busy = false; @State private var why: String?
   private enum At { case opening, ready, denied, none }
   var body: some View {
     VStack(spacing: 14) {

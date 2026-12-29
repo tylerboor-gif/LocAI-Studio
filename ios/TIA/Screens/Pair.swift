@@ -3,7 +3,7 @@ import TIAKit
 
 struct PairScreen: View {
   @Environment(App.self) private var app
-  @State private var address = "", code = "", why: String?, busy = false, wait: PendingPair?, key: PhoneKey?, home: HomeAddress?
+  @State private var address = ""; @State private var code = ""; @State private var why: String?; @State private var busy = false; @State private var wait: PendingPair?; @State private var key: PhoneKey?; @State private var home: HomeAddress?
   @State private var name = UIDevice.current.name
   var body: some View {
     GeometryReader { g in ScrollView {

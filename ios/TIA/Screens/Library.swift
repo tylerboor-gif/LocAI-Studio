@@ -22,7 +22,7 @@ private struct Search: View {
 }
 
 private struct Gallery: View {
-  @Environment(App.self) private var app; @State private var q = "", pin = ""
+  @Environment(App.self) private var app; @State private var q = ""; @State private var pin = ""
   private let grid = [GridItem(.adaptive(minimum: 108), spacing: 3)]
   var body: some View {
     let w = app.wall
@@ -62,7 +62,7 @@ struct PictureSheet: View {
 /// One of the Gallery's, whole: it comes from the Mac when it is opened, and is not kept.
 private struct PictureView: View {
   let shot: Shot, before: (() -> Void)?, after: (() -> Void)?; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss
-  @State private var image: UIImage?, player: AVQueuePlayer?, loop: AVPlayerLooper?, file: URL?, why: String?, about = "", zoom = 1.0, busy = false
+  @State private var image: UIImage?; @State private var player: AVQueuePlayer?; @State private var loop: AVPlayerLooper?; @State private var file: URL?; @State private var why: String?; @State private var about = ""; @State private var zoom = 1.0; @State private var busy = false
   var body: some View {
     VStack(spacing: 14) {
       ZStack { if let player { VideoPlayer(player: player) } else if let image { Image(uiImage: image).resizable().scaledToFit().scaleEffect(zoom).gesture(MagnifyGesture().onChanged { zoom = max(1, $0.magnification) }.onEnded { _ in withAnimation(.snappy) { zoom = 1 } }).accessibilityLabel(shot.prompt ?? "Picture").accessibilityIdentifier("whole") } else { Thumb(uri: shot.thumb).aspectRatio(shot.ratio, contentMode: .fit).blur(radius: 6); if why == nil { ProgressView() } } }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
@@ -87,7 +87,7 @@ private struct PictureView: View {
 }
 /// One of his own, into LocAI's Gallery. "It is in your Gallery" is said when the Mac has said so.
 struct AddPicture: View {
-  @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var item: PhotosPickerItem?, pic: ReadyPicture?, small: UIImage?, note = "", why: String?, busy = false, done = false
+  @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var item: PhotosPickerItem?; @State private var pic: ReadyPicture?; @State private var small: UIImage?; @State private var note = ""; @State private var why: String?; @State private var busy = false; @State private var done = false
   var body: some View {
     ScrollView { VStack(alignment: .leading, spacing: 16) {
       Hers(done ? "It’s in your Gallery." : "One of yours, for the Gallery")
@@ -107,7 +107,7 @@ struct AddPicture: View {
 }
 
 private struct Files: View {
-  @Environment(App.self) private var app; @State private var q = "", files: [FileRow] = [], at = 0, folders = 1, more = 0, why: String?, inside = false, missed = false
+  @Environment(App.self) private var app; @State private var q = ""; @State private var files: [FileRow] = []; @State private var at = 0; @State private var folders = 1; @State private var more = 0; @State private var why: String?; @State private var inside = false; @State private var missed = false
   static let icon = ["pdf": "doc.richtext", "image": "photo", "text": "doc.text", "markdown": "doc.text", "word": "doc.text"]
   var body: some View {
     ScrollView { LazyVStack(alignment: .leading, spacing: 0) {
@@ -130,7 +130,7 @@ private struct Files: View {
 struct Reader: View {
   let name: String, about: String, open: JSON; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss
   private enum Seen { case getting, failed(String), text(String), marked(String), image(UIImage), pdf(PDFDocument), other }
-  @State private var seen = Seen.getting, file: URL?
+  @State private var seen = Seen.getting; @State private var file: URL?
   var body: some View {
     NavigationStack { Group {
       switch seen {
@@ -177,7 +177,7 @@ private struct Results: View {
 }
 private func checks(_ r: Review) -> String { r.of > 0 ? "\(r.passed) of \(r.of) checks passed" : "Not checked" }
 struct ReviewSheet: View {
-  let id: String; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var kept: Review?, busy = false, done = false, why: String?, page: Review?, file: String?
+  let id: String; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var kept: Review?; @State private var busy = false; @State private var done = false; @State private var why: String?; @State private var page: Review?; @State private var file: String?
   var body: some View {
     let now = app.her.reviews.first { $0.id == id }, r = kept ?? now, moved = !done && kept != nil && now == nil
     ScrollView { VStack(alignment: .leading, spacing: 14) {
@@ -204,7 +204,7 @@ struct ReviewSheet: View {
 
 /// A finished page, where it reaches nothing: no network, no storage that lasts, nothing of this app. Its bytes are fetched by the app and handed to it under an address of its own.
 struct SealedPage: View {
-  let card: Review; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var got: (data: Data, policy: String?)?, why: String?, round = 0
+  let card: Review; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var got: (data: Data, policy: String?)?; @State private var why: String?; @State private var round = 0
   var body: some View {
     NavigationStack { Group { if let got { Sealed(data: got.data, policy: got.policy).id(round).ignoresSafeArea(edges: .bottom).accessibilityIdentifier("sealed") } else if let why { Quiet(why, .bad).padding(24) } else { ProgressView("Getting it from your Mac…") } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.sky)
       .navigationTitle(card.title).navigationSubtitle("Sealed: it reaches nothing").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }; ToolbarItem(placement: .primaryAction) { Button("Start it again", systemImage: "arrow.clockwise") { round += 1 } } } }

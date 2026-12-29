@@ -25,7 +25,7 @@ private struct Flip: View {
 }
 
 private struct BrainsPage: View {
-  @Environment(App.self) private var app; @State private var busy: String?, why: String?
+  @Environment(App.self) private var app; @State private var busy: String?; @State private var why: String?
   var body: some View {
     Listing {
       Row(app.ready ? "macbook" : "macbook.slash", app.line.pill, app.ready ? "Her mind, memory and keys are on your Mac\(app.her.home.map { ", LocAI \($0)" } ?? "")" : nil, tone: app.line.tone == .ok ? .good : app.line.tone == .wait ? .warn : .bad).accessibilityIdentifier("line-state")
@@ -69,7 +69,7 @@ private struct BrainsPage: View {
 }
 
 private struct AbilitiesPage: View {
-  @Environment(App.self) private var app; @State private var asking: Ask?, busy = false
+  @Environment(App.self) private var app; @State private var asking: Ask?; @State private var busy = false
   private struct Ask { let control: String, value: Bool, question: String, yes: String, done: String }
   private var groups: [(name: String, list: [TIAKit.Switch])] { var out: [(name: String, list: [TIAKit.Switch])] = []; for s in app.her.controls?.switches ?? [] { let g = s.group ?? "Other"; if let i = out.firstIndex(where: { $0.name == g }) { out[i].list.append(s) } else { out.append((g, [s])) } }; return out }
   var body: some View {
@@ -95,7 +95,7 @@ private struct AbilitiesPage: View {
 
 private struct PhonePage: View {
   @Environment(App.self) private var app; @Environment(\.openURL) private var open
-  @State private var notices = Notices.on, refused = false, leaving = false, busy = false
+  @State private var notices = Notices.on; @State private var refused = false; @State private var leaving = false; @State private var busy = false
   var body: some View {
     @Bindable var app = app
     Listing {

@@ -31,7 +31,7 @@ struct Today: View {
 /// One yes, to exactly what is written here.
 struct ApprovalSheet: View {
   let id: String; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss
-  @State private var kept: ApprovalCard?, busy = false, why: String?, said: Bool?
+  @State private var kept: ApprovalCard?; @State private var busy = false; @State private var why: String?; @State private var said: Bool?
   /// Gone from her list while it was open: it is answered, and there is nothing left to hold.
   private var card: ApprovalCard? { app.her.approvals.first { $0.requestId == id } ?? (busy || !app.ready ? kept : nil) }
   private var over: String? { app.her.settled[id] }

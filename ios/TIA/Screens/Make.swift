@@ -4,7 +4,7 @@ import TIAKit
 
 /// Pictures, clips, answers and a table of several, from one place: who first, then which model.
 struct Make: View {
-  @Environment(App.self) private var app; @FocusState private var on: Bool; @State private var photos: [PhotosPickerItem] = [], opened: Control?
+  @Environment(App.self) private var app; @FocusState private var on: Bool; @State private var photos: [PhotosPickerItem] = []; @State private var opened: Control?
   private var m: Making { app.make }
   var body: some View {
     @Bindable var m = app.make
