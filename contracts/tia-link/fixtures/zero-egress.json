@@ -75,7 +75,8 @@
       "files-recent",
       "review-files",
       "gallery-add",
-      "table"
+      "table",
+      "booking-approval"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -235,7 +236,8 @@
       "files-recent",
       "review-files",
       "gallery-add",
-      "table"
+      "table",
+      "booking-approval"
      ],
      "resume": "snapshot",
      "device": "iPhone",

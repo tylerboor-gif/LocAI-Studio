@@ -67,6 +67,13 @@ const ORDINARY = Object.freeze({
   'files.save-folder': 'Save a file in your save folder', 'files.documents': 'Write a new document', tai_document_new_copy: 'Write a new document', tai_document_pdf_copy: 'Write a new document and a PDF',
   'minutes.project-save': 'Save minutes to a Project', 'minutes.notes-send': 'Put minutes in Apple Notes', 'memory.remember': 'Remember something', 'timer.set': 'Set a timer', 'timer.cancel': 'Cancel a timer', 'mic.choose': 'Choose her microphone',
 });
+/** v6.9 s5: one step of a booking, raised by the launcher alone (link-bookings.mjs). Said by anyone else it is what its name says: it spends, and
+ *  is the Mac's. */
+export const BOOKING_ACTION = 'booking.press';
+/** What she types of his before the button, on such a step. */
+export const TYPES_FIRST = 'types first';
+/** The first line says the whole of it: the button by its name, or that there is none. */
+const bookingHead = (a) => { const button = a.control?.button, types = !!a.arguments?.[TYPES_FIRST]; return button ? `${types ? 'Type this and press' : 'Press'} “${plain(String(button))}”` : 'Type this, and press nothing'; };
 const DELETES = /delete|remove|trash|erase/i, SENDS = /send|mail|message|share|publish|post|reply|invite/i, SPENDS = /spend|buy|pay|purchase|order|book|generate|escalate|video|image/i;
 export function approvalTier(capabilityId, effect) {
   if (effect === 'delete' || effect === 'send' || effect === 'spend') return effect;
@@ -76,15 +83,15 @@ export function approvalTier(capabilityId, effect) {
 /* A value stays on its own line and reads as it is: a line break in it cannot pass for another field, and a character that turns text
    around or cannot be seen is written out. */
 // eslint-disable-next-line no-control-regex -- these are the characters it writes out
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
-const plain = (s) => s.replace(/\r\n|[\n\r\u2028\u2029]/g, ' ⏎ ').replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udfff]/g;
+const plain = (s) => s.replace(/\r\n|[\n\r\u2028\u2029]/g, ' ⏎ ').replace(HIDDEN, (c) => c.split('').map((x) => `\\u${x.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''));
 const say = (v) => plain(typeof v === 'string' ? v : canonicalJson(v));
 const lines = (o) => Object.keys(o ?? {}).filter((k) => o[k] !== undefined && o[k] !== null && o[k] !== '').sort().map((k) => `${plain(k)}: ${say(o[k])}`);
 /** The words an approval shows, made by Home from the stored fields alone. Words that came with the ask (a model's or a page's own
  *  sentence) are not in it. The same fields always give the same text. Pure. */
 export function shownText(a) {
   const part = (title, o) => { const l = lines(o); return l.length ? [`${title}:`, ...l.map((x) => `  ${x}`)] : []; };
-  return [Object.hasOwn(ORDINARY, a.capabilityId) ? ORDINARY[a.capabilityId] : `Do “${plain(a.capabilityId)}”`, ...lines(a.arguments), ...part('Terms', a.terms), ...part('Page', a.page), ...part('Control', a.control)].join('\n');
+  return [a.capabilityId === BOOKING_ACTION ? bookingHead(a) : Object.hasOwn(ORDINARY, a.capabilityId) ? ORDINARY[a.capabilityId] : `Do “${plain(a.capabilityId)}”`, ...lines(a.arguments), ...part('Terms', a.terms), ...part('Page', a.page), ...part('Control', a.control)].join('\n');
 }
 
 /* ── A3.4: a daily limit on what a phone's own paid calls may cost ──

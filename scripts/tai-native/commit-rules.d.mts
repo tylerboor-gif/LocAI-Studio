@@ -12,6 +12,8 @@ export const COMMIT_REFUSAL: string;
 export const COMMIT_WORDS: readonly string[];
 export function isExcludedField(c: Pick<ObservedControl, 'tag' | 'inputType' | 'autocomplete' | 'excluded'>): boolean;
 export function classifyStep(c: ObservedControl, kind: ActKind): TierDecision;
+/** v6.9 s5: a button whose name was cut off at 80 characters: his to press. */
+export function nameCut(c: Partial<ObservedControl> | null | undefined): boolean;
 export function takesPayment(c: Partial<ObservedControl> | null | undefined): boolean;
 export const PAYMENT_WORDS: readonly string[];
 export function nativeRefusal(c: ObservedControl, kind: ActKind, hostTier: string): { error: string; rules: string[] } | null;

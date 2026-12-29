@@ -18,6 +18,7 @@ import { signedBy } from './link-identity.mjs';
 import { brainsFor, classifyControl, phoneBrain, pickApplies, SHELF_GROUP, SHELF_SWITCHES } from './link-rules.mjs';
 import { createIntentTable } from './link-intents.mjs';
 import { createLinkApprovals } from './link-approvals.mjs';
+import { createBookingApprovals } from './link-bookings.mjs';
 import { createTickets, kindOfFile, typeOfFile, TICKET_PATH } from './link-tickets.mjs';
 import { createLinkVoice } from './link-voice.mjs';
 import { createPhoneEars } from './link-ears.mjs';
@@ -29,7 +30,7 @@ import { createAlerts } from './link-push.mjs';
 const CLOSE = LINK.close, WHY = LINK.closeReasons;
 const PUBLISHED = new Set(LINK.published), STATE = new Set(LINK.state), LOCAL_ONLY = new Set(LINK.localOnly.intents);
 /** What a client loses when its version cannot be spoken any more (the `upgrade` answer). */
-const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files', 'gallery-add', 'table']);
+const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files', 'gallery-add', 'table', 'booking-approval']);
 /** In the contract for v6.8.8.14's phone and answered honestly until then: nothing is started for them. */
 export const NOT_YET = Object.freeze(['voice.token', 'voice.tool', 'handover']);
 /** A hello and a proof are small; nothing larger is read from someone who has not said who they are. */
@@ -72,7 +73,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
    *  now, however long the answer took; `last`: the one answer that says Zero-egress is on. */
   const tell = (c, type, body, { last = false } = {}) => { if (isRemote(c) && !last && !remoteAllowed()) { enforceRemote(); return false; } return c.ws.send(JSON.stringify(wrap(type, body))); };
 
-  const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, ...(T.approval ? { ttlMs: T.approval } : {}) });
+  const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, passkeyUsed: (d, count) => remote?.passkey.used(d.id, count), ...(T.approval ? { ttlMs: T.approval } : {}) });
   /* v6.8.8.14 s1: his spoken words are that phone's message, by the same rules as one he typed there, and her answer is said where he spoke. */
   const speech = createLinkSpeech({ synthesize, log });
   const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords, firstWordMs: T.lastWords } : {}), now, submit: (c, text, { aloud }) => {
@@ -159,7 +160,9 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     speech.event(type, b);
     return null;
   }
-  const snapshot = () => ({ turns: [...turns.values()], needs, approvals: approvals.pending(), notices: notices.slice(-20), chrome, floor, composer: state.get('composer')?.contract ?? null, state: Object.fromEntries([...state].filter(([k]) => k !== 'composer')) });
+  /** v6.9 s5: a booking's step is in the picture of the one phone that can answer it. An app from before it cannot read one, and would read nothing else of the picture either. */
+  const pendingFor = (c) => approvals.pending().filter((a) => a.tier !== 'booking' || (isRemote(c) && a.device === c.deviceId));
+  const snapshot = (c) => ({ turns: [...turns.values()], needs, approvals: pendingFor(c), notices: notices.slice(-20), chrome, floor, composer: state.get('composer')?.contract ?? null, state: Object.fromEntries([...state].filter(([k]) => k !== 'composer')) });
 
   /* ── her mind: the window he looks at, else TIA Home ── */
   const windows = () => [...conns].filter((c) => c.local && c.ready && c.window && !c.asleep);
@@ -214,7 +217,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   function enforceRemote() {
     const phones = [...conns].filter(isRemote), code = egress() !== null ? CLOSE.zeroEgress : !remote?.enabled() ? CLOSE.off : null;
     for (const c of phones) { const why = code ?? (c.ready && !liveDevice(c.deviceId) ? CLOSE.revoked : null); if (why) shut(c, why); }
-    if (code) { tickets.dropDevice(null); looks.dropDevice(null); remote?.cut(); }
+    if (code) { tickets.dropDevice(null); looks.dropDevice(null); booked?.cancel(); remote?.cut(); }
   }
   /** `cut`: what is still waiting to go out to it does not go (Zero-egress, a removed phone, access turned off). */
   const CUT = new Set([CLOSE.zeroEgress, CLOSE.revoked, CLOSE.off]);
@@ -261,7 +264,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const first = kept.length ? kept[0].seq : seq + 1, delta = hello.epoch === epoch && hello.lastSeq !== null && hello.lastSeq <= seq && hello.lastSeq >= first - 1;
     if (c.window) for (const w of work.values()) if (!w.conn && w.window === c.window.id) w.conn = c;
     tell(c, 'welcome', { ...(isRemote(c) && hello.works?.length ? { works: worksOf(c, hello.works) } : {}), protocol: LINK.version, home: { version, epoch }, features: [...FEATURES], resume: delta ? 'delta' : 'snapshot', device: c.name, pingEveryMs: T.pingEvery, pongWithinMs: T.pongWithin });
-    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send((e.type === 'brains' && pickOf(c)) || e.type === 'make.done' ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
+    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send((e.type === 'brains' && pickOf(c)) || e.type === 'make.done' ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(c); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
     // A phone's own brain is told with no number, so what it missed of it is not among the kept events: it is told again.
     if (delta && isRemote(c) && state.get('brains')) tell(c, 'brains', brainsFor(state.get('brains'), pickOf(c)));
     const composer = state.get('composer'); if (composer && hello.composer !== composer.contract) tell(c, 'composer', composer);
@@ -366,6 +369,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'approval.challenge': return d ? approvals.challenge(d, body.requestId) : no('refused', 'Answer her card in LocAI.');
       case 'approve': return d ? approvals.approve(d, body) : no('refused', 'Answer her card in LocAI.');
       case 'decline': return approvals.decline(d ?? { name: 'your Mac' }, body.requestId);
+      case 'passkey': return d ? remote.passkey.ask(d, body, c.origin) : no('refused', 'A passkey is a phone’s.');   // v6.9 s5
       case 'control.set': return control(c, body);
       case 'brain.pick': return d ? pickForPhone(c, d, body) : askMind('brain.pick', { ...body, remote: false });
       case 'memory.edit': case 'memory.remove': case 'sleep.undo': case 'errand.close': return askMind(type, body);
@@ -525,12 +529,12 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxLocalMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: true });
   }
   /** 127.0.0.1:8891, what Tailscale Serve forwards. `authorize` (remote-tai.mjs) has judged login, funnel, Zero-egress and that access is on. */
-  function handleRemoteUpgrade(req, socket, head, address) {
+  function handleRemoteUpgrade(req, socket, head, address, origin = null) {
     const wrong = upgradeProblem(req); if (wrong) return refuseUpgrade(socket, wrong.code, { error: wrong.why });
     if (intentsError) return refuseUpgrade(socket, 503, { error: intentsError });
     if ([...conns].filter(isRemote).length >= 16) return refuseUpgrade(socket, 429, { error: 'Too many lines are open.' });
     if (!subprotocols(req).includes(LINK.subprotocol)) return refuseUpgrade(socket, 400, { error: 'Speak TIA Link.' });
-    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxRemoteMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: false, address });
+    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxRemoteMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: false, address, origin });
   }
   function handleLocal(url, req, json) {
     if (!url.pathname.startsWith('/tai/link/')) return false;
@@ -547,8 +551,21 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   const view = () => ({ protocol: LINK.version, epoch, seq, windows: windows().length, holder: mindWindow() ? 'window' : home?.available() ? 'home' : 'none', chrome,
     phones: [...conns].filter((c) => isRemote(c) && c.ready).map((c) => c.deviceId), composer: state.get('composer')?.contract ?? null, error: intentsError });
 
+  /* v6.9 session 5: a booking's step comes up on his iPhone, and is done on his yes there (link-bookings.mjs says how). `desk`: the launcher's booking service. */
+  let booked = null;
+  const attachBookings = (desk) => (booked = createBookingApprovals({ bookings: desk, approvals, now, random, log, moved: (id) => bookingMoved(id),
+    may: (id) => remoteAllowed() && !!liveDevice(id)?.passkey, raised: (requestId) => alerts.raise(requestId, 'approval'),
+    told: ({ requestId, bookingId, device, state: how, line, did, control: button, site }) => {
+      emit('approval.result', { requestId, state: how, line });
+      const note = { id: `${requestId}:done`, text: line, at: now() }; notices.push(note); if (notices.length > 50) notices.shift(); emit('notice', note);   // for a phone that was put away meanwhile
+      if (did) void Promise.resolve(activity({ kind: 'booking', name: [button, site].filter(Boolean).join(' · '), device: remote?.device(device)?.name ?? 'phone', reason: line })).catch((e) => log(`[link] the Activity row was not written: ${e?.message ?? e}`));
+      bookingMoved(bookingId);
+    } }));
+  /** Her card and her next question follow. */
+  const bookingMoved = (id) => { if (mindReady()) void askMind('booking.moved', { id }, 10_000); };
+
   return {
-    attachRemote(r) { remote = r; }, handleLocalUpgrade, handleRemoteUpgrade, handleLocal, view, enforceRemote, mindReady, paidNow, askMind, epoch, pickCounts: (pick) => pickApplies(state.get('brains'), pick),
+    attachBookings, attachRemote(r) { remote = r; }, handleLocalUpgrade, handleRemoteUpgrade, handleLocal, view, enforceRemote, mindReady, paidNow, askMind, epoch, pickCounts: (pick) => pickApplies(state.get('brains'), pick),
     /** What TIA Home says happened; and that it ended. */
     fromHome(type, body) { const wrong = published(homeMind, type, body); if (wrong) log(`[link] not passed on from TIA Home: ${wrong}`); },
     homeEnded() { approvals.dropMind('home'); needsOf.home = []; tellNeeds(); },
@@ -561,8 +578,10 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     shelfChanged() { if (mindControls) tellControls(mindControls); },
     prefChanged(key, value) { for (const c of windows()) tell(c, 'tab.pref', { key: String(key), value: value ?? null }); setImmediate(() => { enforceRemote(); if (remoteAllowed()) alerts.allowed(); }); },
     /** Remote access was turned on. */ remoteOpened() { alerts.allowed(); },
-    closeRemote(code = CLOSE.off) { for (const c of [...conns]) if (isRemote(c)) shut(c, code); tickets.dropDevice(null); looks.dropDevice(null); },
-    closeDevice(id) { alerts.forget(id); looks.dropDevice(id); for (const c of [...conns]) if (isRemote(c) && c.deviceId === id) shut(c, CLOSE.revoked); tickets.dropDevice(id); },
+    closeRemote(code = CLOSE.off) { for (const c of [...conns]) if (isRemote(c)) shut(c, code); tickets.dropDevice(null); looks.dropDevice(null); booked?.cancel(); },
+    /** v6.9 s5: that phone's passkey does not count any more: neither does a yes given with it that is still on its way. */
+    passkeyEnded(id) { booked?.cancel(id); },
+    closeDevice(id) { alerts.forget(id); looks.dropDevice(id); booked?.cancel(id); for (const c of [...conns]) if (isRemote(c) && c.deviceId === id) shut(c, CLOSE.revoked); tickets.dropDevice(id); },
     serveTicket(req, res, path, address) { const m = TICKET_PATH.exec(path); return m ? tickets.serve(req, res, m[1], m[2], address) : null; },
     /** An address for one picture: is it waiting for one now, and here it is. */
     lookWaits: (path, address) => { const m = LOOK_PATH.exec(path); return m ? looks.waits(m[1], address) : null; }, pictureCame: (path, data, address) => pictureCame(LOOK_PATH.exec(path)?.[1] ?? '', data, address),

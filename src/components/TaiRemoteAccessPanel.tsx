@@ -13,11 +13,11 @@ import { Badge, Surface, SurfaceHead, SettingRow, Stat, StatStrip, Toggle, Field
 import { desktopLink, subscribeDesktopLink } from '../utils/tai/link/desktopLink';
 import type { LinkStatus } from '../utils/tai/link/client';
 
-type Device = { id: string; name: string; pairedAt: number; lastSeenAt: number | null; revokedAt: number | null; keyed?: boolean; /** the paid brain it chose for its own messages */ brain?: string };
+type Device = { id: string; name: string; pairedAt: number; lastSeenAt: number | null; revokedAt: number | null; keyed?: boolean; /** v6.9 s5: since when it may approve a booking's step with Face ID */ faceId?: number; /** the paid brain it chose for its own messages */ brain?: string };
 type Waiting = { id: string; name: string; words: string[]; expiresAt: number };
 export type RemoteState = { enabled: boolean; listening: boolean; port: number; ownerLogin: string | null; lookSenses: boolean; devices: Device[]; killedAt: number | null; pairing: { active: boolean; expiresAt?: number }; relayOnline: boolean; loadError: string | null; askPing?: { at: number; device: string } | null;
   /* v6.8.8.13 s4; a launcher from before it sends none of these */
-  blocked?: string | null; spend?: { capUsd: number; spentUsd: number; heldUsd: number; day: string }; pairs?: Waiting[]; link?: { holder: 'window' | 'home' | 'none'; phones: string[]; error: string | null } | null };
+  blocked?: string | null; spend?: { capUsd: number; spentUsd: number; heldUsd: number; day: string }; pairs?: Waiting[]; /** v6.9 s5: phones that made a passkey and wait for his yes here */ passkeys?: Array<{ id: string; name: string; /** which question this is: he answers this one */ ask: string; expiresAt: number }>; link?: { holder: 'window' | 'home' | 'none'; phones: string[]; error: string | null } | null };
 type Words = { word: string; tone: 'good' | 'warn' | 'bad' | 'neutral'; line: string };
 const H = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 const when = (t: number | null | undefined) => (t ? new Date(t).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'never');
@@ -44,17 +44,22 @@ export function answersWords(s: Pick<RemoteState, 'link' | 'relayOnline'>): stri
   return s.link?.holder === 'window' || s.relayOnline ? 'TIA, in this window. When you close LocAI she goes on by herself.' : 'Nobody yet. Keep LocAI open on this Mac.';
 }
 
+/** What a look says when it fails. The next good look takes it away, and nothing else: an answer the launcher refused stays until he does something. */
+const UNREAD = 'Remote access state could not be read';
 export function TaiRemoteAccessPanel() {
   const here = useSyncExternalStore(subscribeDesktopLink, desktopLink, desktopLink).status;
   const [s, setS] = useState<RemoteState | null>(null), [error, setError] = useState(''), [login, setLogin] = useState(''), [code, setCode] = useState<{ code: string; expiresAt: number } | null>(null), [busy, setBusy] = useState(false), [cap, setCap] = useState<string | null>(null);
   const refresh = useCallback(async () => {
-    try { const r = await fetch('/launcher/tai/remote/state', { headers: H }); const b = await r.json(); if (!r.ok) throw new Error(b.error ?? `HTTP ${r.status}`); if (typeof b?.enabled !== 'boolean' || !Array.isArray(b?.devices)) throw new Error('the launcher does not know Remote access (restart LocAI after updating)'); setS({ ...b, pairing: b.pairing ?? { active: false } }); setLogin(l => l || b.ownerLogin || ''); setError(''); }
-    catch (e) { setError(`Remote access state could not be read: ${(e as Error).message}`); }
+    try { const r = await fetch('/launcher/tai/remote/state', { headers: H }); const b = await r.json(); if (!r.ok) throw new Error(b.error ?? `HTTP ${r.status}`); if (typeof b?.enabled !== 'boolean' || !Array.isArray(b?.devices)) throw new Error('the launcher does not know Remote access (restart LocAI after updating)'); setS({ ...b, pairing: b.pairing ?? { active: false } }); setLogin(l => l || b.ownerLogin || ''); setError(was => was.startsWith(UNREAD) ? '' : was); }
+    catch (e) { setError(`${UNREAD}: ${(e as Error).message}`); }
   }, []);
   useEffect(() => { const t = setTimeout(() => void refresh(), 0); return () => clearTimeout(t); }, [refresh, here.state]);
   // While a phone is being paired, its three words come by themselves.
   const pairs = s?.pairs ?? [], pairing = !!s?.enabled && (pairs.length > 0 || (!!code && s.pairing.active));
   useEffect(() => { if (!pairing) return; const t = setInterval(() => void refresh(), 2000); return () => clearInterval(t); }, [pairing, refresh]);
+  /* v6.9 s5: a phone that made a passkey is seen here without a Refresh, while this panel is open. */
+  const mayAsk = !!s?.enabled && !pairing && s.devices.some(d => !d.revokedAt && d.keyed && !d.faceId);
+  useEffect(() => { if (!mayAsk) return; const t = setInterval(() => { if (document.visibilityState !== 'hidden') void refresh(); }, 4000); return () => clearInterval(t); }, [mayAsk, refresh]);
   const post = async (path: string, body: unknown) => {
     setBusy(true);
     try { const r = await fetch(`/launcher/tai/remote/${path}`, { method: 'POST', headers: H, body: JSON.stringify(body) }); const b = await r.json(); if (!r.ok) throw new Error(b.error ?? `HTTP ${r.status}`); setError(''); return b; }
@@ -69,7 +74,7 @@ export function TaiRemoteAccessPanel() {
   return (
     <Surface data-tai-remote-access aria-labelledby="tai-remote-h">
       <SurfaceHead id="tai-remote-h" level={2} title="Remote access"
-        help="Talk to TIA from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it. A phone can turn things off but never on, and what sends, deletes or spends is answered at this Mac."
+        help="Talk to TIA from your phone over your own Tailscale network. Only your Tailscale login, on a phone you paired here, can use it. A phone can turn things off but never on, and what sends, deletes or spends is answered at this Mac. The one exception is a booking’s button, on a phone you allowed Face ID for, below."
         actions={<Button variant="quiet" size="sm" onClick={() => void refresh()}>Refresh</Button>} />
       {error && <p role="alert" className="ui-alert" data-smoke-status="fail">{error}</p>}
       {!s || !theirs ? <p className="ui-note">Reading…</p> : <>
@@ -103,10 +108,18 @@ export function TaiRemoteAccessPanel() {
               <Button size="sm" variant="danger" disabled={busy} onClick={() => answerPair(p, false)}>They differ</Button>
             </ButtonRow>
           </div>)}
+          {(s.passkeys ?? []).map(w => <div key={w.id} role="group" aria-label={`Face ID on ${w.name}`} data-remote-passkey={w.id}>
+            <p className="ui-note"><strong>{w.name}</strong> asks to approve bookings with Face ID. If you say yes, TIA presses a booking’s button when you confirm that exact step on that phone. iOS lets the phone’s passcode stand in for your face. Payments, and anything else that sends, deletes or spends, stay here.</p>
+            <ButtonRow>
+              <Button size="sm" variant="primary" disabled={busy} onClick={() => void post('passkey/confirm', { id: w.id, ask: w.ask, allow: true })}>Allow it</Button>
+              <Button size="sm" variant="danger" disabled={busy} onClick={() => void post('passkey/confirm', { id: w.id, ask: w.ask, allow: false })}>No</Button>
+            </ButtonRow>
+          </div>)}
           <ul className="ui-list">{active.length ? active.map(d => (
             <li key={d.id} className="ui-list-row" data-remote-device={d.id}>
-              <div><div className="ui-list-title">{d.name}{d.keyed ? <> <Badge>Own key</Badge></> : null}</div><div className="ui-list-meta">Paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)}</div>{d.brain ? <div className="ui-list-meta" data-remote-device-brain>Its own messages go to {d.brain}, with the conversation before them, within the daily limit. The brain you chose here stays as it is.</div> : null}</div>
-              <Button size="sm" variant="danger" disabled={busy} onClick={() => void post('devices/revoke', { id: d.id })}>Remove</Button>
+              <div><div className="ui-list-title">{d.name}{d.keyed ? <> <Badge>Own key</Badge></> : null}{d.faceId ? <> <Badge>Bookings with Face ID</Badge></> : null}</div><div className="ui-list-meta">Paired {when(d.pairedAt)} · last seen {when(d.lastSeenAt)}</div>{d.brain ? <div className="ui-list-meta" data-remote-device-brain>Its own messages go to {d.brain}, with the conversation before them, within the daily limit. The brain you chose here stays as it is.</div> : null}</div>
+              <ButtonRow>{d.faceId ? <Button size="sm" disabled={busy} onClick={() => void post('passkey/off', { id: d.id })}>Turn Face ID off</Button> : null}
+                <Button size="sm" variant="danger" disabled={busy} onClick={() => void post('devices/revoke', { id: d.id })}>Remove</Button></ButtonRow>
             </li>)) : <li className="ui-list-row"><span className="ui-list-meta">No paired phones.</span></li>}</ul>
         </Surface>
 

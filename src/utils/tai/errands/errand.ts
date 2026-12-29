@@ -26,7 +26,7 @@ import type { TaiResponderContext } from '../responder';
 import { PERSONA_RECORD } from '../personaRecord';
 import { dayOf, sayDay, sayDays, resolveDay, clockOf } from './days';
 import { newTripErrand, withFindings, withAnswer, termsLine, fieldSaid, missingOf, FIELD_WORD, TRIP_FIELDS } from './record';
-import { bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
+import { bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, bookingOnPhone, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
 import { alreadyLine, outcomeLine, termsSentence, NEED_WORD } from './booking';
 import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (A1, B4)
 import { resolveOrigin } from '../origin/turnOrigin';   // v6.9 s5 (A2)
@@ -218,7 +218,7 @@ function bookingOf(had: Errand['booking'] | undefined, o: { wanted?: boolean; pl
 /* ── the conversation's side ── */
 export interface ErrandDeps extends ReadDeps { decide?: Decide; /** s4 (A1, B4) */ webErrand?: (req: { goal: string; url?: string }, ctx: { signal?: AbortSignal; sessionId?: string; conversation?: string }) => Promise<WebErrandRun>; browserOn?: () => boolean; list?: typeof errandsList; save?: typeof errandSave; close?: typeof errandClose;
   /** v6.8.8.6 session 5B (G1): the launcher's booking routes (tests stub them). */
-  booking?: { start: typeof bookingStart; yes: typeof bookingYes; stop: typeof bookingStop; get: typeof bookingGet; provide?: typeof bookingProvide; goOn?: typeof bookingGoOn; paid?: typeof bookingPaid } }
+  booking?: { start: typeof bookingStart; yes: typeof bookingYes; stop: typeof bookingStop; get: typeof bookingGet; provide?: typeof bookingProvide; goOn?: typeof bookingGoOn; paid?: typeof bookingPaid; /** v6.9 s5 */ onPhone?: typeof bookingOnPhone } }
 /* v6.8.8.7 s5 (F4): the question an errand waits on belongs to the conversation she asked it in, and waits there (up to
    ERRAND_FOLLOW_MS) until a turn's own reading says it answers it: the deep brain's `answer_errand` call (turn/tools.ts)
    or the turn facts' `answers_errand` field (router/router.ts errandAnswerField). Any other turn goes on as usual and the
@@ -376,7 +376,7 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
 }
 
 /* ── v6.8.8.6 session 5B (G1, G2), session 6 (H1–H8): a ready errand that asked for a booking goes on to the site ── */
-const bookingRoutes = (d: ErrandDeps) => d.booking ?? { start: bookingStart, yes: bookingYes, stop: bookingStop, get: bookingGet, provide: bookingProvide, goOn: bookingGoOn, paid: bookingPaid };
+const bookingRoutes = (d: ErrandDeps) => d.booking ?? { start: bookingStart, yes: bookingYes, stop: bookingStop, get: bookingGet, provide: bookingProvide, goOn: bookingGoOn, paid: bookingPaid, onPhone: bookingOnPhone };
 const SITE_SAID: Record<BookingSite, string> = { parkrdu: 'ParkRDU', practice: 'the practice site' };
 /** Ready: the ready line, or (he asked for a booking) where to book, or the site's first stop read aloud. Values the site
  *  asks for later (the plate, times, his details) she asks for when a page needs them. */
@@ -421,9 +421,22 @@ const QUESTION: Record<ReadKind, string> = { yes: 'Shall I go ahead with this ex
 /** v6.9 session 5 (A2). Cause: his yes was taken from any turn in this conversation, and a message from his iPhone is a turn in it
  *  too, so a yes sent from the phone pressed the booking's button on this Mac. Where a turn came from is asked the one way LocAI
  *  asks it (origin/turnOrigin.ts, as remote/phoneSettle.ts does), never read from his words. A press is his at the Mac: a yes in
- *  her conversation there, or the step's own card. From anywhere else he can stop the booking or change it, never press it. */
+ *  her conversation there, or the step's own card; or his Face ID on his iPhone, over exactly the step the launcher shows there
+ *  (scripts/remote/link-bookings.mjs), which is where his words from the phone lead. Words alone from anywhere but the Mac stop a booking or
+ *  change it, never press it. */
 export const PRESS_AT_THE_MAC = 'Pressing a booking button stays on your Mac. Confirm it there.';
-const atTheMac = (ctx: TaiResponderContext): boolean => resolveOrigin({ ...(ctx.currentTurnId ? { turnId: ctx.currentTurnId } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) }).origin.kind === 'local';
+export const PRESS_WITH_FACE_ID = 'The exact step is on your iPhone now. Hold the button there and confirm with Face ID (or your passcode), and I’ll do it. Until then nothing is pressed.';
+export const FACE_ID_OFF = `${PRESS_AT_THE_MAC} To do it from your iPhone, turn on “Approve bookings with Face ID” there, in Brains, This iPhone.`;
+export const STEP_CLOSED = 'My window with that booking has closed, so there is nothing to press. Ask me to book it again and I’ll open it.';
+export const STEP_UNDER_WAY = 'You already said yes to that step and I’m on it. Ask me in a moment how it went.';
+const NOT_UP: Readonly<Record<string, string>> = Object.freeze({ 'not-here': FACE_ID_OFF, closed: STEP_CLOSED, 'under-way': STEP_UNDER_WAY });
+const originOf = (ctx: TaiResponderContext) => resolveOrigin({ ...(ctx.currentTurnId ? { turnId: ctx.currentTurnId } : {}), ...(ctx.signal ? { signal: ctx.signal } : {}) }).origin;
+/** v6.9 s5: a step was done from his iPhone (or stopped there): what waits for his next words here is the booking as it stands now. */
+export function bookingMoved(b: Booking | null | undefined): void {
+  if (!b || read?.bookingId !== b.id || (read.digest === b.digest && readKindOf(b) === read.kind)) return;
+  const kind = readKindOf(b);
+  read = kind ? { ...read, digest: b.digest, kind, needs: b.needs ?? [], line: outcomeLine(b), at: Date.now() } : null;
+}
 export async function reviseBooking(text: string, ctx: TaiResponderContext, deps: ErrandDeps = {}): Promise<string | null> {
   const r = read;
   if (!r) return null;
@@ -447,9 +460,13 @@ export async function reviseBooking(text: string, ctx: TaiResponderContext, deps
   }
   const v = await decide(`${TIA} asked: ${QUESTION[r.kind]}\n\nTy said: ${text}`, BOOKING_REPLY_INSTRUCTIONS, BOOKING_REPLY_SCHEMA, ctx.signal).catch(() => null);
   if (!v || v.about_booking !== true || !['yes', 'no', 'change'].includes(String(v.answer))) return null;
-  if (r.kind === 'yes' && v.answer === 'yes' && !atTheMac(ctx)) {   // A2: the step keeps waiting, on its card and for his yes at the Mac
-    ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'A yes to a booking step came from away from this Mac: nothing was pressed, and the step waits for his yes at the Mac.', host: { kind: 'status', whole: true } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
-    return PRESS_AT_THE_MAC;
+  const from = originOf(ctx);
+  if (r.kind === 'yes' && v.answer === 'yes' && from.kind !== 'local') {   // A2: the step keeps waiting, on its card and for his yes at the Mac
+    const up = from.kind === 'remote' && from.via === 'link' && routes.onPhone ? await routes.onPhone(r.bookingId, from.deviceId).catch(() => null) : null;
+    if (up?.why === 'not-waiting' && up.booking && readKindOf(up.booking) !== 'yes') { answered(ctx); return bookingLine(up.booking, ctx, 'His yes from his iPhone was for a step that is over; she read how the booking stands. Nothing was pressed.', null, now); }
+    if (up?.ok) read = { ...r, at: now };   // it waits there for ten minutes from now, and so does his next word about it
+    ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: `A yes to a booking step came from away from this Mac: nothing was pressed${up?.ok ? '; the exact step came up on his iPhone, for Face ID' : ', and the step waits for his yes at the Mac'}.`, host: { kind: 'status', whole: true } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+    return up?.ok ? PRESS_WITH_FACE_ID : NOT_UP[up?.why ?? ''] ?? PRESS_AT_THE_MAC;
   }
   read = null; answered(ctx);
   if (v.answer !== 'yes') return stopped(`Ty said ${v.answer} at the booking's stop; nothing more was pressed.`, v.answer === 'change' ? 'Okay, I stopped before pressing anything. Tell me what to change.' : 'Okay, I stopped there. Nothing more was pressed.');

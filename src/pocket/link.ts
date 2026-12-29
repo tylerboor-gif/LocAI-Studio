@@ -4,9 +4,10 @@
 // keeps what he asked until Home answered. Here is what is the phone's own: where Home is, why the door is shut when it is, and one
 // store the screens read.
 import { createTiaLinkClient, newIntentId, type Ack, type LinkClientOptions, type LinkStatus } from '../utils/tai/link/client';
-import { LINK, approvalRecord, approveText, canonicalJson, type EventBodies, type IntentBodies, type IntentType, type LinkApproval, type LinkEvent } from '../utils/tai/link/protocol';
+import { LINK, approvalRecord, approveText, canonicalJson, passkeyText, type EventBodies, type IntentBodies, type IntentType, type LinkApproval, type LinkEvent } from '../utils/tai/link/protocol';
 import { shownText } from '../../scripts/remote/link-rules.mjs';
 import { hex, sha256, signProof, signText, type PocketDevice } from './deviceKey';
+import { faceOptions, type FaceAnswer, type FaceReady } from './passkey';
 import { asked, EMPTY, reduce, type PocketState, type Sending } from './state';
 
 /** Why Home's door is shut, asked over plain HTTPS: a browser does not tell a page why its WebSocket was refused. */
@@ -28,7 +29,9 @@ export function createPocketLink(o: PocketLinkOptions) {
   const host = o.host ?? location.host, secure = o.secure ?? location.protocol === 'https:', f: typeof fetch = o.f ?? ((...a) => fetch(...a));
   let state = EMPTY, door: Door = 'open', spend: Spend | null = null, view: PocketView;
   const listeners = new Set<() => void>();
-  const tell = () => { view = { ...state, line: client.status(), door, spend }; for (const l of [...listeners]) l(); };
+  /** v6.9 s5: a booking's step is one phone's: the one he said yes from. Another of his phones is told of it and can do nothing with it. */
+  const mine = (s: PocketState): PocketState => (s.approvals.some(a => a.tier === 'booking' && a.device !== o.device.id) ? { ...s, approvals: s.approvals.filter(a => a.tier !== 'booking' || a.device === o.device.id) } : s);
+  const tell = () => { view = { ...mine(state), line: client.status(), door, spend }; for (const l of [...listeners]) l(); };
   async function where() {
     let to: Door = 'unreachable';
     try { const r = await f(LINK.path.remote, { cache: 'no-store' }); if (r.status === 426) to = 'open'; else { const why = (await r.json().catch(() => ({})) as { reason?: string }).reason; to = why === 'zero-egress' || why === 'off' || why === 'identity' ? why : 'other'; } } catch { /* nobody there */ }
@@ -44,6 +47,17 @@ export function createPocketLink(o: PocketLinkOptions) {
   view = { ...state, line: client.status(), door, spend };
   /** What this phone's paid messages cost today. An older Home does not know the question. */
   async function lookSpend() { if (!state.features.includes('spend')) return; const a = await client.send('spend', {}); if (a.ok && a.result) { spend = a.result as unknown as Spend; tell(); } }
+  /** Asks Home for the action as it stands now, writes the words for its fields here, and signs them only if they are the ones Home shows and the ones he was reading. */
+  async function signed(shown: LinkApproval): Promise<{ ok: true; a: LinkApproval & { challenge: string; passkey?: { id: string; rpId: string } }; digest: string; signature: string } | { ok: false; ack: Ack }> {
+    const c = await client.send('approval.challenge', { requestId: shown.requestId });
+    if (!c.ok) return { ok: false, ack: c };
+    const a = c.result as unknown as LinkApproval & { challenge: string; passkey?: { id: string; rpId: string } };
+    const no = (reason: string) => ({ ok: false as const, ack: { id: c.id, ok: false, code: 'stale', reason } });
+    if (a.requestId !== shown.requestId || a.capabilityId !== shown.capabilityId || a.shown !== shown.shown) return no('It changed while you were looking at it. Read it again.');
+    if (shownText(a) !== a.shown) return no('The words your Mac sent do not say what it would do, so this phone did not sign. Look at it on your Mac.');
+    const digest = hex(await sha256(canonicalJson(approvalRecord(a, a.shown, a.challenge))));
+    return { ok: true, a, digest, signature: await signText(o.device.keys, approveText(digest, o.device.id)) };
+  }
   const patch = (id: string, p: Partial<Sending>) => { state = { ...state, sending: state.sending.map(m => (m.id === id ? { ...m, ...p } : m)) }; tell(); };
 
   return {
@@ -88,18 +102,20 @@ export function createPocketLink(o: PocketLinkOptions) {
     stopReply: (responseId: string) => client.send('stop', { responseId }),
     /** The answer to this message of his, begun or not. */ stopAsked: (asked: string) => client.send('stop', { asked }),
     replyOf(asked: string): string | null { const i = state.turns.findIndex(t => t.asked === asked); return i < 0 ? null : state.turns.slice(i + 1).find(t => t.role === 'assistant')?.responseId ?? null; },
-    /** His yes to exactly what is on the sheet. Home is asked for the action as it stands now; this phone writes the words for its fields by itself and
-     *  signs them only if they are the ones Home shows and the ones he was reading. */
+    /** His yes to exactly what is on the sheet. */
     async approve(shown: LinkApproval): Promise<Ack> {
-      const c = await client.send('approval.challenge', { requestId: shown.requestId });
-      if (!c.ok) return c;
-      const a = c.result as unknown as LinkApproval & { challenge: string };
-      const no = (reason: string): Ack => ({ id: c.id, ok: false, code: 'stale', reason });
-      if (a.requestId !== shown.requestId || a.capabilityId !== shown.capabilityId || a.shown !== shown.shown) return no('It changed while you were looking at it. Read it again.');
-      if (shownText(a) !== a.shown) return no('The words your Mac sent do not say what it would do, so this phone did not sign. Look at it on your Mac.');
-      const digest = hex(await sha256(canonicalJson(approvalRecord(a, a.shown, a.challenge))));
-      return client.send('approve', { requestId: a.requestId, digest, challenge: a.challenge, signature: await signText(o.device.keys, approveText(digest, o.device.id)) });
+      const s = await signed(shown); if (!s.ok) return s.ack;
+      return client.send('approve', { requestId: s.a.requestId, digest: s.digest, challenge: s.a.challenge, signature: s.signature });
     },
+    /** v6.9 s5: a booking's step takes Face ID as well. Everything that takes time is done here, before the touch that Safari shows Face ID for. */
+    async prepareFace(shown: LinkApproval): Promise<{ ok: true; face: FaceReady } | { ok: false; ack: Ack }> {
+      const s = await signed(shown); if (!s.ok) return s;
+      if (!s.a.passkey) return { ok: false, ack: { id: '', ok: false, code: 'no-passkey', reason: 'Your Mac did not name this phone’s passkey. Set it up again in This iPhone.' } };
+      const challenge = await sha256(passkeyText(s.digest, o.device.id)) as Uint8Array<ArrayBuffer>;
+      return { ok: true, face: { requestId: s.a.requestId, digest: s.digest, challenge: s.a.challenge, signature: s.signature, until: Date.now() + LINK.approvalChallengeMs, options: faceOptions(s.a.passkey, challenge) } };
+    },
+    /** Both answers, his key's and Face ID's, over the same digest. */
+    approveWithFace: (f: FaceReady, passkey: FaceAnswer): Promise<Ack> => client.send('approve', { requestId: f.requestId, digest: f.digest, challenge: f.challenge, signature: f.signature, passkey }),
     decline: (requestId: string) => client.send('decline', { requestId }),
   };
 }

@@ -1,0 +1,662 @@
+{
+ "about": "A booking’s step comes up on the phone, is answered with both keys, and how it went follows.",
+ "device": {
+  "id": "dev-fixture-booking-approval",
+  "publicKey": "BOol4hfmP7QF6FOKIz6T1pE9VhSxWgoiY-vYBmBBQCl7-fJQlLvKO-uuhTvEO4InU-8GQ9BPABSx9xJ5xptK_HY",
+  "passkey": {
+   "id": "4ubeaFC_mogu89svUPJqC7o3Dfs",
+   "publicKey": "BP0VqNT4gmaYJT3oxH_X3HYIQrlbwnYSam4AnVs0iKox9drAPJ6cgPAOh4b6M_01pKW244KTldaKTPyorIVL0yI",
+   "origin": "https://mac.tailnet-1234.ts.net",
+   "rpId": "mac.tailnet-1234.ts.net",
+   "count": 0,
+   "at": 1925380800000
+  }
+ },
+ "messages": [
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0001-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "mac",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null,
+     "window": {
+      "id": "window-0001",
+      "mind": true,
+      "visible": true,
+      "capabilities": []
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval"
+     ],
+     "resume": "snapshot",
+     "device": "test",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": false,
+      "capabilities": [],
+      "at": 1925380800000,
+      "why": "LocAI tab isn’t awake on your Mac"
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 0
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "chrome.status",
+    "at": 1925380800000,
+    "body": {
+     "awake": true,
+     "capabilities": [],
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0002-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "dev-fixture-booking-approval",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "challenge",
+    "at": 1925380800000,
+    "body": {
+     "nonce": "39WSL1qpRB6V0h7Vi7nyIJoASRKhIy6J919yW9N_PUo",
+     "expiresAt": 1925380810000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0003-client",
+    "type": "proof",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "signature": "t2UcFtv9v_bmGHqyPzzi8N4ZQYDnmtkeDCkunVx2ELZb6ih5AnQzQ2ewHGi-lESCk5sKiqpBvr7laUoFCzoh0Q"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval"
+     ],
+     "resume": "snapshot",
+     "device": "iPhone",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": true,
+      "capabilities": [],
+      "at": 1925380800000
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 1
+    }
+   }
+  },
+  {
+   "from": "mac",
+   "offer": "booking-made-up"
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.asked",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "capabilityId": "booking.press",
+     "arguments": {
+      "site": "the made-up lot",
+      "for": "park for the made-up trip"
+     },
+     "terms": {
+      "lot": "Central",
+      "drop-off": "Fri",
+      "pick-up": "Sun",
+      "plate": "DEMO-123",
+      "price": "$36.00",
+      "fees": "$4.50",
+      "total": "$40.50",
+      "cancelling": "Free"
+     },
+     "page": {
+      "address": "https://parking.example/terms"
+     },
+     "control": {
+      "button": "Reserve"
+     },
+     "shown": "Press “Reserve”\nfor: park for the made-up trip\nsite: the made-up lot\nTerms:\n  cancelling: Free\n  drop-off: Fri\n  fees: $4.50\n  lot: Central\n  pick-up: Sun\n  plate: DEMO-123\n  price: $36.00\n  total: $40.50\nPage:\n  address: https://parking.example/terms\nControl:\n  button: Reserve",
+     "tier": "booking",
+     "macOnly": false,
+     "at": 1925380800000,
+     "expiresAt": 1925381400000,
+     "needId": "booking:booking-made-up",
+     "device": "dev-fixture-booking-approval"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.asked",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "capabilityId": "booking.press",
+     "arguments": {
+      "site": "the made-up lot",
+      "for": "park for the made-up trip"
+     },
+     "terms": {
+      "lot": "Central",
+      "drop-off": "Fri",
+      "pick-up": "Sun",
+      "plate": "DEMO-123",
+      "price": "$36.00",
+      "fees": "$4.50",
+      "total": "$40.50",
+      "cancelling": "Free"
+     },
+     "page": {
+      "address": "https://parking.example/terms"
+     },
+     "control": {
+      "button": "Reserve"
+     },
+     "shown": "Press “Reserve”\nfor: park for the made-up trip\nsite: the made-up lot\nTerms:\n  cancelling: Free\n  drop-off: Fri\n  fees: $4.50\n  lot: Central\n  pick-up: Sun\n  plate: DEMO-123\n  price: $36.00\n  total: $40.50\nPage:\n  address: https://parking.example/terms\nControl:\n  button: Reserve",
+     "tier": "booking",
+     "macOnly": false,
+     "at": 1925380800000,
+     "expiresAt": 1925381400000,
+     "needId": "booking:booking-made-up",
+     "device": "dev-fixture-booking-approval"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0004-client",
+    "type": "approval.challenge",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "ack",
+    "at": 1925380800000,
+    "body": {
+     "id": "booking-approval-0004-client",
+     "ok": true,
+     "result": {
+      "requestId": "booking-8c09b37123eb0d9dce",
+      "capabilityId": "booking.press",
+      "arguments": {
+       "site": "the made-up lot",
+       "for": "park for the made-up trip"
+      },
+      "terms": {
+       "lot": "Central",
+       "drop-off": "Fri",
+       "pick-up": "Sun",
+       "plate": "DEMO-123",
+       "price": "$36.00",
+       "fees": "$4.50",
+       "total": "$40.50",
+       "cancelling": "Free"
+      },
+      "page": {
+       "address": "https://parking.example/terms"
+      },
+      "control": {
+       "button": "Reserve"
+      },
+      "shown": "Press “Reserve”\nfor: park for the made-up trip\nsite: the made-up lot\nTerms:\n  cancelling: Free\n  drop-off: Fri\n  fees: $4.50\n  lot: Central\n  pick-up: Sun\n  plate: DEMO-123\n  price: $36.00\n  total: $40.50\nPage:\n  address: https://parking.example/terms\nControl:\n  button: Reserve",
+      "tier": "booking",
+      "macOnly": false,
+      "at": 1925380800000,
+      "expiresAt": 1925381400000,
+      "needId": "booking:booking-made-up",
+      "device": "dev-fixture-booking-approval",
+      "challenge": "wdsTq4NtskBgSQyDuDwImtsc6ebhiZ2B4C05jOwi5rE",
+      "challengeExpiresAt": 1925380920000,
+      "passkey": {
+       "id": "4ubeaFC_mogu89svUPJqC7o3Dfs",
+       "rpId": "mac.tailnet-1234.ts.net"
+      }
+     }
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0005-client",
+    "type": "approve",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "digest": "da916679f0d969ab8d7c77eecf9f30df6a9dab756bee9bd1e8b0cf0182907fbb",
+     "challenge": "wdsTq4NtskBgSQyDuDwImtsc6ebhiZ2B4C05jOwi5rE",
+     "signature": "gpoW4DyXWlk7wgLgApnpNvTwJRtRKeDlJcFRMVhWACxsNFBsCH0CP9Cp5YBWzxSNTsQ4oLuqYv5WIMUSUZWsvw",
+     "passkey": {
+      "id": "4ubeaFC_mogu89svUPJqC7o3Dfs",
+      "authenticatorData": "vPesyDt_ShMbsdItUY5pHtCDaaXSDvC4jx76defqF18FAAAAAA",
+      "clientDataJSON": "eyJ0eXBlIjoid2ViYXV0aG4uZ2V0IiwiY2hhbGxlbmdlIjoiS3JkYWtQYkJRSW9GSEFQeHdrU0JUdjU0RGt5a1JLNDBqZmdUcm55cUZ2VSIsIm9yaWdpbiI6Imh0dHBzOi8vbWFjLnRhaWxuZXQtMTIzNC50cy5uZXQiLCJjcm9zc09yaWdpbiI6ZmFsc2V9",
+      "signature": "MEUCIHkUXx9FvlFaFeUlFjWFbDGG196IPMkBfcxmaMbyRQqZAiEAs0iMkppFhVinOJoWER85lAhB0Gg5endmWSHjGdIQ7fY"
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.settled",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "outcome": "approved",
+     "by": "owner on iPhone"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "ack",
+    "at": 1925380800000,
+    "body": {
+     "id": "booking-approval-0005-client",
+     "ok": true,
+     "result": {
+      "outcome": "approved"
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.result",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "state": "reserved",
+     "line": "Reserved for $40.50. Confirmation MADE-UP-1, read from the page."
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "notice",
+    "at": 1925380800000,
+    "body": {
+     "id": "booking-8c09b37123eb0d9dce:done",
+     "text": "Reserved for $40.50. Confirmation MADE-UP-1, read from the page.",
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.settled",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "outcome": "approved",
+     "by": "owner on iPhone"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.result",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "state": "reserved",
+     "line": "Reserved for $40.50. Confirmation MADE-UP-1, read from the page."
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "notice",
+    "at": 1925380800000,
+    "body": {
+     "id": "booking-8c09b37123eb0d9dce:done",
+     "text": "Reserved for $40.50. Confirmation MADE-UP-1, read from the page.",
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.request",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "ask-3",
+     "kind": "booking.moved",
+     "body": {
+      "id": "booking-made-up"
+     },
+     "until": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0006-client",
+    "type": "tab.ack",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0007-client",
+    "type": "tab.result",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3",
+     "ok": true
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-approval-0008-client",
+    "type": "ping",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {}
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "pong",
+    "at": 1925380800000,
+    "body": {}
+   }
+  }
+ ]
+}

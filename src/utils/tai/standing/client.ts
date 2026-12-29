@@ -172,7 +172,7 @@ export interface Booking {
   terms: Record<TermKey, string>; digest: string; control: { role: string; name: string; context?: string } | null; page: string;
   /** `changed`: the terms he said yes to, and which ones differ now. */ was?: Record<TermKey, string>; changed?: TermKey[];
   pressedAt?: number; approvedDigest?: string; confirmation?: string; confirmedBy?: 'page' | 'later-read'; checkedAt?: number;
-  code?: string; attempts: number; createdAt: number; updatedAt: number; askedAt?: number;
+  code?: string; /** v6.9 s5: the button whose press failed when the page may have taken it */ unsure?: string | null; attempts: number; createdAt: number; updatedAt: number; askedAt?: number;
 }
 /** `already` (session 6B, E2): booking/start found this errand's booking on that site already reserved or pressed; it is as it was. */
 type BookingAnswer = { ok: boolean; booking: Booking; already?: boolean };
@@ -188,6 +188,12 @@ export const bookingPaid = (id: string) => changed(noted(call<BookingAnswer>('bo
 export const bookingEmail = (id: string, email: { from: string; subject: string; date: string }) => changed(noted(call<BookingAnswer>('booking/email', { id, email })));
 /** His yes, bound to the digest of the terms he was shown (or read aloud). A yes for other terms is refused (409). */
 export const bookingYes = (id: string, digest: string) => changed(noted(call<BookingAnswer>('booking/yes', { id, digest })));
+/** v6.9 s5: his yes came from a paired phone, where it presses nothing: the booking's step, as the launcher holds it, comes up there for Face ID. `why`: it
+ *  did not (`not-here`: that phone cannot approve one yet; `not-waiting`: there is no step to approve now, and `booking` is how it stands;
+ *  `closed`: her window with it is gone; `under-way`: a yes to it is being carried out). */
+export const bookingOnPhone = (id: string, device: string) => call<{ ok: boolean; why?: 'not-here' | 'not-waiting' | 'closed' | 'under-way'; booking?: Booking | null }>('booking/phone', { id, device });
+/** v6.9 s5: a step was done from his phone: read how the booking stands, and everything here that shows one follows. */
+export const bookingLook = (id: string) => changed(bookingGet(id));
 export const bookingCheck = (id: string) => changed(noted(call<BookingAnswer>('booking/check', { id })));
 export const bookingStop = (id: string) => changed(noted(call<BookingAnswer>('booking/stop', { id })));
 export const bookingShow = (id: string) => call<BookingAnswer>('booking/show', { id });

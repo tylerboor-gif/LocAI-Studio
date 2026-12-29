@@ -39,23 +39,29 @@ export function Sure({ ask, yes, no = 'Keep it', onYes, onNo }: { ask: ReactNode
 export const HOLD_MS = 950;
 /** A yes is a hold (D30): it fills while he presses and does nothing if he lets go early. A single tap, which is all VoiceOver, Switch Control and a
  *  keyboard can give, asks once more in words instead: nothing is approved by one tap, and nobody is shut out. */
-export function HoldToConfirm({ children, confirm, onConfirm, busy = false, onHold }: { children: ReactNode; confirm: string; onConfirm: () => void; busy?: boolean; /** 0 to 1 */ onHold?: (p: number) => void }) {
-  const [p, setP] = useState(0), [asking, setAsking] = useState(false), held = useRef({ on: false, at: 0, p: 0, raf: 0, done: false, wasHold: false }), sure = useRef<HTMLButtonElement>(null);
+export function HoldToConfirm({ children, confirm, onConfirm, busy = false, onHold, onStart, lift = false }: { children: ReactNode; confirm: string; onConfirm: () => void; busy?: boolean; /** 0 to 1 */ onHold?: (p: number) => void;
+  /** v6.9 s5: he has begun: what the yes needs can be made ready */ onStart?: () => void; /** The yes is given as the finger lifts from a full hold: Safari shows Face ID for that touch, and not for one that is still down. */ lift?: boolean }) {
+  const [full, setFull] = useState(false), [p, setP] = useState(0), [asking, setAsking] = useState(false), held = useRef({ on: false, at: 0, p: 0, raf: 0, done: false, letGo: 0 }), sure = useRef<HTMLButtonElement>(null);
   const say = (v: number) => { held.current.p = v; setP(v); onHold?.(v); };
   const step = (t: number) => {
-    const h = held.current, dt = Math.min(250, t - h.at); h.at = t; const v = Math.max(0, Math.min(1, h.p + (h.on ? dt / HOLD_MS : -dt / 260))); say(v);
-    if (v >= 1 && !h.done) { h.done = true; h.on = false; h.raf = 0; say(0); onConfirm(); return; }
+    const h = held.current, dt = Math.max(0, Math.min(250, t - h.at)); h.at = t; const v = Math.max(0, Math.min(1, h.p + (h.on ? dt / HOLD_MS : -dt / 260))); say(v);
+    if (h.on && v >= 1 && !h.done) { h.done = true; h.raf = 0; if (lift) { setFull(true); return; } h.on = false; say(0); onConfirm(); return; }
     h.raf = h.on || v > 0 ? requestAnimationFrame(step) : 0;
   };
-  const down = () => { const h = held.current; if (busy) return; Object.assign(h, { on: true, done: false, wasHold: false, at: performance.now() }); if (!h.raf) h.raf = requestAnimationFrame(step); };
-  const up = () => { const h = held.current; if (h.on && h.p > 0.25) h.wasHold = true; h.on = false; };
+  const down = () => { const h = held.current; if (busy) return; Object.assign(h, { on: true, done: false, at: performance.now() }); onStart?.(); if (!h.raf) h.raf = requestAnimationFrame(step); };
+  /** The finger left the button, or iOS took the touch: no yes. A finger that slides off is still the button's own to the browser, which says nothing of
+   *  it until it lifts, so where it is is looked at as it moves and as it lifts. Cause (v6.9 s5): it was not, and a hold that slid off still counted. */
+  const away = () => { const h = held.current; if (h.on && h.done) { h.done = false; setFull(false); h.at = performance.now(); h.raf = requestAnimationFrame(step); } h.on = false; };
+  const off = (e: React.PointerEvent<HTMLButtonElement>) => { const r = e.currentTarget.getBoundingClientRect(); return e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom; };
+  /** Let go on the button after a hold: the browser says a click next, and that one is the hold's own, not a tap. */
+  const up = (e: React.PointerEvent<HTMLButtonElement>) => { const h = held.current; if (off(e)) return away(); if (h.done || h.p > 0.25) h.letGo = e.timeStamp; if (!lift || !h.on || !h.done) return away(); h.on = false; setFull(false); say(0); onConfirm(); };
   useEffect(() => () => cancelAnimationFrame(held.current.raf), []);
   useEffect(() => { if (asking) sure.current?.focus(); }, [asking]);
   if (asking) return <div className="holding"><p role="status">Say yes to exactly this?</p><button ref={sure} type="button" className="act" disabled={busy} onClick={() => { setAsking(false); onConfirm(); }}>{confirm}</button><button type="button" className="quiet" onClick={() => setAsking(false)}>Not yet</button></div>;
   return <div className="holding"><button type="button" className={`act hold ${p > 0.5 ? 'go' : ''}`} disabled={busy} style={{ '--p': p } as React.CSSProperties} aria-describedby="hold-help"
-    onPointerDown={down} onPointerUp={up} onPointerCancel={up} onPointerLeave={up} onContextMenu={e => e.preventDefault()}
-    onClick={() => { const h = held.current; if (h.done || h.wasHold) { h.done = h.wasHold = false; return; } setAsking(true); }}><i aria-hidden="true" /><span>{children}</span></button>
-    <small id="hold-help" className="fine">Hold for a second, or tap once to be asked again.</small></div>;
+    onPointerDown={down} onPointerMove={e => { if (held.current.on && off(e)) away(); }} onPointerUp={up} onPointerCancel={away} onPointerLeave={away} onContextMenu={e => e.preventDefault()}
+    onClick={e => { const h = held.current, own = h.letGo > 0 && e.timeStamp - h.letGo < 700; h.letGo = 0; if (own) return; onStart?.(); setAsking(true); }}><i aria-hidden="true" /><span>{full ? 'Now lift your finger' : children}</span></button>
+    <small id="hold-help" className="fine">{lift ? 'Hold for a second, then lift your finger. Or tap once to be asked again.' : 'Hold for a second, or tap once to be asked again.'}</small></div>;
 }
 /** A switch that shows how the Mac is set. From here it can only be made tighter. */
 export function Switch({ label, on, sub, onPress, disabled }: { label: string; on: boolean; sub?: string; onPress: () => void; disabled?: boolean }) {

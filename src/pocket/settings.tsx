@@ -3,6 +3,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePocket, lineWords } from './app';
 import { Choice, clock, Hers, HoldToConfirm, Icon, money, Row, Sure, Switch, Top } from './parts';
 import { whereAmI } from './prefs';
+import { beginPasskey, makePasskey, noPasskeys, passkeyOff, passkeyState, type PasskeyState } from './passkey';
 import { NoticeProblem, noNotices, noticesOff, noticesOn, readNotices, testNotice, type NoticeView } from './notices';
 import { APP_BUILD, reloadApp } from './update';
 import { addClip, BUILT_IN, builtIn, ClipProblem, listClips, MAX_CAPTION, readClip, removeClip, RENDER_COMMAND, type WelcomeClip } from './welcomeClips';
@@ -62,6 +63,22 @@ function Notices() {
     {why ? <p className="error" role="alert"><span>{why}</span></p> : null}</>;
 }
 
+/* ── Face ID for bookings (v6.9 s5) ── */
+/** One passkey, for one thing. It is made in the second tap, with everything it needs already here, and counts after his yes at the Mac. */
+function FaceBookings() {
+  const p = usePocket(), { link } = p, ready = p.view.line.state === 'ready', cannot = noPasskeys(), [s, setS] = useState<PasskeyState | null>(null), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(false), [make, setMake] = useState<CredentialCreationOptions | null>(null), state = s?.state;
+  const run = async (f: () => Promise<PasskeyState>) => { setBusy(true); setWhy(null); try { setS(await f()); return true; } catch (e) { setWhy((e as Error).message); return false; } finally { setBusy(false); } };
+  useEffect(() => { if (!ready || cannot) return; let on = true; const look = () => void passkeyState(link).then(x => { if (on) setS(x); }, () => undefined); look(); if (state !== 'waiting') return () => { on = false; }; const t = setInterval(look, 2000); return () => { on = false; clearInterval(t); }; }, [ready, cannot, link, state]);
+  const begin = async () => { setOpen(true); setMake(null); setWhy(null); try { setMake(await beginPasskey(link)); } catch (e) { setOpen(false); setWhy((e as Error).message); } };
+  const press = () => { if (state === 'off') void begin(); else void run(() => passkeyOff(link)).then(ok => { if (ok) p.say('Off. Bookings are answered at your Mac.'); }); };
+  return <><h2>Bookings</h2><Switch label="Approve bookings with Face ID" on={state === 'on'} disabled={busy || !ready || !!cannot || !s} onPress={press}
+      sub={cannot ?? (state === 'on' ? 'She presses a booking’s button on your yes here. Payments stay at your Mac' : state === 'waiting' ? 'Waiting for your yes at your Mac: TIA › Settings › System & Remote' : 'Off: a booking’s button is pressed only on a yes at your Mac')} />
+    {open && state === 'off' ? <div className="sure" role="group" aria-label="Face ID for bookings"><p>This iPhone makes a passkey for your Mac’s address. iOS asks with Face ID, or with your passcode if Face ID does not work, so whoever knows your passcode could confirm too. It works for bookings only, and only after you say yes at your Mac.</p>
+      <div><button type="button" className="act small" disabled={!make || busy} onClick={() => { const m = make!; setMake(null); void run(() => makePasskey(link, m)).then(() => setOpen(false)); }}>{make ? 'Set it up' : 'One moment…'}</button><button type="button" className="quiet" onClick={() => setOpen(false)}>Not now</button></div></div> : null}
+    {state === 'waiting' ? <p className="fine left" role="status">Say yes at your Mac within five minutes. Until then nothing has changed.</p> : s?.refused && state === 'off' ? <p className="fine left" role="status">You said no at your Mac, so nothing was turned on.</p> : null}
+    {why ? <p className="error" role="alert"><span>{why}</span></p> : null}</>;
+}
+
 /* ── First Light and the ways she welcomes him (v6.9 s4, Gate B3) ── */
 type Picked = Awaited<ReturnType<typeof readClip>>;
 /** Plays one clip at a time, from the tap itself, with the ring switch on silent too. */
@@ -106,6 +123,7 @@ export function ThisPhone() {
     <Row icon="key" title="Its own key" sub="Made here, and it cannot leave. Your Mac keeps the public half." />
     {!at.standalone ? <Row icon="warn" tone="warn" title="This is a browser page" sub="The Home Screen app has a key and storage of its own." /> : null}
     <Notices />
+    <FaceBookings />
     <h2>Microphone</h2><p className="none">So that iOS stops asking each time: in Safari, on this Mac’s <b>ts.net</b> address, open Website Settings and set Microphone to Allow, once.</p>
     <h2>The app</h2><Row icon="redo" title="Reload app" sub={making ? 'What is being made goes on at your Mac; look for it in the Gallery' : `Takes the newest one from your Mac${APP_BUILD ? ` · now ${APP_BUILD.slice(0, 6)}` : ''}`} end={<Icon name="go" />} onClick={() => { p.say('Getting the newest one…'); void reloadApp(); }} />
     <h2>How she looks here</h2>

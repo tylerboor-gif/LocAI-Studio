@@ -7,7 +7,7 @@ import { LINK, readEvent, readIntent, type ClientEnvelope, type HomeEnvelope } f
 import type { Need } from '../../needsTy';
 import type { ReviewCard } from '../../hubReviewCard';
 
-export { LINK, EVENTS, INTENTS, PAIR_WORDS, canonicalJson, commonVersion, parseMessage, proofText, requestText, approveText, approvalRecord, pairText, wordsOf, readBody, readEvent, readIntent } from '../../../../scripts/remote/tia-link-protocol.mjs';
+export { LINK, EVENTS, INTENTS, PAIR_WORDS, canonicalJson, commonVersion, parseMessage, proofText, requestText, approveText, passkeyText, approvalRecord, pairText, wordsOf, readBody, readEvent, readIntent } from '../../../../scripts/remote/tia-link-protocol.mjs';
 export type { ClientEnvelope, HomeEnvelope, ApprovalFields } from '../../../../scripts/remote/tia-link-protocol.mjs';
 
 /** Where her mind was when it happened. */
@@ -17,7 +17,7 @@ export type AckCode = 'mac-only-loosen' | 'unknown-control' | 'mac-only' | 'spen
 type Fields = Record<string, unknown>;
 
 export interface LinkTurn { id: string; role: 'user' | 'assistant'; text: string; at: number; where: Where; sessionId?: string | null; responseId?: string; from?: string; done?: boolean; cancelled?: boolean; label?: string; spentUsd?: number | null }
-export interface LinkApproval { requestId: string; capabilityId: string; arguments: Fields; terms?: Fields | null; page?: Fields | null; control?: Fields | null; shown: string; tier: 'ordinary' | 'send' | 'delete' | 'spend' | 'unknown'; macOnly: boolean; at: number; expiresAt: number; from?: string; needId?: string }
+export interface LinkApproval { requestId: string; capabilityId: string; arguments: Fields; terms?: Fields | null; page?: Fields | null; control?: Fields | null; shown: string; /** v6.9 s5: the phone it was asked for on */ device?: string; tier: 'ordinary' | 'send' | 'delete' | 'spend' | 'unknown' | /** v6.9 s5: a booking's step, answered with Face ID */ 'booking'; macOnly: boolean; at: number; expiresAt: number; from?: string; needId?: string }
 export interface ChromeStatus { awake: boolean; capabilities: TabCapability[]; at?: number; why?: string }
 export interface Floor { holder: 'mac' | 'phone'; device?: string }
 export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
@@ -54,6 +54,8 @@ export interface EventBodies {
   floor: Floor;
   'approval.asked': LinkApproval;
   'approval.settled': { requestId: string; outcome: 'approved' | 'declined' | 'expired' | 'gone'; by?: string };
+  /** v6.9 s5: how a booking's step went after his yes, in her words, from the booking's record. */
+  'approval.result': { requestId: string; state: string; line: string };
   today: LinkToday;
   errand: { errands: Array<{ id: string; line: string; state?: string }> };
   memory: { count: number; changedAt?: number | null };
@@ -100,8 +102,10 @@ export interface IntentBodies {
   /** `phone`: a picture he took there (v6.8.8.14 s2, B2). Home answers with an address for exactly these bytes, once; `text` is what he asks about it. */
   look: { source: 'screen' | 'camera' | 'desk' } | { source: 'phone'; for?: 'her' | 'composer' | 'gallery'; sha256: string; bytes: number; type: 'image/jpeg' | 'image/png'; width: number; height: number; text?: string };
   'approval.challenge': { requestId: string };
-  approve: { requestId: string; digest: string; signature: string; challenge: string };
+  approve: { requestId: string; digest: string; signature: string; challenge: string; /** v6.9 s5: Face ID's own answer, for a booking's step */ passkey?: { id: string; authenticatorData: string; clientDataJSON: string; signature: string } };
   decline: { requestId: string };
+  /** v6.9 s5: this phone's passkey for bookings: how it stands, a number to make one over, the new one, and away with it. */
+  passkey: { op: 'state' | 'begin' | 'off' } | { op: 'register'; id: string; authenticatorData: string; clientDataJSON: string };
   'brain.pick': { brain: string; settings?: Fields };
   'control.set': { control: string; value: boolean | number | string };
   'memory.edit': { memoryId: string; text: string };

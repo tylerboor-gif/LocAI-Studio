@@ -4,12 +4,14 @@ import { usePocket, lineWords, part, type Pocket } from './app';
 import { fromWords, liveReply, type PocketTurn } from './state';
 import { clock, Hers, HoldToConfirm, Icon, Row, Sure, Top, when, type IconName } from './parts';
 import type { LinkApproval } from '../utils/tai/link/protocol';
+import { askFace, noPasskeys, passkeyState, type FaceReady, type PasskeyState } from './passkey';
 import { cardKey, cardOfJob, waitsForHim } from './review';
 import { BUCKET_HEAD, decisionsOf, type Decision } from '../utils/tai/standing/todayTruth';
 
 /** What waits for his decision: the cards he may answer here, and what only points at a place on the Mac. v6.9 S1 (Gate B): counted by the file Today on his Mac
  *  counts with (standing/todayTruth.ts), from the same list, so the two numbers are one. `finished`: Hub jobs that ended with nothing to judge; they are not in it. */
-export const waitingFor = (v: Pocket['view']) => { const { decisions, finished } = decisionsOf(v.needs, v.approvals.map(a => ({ id: a.requestId, at: a.at }))), elsewhere = decisions.filter(d => !d.cardId); return { cards: v.approvals, elsewhere, finished, count: decisions.length }; };
+export const waitingFor = (v: Pocket['view']) => { const asked = new Set(v.approvals.filter(a => a.tier === 'booking').map(a => a.needId));   // v6.9 s5: a booking whose step can be answered here is one thing, not two
+  const { decisions, finished } = decisionsOf(v.needs.filter(n => !asked.has(n.id)), v.approvals.map(a => ({ id: a.requestId, at: a.at }))), elsewhere = decisions.filter(d => !d.cardId); return { cards: v.approvals, elsewhere, finished, count: decisions.length }; };
 /** A thing of the Hub's that can be looked at here: the result it points at. */
 const resultOf = (v: Pocket['view'], d: Decision | undefined) => (d?.needs.some(n => n.kind === 'hub-finished') ? cardOfJob(v.reviews, d.target.id) : null);
 const titleOf = (a: LinkApproval) => a.shown.split('\n')[0] || 'Something of hers';
@@ -130,10 +132,33 @@ export function Today() {
 }
 
 /* ── one yes ── */
-export function Yes() {
+/** v6.9 s5: his yes to a booking's step: a hold, then Face ID as the finger lifts. What Face ID needs is made ready while he holds; where Safari does not
+ *  show it for that touch, or it was cancelled, the button under it asks again with a plain tap. */
+function FaceYes({ it, busy, setBusy, done }: { it: LinkApproval; busy: boolean; setBusy: (b: boolean) => void; done: () => void }) {
+  const p = usePocket(), [mine, setMine] = useState<PasskeyState | null>(null), [why, setWhy] = useState<string | null>(null), [tap, setTap] = useState(false), [can, setCan] = useState(false), face = useRef<FaceReady | null>(null), making = useRef(false);
+  useEffect(() => { let on = true; void passkeyState(p.link).then(x => { if (on) setMine(x); }, e => { if (on) setWhy((e as Error).message); }); return () => { on = false; }; }, [p.link]);
+  const start = () => { if (making.current || (face.current && face.current.until - Date.now() > 20_000)) return; making.current = true; face.current = null; setCan(false); void p.link.prepareFace(it).then(r => { making.current = false; if (r.ok) { face.current = r.face; setCan(true); } else setWhy(r.ack.reason ?? 'Your Mac did not make that ready.'); }); };
+  const confirm = () => {
+    const f = face.current; if (!f) { setTap(true); start(); return; }   // his Mac was slower than the hold
+    setBusy(true); setWhy(null);
+    void askFace(f).then(async a => { face.current = null; setCan(false); const r = await p.link.approveWithFace(f, a); setBusy(false); if (r.ok) { done(); return; } setTap(true); if (r.code !== 'already-settled' && r.code !== 'gone') { setWhy(r.reason ?? 'Your Mac did not take that. Nothing was pressed.'); start(); } }, e => { setBusy(false); setTap(true); setWhy((e as Error).message); start(); });
+  };
+  const cannot = noPasskeys();
+  if (cannot) return <p className="onmac"><Icon name="mac" /><span><b>Answer it on your Mac.</b> {cannot}</span></p>;
+  if (mine && mine.state !== 'on') return <><p className="onmac"><Icon name="mac" /><span><b>Answer it on your Mac,</b> or {mine.state === 'waiting' ? 'say yes there to Face ID on this iPhone first.' : 'turn on Face ID for bookings here first.'}</span></p><button type="button" className="act alt" onClick={() => p.go('phone')}>Open This iPhone</button></>;
+  return <>{why ? <p className="error" role="alert"><span>{why}</span></p> : null}
+    <HoldToConfirm lift confirm="Confirm with Face ID" busy={busy || !mine} onStart={start} onHold={n => p.body?.level(n * 0.8)} onConfirm={confirm}>{busy ? 'Asking…' : 'Hold, then Face ID'}</HoldToConfirm>
+    {tap ? <button type="button" className="act alt" data-face-tap disabled={busy || !can} onClick={confirm}>Confirm with Face ID</button> : null}
+    <small className="fine">iOS asks with Face ID, or with your passcode if Face ID does not work. Until it says yes, nothing is pressed.</small></>;
+}
+/** Each thing asked has a sheet of its own: what was said to one is never shown for the next. */
+export function Yes() { return <OneYes key={usePocket().about ?? ''} />; }
+function OneYes() {
   const p = usePocket(), { view: v } = p, a = v.approvals.find(x => x.requestId === p.about) ?? null, [it, keep] = useState<LinkApproval | null>(a), [busy, setBusy] = useState(false), [why, setWhy] = useState<string | null>(null), [said, setSaid] = useState<'yes' | 'no' | null>(null);
   if (a && a !== it) keep(a);   // what he was reading stays on the screen when it ends
   const end = it ? v.settled[it.requestId] : null, ready = v.line.state === 'ready';
+  // v6.9 s5: a booking's step: how it went, and the next one when it waits for him too.
+  if (it?.tier === 'booking' && !a && !busy && (said === 'yes' || end?.line)) { const next = v.approvals.find(x => x.tier === 'booking' && x.needId === it.needId); return <section className="view yes" data-view="yes"><Top title={end?.line ? 'Your booking' : 'One moment'} big={false} back={p.back} backTo={p.backTo} /><div className="sheet" role="status"><Hers>{end?.line ?? 'Your Mac has your yes. I’m doing it now.'}</Hers>{next ? <button type="button" className="act" onClick={() => p.go('yes', next.requestId)}>Look at it</button> : <button type="button" className="act" onClick={p.back}>{end?.line ? 'Good' : 'Go back; it goes on'}</button>}</div></section>; }
   if (!it || (!a && !busy)) return <section className="view yes" data-view="yes"><Top title="Already handled" big={false} back={p.back} backTo={p.backTo} /><div className="sheet"><Hers>{said === 'yes' && end?.outcome === 'approved' ? 'Done. Thank you, boss.' : said === 'no' ? 'All right, I won’t.' : 'That’s already handled.'}</Hers><p>{end ? { approved: `It was approved${end.by ? ` by ${end.by}` : ''}.`, declined: `It was declined${end.by ? ` by ${end.by}` : ''}.`, expired: 'It waited too long, so it was not done.', gone: 'It is no longer waiting.' }[end.outcome] ?? '' : 'It is no longer waiting for you.'}</p><button type="button" className="act" onClick={p.back}>Good</button></div></section>;
   const [head, ...rest] = it.shown.split('\n'), kind = { send: 'sends something', delete: 'deletes something', spend: 'spends money' }[it.tier as string] ?? 'is not on this phone’s list';
   const answer = async (yes: boolean) => { setBusy(true); setWhy(null); const r = yes ? await p.link.approve(it) : await p.link.decline(it.requestId); setBusy(false); if (r.ok) { setSaid(yes ? 'yes' : 'no'); p.body?.ripple(); } else if (r.code !== 'already-settled' && r.code !== 'gone') setWhy(r.reason ?? 'Your Mac did not take that.'); };
@@ -142,7 +167,7 @@ export function Yes() {
     <h2>{head}</h2>
     {rest.length ? <dl className="terms">{rest.map((l, i) => { const at = l.indexOf(': '), deep = /^\s/.test(l); return at > 0 ? <div key={i} className={deep ? 'deep' : ''}><dt>{l.slice(0, at).trim()}</dt><dd>{l.slice(at + 2)}</dd></div> : <div key={i}><dt>{l.trim()}</dt><dd /></div>; })}</dl> : null}
     {why ? <p className="error" role="alert"><span>{why}</span></p> : null}
-    {it.macOnly ? <p className="onmac"><Icon name="mac" /><span><b>Approve on your Mac.</b> It {kind}, and that is answered there.</span></p>
+    {it.tier === 'booking' ? <FaceYes key={it.requestId} it={it} busy={busy || !ready} setBusy={setBusy} done={() => { setSaid('yes'); p.body?.ripple(); }} /> : it.macOnly ? <p className="onmac"><Icon name="mac" /><span><b>Approve on your Mac.</b> It {kind}, and that is answered there.</span></p>
       : <HoldToConfirm confirm={`Yes: ${head}`} busy={busy || !ready} onHold={n => p.body?.level(n * 0.8)} onConfirm={() => void answer(true)}>{busy ? 'Asking your Mac…' : 'Hold to say yes'}</HoldToConfirm>}
     <button type="button" className="quiet" disabled={busy || !ready} onClick={() => void answer(false)}>{it.macOnly ? 'Say no from here' : 'No'}</button>
     <small className="fine">Asked {clock(it.at)}{it.from ? ` from ${it.from}` : ''}. It waits until {clock(it.expiresAt)}.</small>

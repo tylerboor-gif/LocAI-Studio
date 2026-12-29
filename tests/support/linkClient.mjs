@@ -6,6 +6,7 @@ import { generateKeyPairSync, randomBytes, sign, createHash } from 'node:crypto'
 import { encodeFrame, encodeClose, createFrameReader, acceptKey, OP } from '../../scripts/remote/ws-frame.mjs';
 import { pairingSeal, pairingWords, publicKeyOf } from '../../scripts/remote/link-identity.mjs';
 import { LINK, approvalRecord, approveText, canonicalJson, proofText } from '../../scripts/remote/tia-link-protocol.mjs';
+import { passkeyChallenge } from '../../scripts/remote/link-passkey.mjs';
 
 export const PHONE_HOST = 'mac.tailnet-1234.ts.net', OWNER = 'owner@example.com';
 /** One plain request, answered: { status, headers, buf, text, json }. `body`: an object goes as JSON, words and bytes as they are.
@@ -64,6 +65,33 @@ export function makeDevice(name = 'iPhone') {
     /** The signed yes to what `approval.challenge` answered: the digest is of what this device shows. */
     yes(result) { const digest = createHash('sha256').update(canonicalJson(approvalRecord(result, result.shown, result.challenge))).digest('hex'); return { requestId: result.requestId, digest, challenge: result.challenge, signature: signed(approveText(digest, d.id)) }; } };
   return d;
+}
+/* v6.9 s5: a passkey as an authenticator writes it (WebAuthn): authenticator data, client data and an ES256 signature over both. */
+const sha = (b) => createHash('sha256').update(b).digest(), b64 = (b) => Buffer.from(b).toString('base64url');
+/** The COSE key of an ES256 public key, in CTAP2's order: {1: 2, 3: -7, -1: 1, -2: x, -3: y}. */
+const coseKey = (publicKey) => { const j = publicKey.export({ format: 'jwk' }), at = (v) => Buffer.concat([Buffer.from([0x58, 0x20]), Buffer.from(v, 'base64url')]);
+  return Buffer.concat([Buffer.from([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21]), at(j.x), Buffer.from([0x22]), at(j.y)]); };
+/** A passkey a device can hold. `make(begin)`: what `passkey` `register` is sent. `answer(challengeResult, digest, deviceId)`: the `passkey`
+ *  object of `approve`. Every part a phone or a forger could get wrong can be given in place of the right one. */
+export function makePasskey() {
+  const { privateKey, publicKey } = generateKeyPairSync('ec', { namedCurve: 'P-256' });
+  const rawId = randomBytes(20);
+  const authData = (rpId, flags, counter, more = Buffer.alloc(0)) => { const n = Buffer.alloc(4); n.writeUInt32BE(counter); return Buffer.concat([sha(Buffer.from(rpId, 'utf8')), Buffer.from([flags]), n, more]); };
+  const client = (type, challenge, origin, more) => Buffer.from(JSON.stringify({ type, challenge, origin, crossOrigin: false, ...more }), 'utf8');
+  const extra = (o) => ({ ...(o.crossOrigin !== undefined ? { crossOrigin: o.crossOrigin } : {}), ...(o.topOrigin !== undefined ? { topOrigin: o.topOrigin } : {}) });
+  const k = { id: b64(rawId), rpId: null, origin: null, privateKey, publicKey,
+    make(begin, o = {}) {
+      k.rpId = o.rpId ?? begin.rpId; k.origin = o.origin ?? `https://${k.rpId}`;
+      const length = Buffer.alloc(2); length.writeUInt16BE(rawId.length);
+      const attested = Buffer.concat([Buffer.alloc(16), length, rawId, o.cose ?? coseKey(publicKey)]);
+      return { op: 'register', id: o.id ?? k.id, authenticatorData: b64(authData(k.rpId, o.flags ?? 0x45, o.counter ?? 0, attested)), clientDataJSON: b64(client(o.type ?? 'webauthn.create', o.challenge ?? begin.challenge, k.origin, extra(o))) };
+    },
+    answer(result, digest, deviceId, o = {}) {
+      const data = authData(o.rpId ?? result?.passkey?.rpId ?? k.rpId, o.flags ?? 0x05, o.counter ?? 0), said = client(o.type ?? 'webauthn.get', o.challenge ?? passkeyChallenge(digest, deviceId), o.origin ?? k.origin, extra(o));
+      const signature = sign('sha256', Buffer.concat([data, sha(said)]), { key: o.key ?? privateKey, dsaEncoding: 'der' });
+      return { id: o.id ?? k.id, authenticatorData: b64(data), clientDataJSON: b64(said), signature: b64(signature) };
+    } };
+  return k;
 }
 export const phoneHeaders = (more = {}) => { const h = { Host: PHONE_HOST, Origin: `https://${PHONE_HOST}`, 'Tailscale-User-Login': OWNER, 'X-Forwarded-For': '100.64.0.7', ...more }; for (const k of Object.keys(h)) if (h[k] === null) delete h[k]; return h; };
 export const helloBody = (more = {}) => ({ protocol: { min: LINK.min, max: LINK.max }, app: { name: 'test', version: '1' }, device: 'mac', tz: 'America/New_York', lastSeq: null, epoch: null, ...more });

@@ -26,7 +26,12 @@ import { guardRequest } from '../locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
 import { REMOTE_EARS_TIMEOUT_MS, REMOTE_PROBLEMS, createRemoteEars } from '../tai-native/remote-ears.mjs';
 import { createShelf } from '../tai-store/shelf.mjs';
-import { askHttp, OWNER, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { askHttp, OWNER, PHONE_HOST, helloBody, makeDevice, makePasskey, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { newPasskey, passkeyAnswer } from './link-passkey.mjs';
+import { bookingCard, howItWent } from './link-bookings.mjs';
+import { createBookingService } from '../tai-standing/booking.mjs';
+import { createNativeSupervisor } from '../tai-native/supervisor.mjs';
+import { startPracticeServer } from '../tai-native/practice-site.mjs';
 
 const START = Date.UTC(2031, 0, 5, 12), PAGE = 'http://localhost:5173';
 const FIXTURES = join(import.meta.dirname, '../../contracts/tia-link/fixtures');
@@ -1301,14 +1306,438 @@ test('removing a phone that is not paired is not found', async () => {
   assert.equal((await line.ask('control.set', { control: 'device:dev-nobody', value: false })).code, 'not-found');
 });
 
+/* ── v6.9 s5: a booking's step with Face ID ── */
+const ROOT = join(import.meta.dirname, '../..');
+const TRIP = { in: '2031-01-10', out: '2031-01-12', plate: 'DEMO-123' };
+/** A made-up reader for Apple on device, as booking.test.mjs has it: it copies the page's own "Label: value" lines. */
+const readPageAsApple = async (prompt, _instructions, schema) => {
+  if (schema.name !== 'BookingPage') return null;
+  const labels = { lot: 'Lot', in: 'In', out: 'Out', vehicle: 'Vehicle', price: 'Price', fees: 'Fees', total: 'Total', cancelling: 'Cancelling' };
+  const values = Object.fromEntries(Object.entries(labels).map(([k, l]) => [k, (new RegExp(`^${l}: (.+)$`, 'm').exec(prompt) ?? [])[1] ?? '']));
+  return { values: { ...values, confirmation: (/Confirmation (\S+)/.exec(prompt) ?? [])[1] ?? '', asks_for_payment: /Card number/.test(prompt) } };
+};
+/** The real booking service on the practice site, with LocAI Browser's twin. `desk.before(op, args)` runs before a browser call. */
+async function bookingDesk() {
+  const site = await startPracticeServer({ slowMs: 1500 }), sups = [], desk = { site, before: null };
+  const browser = async () => {
+    const sup = createNativeSupervisor({ selfRoot: ROOT, mode: 'fixture', browserLoopback: true, browserCommit: true, platform: 'linux', log: () => {} });
+    sups.push(sup); await sup.ensure('browser');
+    return { call: async (op, args = {}) => { await desk.before?.(op, args); try { return { ok: true, result: (await sup.invoke('browser', 'browser', op, args, { deadlineMs: 20000 })).result }; } catch (e) { return { ok: false, code: e?.code ?? 'error' }; } },
+      close: async () => { await sup.shutdown().catch(() => {}); } };
+  };
+  desk.svc = createBookingService({ dir: mkdtempSync(join(tmpdir(), 'tia-link-booking-')), site: async () => site, browser, decide: readPageAsApple, pressWaitMs: 150 });
+  desk.posts = () => site.hits.filter((h) => h.startsWith('POST')).length;
+  open.push({ close: async () => { await desk.svc.shutdown(); for (const s of sups) await s.shutdown().catch(() => {}); await site.close(); } });
+  return desk;
+}
+/** A booking at its first stop (the plate step), or, `asking`, on at the terms by his yes at the Mac. */
+async function booked(desk, { errand = 'errand-face0001', scenario = 'book', at = 'asking' } = {}) {
+  let b = (await desk.svc.start({ errandId: errand, ...TRIP, scenario })).booking;
+  assert.equal(b.state, 'step', JSON.stringify(b));
+  if (at !== 'step') b = (await desk.svc.yes({ id: b.id, digest: b.digest })).booking;
+  if (at === 'asking') assert.equal(b.state, 'asking', JSON.stringify(b));
+  return b;
+}
+const beginPasskey = async (line) => { const r = await line.ask('passkey', { op: 'begin' }); assert.equal(r.ok, true, JSON.stringify(r)); return r.result; };
+/** A passkey made on the phone and waiting for his yes at the Mac. */
+async function registered(line) { const key = makePasskey(), r = await line.ask('passkey', key.make(await beginPasskey(line))); assert.deepEqual([r.ok, r.result?.state], [true, 'waiting'], JSON.stringify(r)); return key; }
+/** The one question the Mac shows for that phone now: its yes or no names it. */
+const askShown = async (R, d) => (await R.mac('state')).body.passkeys.find((p) => p.id === d.id)?.ask;
+const confirm = async (R, d, allow = true) => R.mac('passkey/confirm', { id: d.id, ask: await askShown(R, d), allow });
+async function faceOn(R, d, line) { const key = await registered(line); assert.equal((await confirm(R, d)).code, 200); return key; }
+/** A Mac with a window, a phone with a passkey he said yes to, and the launcher's booking desk attached. */
+async function faceRig({ desk = null } = {}) {
+  const R = await rig(), d = await pair(R), w = await windowLine(R), line = await phone(R, d), key = await faceOn(R, d, line);
+  const at = desk ?? await bookingDesk(), { offer } = R.link.attachBookings(at.svc);
+  return { R, d, w, line, key, desk: at, offer };
+}
+/** The booking approval that phone hears after `past` (those it had already). */
+const heard = async (line, past = 0) => { await line.until(() => line.of('approval.asked').length > past, 'a booking approval'); return line.of('approval.asked')[past].body; };
+/** His yes with both keys, ready to send. `face`: what the passkey does wrong. */
+async function yesOf(line, d, key, requestId, face = {}) {
+  const ch = await line.ask('approval.challenge', { requestId });
+  assert.equal(ch.ok, true, JSON.stringify(ch));
+  const y = d.yes(ch.result);
+  return { ...y, passkey: key.answer(ch.result, y.digest, d.id, face) };
+}
+const settledOf = (line, id) => line.until((m) => m.type === 'approval.settled' && m.body.requestId === id, `the end of ${id}`).then((m) => m.body);
+const resultOf = (line, id) => line.until((m) => m.type === 'approval.result' && m.body.requestId === id, `how ${id} went`).then((m) => m.body);
+/** Nothing went to the site and the booking waits for the very same step. */
+const waitsAs = (desk, b, what) => { const now = desk.svc.get(b.id); assert.deepEqual([desk.posts(), now.state, now.digest, now.pressedAt], [0, b.state, b.digest, undefined], what); };
+
+test('passkey: made on the phone it waits for his yes at the Mac, and until then approves nothing', async () => {
+  const R = await rig(), d = await pair(R), other = await pair(R, 'Other'), line = await phone(R, d), second = await phone(R, other);
+  const theirs = await faceOn(R, other, second), desk = await bookingDesk(), { offer } = R.link.attachBookings(desk.svc), b = await booked(desk);
+  assert.equal((await line.ask('passkey', { op: 'state' })).result.state, 'off');
+  const key = await registered(line);
+  assert.deepEqual((await R.mac('state')).body.passkeys.map((p) => [p.id, p.name]), [[d.id, 'iPhone']]);
+  assert.deepEqual(offer(b.id, d.id), { ok: false, why: 'not-here' });
+  const up = offer(b.id, other.id); assert.equal(up.ok, true);
+  assert.equal((await line.ask('approval.challenge', { requestId: up.requestId })).code, 'no-passkey');
+  assert.ok(theirs && key);
+  const said = (await confirm(R, d)).body;
+  assert.ok(Number.isFinite(said.devices.find((x) => x.id === d.id).faceId));
+  assert.deepEqual(said.passkeys, []);
+  assert.equal((await line.ask('passkey', { op: 'state' })).result.state, 'on');
+  assert.equal((await line.ask('approval.challenge', { requestId: up.requestId })).code, 'refused', 'brought up on the other phone');
+  const mine = offer(b.id, d.id);
+  assert.equal((await line.ask('approval.challenge', { requestId: mine.requestId })).ok, true);
+});
+test('passkey: a no at the Mac leaves it off and says it was refused', async () => {
+  const R = await rig(), d = await pair(R), line = await phone(R, d);
+  await registered(line);
+  const view = (await confirm(R, d, false)).body;
+  assert.equal(view.devices[0].faceId, undefined);
+  assert.deepEqual((await line.ask('passkey', { op: 'state' })).result, { state: 'off', refused: true });
+  assert.equal((await confirm(R, d)).code, 409, 'it cannot be allowed afterwards');
+});
+test('passkey: a number is good for five minutes and for one try; a waiting passkey is forgotten after five more', async () => {
+  const R = await rig(), d = await pair(R), line = await phone(R, d), key = makePasskey();
+  let begin = await beginPasskey(line); R.t += LINK.passkeyMs;
+  assert.equal((await line.ask('passkey', key.make(begin))).code, 'bad-challenge');
+  begin = await beginPasskey(line);
+  assert.equal((await line.ask('passkey', key.make(begin))).ok, true);
+  assert.equal((await line.ask('passkey', key.make(begin))).code, 'bad-challenge', 'a second register with the same number');
+  const ask = await askShown(R, d); R.t += LINK.passkeyMs;
+  assert.equal((await R.mac('passkey/confirm', { id: d.id, ask, allow: true })).code, 409);
+  begin = await beginPasskey(line);
+  assert.equal((await line.ask('passkey', makePasskey().make(begin, { flags: 0x41 }))).code, 'bad-passkey', 'made without him checked');
+  assert.equal((await line.ask('passkey', key.make(begin))).code, 'bad-challenge', 'a refused one spends the number');
+});
+test('passkey: off from the phone, off at the Mac and removing the phone each take it away', async () => {
+  const R = await rig(), d = await pair(R), line = await phone(R, d);
+  const kept = () => JSON.parse(readFileSync(join(R.dir, 'state.json'), 'utf8')).devices.find((x) => x.id === d.id).passkey;
+  await faceOn(R, d, line); assert.ok(kept()?.publicKey);
+  assert.equal((await line.ask('passkey', { op: 'off' })).result.state, 'off'); assert.equal(kept(), undefined);
+  await faceOn(R, d, line);
+  assert.equal((await R.mac('passkey/off', { id: d.id })).code, 200); assert.equal(kept(), undefined);
+  assert.equal((await line.ask('passkey', { op: 'state' })).result.state, 'off');
+  await faceOn(R, d, line);
+  assert.equal((await R.mac('devices/revoke', { id: d.id })).code, 200); assert.equal(kept(), undefined);
+});
+test('passkey: it survives a restart once he said yes at the Mac, and not before', async () => {
+  const restart = async (R) => { open.splice(open.indexOf(R), 1); await R.close(); return rig({ dir: R.dir, setup: false }); };
+  let R = await rig(); const d = await pair(R);
+  await registered(await phone(R, d));
+  const ask = await askShown(R, d);
+  R = await restart(R);
+  let line = await phone(R, d);
+  assert.equal((await line.ask('passkey', { op: 'state' })).result.state, 'off');
+  assert.equal((await R.mac('passkey/confirm', { id: d.id, ask, allow: true })).code, 409);
+  await faceOn(R, d, line);
+  R = await restart(R);
+  line = await phone(R, d);
+  assert.equal((await line.ask('passkey', { op: 'state' })).result.state, 'on');
+});
+test('passkey: a page opened over http or at an IP address cannot begin one', async () => {
+  const R = await rig(), d = await pair(R);
+  for (const headers of [{ Origin: `http://${PHONE_HOST}` }, { Host: '100.64.0.9', Origin: 'https://100.64.0.9' }]) {
+    const line = await phone(R, d, { headers });
+    const r = await line.ask('passkey', { op: 'begin' });
+    assert.deepEqual([r.ok, r.code], [false, 'refused'], JSON.stringify(headers));
+    await line.close();
+  }
+});
+
+test('passkey: the Mac’s yes names the question it was shown; only the newest counts, and Remote access off clears it', async () => {
+  const R = await rig(), d = await pair(R), line = await phone(R, d), kept = async () => (await R.mac('state')).body.devices[0].faceId;
+  await registered(line);
+  const first = await askShown(R, d);
+  for (const ask of [undefined, '', 'made-up']) assert.equal((await R.mac('passkey/confirm', { id: d.id, ask, allow: true })).code, 409, String(ask));
+  await registered(line);
+  const second = await askShown(R, d);
+  assert.notEqual(second, first);
+  assert.equal((await R.mac('passkey/confirm', { id: d.id, ask: first, allow: true })).code, 409, 'the older question');
+  assert.equal(await kept(), undefined);
+  await R.mac('settings', { enabled: false });
+  assert.deepEqual((await R.mac('state')).body.passkeys, []);
+  assert.equal((await R.mac('passkey/confirm', { id: d.id, ask: second, allow: true })).code, 409);
+  await R.mac('settings', { enabled: true });
+  assert.equal(await kept(), undefined);
+});
+
+test('booking: offered, every phone hears it, his yes with both keys presses once and says how it went', async () => {
+  const { R, d, w, line, key, desk, offer } = await faceRig(), other = await pair(R, 'Other'), second = await phone(R, other), b = await booked(desk);
+  const up = offer(b.id, d.id); assert.equal(up.ok, true);
+  const card = await heard(line);
+  assert.deepEqual([card.requestId, card.tier, card.macOnly, card.device], [up.requestId, 'booking', false, d.id]);
+  assert.equal((await heard(second)).requestId, up.requestId);
+  const own = bookingCard(b);
+  assert.equal(card.shown, shownText(own));
+  assert.deepEqual([card.arguments.site, card.control.button, card.terms.total, card.page.address], [b.siteName, 'Reserve', b.terms.total, b.page]);
+  assert.ok(!card.shown.includes(b.id) && !card.shown.includes(b.digest));
+  const yes = await yesOf(line, d, key, up.requestId), id = 'booking-yes-000000001';
+  assert.deepEqual(await line.ask('approve', yes, id), { id, ok: true, result: { outcome: 'approved' } });
+  assert.deepEqual(await settledOf(line, up.requestId), { requestId: up.requestId, outcome: 'approved', by: 'owner on iPhone' });
+  assert.notEqual((await line.ask('approve', yes)).ok, true, 'the same answer again');
+  assert.equal((await fresh(line, 'approve', yes, id)).again, true);
+  const result = await resultOf(line, up.requestId), after = desk.svc.get(b.id);
+  assert.equal(after.state, 'reserved'); assert.equal(result.state, 'reserved'); assert.ok(result.line.includes(after.confirmation), result.line);
+  assert.equal((await line.until((m) => m.type === 'notice', 'a notice')).body.text, result.line);
+  assert.equal(desk.posts(), 1);
+  await until(() => w.asked('booking.moved').length === 1 && R.activity.length, 'the mind and the Activity row');
+  assert.deepEqual(w.asked('booking.moved')[0].body, { id: b.id });
+  assert.deepEqual(R.activity.filter((r) => r.kind === 'booking').map((r) => [r.device, r.reason, r.name]), [['iPhone', result.line, `Reserve · ${b.siteName}`]]);
+});
+
+test('booking: a yes that is missing a key, signed for something else or too old presses nothing', async () => {
+  const { R, d, line, key, desk, offer } = await faceRig(), other = await pair(R, 'Other'), second = await phone(R, other), otherKey = await faceOn(R, other, second);
+  const b = await booked(desk), up = offer(b.id, d.id), id = up.requestId;
+  const stranger = makePasskey(); stranger.origin = key.origin; stranger.rpId = key.rpId;
+  const wrong = async (what, code, make) => { const r = await line.ask('approve', await make()); assert.equal(r.code, code, `${what}: ${JSON.stringify(r)}`); waitsAs(desk, b, what); };
+  await wrong('no passkey', 'bad-passkey', async () => { const { passkey, ...y } = await yesOf(line, d, key, id); return y; });
+  await wrong('another key’s signature', 'bad-passkey', () => yesOf(line, d, key, id, { key: stranger.privateKey }));
+  await wrong('signed for another digest', 'bad-passkey', async () => { const first = await yesOf(line, d, key, id), next = await yesOf(line, d, key, id); return { ...next, passkey: first.passkey }; });
+  await wrong('another phone’s passkey', 'bad-passkey', async () => { const ch = (await line.ask('approval.challenge', { requestId: id })).result, y = d.yes(ch); return { ...y, passkey: otherKey.answer(ch, y.digest, d.id) }; });
+  await wrong('UV off', 'bad-passkey', () => yesOf(line, d, key, id, { flags: 0x01 }));
+  await wrong('another origin', 'bad-passkey', () => yesOf(line, d, key, id, { origin: 'https://evil.tailnet-1234.ts.net' }));
+  await wrong('the phone’s own signature', 'bad-signature', async () => { const y = await yesOf(line, d, key, id); return { ...y, signature: other.sign(approveText(y.digest, d.id)) }; });
+  const spentOnce = await yesOf(line, d, key, id, { flags: 0x01 });
+  await wrong('refused once', 'bad-passkey', async () => spentOnce);
+  await wrong('the same answer sent twice', 'bad-challenge', async () => spentOnce);
+  await wrong('a challenge two minutes old', 'bad-challenge', async () => { const y = await yesOf(line, d, key, id); R.t += LINK.approvalChallengeMs; return y; });
+});
+test('booking: ten minutes on, the approval has expired: nothing is pressed and a yes then is gone', async () => {
+  const { R, d, line, key, desk, offer } = await faceRig(), b = await booked(desk), { requestId } = offer(b.id, d.id);
+  const late = await yesOf(line, d, key, requestId); R.t += 10 * 60_000;
+  const r = await line.ask('approve', late);
+  assert.equal((await settledOf(line, requestId)).outcome, 'expired');
+  waitsAs(desk, b, 'ten minutes old');
+  assert.equal(r.code, 'gone', JSON.stringify(r));
+});
+test('booking: a passkey turned off or a phone removed between challenge and yes presses nothing', async () => {
+  const { R, d, line, key, desk, offer } = await faceRig(), b = await booked(desk), up = offer(b.id, d.id);
+  let yes = await yesOf(line, d, key, up.requestId);
+  await R.mac('passkey/off', { id: d.id });
+  assert.deepEqual(await settledOf(line, up.requestId), { requestId: up.requestId, outcome: 'gone' });
+  assert.equal((await line.ask('approve', yes)).code, 'gone');
+  waitsAs(desk, b, 'passkey off');
+  const again = await faceOn(R, d, line), next = offer(b.id, d.id);
+  yes = await yesOf(line, d, again, next.requestId);
+  await R.mac('devices/revoke', { id: d.id });
+  assert.equal((await gone(line)).code, 4004);
+  line.send('approve', yes);
+  await new Promise((r) => setTimeout(r, 100));
+  waitsAs(desk, b, 'phone removed');
+});
+for (const [how, turnOff, code] of [['Remote access went off', (R) => R.mac('settings', { enabled: false }), 4005], ['Zero-egress went on', (R) => R.zero(true), 4003]]) {
+  test(`booking: ${how} between challenge and yes, nothing is pressed`, async () => {
+    const { R, d, line, key, desk, offer } = await faceRig(), b = await booked(desk), up = offer(b.id, d.id);
+    const yes = await yesOf(line, d, key, up.requestId);
+    await turnOff(R);
+    line.send('approve', yes);
+    assert.equal((await gone(line)).code, code);
+    await new Promise((r) => setTimeout(r, 100));
+    waitsAs(desk, b, how);
+  });
+}
+for (const [how, change] of [['the passkey is turned off', (R, d) => R.mac('passkey/off', { id: d.id })], ['the phone is removed', (R, d) => R.mac('devices/revoke', { id: d.id })], ['Zero-egress goes on', (R) => R.zero(true)],
+  ['Remote access goes off, and on again,', async (R) => { await R.mac('settings', { enabled: false }); await R.mac('settings', { enabled: true }); }]]) {
+  test(`booking: ${how} after his yes and before the press, so nothing is pressed and no Activity row is written`, async () => {
+    const { R, d, line, key, desk, offer } = await faceRig(), b = await booked(desk), up = offer(b.id, d.id);
+    const yes = await yesOf(line, d, key, up.requestId);
+    let changed = false, read = false; desk.before = async (op) => { if (!changed) { changed = true; await change(R, d); } if (op === 'extract') read = true; };
+    line.send('approve', yes);
+    await until(() => changed && read && !desk.svc.underWay(b.id), 'the step to end');
+    await new Promise((r) => setImmediate(r));
+    waitsAs(desk, b, how);
+    assert.deepEqual(R.activity.filter((r) => r.kind === 'booking'), []);
+  });
+}
+test('booking: the page’s terms changed since he was shown them, so nothing is pressed and they are asked anew', async () => {
+  const { d, line, key, desk, offer } = await faceRig(), b = await booked(desk, { scenario: 'book-changed' }), up = offer(b.id, d.id);
+  assert.equal((await line.ask('approve', await yesOf(line, d, key, up.requestId))).ok, true);
+  const result = await resultOf(line, up.requestId);
+  assert.equal(result.state, 'changed'); assert.match(result.line, /page changed.*pressed nothing/);
+  assert.equal(desk.posts(), 0);
+  const next = await heard(line, 1), after = desk.svc.get(b.id);
+  assert.notEqual(next.requestId, up.requestId);
+  assert.notEqual(after.terms.total, b.terms.total);
+  assert.equal(next.terms.total, after.terms.total); assert.ok(next.shown.includes(after.terms.total));
+  assert.equal((await line.ask('approve', await yesOf(line, d, key, next.requestId))).ok, true);
+  assert.equal((await resultOf(line, next.requestId)).state, 'reserved');
+  assert.equal(desk.posts(), 1);
+});
+test('booking: after a pressed step that is not the last, the next is raised by itself under a new name', async () => {
+  const { d, line, key, desk, offer } = await faceRig(), b = await booked(desk, { at: 'step' }), up = offer(b.id, d.id);
+  const card = await heard(line);
+  assert.equal(card.control.button, 'Continue'); assert.match(card.arguments['types first'], /DEMO-123/);
+  assert.equal((await line.ask('approve', await yesOf(line, d, key, up.requestId))).ok, true);
+  const result = await resultOf(line, up.requestId);
+  assert.equal(result.state, 'asking'); assert.match(result.line, /I pressed “Continue”\. The next step needs your yes too\./);
+  const next = await heard(line, 1);
+  assert.notEqual(next.requestId, up.requestId); assert.equal(next.control.button, 'Reserve'); assert.equal(desk.posts(), 0);
+  assert.equal((await line.ask('approve', await yesOf(line, d, key, next.requestId))).ok, true);
+  assert.equal((await resultOf(line, next.requestId)).state, 'reserved'); assert.equal(desk.posts(), 1);
+});
+test('booking: a payment raises nothing, at the stop or after a step that reaches it', async () => {
+  const { d, line, key, desk, offer } = await faceRig();
+  const paying = await booked(desk, { scenario: 'book-pay', at: 'payment' });
+  assert.equal(paying.state, 'payment');
+  const no = offer(paying.id, d.id); assert.deepEqual([no.ok, no.why, no.booking.state], [false, 'not-waiting', 'payment']);
+  await sync(line); assert.equal(line.of('approval.asked').length, 0);
+  const b = await booked(desk, { errand: 'errand-face0002', scenario: 'book-pay', at: 'step' }), up = offer(b.id, d.id);
+  assert.equal((await line.ask('approve', await yesOf(line, d, key, up.requestId))).ok, true);
+  const result = await resultOf(line, up.requestId);
+  assert.equal(result.state, 'payment'); assert.match(result.line, /takes payment/);
+  await sync(line); assert.equal(line.of('approval.asked').length, 1); assert.equal(desk.posts(), 0);
+});
+/** A desk that only holds records: for what the practice site cannot show. `yes` is noted. `is`: what it says of her window and a yes under way. */
+function paperDesk(records, is = {}) {
+  const watchers = new Set(), calls = [];
+  const svc = { get: (id) => records[id] ?? null, onChange: (f) => watchers.add(f), isOpen: () => is.open ?? true, underWay: () => is.underWay ?? false,
+    yes: async (a) => { calls.push(a); records[a.id] = { ...records[a.id], state: 'reserved', confirmation: 'MADE-UP-1', approvedDigest: a.digest, trail: [{ action: 'press', label: 'Reserve' }] }; return { ok: true, booking: records[a.id] }; },
+    stop: async ({ id }) => { records[id] = { ...records[id], state: 'stopped' }; return { ok: true, booking: records[id] }; } };
+  /** The record moved on at the Mac. */
+  const move = (id, more) => { records[id] = { ...records[id], ...more }; for (const f of watchers) f(records[id]); };
+  return { svc, calls, move };
+}
+const paper = (more = {}) => ({ id: 'booking-made-up', state: 'asking', digest: 'd'.repeat(32), siteName: 'the made-up lot', goal: 'park for the made-up trip', page: 'https://parking.example/terms', control: { role: 'button', name: 'Reserve' }, fills: [], trail: [], terms: { lot: 'Central', in: 'Fri', out: 'Sun', vehicle: 'DEMO-123', price: '$36.00', fees: '$4.50', total: '$40.50', cancelling: 'Free' }, ...more });
+test('booking: a step whose button takes payment raises nothing', async () => {
+  const names = ['Pay and reserve', 'Pay now', 'Complete payment', 'Checkout and pay'];
+  const records = Object.fromEntries(names.map((name, i) => [`booking-${i}`, paper({ id: `booking-${i}`, state: 'step', control: { role: 'button', name } })]));
+  const { d, line, offer } = await faceRig({ desk: paperDesk(records) });
+  for (const [i, name] of names.entries()) assert.equal(offer(`booking-${i}`, d.id).why, 'not-waiting', name);
+  await sync(line); assert.equal(line.of('approval.asked').length, 0);
+});
+
+test('booking: a no from a phone stops it, tells her mind, and writes no Activity row', async () => {
+  const { R, d, w, line, desk, offer } = await faceRig(), b = await booked(desk), up = offer(b.id, d.id);
+  const r = await line.ask('decline', { requestId: up.requestId });
+  assert.deepEqual([r.ok, r.result.outcome], [true, 'declined']);
+  assert.deepEqual(await settledOf(line, up.requestId), { requestId: up.requestId, outcome: 'declined', by: 'owner on iPhone' });
+  assert.deepEqual([desk.svc.get(b.id).state, desk.posts()], ['stopped', 0]);
+  await until(() => w.asked('booking.moved').length === 1, 'her mind to be asked');
+  assert.deepEqual(w.asked('booking.moved')[0].body, { id: b.id });
+  assert.deepEqual(R.activity.filter((r) => r.kind === 'booking'), []);
+});
+for (const [what, at, act, outcome] of [
+  ['his yes at the Mac to the reserving step', 'asking', (desk, b) => desk.svc.yes({ id: b.id, digest: b.digest }), 'approved'],
+  ['his yes at the Mac to a step that is not the last', 'step', (desk, b) => desk.svc.yes({ id: b.id, digest: b.digest }), 'approved'],
+  ['his stop at the Mac', 'asking', (desk, b) => desk.svc.stop({ id: b.id }), 'declined']]) {
+  test(`booking: ${what} ends the phone’s approval as ${outcome} at his Mac`, async () => {
+    const { d, line, key, desk, offer } = await faceRig(), b = await booked(desk, { at }), up = offer(b.id, d.id);
+    const yes = await yesOf(line, d, key, up.requestId);
+    await act(desk, b);
+    assert.deepEqual(await settledOf(line, up.requestId), { requestId: up.requestId, outcome, by: 'you, at your Mac' });
+    assert.ok(['already-settled', 'gone'].includes((await line.ask('approve', yes)).code));
+  });
+}
+test('booking: a stop at the Mac ends it as declined, even for a step he had approved before', async () => {
+  const desk = paperDesk({ 'booking-made-up': paper({ approvedDigest: 'd'.repeat(32) }) }), { d, line, offer } = await faceRig({ desk }), up = offer('booking-made-up', d.id);
+  desk.move('booking-made-up', { state: 'stopped' });
+  assert.deepEqual(await settledOf(line, up.requestId), { requestId: up.requestId, outcome: 'declined', by: 'you, at your Mac' });
+});
+test('booking: a newer offer ends the older one as gone, and only the newer can be answered', async () => {
+  const { d, line, key, desk, offer } = await faceRig(), b = await booked(desk), first = offer(b.id, d.id);
+  const old = await yesOf(line, d, key, first.requestId), second = offer(b.id, d.id);
+  assert.notEqual(second.requestId, first.requestId);
+  assert.deepEqual(await settledOf(line, first.requestId), { requestId: first.requestId, outcome: 'gone' });
+  assert.ok(['already-settled', 'gone'].includes((await line.ask('approve', old)).code));
+  waitsAs(desk, b, 'the older one');
+  assert.equal((await line.ask('approve', await yesOf(line, d, key, second.requestId))).ok, true);
+  assert.equal((await resultOf(line, second.requestId)).state, 'reserved');
+});
+
+test('booking: a window cannot borrow the tier, by name, by saying it, or by the name of a live one', async () => {
+  const records = { 'booking-made-up': paper() }, paperwork = paperDesk(records), { R, d, w, line, key, offer } = await faceRig({ desk: paperwork });
+  w.answers['approval.check'] = () => ({ ok: true, result: { capabilityId: 'booking.press', arguments: card('x').arguments } });
+  await w.publish('approval.asked', card('req-book', { capabilityId: 'booking.press', tier: 'booking', macOnly: false }));
+  const said = await heard(line);
+  assert.deepEqual([said.tier, said.macOnly, said.device], ['spend', true, undefined]);
+  assert.equal((await line.ask('approval.challenge', { requestId: 'req-book' })).code, 'mac-only');
+  for (const [id, more] of [['req-send', { capabilityId: 'mail.send' }], ['req-del', { capabilityId: 'sense.calendar.create', effect: 'delete' }], ['req-pay', { capabilityId: 'video.generate' }], ['req-new', { capabilityId: 'thing.nobody.knows' }]]) {
+    await w.publish('approval.asked', card(id, { ...more, tier: 'booking' }));
+    assert.equal((await line.ask('approval.challenge', { requestId: id })).code, 'mac-only', id);
+  }
+  const up = offer('booking-made-up', d.id), live = await heard(line, 5);
+  assert.equal(live.requestId, up.requestId);
+  await w.publish('approval.asked', card(up.requestId, { tier: 'booking' }));
+  await w.publish('approval.settled', { requestId: up.requestId, outcome: 'approved', by: 'owner on this Mac' });
+  await sync(line);
+  assert.equal(line.of('approval.asked').length, 6, 'nothing was said again');
+  assert.equal(line.of('approval.settled').length, 0, 'a window cannot end it');
+  const ch = (await line.ask('approval.challenge', { requestId: up.requestId })).result;
+  assert.deepEqual([ch.tier, ch.shown], ['booking', live.shown]);
+  const y = d.yes(ch);
+  assert.equal((await line.ask('approve', { ...y, passkey: key.answer(ch, y.digest, d.id) })).ok, true);
+  await resultOf(line, up.requestId);
+  assert.deepEqual(paperwork.calls, [{ id: 'booking-made-up', digest: 'd'.repeat(32) }]);
+  assert.equal(w.asked('approval.settle').length, 0);
+});
+test('booking: a consent key alone does not open one', async () => {
+  const first = await rig(), d = await pair(first), other = await pair(first, 'Other'), consent = makeDevice(); consent.id = d.id;
+  const state = JSON.parse(readFileSync(join(first.dir, 'state.json'), 'utf8')); state.devices.find((x) => x.id === d.id).consentKey = publicKeyOf(consent.jwk);
+  const dir = newDir(); writeFileSync(join(dir, 'state.json'), JSON.stringify(state)); copyFileSync(join(first.dir, 'home-key.json'), join(dir, 'home-key.json'));
+  const R = await rig({ dir, setup: false }), line = await phone(R, d), second = await phone(R, other), key = await faceOn(R, other, second);
+  const desk = paperDesk({ 'booking-made-up': paper() }), { offer } = R.link.attachBookings(desk.svc);
+  assert.deepEqual(offer('booking-made-up', d.id), { ok: false, why: 'not-here' });
+  const up = offer('booking-made-up', other.id);
+  assert.equal((await line.ask('approval.challenge', { requestId: up.requestId })).code, 'no-passkey');
+  const ch = (await second.ask('approval.challenge', { requestId: up.requestId })).result, signed = consent.yes(ch);
+  assert.equal((await line.ask('approve', { ...signed, passkey: key.answer(ch, signed.digest, d.id) })).ok, false);
+  assert.equal(desk.calls.length, 0);
+});
+test('booking: only the phone it was brought up on is given it on connecting, and only it can answer', async () => {
+  const desk = paperDesk({ 'booking-made-up': paper() }), { R, d, offer } = await faceRig({ desk }), plainPhone = await pair(R, 'Plain'), other = await pair(R, 'Other');
+  await faceOn(R, other, await phone(R, other));
+  const up = offer('booking-made-up', d.id);
+  const connected = async (who) => { const line = await phone(R, who); return { line, approvals: (await line.until((m) => m.type === 'snapshot', 'snapshot')).body.approvals }; };
+  const bare = await connected(plainPhone), second = await connected(other);
+  assert.deepEqual([bare.approvals, second.approvals], [[], []]);
+  assert.equal((await bare.line.ask('approval.challenge', { requestId: up.requestId })).code, 'no-passkey');
+  assert.equal((await second.line.ask('approval.challenge', { requestId: up.requestId })).code, 'refused');
+  assert.deepEqual((await connected(d)).approvals.map((a) => [a.requestId, a.tier]), [[up.requestId, 'booking']]);
+});
+test('booking: nothing comes up while her window is gone or a yes is being carried out', async () => {
+  const records = { 'booking-made-up': paper() }, is = { open: false }, { d, line, offer } = await faceRig({ desk: paperDesk(records, is) });
+  assert.deepEqual(offer('booking-made-up', d.id), { ok: false, why: 'closed' });
+  Object.assign(is, { open: true, underWay: true });
+  assert.deepEqual(offer('booking-made-up', d.id), { ok: false, why: 'under-way' });
+  await sync(line); assert.equal(line.of('approval.asked').length, 0);
+});
+test('booking: a yes at the Mac and one on the phone at the same moment press once', async () => {
+  const { R, d, line, key, desk, offer } = await faceRig(), b = await booked(desk), up = offer(b.id, d.id);
+  const yes = await yesOf(line, d, key, up.requestId);
+  line.send('approve', yes);
+  const mac = desk.svc.yes({ id: b.id, digest: b.digest });
+  await mac; await line.until((m) => m.type === 'approval.settled', 'the end of it');
+  await until(() => !desk.svc.underWay(b.id), 'both to end');
+  assert.deepEqual([desk.posts(), desk.svc.get(b.id).state], [1, 'reserved']);
+});
+test('booking: her words for how it went name the button from the record and claim no more than it says', () => {
+  const was = { control: { name: 'Reserve' }, trail: [], digest: 'a' };
+  const after = (booking, more = {}) => howItWent(was, { ok: true, booking: { trail: [], ...booking }, ...more });
+  const press = [{ action: 'press', label: 'Reserve' }], presses = [{ control: { name: 'Reserve' } }];
+  const lines = {
+    closed: after({ state: 'failed', code: 'page-closed' }),
+    same: after({ state: 'uncertain', code: 'same-page', trail: press, presses }),
+    stopped: after({ state: 'uncertain', code: 'stopped', trail: press, presses }),
+    unsure: after({ state: 'failed', code: 'press-lost', unsure: 'Reserve' }),
+    refused: after({ state: 'failed', code: 'press-disabled', unsure: null }),
+    broke: howItWent(was, { ok: false, broke: true, booking: { state: 'asking' } }),
+    needs: after({ state: 'needs', needs: ['inTime', 'outTime'], trail: press }),
+  };
+  assert.match(lines.closed, /window with that booking has closed, so I pressed nothing/);
+  assert.match(lines.same, /I pressed “Reserve” once and the page still shows that step/);
+  assert.match(lines.stopped, /I pressed “Reserve” once before it was stopped/);
+  assert.match(lines.unsure, /I tried “Reserve”, and I can’t tell whether the page took it/);
+  assert.match(lines.refused, /I pressed nothing/);
+  assert.match(lines.broke, /Something went wrong.*can’t tell how far it got/);
+  assert.match(lines.needs, /I pressed “Reserve”\. I need .+ and .+ from you/);
+  for (const [what, line] of Object.entries(lines)) assert.ok(!line.includes('undefined'), `${what}: ${line}`);
+});
+
 /* ── fixtures: recorded sessions, replayed against the real server ── */
 const counter = () => { let n = 0; return (size) => { const out = []; for (let have = 0; have < size; have += 32) out.push(createHash('sha256').update(`fixture-${++n}`).digest()); return Buffer.concat(out).subarray(0, size); }; };
 const plain = (m) => JSON.parse(JSON.stringify(m).replace(/rt-[0-9a-f]{12}/g, 'rt-000000000000').replace(/"until":\d+/g, `"until":${START}`));
 /** A rig with one phone already paired (its public key only), a fixed clock and fixed randomness. */
 async function fixtureRig(device) {
   const dir = mkdtempSync(join(tmpdir(), 'tia-link-'));
-  writeFileSync(join(dir, 'state.json'), JSON.stringify({ schema: 'locai-remote/1', enabled: true, ownerLogin: OWNER, devices: [{ id: device.id, name: 'iPhone', publicKey: device.publicKey, consentKey: null, tokenHash: '', pairedAt: START, lastSeenAt: START, revokedAt: null }] }));
+  writeFileSync(join(dir, 'state.json'), JSON.stringify({ schema: 'locai-remote/1', enabled: true, ownerLogin: OWNER, devices: [{ id: device.id, name: 'iPhone', publicKey: device.publicKey, consentKey: null, tokenHash: '', pairedAt: START, lastSeenAt: START, revokedAt: null, ...(device.passkey ? { passkey: device.passkey } : {}) }] }));
   const R = await rig({ dir, setup: false, random: counter(), times: { pingEvery: 600_000, egressLook: 600_000, tabAck: 30_000 } });
+  // A booking made of paper: the practice site's address has a port of its own each run, and a recording has to replay.
+  if (device.passkey) R.offer = R.link.attachBookings(paperDesk({ 'booking-made-up': paper() }).svc).offer;
   const lines = {}, read = {};
   R.on = async (name) => {
     if (lines[name]) return lines[name];
@@ -1346,18 +1775,32 @@ const SESSIONS = {
     s.client('phone', 'approve', s.device.yes(s.last('phone').body.result)); await s.home('window', 1);
     answer(); await s.home('phone', 2); await s.home('window', 1);
   } },
+  'booking-approval': { about: 'A booking’s step comes up on the phone, is answered with both keys, and how it went follows.', passkey: true, run: async (s) => {
+    await s.window(); await s.phone('phone');
+    s.offer('booking-made-up'); await s.home('phone', 1); await s.home('window', 1);
+    s.client('phone', 'approval.challenge', { requestId: s.last('phone').body.requestId }); await s.home('phone', 1);
+    const result = s.last('phone').body.result, yes = s.device.yes(result);
+    s.client('phone', 'approve', { ...yes, passkey: s.passkey.answer(result, yes.digest, s.device.id) });
+    await s.home('phone', 4); await s.home('window', 4);   // settled, the answer, the result, the notice · and her mind is asked to look
+    const { requestId } = s.last('window').body;
+    s.client('window', 'tab.ack', { requestId }); s.client('window', 'tab.result', { requestId, ok: true }); s.client('window', 'ping', {}); await s.home('window', 1);
+  } },
   'zero-egress': { about: 'A phone turns Zero-egress on: it is answered, then shut with 4003.', run: async (s) => {
     await s.window(); await s.phone('phone');
     s.client('phone', 'control.set', { control: 'zero-egress', value: true }); await s.home('phone', 1); await s.home('window', 2);
   } },
 };
 /** Plays a session by its script and writes down what went each way. */
-async function record(name, { about, run }) {
+async function record(name, { about, run, passkey }) {
   const device = makeDevice(); device.id = `dev-fixture-${name}`;
-  const publicKey = publicKeyOf(device.jwk), R = await fixtureRig({ id: device.id, publicKey }), messages = [], got = {};
+  const key = passkey ? makePasskey() : null, asked = { challenge: Buffer.alloc(32, 1).toString('base64url'), rpId: PHONE_HOST };
+  const kept = key ? { ...newPasskey(key.make(asked), { ...asked, origin: `https://${PHONE_HOST}` }).passkey, at: START } : null;
+  const who = { id: device.id, publicKey: publicKeyOf(device.jwk), ...(kept ? { passkey: kept } : {}) };
+  const R = await fixtureRig(who), messages = [], got = {};
   let n = 0;
   const s = {
-    device,
+    device, passkey: key,
+    offer(bookingId) { messages.push({ from: 'mac', offer: bookingId }); pending = pending.then(() => { assert.ok(R.offer(bookingId, device.id).ok); }); },
     client(line, type, body) { const message = { v: 1, id: `${name}-${String(++n).padStart(4, '0')}-client`, type, at: START, tz: 'UTC', body }; messages.push({ from: 'client', line, message }); pending = pending.then(async () => (await R.on(line)).raw(JSON.stringify(message))); },
     async home(line, count) { await pending; for (let i = 0; i < count; i++) { const message = await R.next(line); got[line] = message; messages.push({ from: 'home', line, message: plain(message) }); } },
     last: (line) => got[line],
@@ -1370,7 +1813,7 @@ async function record(name, { about, run }) {
   };
   let pending = Promise.resolve();
   await run(s); await pending;
-  writeFileSync(join(FIXTURES, `${name}.json`), `${JSON.stringify({ about, device: { id: device.id, publicKey }, messages }, null, 1)}\n`);
+  writeFileSync(join(FIXTURES, `${name}.json`), `${JSON.stringify({ about, device: who, messages }, null, 1)}\n`);
 }
 if (process.env.LINK_FIXTURES === 'record') test('record the fixtures', async () => { for (const [name, s] of Object.entries(SESSIONS)) await record(name, s); });
 
@@ -1382,12 +1825,13 @@ test('the recorded sessions are small, hold no private key, and every message fi
     assert.ok(text.length <= 256 * 1024); assert.ok(!/"d"\s*:|PRIVATE/.test(text));
     let nonce = null, epoch = null;
     for (const m of fx.messages) {
-      if (m.drop) continue;
+      if (m.drop || m.from === 'mac') continue;
       const read = m.from === 'home' ? readEvent(m.message) : readIntent(m.message);
       assert.ok(read.ok, `${f}: ${read.error}`);
       if (m.message.type === 'challenge') { nonce = m.message.body.nonce; epoch = m.message.epoch; }
       if (m.message.type === 'proof') assert.ok(signedBy(fx.device.publicKey, proofText(nonce, fx.device.id, epoch), m.message.body.signature), `${f}: proof`);
       if (m.message.type === 'approve') assert.ok(signedBy(fx.device.publicKey, approveText(m.message.body.digest, fx.device.id), m.message.body.signature), `${f}: yes`);
+      if (m.message.body?.passkey) assert.ok(passkeyAnswer(fx.device.passkey, m.message.body.passkey, { digest: m.message.body.digest, device: fx.device.id }).ok, `${f}: Face ID`);
     }
   }
 });
@@ -1396,6 +1840,7 @@ for (const name of Object.keys(SESSIONS)) {
     const fx = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8')), R = await fixtureRig(fx.device);
     for (const [i, m] of fx.messages.entries()) {
       if (m.drop) await (await R.on(m.line)).cut();
+      else if (m.from === 'mac') assert.ok(R.offer(m.offer, fx.device.id).ok);
       else if (m.from === 'client') (await R.on(m.line)).raw(JSON.stringify(m.message));
       else assert.deepEqual(plain(await R.next(m.line)), m.message, `message ${i} on ${m.line}`);
     }

@@ -41,15 +41,21 @@ globalThis.fetch = (async (url: string, init?: RequestInit) => {
   if (path === 'settings' && body.remoteDailySpendCapUsd !== undefined) now = { ...now, spend: { ...now.spend!, capUsd: body.remoteDailySpendCapUsd } };
   if (path === 'pair/confirm') now = { ...now, pairs: now.pairs!.filter(p => p.id !== body.id) };
   if (path === 'devices/revoke') now = { ...now, devices: now.devices.filter(d => d.id !== body.id) };
+  /* v6.9 s5: what the launcher answers for a phone's passkey (scripts/remote/remote-tai.mjs passkey/confirm, passkey/off). */
+  if (path === 'passkey/confirm') {
+    if (now.passkeys!.find(p => p.id === body.id)?.ask !== body.ask) return Response.json({ error: 'That phone has asked again since. Look at it once more.' }, { status: 409 });
+    now = { ...now, passkeys: now.passkeys!.filter(p => p.id !== body.id), devices: body.allow ? now.devices.map(d => (d.id === body.id ? { ...d, faceId: 3_000_000 } : d)) : now.devices };
+  }
+  if (path === 'passkey/off') now = { ...now, devices: now.devices.map(({ faceId, ...d }) => (d.id === body.id ? d : { ...d, ...(faceId ? { faceId } : {}) })) };
   return Response.json(now);
 }) as typeof fetch;
 const posts = () => calls.filter(c => c.path !== 'state').map(c => [c.path, c.body]);
 
 /* ── the 2 s timer, held here ── */
 const realSet = globalThis.setInterval, realClear = globalThis.clearInterval;
-const beats = new Map<number, () => void>(); let beat = 0;
-globalThis.setInterval = ((f: () => void, ms?: number) => (ms === 2000 ? (beats.set(--beat, f), beat) : realSet(f, ms))) as never;
-globalThis.clearInterval = ((id: any) => { if (!beats.delete(id)) realClear(id); }) as never;
+const beats = new Map<number, () => void>(), /* v6.9 s5: the 4 s look for a phone that made a passkey */ looks = new Map<number, () => void>(); let beat = 0;
+globalThis.setInterval = ((f: () => void, ms?: number) => (ms === 2000 || ms === 4000 ? ((ms === 2000 ? beats : looks).set(--beat, f), beat) : realSet(f, ms))) as never;
+globalThis.clearInterval = ((id: any) => { if (!beats.delete(id) && !looks.delete(id)) realClear(id); }) as never;
 
 const settle = async () => { await act(async () => { await new Promise(r => setTimeout(r, 20)); }); };
 const mount = async (el: React.ReactElement, body: (host: HTMLElement) => Promise<void>) => {
@@ -175,6 +181,64 @@ await provesAsync({ ...C, id: 'v68813.s4.panel_older_launcher', sourceRef: 'TaiR
     assert.equal(h.querySelector('[data-remote-words]'), null); assert.ok(h.querySelector('[data-remote-device="dev-old"]')); assert.equal(beats.size, 0);
     named(h);
   });
+});
+
+/* ── v6.9 s5: a phone's passkey for bookings ── */
+const F = { claim: undefined as never, evidence: 'production-mount' as const, sourceRef: 'TaiRemoteAccessPanel passkeys, faceId' };
+const asking = [{ id: 'dev-keyed', name: 'Made-up phone', ask: 'made-up-ask-1', expiresAt: Date.now() + 300_000 }];
+const badges = (h: Element, id: string) => [...h.querySelectorAll(`[data-remote-device="${id}"] .ui-badge`)].map(b => b.textContent);
+
+await provesAsync({ ...F, id: 'v69.s5.face.panel_the_question_names_the_phone_and_both_answers' }, async () => {
+  for (const [label, allow] of [['Allow it', true], ['No', false]] as const) {
+    await panel(view({ passkeys: asking }), async h => {
+      const group = h.querySelector('[data-remote-passkey="dev-keyed"]')!;
+      assert.equal(group.querySelector('strong')!.textContent, 'Made-up phone');
+      assert.equal(group.getAttribute('aria-label'), 'Face ID on Made-up phone');
+      assert.match(group.textContent!, /asks to approve bookings with Face ID/); assert.match(group.textContent!, /passcode stand in/); assert.match(group.textContent!, /Payments, .* stay here/);
+      assert.deepEqual(badges(h, 'dev-keyed'), ['Own key'], 'nothing is on before he says'); named(h);
+      calls.length = 0; await click(button(group, label));
+      assert.deepEqual(posts(), [['passkey/confirm', { id: 'dev-keyed', ask: 'made-up-ask-1', allow }]], 'with the question he was shown');
+      assert.equal(calls.find(c => c.path === 'passkey/confirm')!.header, 'locai-app');
+      assert.equal(h.querySelector('[data-remote-passkey]'), null);
+      assert.deepEqual(badges(h, 'dev-keyed'), allow ? ['Own key', 'Bookings with Face ID'] : ['Own key']);
+    });
+  }
+});
+
+await provesAsync({ ...F, id: 'v69.s5.face.panel_an_answer_to_an_older_question_turns_nothing_on' }, async () => {
+  await panel(view({ passkeys: asking }), async h => {
+    const group = () => h.querySelector('[data-remote-passkey="dev-keyed"]')!;
+    now = { ...now, passkeys: [{ ...asking[0]!, ask: 'made-up-ask-2' }] };   // the phone asked again; this panel has not read it
+    calls.length = 0; await click(button(group(), 'Allow it'));
+    assert.deepEqual(posts(), [['passkey/confirm', { id: 'dev-keyed', ask: 'made-up-ask-1', allow: true }]]);
+    assert.deepEqual(badges(h, 'dev-keyed'), ['Own key']); assert.ok(group(), 'the newer question stands');
+    calls.length = 0; await click(button(group(), 'Allow it'));
+    assert.deepEqual(posts(), [['passkey/confirm', { id: 'dev-keyed', ask: 'made-up-ask-2', allow: true }]]);
+    assert.deepEqual(badges(h, 'dev-keyed'), ['Own key', 'Bookings with Face ID']);
+  });
+});
+
+await provesAsync({ ...F, id: 'v69.s5.face.panel_badge_and_turn_face_id_off' }, async () => {
+  await panel(view({ devices: BASE.devices.map(d => (d.id === 'dev-keyed' ? { ...d, faceId: 3_000_000 } : d)) }), async h => {
+    const row = (id: string) => h.querySelector(`[data-remote-device="${id}"]`)!;
+    assert.deepEqual(badges(h, 'dev-keyed'), ['Own key', 'Bookings with Face ID']); assert.ok(button(row('dev-keyed'), 'Turn Face ID off'));
+    assert.equal(button(row('dev-old'), 'Turn Face ID off'), undefined, 'not for a phone without it'); assert.equal(looks.size, 0, 'no phone could ask, so none is looked for');
+    named(h); calls.length = 0; await click(button(row('dev-keyed'), 'Turn Face ID off'));
+    assert.deepEqual(posts(), [['passkey/off', { id: 'dev-keyed' }]]);
+    assert.deepEqual(badges(h, 'dev-keyed'), ['Own key']); assert.equal(button(row('dev-keyed'), 'Turn Face ID off'), undefined);
+  });
+});
+
+await provesAsync({ ...F, id: 'v69.s5.face.panel_a_waiting_phone_appears_without_refresh' }, async () => {
+  await panel(view(), async h => {
+    assert.equal(h.querySelector('[data-remote-passkey]'), null);
+    assert.equal(looks.size, 1, 'it looks while a paired phone could ask');
+    now = { ...now, passkeys: asking }; calls.length = 0;
+    await act(async () => { [...looks.values()][0]!(); }); await settle();
+    assert.deepEqual(calls.map(c => c.path), ['state']);
+    assert.match(h.querySelector('[data-remote-passkey="dev-keyed"]')!.textContent!, /Made-up phone/);
+  });
+  assert.equal(looks.size, 0, 'unmounting ends the looking');
 });
 
 /* ── this window's line, over a scripted socket ── */

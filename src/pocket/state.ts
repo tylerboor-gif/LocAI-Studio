@@ -20,7 +20,7 @@ export interface PocketState {
   epoch: string | null; seq: number; /** events Home numbered that never came (0 unless something is wrong) */ missed: number;
   device: string | null; home: string | null; features: string[]; /** Home speaks another version of the link */ upgrade: 'client' | 'home' | null;
   turns: PocketTurn[]; sending: Sending[];
-  visual: string; needs: Need[]; approvals: LinkApproval[]; /** how each was answered, for one that was open when it ended */ settled: Record<string, { outcome: string; by?: string }>;
+  visual: string; needs: Need[]; approvals: LinkApproval[]; /** how each was answered, for one that was open when it ended */ settled: Record<string, { outcome: string; by?: string; /** v6.9 s5: how a booking's step went, in her words */ line?: string }>;
   notices: LinkNotice[]; chrome: ChromeStatus; floor: Floor;
   today: LinkToday['items']; /** v6.9 S1: how many there are of each part of his day, as the Mac counts them */ counts: LinkToday['counts'] | null; errands: EventBodies['errand']['errands']; sleep: { at: number | null; changes: SleepChangeLine[]; looked?: { turns: number; memories: number } } | null; memory: { count: number } | null;
   brains: LinkBrains | null; controls: LinkControls | null;
@@ -108,6 +108,7 @@ function step(s: PocketState, e: LinkEvent): PocketState {
     case 'needs': return { ...s, needs: e.body.needs };
     case 'needs.cleared': return { ...s, needs: s.needs.filter(n => !e.body.ids.includes(n.id)) };
     case 'approval.asked': return { ...s, approvals: [...s.approvals.filter(a => a.requestId !== e.body.requestId), e.body] };
+    case 'approval.result': return { ...s, settled: { ...s.settled, [e.body.requestId]: { ...(s.settled[e.body.requestId] ?? { outcome: 'approved' }), line: e.body.line } } };
     case 'approval.settled': return { ...s, approvals: s.approvals.filter(a => a.requestId !== e.body.requestId), settled: Object.fromEntries([...Object.entries(s.settled).slice(-20), [e.body.requestId, { outcome: e.body.outcome, ...(e.body.by ? { by: e.body.by } : {}) }]]) };
     case 'notice': return s.notices.some(n => n.id === e.body.id) ? s : { ...s, notices: [...s.notices, e.body].slice(-20) };
     case 'chrome.status': return { ...s, chrome: e.body };

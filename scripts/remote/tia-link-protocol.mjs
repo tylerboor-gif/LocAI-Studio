@@ -81,6 +81,8 @@ export function canonicalJson(v) {
 /* The exact text each signature covers. The first line keeps a signature given for one thing from standing for another. */
 export const proofText = (nonce, device, epoch) => `${LINK.signing.proof}\n${device}\n${epoch}\n${nonce}`;
 export const approveText = (digest, device) => `${LINK.signing.approve}\n${device}\n${digest}`;
+/** v6.9 s5: what Face ID signs for one approval, by the SHA-256 of this text: the same digest as the phone's own key, under a name of its own. */
+export const passkeyText = (digest, device) => `${LINK.signing.passkey}\n${device}\n${digest}`;
 /** v6.8.8.14 s3 (Gate B): a plain request of a paired phone, which has no line to prove itself on: when, what it asks, and the SHA-256 (hex) of its body. */
 export const requestText = (device, at, route, bodyHash) => `${LINK.signing.request}\n${device}\n${at}\n${route}\n${bodyHash}`;
 /** What an approval's digest is taken of (SHA-256 over its canonical JSON). `shown` is Home's own text (approvals.mjs `shownText`). */

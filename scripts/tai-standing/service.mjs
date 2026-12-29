@@ -101,6 +101,7 @@ export function createStandingService({ prefsDir, booking = null, health = null,
   // v6.8.8.6 session 3 (Gate N): a click on one of TIA's notifications opens Today (notifyClicks.mjs says how it travels).
   const notifyClicks = createNotifyClicks({ now, platform, log, ...(pageUrl ? { pageUrl } : {}), ...(execFile ? { execFile } : {}) });
 
+  let onPhone = null;
   async function handle(url, req, json) {
     if (!url.pathname.startsWith('/tai/standing/')) return false;
     const mutating = req.method === 'POST';
@@ -140,6 +141,8 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       if (p.startsWith('booking')) {
         if (!bookings) { json(503, { ok: false, code: 'booking-off', error: 'Bookings run on a Mac launcher only.' }); return true; }
         if (p === 'bookings' && !mutating) { json(200, { bookings: bookings.list() }); return true; }
+        // v6.9 s5: his yes came from a paired phone. It presses nothing; the step comes up there for Face ID (remote/link-bookings.mjs, given by the launcher).
+        if (p === 'booking/phone' && mutating) { json(200, onPhone ? await onPhone(String(body.id ?? ''), String(body.device ?? '')) : { ok: false, why: 'not-here' }); return true; }
         if (p === 'booking' && !mutating) { json(200, { booking: bookings.get(url.searchParams.get('id') ?? '') }); return true; }
         const op = { 'booking/start': bookings.start, 'booking/yes': bookings.yes, 'booking/provide': bookings.provide, 'booking/go-on': bookings.goOn, 'booking/paid': bookings.paid, 'booking/email': bookings.email,
           'booking/check': bookings.check, 'booking/stop': bookings.stop, 'booking/show': bookings.show }[p];
@@ -154,5 +157,5 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       json(404, { error: 'Unknown standing route.' }); return true;
     } catch (e) { json(500, { error: String(e?.message ?? e).slice(0, 160) }); return true; }
   }
-  return { handle, prefs, sense, governor, quit, state, claims, errands, timers, bookings, idleCheck, notifyClicks };
+  return { handle, /** (id, device) → what came of bringing a booking's step up on that phone */ bookingsOnPhone: (f) => { onPhone = f; }, prefs, sense, governor, quit, state, claims, errands, timers, bookings, idleCheck, notifyClicks };
 }

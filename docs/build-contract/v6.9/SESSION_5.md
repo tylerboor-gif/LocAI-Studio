@@ -97,3 +97,27 @@ Keep each fix tight, architectural, and zero-Swift (no big brain redesign — th
    - Open the PR into `main` (e.g., `v6.9.0 — First Light`) with a concise summary — **do NOT merge and do NOT dispatch `milestone-full-grid.yml`.**
 
 Target total time from start to final push: ~1hr (goal not a requirement).
+
+---
+
+## Added by Ty during the session (2026-12-29)
+
+Please add one item before the Gate Z closeout: Face ID approval of bookings on TIA's own phone page (src/pocket). It changes Gate A2. A typed or spoken phone "yes" still presses nothing, but now brings the exact terms up on the phone to approve. The rest of the kickoff stands: zero Swift, one CI run, no merge. Don't use the native iPhone app's code; it's on ice.
+
+How it works:
+- Setup: a phone Settings row makes a passkey for TIA's address. It counts only after a yes at the Mac. Removing the phone removes it.
+- The phone shows the exact terms, page and button. Hold, then Face ID.
+- The Mac requires both the phone's own key and the passkey, over that one approval. Check origin, rpId, challenge, user-verified flag and signature.
+- TIA rereads the page, presses once, and tells the phone how it went.
+- Nothing is pressed if Face ID fails or belongs to another approval or phone, the phone isn't allowed, the terms changed, or 10 minutes pass. A remote "no" stops it. Payment pages raise no approval.
+- Bookings only. Use a separate tier and leave consentKey alone, because setting it opens sending, deleting and spending too.
+
+Traps:
+- Safari shows Face ID only right after a touch, so prepare first and trigger it as the finger lifts. That's untested on a real iPhone, so include a "Confirm with Face ID" button as a fallback.
+- Home waits 10 seconds for an answer: take the yes, then press.
+- Home won't raise an expired approval again under the same id.
+- iPhone lets the passcode stand in for Face ID, so word it honestly.
+
+Update the A2 test, the tia-link contract and fixtures. Add to the RESUME.md checklist: set it up on iPhone and Mac; approve a practice-site booking on the phone; check that typing "yes" and cancelling Face ID each press nothing.
+
+If it doesn't fit safely in this session, say so here instead of shipping part of it.

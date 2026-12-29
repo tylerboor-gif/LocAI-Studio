@@ -1,5 +1,5 @@
 // v6.9 session 5. Protects: the First Light stop is named Roundtable; a press that spends or moves money is his; a booking
-// yes from his iPhone presses nothing; a repeating reminder is refused with the one timer offered; a mail summary says how
+// yes from his iPhone presses nothing (over TIA Link it brings the step up there); a repeating reminder is refused with the one timer offered; a mail summary says how
 // much of the inbox it was; "Good morning, TIA" brings the brief; a waiting card gives one Mac notice; a reminder she did
 // not set is never claimed. Real modules; brains, dispatcher, booking routes, browser and Mac are stand-ins; clocks driven. $0.
 import '../support/setup';
@@ -11,7 +11,8 @@ import { mock } from 'node:test';
 import { COMMIT_WORDS, classifyStep, takesPayment, nativeRefusal } from '../../scripts/tai-native/commit-rules.mjs';
 import { createComputerUseDriver, stepWall, type BrowserOps, type ObservedElement } from '../../src/utils/tai/browser/computerUseDriver';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
-import { startErrand, reviseErrand, reviseBooking, followsBooking, errandHooks, resetErrandsForTests, PRESS_AT_THE_MAC, type ErrandDeps } from '../../src/utils/tai/errands/errand';
+import { startErrand, reviseErrand, reviseBooking, followsBooking, errandHooks, resetErrandsForTests, bookingMoved, PRESS_AT_THE_MAC, PRESS_WITH_FACE_ID, FACE_ID_OFF, type ErrandDeps } from '../../src/utils/tai/errands/errand';
+import { outcomeLine } from '../../src/utils/tai/errands/booking';
 import type { Booking } from '../../src/utils/tai/standing/client';
 import { bindTurnOrigin, bindSignalToTurn, resetTurnOriginsForTests, type TurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
 import { draftReminder, repeatsEvery } from '../../src/utils/tai/senses/reminderDraft';
@@ -148,12 +149,14 @@ await provesAsync({ ...C, id: 'v69.s5.a2.the_abort_signal_alone_and_the_hook_are
   assert.equal(await reviseBooking('yes', turn('r2', { currentTurnId: undefined, signal: ac.signal }), w.say('yes')), PRESS_AT_THE_MAC);
   assert.deepEqual([w.calls.yes, w.calls.stop], [[], []]);
   // errandHooks.revise takes no stubs: its reading and its routes are the real ones, over stand-in transports.
-  const posts: string[] = [];
+  const posts: Array<[string, unknown]> = [];
   setNativeTransportForTests((async () => new Response(`${JSON.stringify({ t: 'result', result: { values: { about_booking: true, answer: 'yes' } }, receipt: { callId: 'c' } })}\n`, { status: 200 })) as typeof fetch);
-  standing.setStandingTransportForTests((async (url: string) => { posts.push(String(url)); return { ok: true, status: 200, json: async () => ({ ok: true, booking: book({ state: 'reserved' }) }) } as Response; }) as typeof fetch);
+  standing.setStandingTransportForTests((async (url: string, init?: RequestInit) => { posts.push([String(url), init?.body ? JSON.parse(String(init.body)) : null]); return { ok: true, status: 200, json: async () => ({ ok: true, booking: book({ state: 'reserved' }) }) } as Response; }) as typeof fetch);
   bindTurnOrigin('r3', phone('link'));
-  assert.equal(await errandHooks.revise('yes', turn('r3')), PRESS_AT_THE_MAC);
-  assert.deepEqual(posts, [], 'no booking route called');
+  assert.equal(await errandHooks.revise('yes', turn('r3')), PRESS_WITH_FACE_ID);
+  assert.equal(posts.length, 1, 'one route: the step is brought up on his iPhone');
+  assert.ok(posts[0][0].endsWith('/booking/phone'), posts[0][0]);
+  assert.deepEqual(posts[0][1], { id: 'booking-demo01', device: 'd1' });
   setNativeTransportForTests(null); standing.setStandingTransportForTests(null);
 });
 await provesAsync({ ...C, id: 'v69.s5.a2.a_no_or_change_from_the_phone_still_stops', sourceRef: 'errands/errand.ts reviseBooking (stop)' }, async () => {
@@ -162,6 +165,56 @@ await provesAsync({ ...C, id: 'v69.s5.a2.a_no_or_change_from_the_phone_still_sto
     await reviseBooking(a, turn('r4'), w.say(a));
     assert.deepEqual([w.calls.stop, w.calls.yes], [['booking-demo01'], []], a);
   }
+});
+/** The same reading, with a stand-in for the launcher's `booking/phone`. */
+const withPhone = async (onPhone: (id: string, device: string) => Promise<unknown>) => {
+  const w = await reading(), asked: unknown[] = [];
+  w.deps.booking!.onPhone = (async (id: string, device: string) => { asked.push([id, device]); return onPhone(id, device); }) as never;
+  return { ...w, asked };
+};
+const macYes = async (w: Awaited<ReturnType<typeof reading>>, digest = 'digest-aaaa1111') => {
+  assert.equal(followsBooking(turn('t4'), NOW), true, 'still waiting');
+  await reviseBooking('yes', turn('t4'), w.say('yes'));
+  assert.deepEqual(w.calls.yes, [['booking-demo01', digest]], 'the Mac\'s yes presses once');
+};
+await provesAsync({ ...C, id: 'v69.s5.a2.a_yes_over_tia_link_brings_the_step_to_the_phone_and_presses_nothing', sourceRef: 'errands/errand.ts reviseBooking, PRESS_WITH_FACE_ID, FACE_ID_OFF' }, async () => {
+  const cases: Array<[string, () => Promise<unknown>, string]> = [
+    ['it came up', async () => ({ ok: true }), PRESS_WITH_FACE_ID],
+    ['this phone has no passkey', async () => ({ ok: false, why: 'not-here' }), FACE_ID_OFF],
+    ['the route failed', async () => { throw new Error('made-up'); }, PRESS_AT_THE_MAC],
+  ];
+  for (const [what, answer, line] of cases) {
+    const w = await withPhone(answer); bindTurnOrigin('r5', phone('link'));
+    assert.equal(await reviseBooking('yes', turn('r5'), w.say('yes')), line, what);
+    assert.deepEqual(w.asked, [['booking-demo01', 'd1']], what);
+    assert.deepEqual([w.calls.yes, w.calls.stop], [[], []], what);
+    await macYes(w);
+  }
+});
+await provesAsync({ ...C, id: 'v69.s5.a2.only_tia_link_can_bring_a_step_to_the_phone', sourceRef: 'errands/errand.ts reviseBooking (origin via)' }, async () => {
+  for (const via of ['page', 'ask'] as const) {
+    const w = await withPhone(async () => ({ ok: true })); bindTurnOrigin('r6', { ...(phone('link') as Extract<TurnOrigin, { kind: 'remote' }>), via });
+    assert.equal(await reviseBooking('yes', turn('r6'), w.say('yes')), PRESS_AT_THE_MAC, via);
+    assert.deepEqual([w.asked, w.calls.yes, w.calls.stop], [[], [], []], via);
+    await macYes(w);
+  }
+});
+await provesAsync({ ...C, id: 'v69.s5.a2.a_yes_for_a_step_that_has_reached_payment_is_told_the_bookings_own_line', sourceRef: 'errands/errand.ts reviseBooking (not-waiting)' }, async () => {
+  const paying = book({ state: 'payment', digest: '', control: null }), line = outcomeLine(paying);
+  const w = await withPhone(async () => ({ ok: false, why: 'not-waiting', booking: paying })); bindTurnOrigin('r7', phone('link'));
+  assert.equal(await reviseBooking('yes', turn('r7'), w.say('yes')), line);
+  assert.deepEqual([w.calls.yes, w.calls.stop], [[], []]);
+});
+await provesAsync({ ...C, id: 'v69.s5.a2.after_a_step_done_on_the_phone_the_mac_answers_the_booking_as_it_stands', sourceRef: 'errands/errand.ts bookingMoved' }, async () => {
+  const moved = await reading();
+  bookingMoved(book({ id: 'booking-other', digest: 'digest-cccc3333' }));
+  bookingMoved(book({ digest: 'digest-bbbb2222' }));
+  await macYes(moved, 'digest-bbbb2222');
+  const done = await reading();
+  bookingMoved(book({ state: 'reserved', confirmation: 'PR-1' }));
+  assert.equal(followsBooking(turn('t4'), NOW), false, 'nothing waits');
+  assert.equal(await reviseBooking('yes', turn('t4'), done.say('yes')), null);
+  assert.deepEqual(done.calls.yes, []);
 });
 Date.now = realNow; resetTurnOriginsForTests(); resetErrandsForTests();
 

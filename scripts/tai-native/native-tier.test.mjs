@@ -18,13 +18,28 @@ const getForm = { method: 'get', sensitive: false, onlyTextInputs: true };
 const postForm = { method: 'post', sensitive: false, onlyTextInputs: true };
 
 test('PAYMENT_WORDS are money words that are also commit words; takesPayment: a sensitive form, an excluded field or a payment word in the name', () => {
-  assert.deepEqual([...PAYMENT_WORDS], ['pay', 'payment', 'buy', 'purchase', 'checkout', 'order', 'donate', 'subscribe', 'transfer', 'sell', 'trade', 'withdraw', 'place bid']); assert.ok(PAYMENT_WORDS.every((w) => COMMIT_WORDS.includes(w)));
+  assert.deepEqual([...PAYMENT_WORDS], ['pay', 'payment', 'buy', 'purchase', 'checkout', 'check out', 'paypal', 'venmo', 'klarna', 'afterpay', 'order', 'donate', 'subscribe', 'transfer', 'sell', 'trade', 'withdraw', 'place bid']); assert.ok(PAYMENT_WORDS.every((w) => COMMIT_WORDS.includes(w)));
   assert.equal(takesPayment(ctl({ name: 'Pay now' })), true); assert.equal(takesPayment(ctl({ name: 'Pay and reserve' })), true); assert.equal(takesPayment(ctl({ name: 'Complete purchase' })), true);
   assert.equal(takesPayment(ctl({ name: 'Place order' })), true);
   assert.equal(takesPayment(ctl({ name: 'Continue', form: { ...postForm, sensitive: true } })), true, 'a form with a card field in it');
   assert.equal(takesPayment(ctl({ role: 'textbox', tag: 'input', inputType: 'text', autocomplete: 'cc-number' })), true); assert.equal(takesPayment(ctl({ role: 'textbox', tag: 'input', inputType: 'password' })), true);
   assert.equal(takesPayment(ctl({ name: 'Reserve' })), false, 'reserving is a commit step she may ask first about; it is not payment'); assert.equal(takesPayment(ctl({ name: 'Book Now' })), false);
   assert.equal(takesPayment(ctl({ name: 'Repay' })), false, 'a word is a word, not part of one'); assert.equal(takesPayment(null), false); assert.equal(takesPayment(undefined), false);
+});
+
+test('a payment word is found however the name is written; “Check out” with an amount is paying, with a date it is not', () => {
+  const paying = ['P\u200bay now', 'Pay\u200bnow', 'P\u00aday', '\uff30\uff41\uff59 now', 'P\u0430y now', 'P\u00e1y now', '\u0392U\u03a5 now', 'Apple Pay\u2122', 'Check out', 'Check-out', 'Check out now', 'Check out \u00b7 $84', 'Continue with PayPal', 'Venmo', 'Klarna', 'Afterpay'];
+  for (const name of paying) assert.equal(takesPayment(ctl({ name })), true, JSON.stringify(name));
+  for (const name of ['Check-out date', 'Check out our deals', 'Check-out 12/14/2026', 'Check out (required)', '\u0394T 5 min', 'Cont\u0456nue', '\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c']) assert.equal(takesPayment(ctl({ name })), false, JSON.stringify(name));
+});
+test('“reservation” is a step to ask about when pressed, never in a field’s name; a button name cut at 80 characters is his (name-cut)', () => {
+  assert.equal(classifyStep(ctl({ name: 'Complete reservation' }), 'press').tier, 'commit'); assert.equal(takesPayment(ctl({ name: 'Complete reservation' })), false);
+  assert.equal(classifyStep(ctl({ role: 'textbox', tag: 'input', inputType: 'text', name: 'Reservation date' }), 'type').tier, 'interact');
+  const long = 'Continue to the next part of this made-up airport parking reservation for your dates'.slice(0, 80);
+  assert.equal(long.length, 80);
+  assert.equal(takesPayment(ctl({ name: long })), true); assert.ok(classifyStep(ctl({ name: long }), 'press').rules.includes('name-cut'));
+  assert.equal(takesPayment(ctl({ role: 'link', tag: 'a', name: long })), false, 'a long link is not a button');
+  assert.equal(takesPayment(ctl({ name: long.slice(0, 79) })), false);
 });
 
 test('nativeRefusal: a commit press the host called interact is commit-tier; a payment step is payment-is-his whatever the host said; a scroll and an interact press are not refused', () => {

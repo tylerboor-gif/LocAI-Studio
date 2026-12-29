@@ -27,7 +27,8 @@ import { resolveOrigin } from '../origin/turnOrigin';
 import { personaVoice } from '../personaRecord';
 import { loadVoicePrefs } from '../voicePrefs';
 import { fetchPocketRoster, resolveEffectiveVoice, type PocketRoster } from '../effectiveVoice';
-import { bookingsList, errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
+import { bookingMoved } from '../errands/errand';
+import { bookingLook, bookingsList, errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
 import { cardsNow, needsNow, proposalsNow, subscribeToday, suggestionsNow } from '../standing/todayNow';   // v6.9 S1 (Gate B)
 import { tiaLoops, todayTruth } from '../standing/today';
 import { loadAnalyst } from '../analyst/store';
@@ -208,6 +209,7 @@ let roster: PocketRoster | null = null, asking = false;
         case 'memory.remove': return await memoryRemove(String(b.memoryId)) ? { ok: true } : no('not-found', 'That memory is not there any more.');
         case 'sleep.undo': { const r = await sleepUndo(String(b.changeId)); if (r.ok) today(); return r.ok ? { ok: true, ...(r.already ? { result: { already: true } } : {}) } : no('failed', 'That change could not be undone.'); }
         case 'errand.close': await errandClose(String(b.errandId), 'cancelled', 'ty'); today(); return { ok: true };
+        case 'booking.moved': bookingMoved((await bookingLook(String(b.id))).booking); return { ok: true };   // v6.9 s5: done or stopped from his iPhone
         case 'capabilities': return { ok: true, result: { items: (await d.capabilities?.()) ?? [] } };
         default: return await (d.page?.(kind, b) ?? no('not-in-this-build', 'Your Mac’s LocAI cannot do that yet.'));
       }
