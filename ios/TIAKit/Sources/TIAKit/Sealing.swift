@@ -10,13 +10,15 @@ public enum Sealing {
 }
 
 #if canImport(WebKit)
+import OSLog
 @preconcurrency import WebKit
 
 /// A finished page, where it reaches nothing: no network, no storage that lasts, nothing of this app. It is here, not among the screens, so that Apple's own engine is asked to show one in a test.
 @MainActor public final class SealedWeb: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate {
   public private(set) var view: WKWebView!
   /// What has happened to it so far, for a test that asks why.
-  public private(set) var steps: [String] = []
+  public private(set) var steps: [String] = [] { didSet { Self.log.notice("sealed: \(self.steps.last ?? "", privacy: .public)") } }
+  private static let log = Logger(subsystem: "tia.opened", category: "sealed")
   private let data: Data, headers: [String: String], shut: (String) -> Void; private var began = false
 
   /// `shut`: it could not be opened, and why, in words for him.

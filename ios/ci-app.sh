@@ -19,7 +19,7 @@ rm -rf "$OUT/../r.xcresult"; code=0; TEST_RUNNER_TIA_HARNESS=http://127.0.0.1:89
 grep -E "error:|Test Case .*(passed|failed)|TEST .*(SUCCEEDED|FAILED)" "$OUT/test.txt" | sort -u | head -60 || true
 [ $code = 0 ] || { echo "The pretend Mac:"; tail -n 150 "$OUT/home.txt" | sed "s/^/  mac /"; }
 echo "How fast it opens here (a debug build in a simulator, on the same machine as the pretend Mac):"
-xcrun simctl spawn "$SIM" log show --last 15m --style compact --predicate 'subsystem == "tia.opened"' 2>/dev/null | grep -oE "((begun|screen|home|body on .*) [0-9]+ ms|(her body|the black|a frame).*)" | sort | uniq -c | tee "$OUT/opened.txt" || true
+xcrun simctl spawn "$SIM" log show --last 15m --style compact --predicate 'subsystem == "tia.opened"' 2>/dev/null | grep -oE "((begun|screen|home|body on .*) [0-9]+ ms|sealed: .*|(her body|the black|a frame).*)" | sort | uniq -c | tee "$OUT/opened.txt" || true
 xcrun xcresulttool export attachments --path "$OUT/../r.xcresult" --output-path "$OUT/../raw" > /dev/null || true
 node -e '
   const fs = require("fs"), [raw, out] = process.argv.slice(1); if (!fs.existsSync(`${raw}/manifest.json`)) process.exit(0); fs.mkdirSync(out, { recursive: true });
