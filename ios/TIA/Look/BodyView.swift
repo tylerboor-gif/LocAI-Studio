@@ -43,7 +43,7 @@ struct BodyView: UIViewRepresentable {
     }
     private var askedHole = false
     /// Played again later: the hole is built then, if it was not needed when the app opened.
-    private func wantHole() { guard !askedHole, !building, trace == nil, let d = device else { return }; askedHole = true; Task { [weak self] in if let b = await Self.buildHole(d) { (self?.trace, self?.copy) = (b.0, b.1) } } }
+    private func wantHole() { guard !askedHole, !building, trace == nil, let d = device else { return }; askedHole = true; Task { [weak self] in if let b = await Self.buildHole(d) { self?.trace = b.0; self?.copy = b.1 } } }
     nonisolated private static func build(_ d: MTLDevice) async -> (MTLRenderPipelineState, MTLRenderPipelineState, MTLRenderPipelineState)? {
       do {
         let lib = try await d.makeLibrary(source: bodyShaders, options: nil)

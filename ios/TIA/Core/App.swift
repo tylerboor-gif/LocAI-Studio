@@ -109,7 +109,7 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, t
 
   func send(_ text: String) {
     let t = text.trimmingCharacters(in: .whitespacesAndNewlines); guard !t.isEmpty else { return }
-    guard t.utf16.count <= Link.maxText else { say(toast: "That is too long for one message: \(t.utf16.count) letters, and \(Link.maxText) fit."); return }
+    guard t.utf16.count <= TIAKit.Link.maxText else { say(toast: "That is too long for one message: \(t.utf16.count) letters, and \(TIAKit.Link.maxText) fit."); return }
     body.ripple()
     if ready { Task { await home?.say(t) } } else if OnHerOwn.ready == .yes { askAlone(t) } else { waiting.append(Waiting(text: t)) }
   }

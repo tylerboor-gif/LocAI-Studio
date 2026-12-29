@@ -102,7 +102,7 @@ struct AddPicture: View {
   private func add() {
     guard let pic, let h = app.home, !busy else { return }; busy = true; why = nil
     Task { defer { busy = false }; switch await h.give(pic, for: "gallery") { case .no(_, let r): why = r
-      case .ok(let id, _): guard let id else { why = "Your Mac did not keep it."; return }; var b: [String: JSON] = ["picture": .string(id)]; let n = cut(note.trimmingCharacters(in: .whitespacesAndNewlines), Link.maxText); if !n.isEmpty { b["prompt"] = .string(n) }; let a = await h.send("gallery.add", .object(b)); if a.ok { done = true; await app.wall.load() } else { why = a.reason ?? "Your Mac did not take it." } } }
+      case .ok(let id, _): guard let id else { why = "Your Mac did not keep it."; return }; var b: [String: JSON] = ["picture": .string(id)]; let n = cut(note.trimmingCharacters(in: .whitespacesAndNewlines), TIAKit.Link.maxText); if !n.isEmpty { b["prompt"] = .string(n) }; let a = await h.send("gallery.add", .object(b)); if a.ok { done = true; await app.wall.load() } else { why = a.reason ?? "Your Mac did not take it." } } }
   }
 }
 

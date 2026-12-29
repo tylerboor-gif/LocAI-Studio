@@ -15,7 +15,7 @@ private enum Page: Hashable { case abilities, phone }
 private struct Listing<C: View>: View { @ViewBuilder let inside: C; var body: some View { ScrollView { VStack(alignment: .leading, spacing: 0) { inside }.padding(.horizontal, 20).padding(.bottom, 32) }.background(Color.sky).navigationBarTitleDisplayMode(.inline) } }
 private struct Door<P: Hashable>: View {
   let to: P, icon: String, title: String, sub: String, id: String
-  var body: some View { NavigationLink(value: to) { Row(icon, title, sub) { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint) } }.buttonStyle(.plain).accessibilityIdentifier(id) }
+  var body: some View { NavigationLink(value: to) { Row(icon, title, sub, end: { Image(systemName: "chevron.right").font(.footnote.weight(.semibold)).foregroundStyle(Color.faint) }) }.buttonStyle(.plain).accessibilityIdentifier(id) }
 }
 /// A switch that says what it does, and does it only when the answer is in.
 private struct Flip: View {
@@ -41,7 +41,7 @@ private struct BrainsPage: View {
   @ViewBuilder private func brains(_ b: TIAKit.Brains) -> some View {
     // Home names the Mac's own brain; its id is the one the list has under that name.
     if b.yours, let m = b.macName {
-      Row("macbook", "At your Mac: \(m)", "This iPhone has a brain of its own for now") { if let x = b.list.first(where: { $0.id == b.macId || b.macId == nil && $0.name == m }) { Button("Use that") { pick(x) }.font(.footnote.weight(.semibold)).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(!app.ready || busy != nil).accessibilityIdentifier("use-mac") } }
+      Row("macbook", "At your Mac: \(m)", "This iPhone has a brain of its own for now", end: { if let x = b.list.first(where: { $0.id == b.macId || b.macId == nil && $0.name == m }) { Button("Use that") { pick(x) }.font(.footnote.weight(.semibold)).buttonStyle(.bordered).buttonBorderShape(.capsule).disabled(!app.ready || busy != nil).accessibilityIdentifier("use-mac") } })
     }
     if b.fixed { Quiet("\(b.chosen.name) answers on your Mac now, and that one has no other brain behind it. Choose another there first.").padding(.vertical, 10) }
     let free = b.list.filter { !$0.paid }, paid = b.list.filter(\.paid)
