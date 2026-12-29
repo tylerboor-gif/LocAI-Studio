@@ -1,6 +1,6 @@
 # v6.9.0 "First Light": close
 
-**NOT RELEASED. Candidate.** Built in five sessions on `claude/loving-wright-aojtfz`, from `main` at `992bd7eb` (v6.8.8.14 merged). CI: its run stands here once it is green. Pull request: opened once CI is green. Ty does the final check in [RESUME](../../../RESUME.md), dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does any of the three.
+**NOT RELEASED. Candidate.** Built in five sessions on `claude/loving-wright-aojtfz`, from `main` at `992bd7eb` (v6.8.8.14 merged). CI: green, [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203`; every commit after it changes papers only. Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`. Ty does the final check in [RESUME](../../../RESUME.md), dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does any of the three.
 
 No provider was called by the builder in any session; $0. Built and checked on Linux in Chromium and, by CI, on the sandbox Mac. **Nothing in this build has been seen by the builder on Ty's Mac or on a real iPhone.** Plan: [PLAN](PLAN.md).
 
@@ -12,7 +12,7 @@ No provider was called by the builder in any session; $0. Built and checked on L
 | 2 | Generate's modes, full Redo and your own photos on the iPhone; one Roundtable loop, so a whole table answers live there; Distill to Build Plan | [GATE_S2](GATE_S2.md) | [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078` |
 | 3 | Test Bench's views in the page header, light-theme contrast, a CI bar that goes by how long runs of its size took | [GATE_S3](GATE_S3.md) | [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c` |
 | 4 | First Light on the Mac and the iPhone; TIA's stage is the front door; Cmd+K; Apple cloud's switch holds against a phone | [GATE_S4](GATE_S4.md) | [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7` |
-| 5 and Gate Z | Safety before a real errand; a booking's step approved on the iPhone with Face ID (Ty's addition during the session); five honesty fixes; 6.9.0 and these papers | [GATE_S5](GATE_S5.md) | The close's run, its run stands here once it is green. |
+| 5 and Gate Z | Safety before a real errand; a booking's step approved on the iPhone with Face ID (Ty's addition during the session); five honesty fixes; 6.9.0 and these papers | [GATE_S5](GATE_S5.md) | [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203` |
 
 ## Which Mac apps change
 
@@ -73,7 +73,7 @@ Session 5, run here on Node 24:
 
 ## The milestone grid
 
-`src/utils/bench/suites.ts`, `package.json` and `package-lock.json` changed (E1), so CI's lane is not the last word: the grid is. It has not run for this build.
+`src/utils/bench/suites.ts`, `package.json` and `package-lock.json` changed (E1), so CI's lane is not the last word: the grid is. It has not run for this build. In CI's run one older test, `tests/mounted-ui/v6882-ui-notes.tsx`, failed while others ran beside it and passed alone. The new Face ID test, a minute of Chromium, is the likely load; the next build that touches `scripts/quick-lane.mjs` should put it in `SERIAL_TESTS`.
 
 ## The archive (house rule 16)
 
