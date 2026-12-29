@@ -1,7 +1,7 @@
 import Foundation
 
 /// A JSON value. TIA Link says more in each version than an older app knows, so messages are read by name and what is missing is simply `null`.
-public enum JSON: Equatable, Sendable {
+public enum JSON: Hashable, Sendable {
   case null, bool(Bool), number(Double), string(String), array([JSON]), object([String: JSON])
 
   public subscript(_ key: String) -> JSON { if case .object(let o) = self { return o[key] ?? .null }; return .null }

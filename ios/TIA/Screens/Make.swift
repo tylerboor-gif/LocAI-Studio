@@ -45,10 +45,10 @@ struct Make: View {
   private func strip(@ViewBuilder _ c: () -> some View) -> some View { ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 7) { c() } }.scrollClipDisabled(false).clipShape(.capsule) }
   private func placeholder(_ m: Making) -> String { switch m.pick { case .maker(let x): x.video ? "Describe the clip" : "Describe the picture"; default: m.table ? "Ask the table" : "Ask \(m.at.flatMap { p in m.providers.first { $0.id == p }?.name } ?? "")" } }
   private func name(_ p: Making.Pick?) -> String { switch p { case .maker(let x): x.label; case .chat(let x): x.label; case nil: "Model" } }
+  private func one(_ l: String, _ k: Making.Pick, _ m: Making) -> some View { Button { m.pick = k } label: { if m.pick == k { Label(l, systemImage: "checkmark") } else { Text(l) }; Text(m.price(k)) } }
   @ViewBuilder private func models(_ p: String, _ m: Making) -> some View {
-    func one(_ l: String, _ k: Making.Pick) -> some View { Button { m.pick = k } label: { if m.pick == k { Label(l, systemImage: "checkmark") } else { Text(l) }; Text(m.price(k)) } }
     let a = m.chats(p), b = m.makers(p, video: false), v = m.makers(p, video: true)
-    if !a.isEmpty { Section("Answers") { ForEach(a) { one($0.label, .chat($0)) } } }; if !b.isEmpty { Section("Pictures") { ForEach(b) { one($0.label, .maker($0)) } } }; if !v.isEmpty { Section("Clips") { ForEach(v) { one($0.label, .maker($0)) } } }
+    if !a.isEmpty { Section("Answers") { ForEach(a) { one($0.label, .chat($0), m) } } }; if !b.isEmpty { Section("Pictures") { ForEach(b) { one($0.label, .maker($0), m) } } }; if !v.isEmpty { Section("Clips") { ForEach(v) { one($0.label, .maker($0), m) } } }
   }
   /// Asking one more turns the question into a Roundtable.
   private func table(_ m: Making) -> some View {
