@@ -11,15 +11,9 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
-  starts:
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 5
-    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-26, macos-latest] } }
-    steps:
-      - run: uname -a; ls /Applications | grep Xcode || true
   ios:
     if: github.repository == 'tylerboor-gif/LocAI-Studio'
-    runs-on: xcode-27
+    runs-on: macos-26
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
@@ -27,7 +21,9 @@ jobs:
           persist-credentials: false
       - name: What this Mac has
         run: |
+          sudo xcode-select -s "$(ls -d /Applications/Xcode_26*.app | sort -V | tail -1)"
           sw_vers; xcodebuild -version; swift --version; node --version
-          xcrun simctl list devices available | grep -E "iOS|iPhone" | head -30
-      - name: Her rules
-        run: swift build --package-path ios/TIAKit
+          xcrun simctl list devices available | grep -E "^--|iPhone" | tail -20
+      - run: npm ci --ignore-scripts --no-audit --no-fund
+      - name: Her rules, held to LocAI's own code and to its real link
+        run: ios/check.sh

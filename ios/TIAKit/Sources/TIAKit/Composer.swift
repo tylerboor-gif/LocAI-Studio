@@ -148,7 +148,7 @@ public func quoteTable(_ seats: [Seated], rounds: Int, chars: Int) -> (usd: Doub
 /// JavaScript's toFixed: a tie goes up, where C's printf goes to the even digit.
 func fixed(_ n: Double, _ d: Int) -> String {
   let p = pow(10.0, Double(d)), x = n * p, down = x.rounded(.down)
-  if x - down == 0.5, (down + 0.5) / p == n { return String(format: "%.\(d)f", (down + 1) / p) }
+  if x - down == 0.5, (-x).addingProduct(n, p) == 0 { return String(format: "%.\(d)f", (down + 1) / p) }
   return String(format: "%.\(d)f", n)
 }
 public func usd(_ n: Double) -> String {

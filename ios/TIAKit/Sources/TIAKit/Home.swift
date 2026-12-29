@@ -123,7 +123,7 @@ public enum Given: Sendable, Equatable { case ok(picture: String?, turn: String?
     guard a.ok, let url = Self.local(a.result["url"].string) else { return .no(code: a.code, reason: a.reason ?? "Your Mac did not take the picture.") }
     guard let r = await http.request("POST", url, type: "image/jpeg", body: p.data) else { return .no(code: "gone", reason: "The picture did not reach your Mac.\(whom == "her" ? " Nothing was shown to her." : "")") }
     let b = (try? JSON(data: r.data)) ?? .null
-    guard r.status == 200 else { return .no(code: b["reason"].string, reason: b["error"].string ?? "Your Mac did not take the picture.") }
+    guard (200..<300).contains(r.status) else { return .no(code: b["reason"].string, reason: b["error"].string ?? "Your Mac did not take the picture.") }
     if let turn = b["turn"].string { spoken(text.isEmpty ? "What is this?" : text, turn) }
     return .ok(picture: b["picture"].string, turn: b["turn"].string)
   }
