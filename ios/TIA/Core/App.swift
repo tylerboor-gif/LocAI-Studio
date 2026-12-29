@@ -9,10 +9,10 @@ enum Sheet: Identifiable, Equatable {
   var id: String { switch self { case .approval(let i): "a\(i)"; case .settings: "settings"; case .camera: "camera"; case .source: "source"; case .review(let i): "r\(i)"; case .page(let r): "p\(r.id)"; case .file(let f): "f\(f.id)"; case .resultFile(let r, let n): "o\(r.id)\(n)"; case .picture(let s): "g\(s.id)"; case .addPicture: "add" } }
 }
 struct FileRow: Identifiable, Equatable { var id: String, name: String, folder: String, size: Int, at: Double, kind: String, inside: Bool }
-struct Shot: Identifiable, Equatable { var id: String, ratio: Double, seconds: Double? = nil, at = 0.0, prompt: String? = nil, label: String? = nil, thumb: String? = nil }
+struct Shot: Identifiable, Equatable { var id: String; var ratio: Double; var seconds: Double?; var at = 0.0; var prompt: String?; var label: String?; var thumb: String? }
 /// One turn with the phone's own model, or a message that waits for home.
-struct OwnTurn: Identifiable, Equatable { var id = UUID().uuidString, mine: Bool, text: String, at = nowMs(), done = true, failed = false }
-struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, text: String }
+struct OwnTurn: Identifiable, Equatable { var id = UUID().uuidString; var mine: Bool; var text: String; var at = nowMs(); var done = true; var failed = false }
+struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString; var text: String }
 
 /// The whole app's state. Her mind is on the Mac; this holds the line to it, what it told, and what he is looking at.
 @MainActor @Observable final class App {
