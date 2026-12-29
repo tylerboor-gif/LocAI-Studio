@@ -1,7 +1,7 @@
 import SwiftUI
 import TIAKit
 
-struct Source: Identifiable, Equatable { enum Kind: Equatable { case phone(ReadyPicture), gallery(String), made(JSON) }; var id = UUID().uuidString, kind: Kind, small: UIImage?, thumb: String? }
+struct Source: Identifiable, Equatable { enum Kind: Equatable { case phone(ReadyPicture), gallery(String), made(JSON) }; var id = UUID().uuidString, kind: Kind, small: UIImage? = nil, thumb: String? = nil }
 /// One composer for everything LocAI makes or asks: who, which model, how, and what it may cost. The list, the prices and the rules are the Mac's.
 @MainActor @Observable final class Making {
   enum Pick: Equatable { case maker(Maker), chat(ChatModel) }

@@ -9,10 +9,10 @@ struct AskTIA: AppIntent {
   static var parameterSummary: some ParameterSummary { Summary("Ask TIA \(\.$question)") }
   @MainActor func perform() async throws -> some IntentResult & ReturnsValue<String> & ProvidesDialog {
     let app = App.shared; guard app.paired != nil, let h = app.home else { return .result(value: "", dialog: "TIA is not paired with your Mac yet. Open her first.") }
-    h.wake(); func wait(_ s: Double, _ f: () -> Bool) async { let end = Date(timeIntervalSinceNow: s); while Date() < end, !f() { try? await Task.sleep(for: .milliseconds(150)) } }
+    h.wake(); @MainActor func wait(_ s: Double, _ f: @MainActor () -> Bool) async { let end = Date(timeIntervalSinceNow: s); while Date() < end, !f() { try? await Task.sleep(for: .milliseconds(150)) } }
     await wait(8) { h.ready }; guard h.ready else { return .result(value: "", dialog: "I can’t reach your Mac from here, boss.") }
     let a = await h.say(question); guard a.ok, let asked = a.result["turn"].string else { return .result(value: "", dialog: "\(a.reason ?? "Your Mac did not take it.")") }
-    func reply() -> Turn? { h.replyOf(asked).flatMap { id in h.state.turns.first { $0.responseId == id } } }
+    @MainActor func reply() -> Turn? { h.replyOf(asked).flatMap { id in h.state.turns.first { $0.responseId == id } } }
     await wait(18) { reply()?.done == true || !h.state.approvals.isEmpty && reply()?.text.isEmpty == false }
     guard let r = reply(), r.done, !r.text.isEmpty else { return .result(value: "", dialog: "I’m still on it. The answer will be in our conversation.") }
     return .result(value: r.text, dialog: "\(r.text)")

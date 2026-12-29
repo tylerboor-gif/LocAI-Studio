@@ -3,7 +3,7 @@ import Foundation
 /// Three words, the same on both screens (scripts/remote/link-identity.mjs says why it goes in this order): the phone seals its key, Home shows its own, the phone opens the seal, and
 /// each side makes the words by itself. "They match" is said at the Mac. Nothing counts as paired until Home says so.
 public struct PendingPair: Codable, Equatable, Sendable { public var id: String, words: [String], until: Double }
-public struct PairError: Error, Equatable, Sendable { public enum Kind: Sendable { case code, refused, blocked, offline }; public var message: String, kind: Kind }
+public struct PairError: Error, Equatable, Sendable { public enum Kind: Sendable { case code, refused, blocked, offline }; public var message: String, kind: Kind; public init(message: String, kind: Kind) { self.message = message; self.kind = kind } }
 public enum PairAnswer: Sendable { case waiting, paired, refused, offline }
 
 public struct Pairing: Sendable {

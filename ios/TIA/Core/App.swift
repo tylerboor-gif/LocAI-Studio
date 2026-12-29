@@ -9,7 +9,7 @@ enum Sheet: Identifiable, Equatable {
   var id: String { switch self { case .approval(let i): "a\(i)"; case .settings: "settings"; case .camera: "camera"; case .source: "source"; case .review(let i): "r\(i)"; case .page(let r): "p\(r.id)"; case .file(let f): "f\(f.id)"; case .resultFile(let r, let n): "o\(r.id)\(n)"; case .picture(let s): "g\(s.id)"; case .addPicture: "add" } }
 }
 struct FileRow: Identifiable, Equatable { var id: String, name: String, folder: String, size: Int, at: Double, kind: String, inside: Bool }
-struct Shot: Identifiable, Equatable { var id: String, ratio: Double, seconds: Double?, at = 0.0, prompt: String?, label: String?, thumb: String? }
+struct Shot: Identifiable, Equatable { var id: String, ratio: Double, seconds: Double? = nil, at = 0.0, prompt: String? = nil, label: String? = nil, thumb: String? = nil }
 /// One turn with the phone's own model, or a message that waits for home.
 struct OwnTurn: Identifiable, Equatable { var id = UUID().uuidString, mine: Bool, text: String, at = nowMs(), done = true, failed = false }
 struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, text: String }
@@ -76,7 +76,7 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, t
   }
   private func sit() {
     guard paired != nil else { body.sit(.pair); return }
-    body.sit(switch place { case .tia: switch face { case .now: .now; case .thread: .thread; case .talk: .talk }; case .today, .library: .list; case .make: .world })
+    switch place { case .tia: switch face { case .now: body.sit(.now); case .thread: body.sit(.thread); case .talk: body.sit(.talk) }; case .today, .library: body.sit(.list); case .make: body.sit(.world) }
   }
   func active(_ on: Bool) {
     if on { readWaiting(); if paired != nil, talking.phase == .off, sheet == nil, face == .now, FirstLightShow.due(calm: calm) { playFilm(asked: false) }; home?.wake(); talk?.back(); home?.tell("here", ["visible": true]); if ready { Notices.seen(her) } } else { film.quiet(); home?.tell("here", ["visible": false]); talk?.away(keepGoing: keepTalking); Notices.next() }
@@ -116,7 +116,7 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, t
   private func askAlone(_ t: String) {
     ownTask?.cancel(); own.append(OwnTurn(mine: true, text: t)); let id = UUID().uuidString; own.append(OwnTurn(id: id, mine: false, text: "", done: false))
     ownTask = Task {
-      func put(_ f: (inout OwnTurn) -> Void) { if let i = own.firstIndex(where: { $0.id == id }) { f(&own[i]) } }
+      @MainActor func put(_ f: (inout OwnTurn) -> Void) { if let i = own.firstIndex(where: { $0.id == id }) { f(&own[i]) } }
       do { try await alone.answer(t) { s in put { $0.text = s } }; put { $0.done = true } } catch is CancellationError { put { $0.done = true } } catch { put { $0.text = error.localizedDescription; $0.done = true; $0.failed = true } }
       ownTask = nil; wear()
     }
