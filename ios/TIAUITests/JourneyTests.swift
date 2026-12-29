@@ -33,8 +33,8 @@ import XCTest
     let home = try XCTUnwrap(try turn("fresh")["home"] as? String), code = try XCTUnwrap(try turn("code")["code"] as? String)
     app.launchArguments = Self.today + ["-fresh", "-sky", "night"]; app.launch(); see(it("address"), 30); if pictures { still(1.5); shot("01-pair") }
     write(home, in: "address"); write(code + "\n", in: "code"); if it("pair").exists, it("pair").isEnabled { it("pair").tap() }
-    let words = see(it("words"), 15); if pictures { still(); shot("02-three-words") }
-    let onMac = try XCTUnwrap(try turn("confirm")["words"] as? [String]); if words.exists { for w in onMac { XCTAssertTrue(words.label.contains(w), "The Mac shows \(onMac), the phone \(words.label)") } }
+    let words = see(it("words"), 15); let onPhone = words.label; if pictures { still(); shot("02-three-words") }
+    let onMac = try XCTUnwrap(try turn("confirm")["words"] as? [String]); for w in onMac { XCTAssertTrue(onPhone.contains(w), "The Mac shows \(onMac), the phone \(onPhone)") }
     see(it("hello"), 15); let there = expectation(for: NSPredicate(format: "value == 'Home'"), evaluatedWith: it("line")); wait(for: [there], timeout: 15)
   }
 

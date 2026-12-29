@@ -8,9 +8,9 @@ struct Line { float4 ab, col; };
 struct Point { float4 ps, col; };
 struct Seen { float4 at [[position]]; float4 col; float2 u; };
 inline float sq(float x) { return x * x; }
-constant float2 quad[4] = { {-1,-1}, {1,-1}, {-1,1}, {1,1} };
+constant float2 corners[4] = { {-1,-1}, {1,-1}, {-1,1}, {1,1} };
 
-vertex Seen sky_v(uint i [[vertex_id]]) { Seen o; o.at = float4(quad[i], 0, 1); o.col = 0; o.u = 0; return o; }
+vertex Seen sky_v(uint i [[vertex_id]]) { Seen o; o.at = float4(corners[i], 0, 1); o.col = 0; o.u = 0; return o; }
 fragment float4 sky_f(Seen in [[stage_in]], constant Sky &s [[buffer(0)]], constant float &dpr [[buffer(1)]]) {
   float R = s.a.x, dark = s.a.y, t = s.a.z, beamA = s.a.w, breath = s.tint.w, rw0 = s.b.x, energy = s.b.y, level = s.b.z, hot = s.b.w, osc = s.d.x, rimA = s.d.y, body = s.d.z, apt = s.d.w; float3 tint = s.tint.rgb;
   float2 p = in.at.xy / dpr, v = (p - s.c) / R; float vr = length(v), px = 1. / R;
@@ -33,12 +33,12 @@ fragment float4 sky_f(Seen in [[stage_in]], constant Sky &s [[buffer(0)]], const
   col += (fract(sin(dot(in.at.xy, float2(12.9898, 78.233))) * 43758.5453) - .5) / 255. * 1.5; return float4(col, 1.);
 }
 vertex Seen line_v(uint i [[vertex_id]], uint n [[instance_id]], const device Line *l [[buffer(0)]], constant float4 &k [[buffer(1)]]) {
-  float2 q = float2(quad[i].x * .5 + .5, quad[i].y), a = l[n].ab.xy, b = l[n].ab.zw, d = b - a; float len = max(length(d), .001); float2 m = float2(-d.y, d.x) / len, p = mix(a, b, q.x) + m * q.y * (k.z + 1.);
+  float2 q = float2(corners[i].x * .5 + .5, corners[i].y), a = l[n].ab.xy, b = l[n].ab.zw, d = b - a; float len = max(length(d), .001); float2 m = float2(-d.y, d.x) / len, p = mix(a, b, q.x) + m * q.y * (k.z + 1.);
   Seen o; o.at = float4(p.x / k.x * 2. - 1., 1. - p.y / k.y * 2., 0, 1); o.col = l[n].col; o.u = float2(q.y * (k.z + 1.), k.z); return o;
 }
 fragment float4 line_f(Seen in [[stage_in]]) { float a = in.col.a * (1. - smoothstep(in.u.y * .5, in.u.y * .5 + 1., abs(in.u.x))); return float4(in.col.rgb * a, 0.); }
 vertex Seen point_v(uint i [[vertex_id]], uint n [[instance_id]], const device Point *l [[buffer(0)]], constant float4 &k [[buffer(1)]]) {
-  float2 q = quad[i], p = l[n].ps.xy + q * l[n].ps.z; Seen o; o.at = float4(p.x / k.x * 2. - 1., 1. - p.y / k.y * 2., 0, 1); o.col = l[n].col; o.u = q; return o;
+  float2 q = corners[i], p = l[n].ps.xy + q * l[n].ps.z; Seen o; o.at = float4(p.x / k.x * 2. - 1., 1. - p.y / k.y * 2., 0, 1); o.col = l[n].col; o.u = q; return o;
 }
 fragment float4 point_f(Seen in [[stage_in]]) { float r = length(in.u), k = exp(-r * r * 18.) * 1.15 + exp(-r * r * 4.) * .26; k *= 1. - smoothstep(.8, 1., r); return float4(in.col.rgb * in.col.a * k, 0.); }
 """
@@ -49,7 +49,7 @@ let holeShaders = """
 using namespace metal;
 struct Hole { float4 place, turn; };
 struct Seen { float4 at [[position]]; float2 u; };
-constant float2 quad[4] = { {-1,-1}, {1,-1}, {-1,1}, {1,1} };
+constant float2 corners[4] = { {-1,-1}, {1,-1}, {-1,1}, {1,1} };
 constant float ROUT = 12.5;
 inline float sq(float x) { return x * x; }
 inline float h3(float3 p) { p = fract(p * .1031); p += dot(p, p.zyx + 31.32); return fract((p.x + p.y) * p.z); }
@@ -63,7 +63,7 @@ static float3 disk(float3 hp, float rr, float3 v, float3 N, float RIN, float t, 
   float lanes = .62 + .38 * sin(rr * 7. + nz * 9. + n1 * 4.), I = band * (.05 + 1.25 * nz * nz * lanes) * temp * temp * dop * dop * dop; float3 k = mix(float3(1., .50, .16), float3(1., .90, .74), clamp(temp * dop * .85 - .12, 0., 1.));
   return k * I * 1.15 + float3(1., .74, .44) * exp(-sq((rr - RIN - .12) / .15)) * .7 * dop;
 }
-vertex Seen hole_v(uint i [[vertex_id]]) { Seen o; o.at = float4(quad[i], 0, 1); o.u = float2(quad[i].x * .5 + .5, .5 - quad[i].y * .5); return o; }
+vertex Seen hole_v(uint i [[vertex_id]]) { Seen o; o.at = float4(corners[i], 0, 1); o.u = float2(corners[i].x * .5 + .5, .5 - corners[i].y * .5); return o; }
 /// `size`: points across one pixel of this small picture.
 fragment float4 hole_f(Seen in [[stage_in]], constant Hole &h [[buffer(0)]], constant float &size [[buffer(1)]]) {
   float t = h.turn.x, tilt = h.turn.y, roll = h.turn.z, pull = h.turn.w, R = h.place.z, RIN = mix(2.6, 1.52, smoothstep(.45, 1., pull)); const float D = 30.; float s = 2.598 * sqrt(1. - 1. / D) / D, f = R / (s / sqrt(1. - s * s));
