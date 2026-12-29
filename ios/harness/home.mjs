@@ -25,10 +25,8 @@ const review = { html, files: {}, cards: [
 
 let rig, w;
 /** A Mac that has never seen a phone. */
-async function fresh() { const old = [w, rig]; rig = await startRig({ shelf }); w = await openWindow(rig, { composer, review: { ...review, cards: structuredClone(review.cards) } }); old[0]?.close(); await old[1]?.close(); return { home: new URL(rig.url).origin }; }
+async function fresh() { const old = [w, rig]; rig = await startRig({ shelf, times: { pongWithin: 12_000 } /* the pretend window speaks every 8 s and does not answer a ping, so with 5 s it was cut after a minute and a half */ }); w = await openWindow(rig, { composer, review: { ...review, cards: structuredClone(review.cards) } }); old[0]?.close(); await old[1]?.close(); return { home: new URL(rig.url).origin }; }
 await fresh();
-// As a real LocAI window does: when its line is cut (a slow test machine can miss the link's ten seconds), it comes back by itself.
-let back = false; setInterval(async () => { if (back) return; back = true; try { const mine = w, m = await rig.mac(); if (m.chrome?.awake === false && mine === w) { console.log(new Date().toISOString(), 'the window was gone:', m.chrome.why); await mine.reopen(); } } catch (e) { console.log(String(e)); } back = false; }, 1500).unref();
 const switches = {
   fresh,
   code: async () => ({ code: await rig.code() }),

@@ -29,7 +29,7 @@ struct Now: View {
       HStack(alignment: .center) {
         round("keyboard", "Type to TIA", "type") { app.face = .thread }
         Spacer()
-        Button { if app.ready { app.startTalk() } else { app.face = .thread } } label: { VStack(spacing: 4) { Text(app.ready ? "Tap to talk" : "Type to her").font(.title3.weight(.semibold)); Text(app.ready ? "your Mac hears you through this iPhone" : "her voice comes back with your Mac").font(.caption).foregroundStyle(Color.soft).multilineTextAlignment(.center) }.frame(minWidth: 170, minHeight: 92).contentShape(.rect) }.buttonStyle(.plain).accessibilityIdentifier("talk")
+        Button { if app.ready { app.startTalk() } else { app.face = .thread } } label: { VStack(spacing: 4) { Text(app.ready ? "Tap to talk" : "Type to her").font(.title3.weight(.semibold)); Text(app.ready ? "your Mac hears you through this iPhone" : "her voice comes back with your Mac").font(.caption).foregroundStyle(Color.soft).multilineTextAlignment(.center) }.frame(minWidth: 170, minHeight: 92).contentShape(.rect) }.buttonStyle(.plain).shadow(color: .black.opacity(0.9), radius: 6).environment(\.colorScheme, .dark).accessibilityIdentifier("talk")   // she is dark by day too, so words on her are always light
         Spacer()
         round("camera", "Show TIA something", "show") { app.sheet = .camera }.disabled(!app.ready).opacity(app.ready ? 1 : 0.4)
       }.padding(.bottom, 26)
