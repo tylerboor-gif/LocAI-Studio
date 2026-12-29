@@ -28,10 +28,12 @@ let rig, w;
 async function fresh() { const old = [w, rig]; rig = await startRig({ shelf, times: { pongWithin: 12_000 } /* the pretend window speaks every 8 s and does not answer a ping, so with 5 s it was cut after a minute and a half */ }); w = await openWindow(rig, { composer, review: { ...review, cards: structuredClone(review.cards) } }); old[0]?.close(); await old[1]?.close(); return { home: new URL(rig.url).origin }; }
 await fresh();
 // What a failed journey needs to know: when the LocAI window came and went, what it was asked, and how long this machine left us without a turn.
-let was = '', told = 0, turn = Date.now(), holder = w; setInterval(async () => {
+let was = '', told = 0, turn = Date.now(), holder = w, back = false; setInterval(async () => {
   const say = (...x) => console.log(new Date().toISOString().slice(11, 23), ...x), late = Date.now() - turn - 250; turn = Date.now(); if (late > 700) say('stood still for', late, 'ms');
   if (holder !== w) { holder = w; told = 0; say('a new Mac'); } while (told < w.asked.length) say('asked', w.asked[told++].kind);
   const l = (await rig.mac())?.link, is = `windows ${l?.windows}, awake ${l?.chrome?.awake}`; if (is !== was) say(was = is);
+  // One answer 3 s late, and the link takes the window for asleep until it is shown again (scripts/remote/tia-link.mjs, askWindow). Here somebody then looks at it, and it is written down.
+  if (l?.chrome?.awake === false && holder === w && !back) { back = true; say('the window counts as asleep; it is shown again'); try { await holder.reopen(); } catch (e) { say(String(e)); } back = false; }
 }, 250).unref();
 const switches = {
   fresh,
