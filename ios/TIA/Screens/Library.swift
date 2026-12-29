@@ -206,13 +206,13 @@ struct ReviewSheet: View {
 struct SealedPage: View {
   let card: Review; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss; @State private var got: (data: Data, policy: String?)?; @State private var why: String?; @State private var round = 0; @State private var again = 0
   var body: some View {
-    NavigationStack { Group { if let got { Sealed(data: got.data, policy: got.policy).id(round).ignoresSafeArea(edges: .bottom).accessibilityIdentifier("sealed") } else if let why { VStack(spacing: 16) { Quiet(why, .bad); Button("Try again") { self.why = nil; again += 1 }.buttonStyle(Act(quiet: true)).accessibilityIdentifier("page-again") }.padding(24) } else { ProgressView("Getting it from your Mac…") } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.sky)
+    NavigationStack { Group { if let got { Sealed(data: got.data, policy: got.policy) { self.got = nil; self.why = $0 }.id(round).ignoresSafeArea(edges: .bottom).accessibilityIdentifier("sealed") } else if let why { VStack(spacing: 16) { Quiet(why, .bad); Button("Try again") { self.why = nil; again += 1 }.buttonStyle(Act(quiet: true)).accessibilityIdentifier("page-again") }.padding(24) } else { ProgressView("Getting it from your Mac…") } }.frame(maxWidth: .infinity, maxHeight: .infinity).background(Color.sky)
       .navigationTitle(card.title).navigationSubtitle("Sealed: it reaches nothing").navigationBarTitleDisplayMode(.inline).toolbar { ToolbarItem(placement: .cancellationAction) { Button("Close", systemImage: "xmark") { dismiss() } }; ToolbarItem(placement: .primaryAction) { Button("Start it again", systemImage: "arrow.clockwise") { round += 1 } } } }
     .task(id: again) { guard got == nil, let h = app.home, let w = app.wire else { return }; let a = await h.send("file.open", ["run": card.run()]); if a.ok, let u = a.result["url"].string, let p = await w.page(u) { got = p } else { why = a.reason ?? "Your Mac did not give it." } }
   }
 }
 private struct Sealed: UIViewRepresentable {
-  let data: Data, policy: String?
+  let data: Data, policy: String?, shut: @MainActor (String) -> Void
   static let deny = "default-src 'none'; script-src 'unsafe-inline' 'unsafe-eval' blob: data:; style-src 'unsafe-inline'; img-src data: blob:; font-src data:; media-src data: blob:; connect-src 'none'; form-action 'none'; frame-src 'none'; webrtc 'block'; sandbox allow-scripts allow-forms"
   final class Hand: NSObject, WKURLSchemeHandler, WKNavigationDelegate, WKUIDelegate {
     func webView(_ v: WKWebView, decideMediaCapturePermissionsFor o: WKSecurityOrigin, initiatedBy f: WKFrameInfo, type: WKMediaCaptureType) async -> WKPermissionDecision { .deny }
@@ -231,8 +231,7 @@ private struct Sealed: UIViewRepresentable {
     let c = WKWebViewConfiguration(); c.websiteDataStore = .nonPersistent(); c.setURLSchemeHandler(context.coordinator, forURLScheme: "sealed"); c.allowsInlineMediaPlayback = true; c.preferences.javaScriptCanOpenWindowsAutomatically = false
     let v = WKWebView(frame: .zero, configuration: c); v.navigationDelegate = context.coordinator; v.uiDelegate = context.coordinator; v.isOpaque = false; v.backgroundColor = .clear
     // Under the policy, a second wall: nothing with a network address is ever loaded. The page is opened only once this stands.
-    let rules = #"[{"trigger":{"url-filter":"^(https?|wss?|ftp|file):"},"action":{"type":"block"}}]"#
-    WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "sealed", encodedContentRuleList: rules) { l, _ in guard let l else { return }; c.userContentController.add(l); v.configuration.userContentController.add(l); v.load(URLRequest(url: URL(string: "sealed://page/")!)) }
+    WKContentRuleListStore.default().compileContentRuleList(forIdentifier: "sealed", encodedContentRuleList: Sealing.rules) { l, _ in guard let l else { return shut("The page could not be sealed, so it stays shut.") }; v.configuration.userContentController.add(l); v.load(URLRequest(url: URL(string: "sealed://page/")!)) }
     return v
   }
   func updateUIView(_ v: WKWebView, context: Context) {}
