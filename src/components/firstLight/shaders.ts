@@ -381,7 +381,7 @@ void main() {
           vec3 fire = mix(acc * vec3(0.5, 0.75, 1.0), vec3(0.85, 0.95, 1.0), fiss) * (fiss * 5.0 + fine * 1.2 * fiss);
           raw = basalt + fire * (1.0 - 0.62 * detail) + mix(acc, vec3(0.7, 0.85, 1.0), 0.4) * rim * (0.5 + 0.5 * heat);
         } else if (kind < 3.5) {
-          // Compare and Roundtable: two bodies shearing each other.
+          // The Roundtable: two bodies shearing each other.
           vec3 q3 = vec3(N.x * 3.0, N.y * 7.0, N.z * 3.0) + (warp - 0.5) * 1.5 + seed;
           float shear = ridged3(q3);
           float sfine = detail > 0.01 ? ridged3(q3 * 5.0) : 0.0;

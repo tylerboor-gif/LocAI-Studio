@@ -108,7 +108,8 @@ export function createFirstLightFilm(canvas: HTMLCanvasElement, hudRoot: HTMLEle
     { name: 'Generate', cl: 1, kind: 0, P: [-900, 380, -1300], R: 62 },
     { name: 'Interact', cl: 0, kind: 1, P: [700, -150, -2100], R: 62 },
     { name: 'Projects', cl: 2, kind: 2, P: [1500, 300, -600], R: 58 },
-    { name: 'Compare', cl: 3, kind: 3, P: [0, 0, 0], R: 42, bin: 1 },
+    // The two that are driven into each other are one place, the Roundtable (Ty, 12-29), so they carry one name between them.
+    { name: 'Roundtable', cl: 3, kind: 3, P: [0, 0, 0], R: 42, bin: 1 },
     { name: 'Roundtable', cl: 3, kind: 3, P: [0, 0, 0], R: 42, bin: -1 },
     { name: 'Hub', cl: 4, kind: 4, P: [-1100, -260, 1100], R: 60 },
   ] as Array<Pick<Body, 'name' | 'cl' | 'kind' | 'P' | 'R'> & { bin?: number }>).map((u, i) => ({ bin: 0, ...u, col: CL[u.cl].color, pos: [...u.P], axis: [0, 1, 0], q: [0, 0, 0, 1], k: 0, cry: 0, gate: 0, melt: 0, seed: 4 + i * 11.7, stop: 0 }));
@@ -122,7 +123,7 @@ export function createFirstLightFilm(canvas: HTMLCanvasElement, hudRoot: HTMLEle
     { kind: 'body', bodies: [0], b0: B_GEN, b1: B_INT, hold: 3, sub: 2, side: 1, title: 'Generate', roles: 'IMAGE · VIDEO · EDIT' },
     { kind: 'body', bodies: [1], b0: B_INT, b1: B_PRO, hold: 3, sub: 2, side: -1, title: 'Interact', roles: 'CHAT · TOOLS · SEARCH' },
     { kind: 'body', bodies: [2], b0: B_PRO, b1: B_COL, hold: 1.5, sub: 4, side: 1, title: 'Projects', roles: 'SOURCES · MEMORY · FILES' },
-    { kind: 'body', bodies: [3, 4], b0: B_COL, b1: B_HUB, hold: 1.5, sub: 4, side: -1, title: 'Compare · Roundtable', roles: 'PANELIST · JUDGE · RECONCILER' },
+    { kind: 'body', bodies: [3, 4], b0: B_COL, b1: B_HUB, hold: 1.5, sub: 4, side: -1, title: 'Roundtable', roles: 'PANELIST · JUDGE · RECONCILER' },
     { kind: 'body', bodies: [5], b0: B_HUB, b1: B_GAL, hold: 1.5, sub: 4, side: 1, title: 'Hub', roles: 'LEAD · IMPLEMENTER · REVIEWER' },
     { kind: 'moon', moon: 0, b0: B_GAL, b1: B_ACC, side: -1, title: 'Gallery', roles: 'EVERY ASSET · ANY PROVIDER' },
     { kind: 'moon', moon: 1, b0: B_ACC, b1: B_FREEZE, side: 1, title: 'Accounts', roles: 'CONNECTIONS · SPEND' },
@@ -862,11 +863,11 @@ export function createFirstLightFilm(canvas: HTMLCanvasElement, hudRoot: HTMLEle
     // World labels after the pull-back; all of them at the freeze.
     BODY.forEach((u, i) => {
       let on = false, x = 0, y = 0, tx = '0';
-      if (film && !inSilence) {
+      if (film && !inSilence && u.bin !== 1) {   // one name for the pair, over the middle of it
         if (st.kind === 'body' && st.bodies.includes(i) && beat >= st.b0 + st.hold + 0.75 && beat < st.b1 - 0.9) {
-          if (u.bin) { const sc = project(vadd(u.pos, vscale(camUp, -u.R * 1.5))); if (sc) { on = true; x = sc[0]; y = sc[1]; tx = '-50%'; } }
+          if (u.bin) { const sc = project(vadd(RC, vscale(camUp, -u.R * 1.5))); if (sc) { on = true; x = sc[0]; y = sc[1]; tx = '-50%'; } }
           else { const sc = project(vadd(u.pos, vscale(camRight, st.side * u.R * 1.42))); if (sc) { on = true; x = sc[0]; y = sc[1] - 22; tx = st.side > 0 ? '0' : '-100%'; } }
-        } else if (inFreeze && beat >= B_FREEZE + 0.4 + i * 0.3) { const sc = project(u.pos); if (sc) { on = true; x = sc[0]; y = sc[1] + (u.bin === 1 ? -30 : 16); tx = '-50%'; } }
+        } else if (inFreeze && beat >= B_FREEZE + 0.4 + i * 0.3) { const sc = project(u.bin ? RC : u.pos); if (sc) { on = true; x = sc[0]; y = sc[1] + 16; tx = '-50%'; } }
       }
       const c = bodyLabs[i].el.classList; c.toggle('is-mini', inFreeze); c.toggle('is-flip', tx === '-100%'); c.toggle('is-mid', tx === '-50%');
       place(bodyLabs[i], x, y, on, tx);
