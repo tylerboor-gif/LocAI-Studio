@@ -129,6 +129,7 @@ export interface ReminderLine { text: string; reason: string; /** the reminder w
  *  line is returned, not said. Never writes without his review. */
 export async function addReminderFromWords(text: string, context: TaiResponderContext, deps: ReminderDeps & { now?: () => Date; /** v6.8.8.9 s6 (E1) */ fields?: import('./draftFields').DraftFields } = {}): Promise<ReminderLine> {
   const d = draftReminder(text, (deps.now ?? (() => new Date()))(), deps.fields);
+  if (d.kind === 'unclear' && d.repeats) return { text: d.sentence, reason: 'Reminder request: one that repeats, which LocAI cannot make; nothing was drafted.', made: false };   // v6.9 s5 (B1)
   if (d.kind === 'unclear') return { text: d.sentence, reason: `Reminder request: draft incomplete (${d.missing.length} missing).`, made: false };
   let list: { id: string; name: string } | null = null;
   if (d.listName) {

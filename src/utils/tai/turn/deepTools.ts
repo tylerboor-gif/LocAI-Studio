@@ -49,6 +49,7 @@ import { askDocumentsFolder, documentsFolderFor, askNewWordCopy, askPdfCopy } fr
 import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 import { groundCheck } from '../router/commandRead';   // v6.8.8.9 s9 (0.3)
+import { repeatsEvery, timerRepeats } from '../senses/reminderDraft';   // v6.9 s5 (B1)
 import { runGovernorAdvice, GOVERNOR_ADVICE_TOOL_NAME, GOVERNOR_OFF_NOTE } from '../capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
 
 export interface DeepToolCall { id: string; name: string; arguments: string }
@@ -707,7 +708,9 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
     if (what) return app === 'tv' ? null : { kind: 'play', app: app as 'music' | 'spotify', what, whatIs: (PLAY_KINDS as readonly string[]).includes(is) ? is as PlayKind : 'unsure' };
     return { kind: 'media', app: app as MediaApp, action: action as MediaAction };
   }
-  if (name === 'set_timer') { const len = timerLength(args.amount, String(args.unit ?? '').trim().toLowerCase()); return len ? { kind: 'set_timer', ...len, label: timerLabel(args.label) } : null; }
+  if (name === 'set_timer') { const len = timerLength(args.amount, String(args.unit ?? '').trim().toLowerCase());
+    if (said.trim() && timerRepeats(said, len?.ms ?? null)) return { kind: 'add_reminder', said: str(said, 500) };   // v6.9 s5 (B1): a repeat he asked for is said to be one she cannot set
+    return len ? { kind: 'set_timer', ...len, label: timerLabel(args.label) } : null; }
   if (name === 'cancel_timer') return { kind: 'cancel_timer', label: timerLabel(args.label) };
   if (name === 'time_left') return { kind: 'time_left' };
   if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
@@ -725,6 +728,7 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
   // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
   // v6.8.8.9 s6 (E1): and the title, day and time she read, as fields (each checked against his words in the draft).
   if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500), f = { title: str(args.title, 200) || null, day: str(args.day, 60) || null, time: str(args.time, 30) || null };
-    return w ? { kind: name, said: w, ...(f.title || f.day || f.time ? { fields: f } : {}) } : null; }
+    const again = name === 'add_reminder' && !!repeatsEvery(w);   // v6.9 s5 (B1): the refusal is from his words alone, so it is one command however it was called
+    return w ? { kind: name, said: w, ...(!again && (f.title || f.day || f.time) ? { fields: f } : {}) } : null; }
   return null;
 }

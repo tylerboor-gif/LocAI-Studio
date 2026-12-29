@@ -1,7 +1,7 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
+import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, claimsReminder, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { turnMadeSomething } from '../jobs/conversation';
 import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/turn-done.mjs';
@@ -46,6 +46,15 @@ export function deedSentencesOf(history: TaiResponderContext['history']): Set<st
 export const sameLine = (s: string) => s.toLowerCase().replace(/[“”"‘’']/g, '').replace(/\s+/g, ' ').trim();
 /** v6.8.8.9 s2 (C1): said instead of a keep claim on a turn where nothing was kept (LocAI's own words, never hers). */
 export const KEEP_NOT_DONE = 'Correction: nothing was kept in your Memory on this turn. Ask me to remember it and I will.';
+/** v6.9 s5 (B5): said once instead of her claim of a reminder or a timer on a turn that made none (LocAI's own words, never hers). */
+export const REMINDER_NOT_SET = 'Correction: no reminder or timer was set on this turn. Give me one time and I will set it.';
+/** What makes something ring for him later, as the dispatcher names it: a reminder, a timer, and an event (her ten-minute mark). */
+const RINGS: ReadonlySet<string> = new Set(['sense.reminders.create', 'timer.set', 'sense.calendar.create']);
+/** Whether a turn's route records a Mac command that made one of them. Pure. */
+export const ringsOn = (r: unknown): boolean => ((r as { macCommand?: { steps?: Array<{ cmd?: { kind?: unknown }; outcome?: unknown }> } } | null)?.macCommand?.steps ?? []).some(s => s?.outcome === 'done' && ['set_timer', 'add_reminder', 'add_event'].includes(String(s.cmd?.kind)));
+/** He asks about one that an earlier turn of this conversation made ("Is it set?"): her answer speaks of that one, so it stands. Pure. */
+const asksOfEarlier = (text: string, history: TaiResponderContext['history']): boolean => /^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how)\b/i.test(text) && !/\bremind me\b/i.test(text)
+  && (history ?? []).some(t => t.role === 'assistant' && ringsOn(t.route));
 /** v6.8.8.10 s3 (0.2): said instead of her claim to have changed the file in play when the turn records no change made
  *  (LocAI's own words, never hers). */
 export const DOCUMENT_NOT_CHANGED = 'Correction: nothing was changed in the file on this turn. Ask me again and I will make the change.';
@@ -64,11 +73,11 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
     let finished = false;
     // s3 (0.2): a document in play on this turn (documents/withDocuments.ts says so on the route, below this layer), and
     // whether the document tool changed the file on it (its own record).
-    let docInPlay = !!context.document, docChanged = false;
-    const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); if ((r as { documentInPlay?: unknown }).documentInPlay === true) docInPlay = true; if (documentChangedOn(r)) docChanged = true; context.onRoute?.(r); };
+    let docInPlay = !!context.document, docChanged = false, rings = false, saidNotSet = false;   // v6.9 s5 (B5): `rings`
+    const onRoute = (r: RoutePatch) => { const k = doneOnRoute(r); if (k) done.add(k); if ((r as { documentInPlay?: unknown }).documentInPlay === true) docInPlay = true; if (documentChangedOn(r)) docChanged = true; if (ringsOn(r)) rings = true; context.onRoute?.(r); };
     const didSomething = () => done.size > 0 || startedOnTurn(context.currentTurnId);
     const promises: string[] = [];
-    const deeds = deedSentencesOf(context.history);
+    const deeds = deedSentencesOf(context.history), earlier = asksOfEarlier(text, context.history);
     const guard = (sentence: string): string | null => {
       // T1: one of LocAI's own deed lines from an earlier turn, said again on a turn where nothing ran, is not said as done.
       if (deeds.size && deeds.has(sameLine(sentence))) {
@@ -106,6 +115,19 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
         const fact = keeps.length ? `Correction: ${keeps.map(actionSentence).join(' ')}` : KEEP_NOT_DONE;
         context.onRoute?.({ keepClaim: 'replaced', reason: 'She said she kept something and the turn records no keep done: LocAI said what it knows (C1).' } as unknown as RoutePatch);
         return fact + (/\s$/.test(sentence) ? ' ' : '');
+      }
+      /* v6.9 s5 (B5): a reminder or a timer she speaks of as made stands only when this turn made one (or put its card to him); until
+         the turn's work has ended that cannot be known, so the sentence waits. With none, LocAI says so, once a reply. */
+      if (claimsReminder(sentence) && !earlier) {
+        const made = actionStatesFor(context.currentTurnId ?? '').filter(a => RINGS.has(a.capabilityId));
+        if (!rings && !made.some(a => a.state !== 'refused' && a.state !== 'failed')) {
+          if (!finished) return null;
+          context.onRoute?.({ reminderClaim: 'replaced', actRan: false, reason: 'She spoke of a reminder or a timer as set and the turn made none: LocAI said so (B5).' } as unknown as RoutePatch);
+          if (saidNotSet) return '';
+          saidNotSet = true;
+          return (made.length ? `Correction: ${made.map(actionSentence).join(' ')}` : REMINDER_NOT_SET) + (/\s$/.test(sentence) ? ' ' : '');
+        }
+        if (rings) return sentence;
       }
       const verb = claimsAction(sentence);
       if (!verb) {

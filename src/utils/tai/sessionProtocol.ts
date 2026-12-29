@@ -469,6 +469,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.10 s3 (0.2): a document was in play on this turn (documents/withDocuments.ts); her claim to have changed it is
    *  checked against `document` (capabilities/actionTruth.ts), and `documentClaim` says when it was replaced. */
   documentInPlay?: true; documentClaim?: 'replaced';
+  /** v6.9 s5 (B5): she spoke of a reminder or a timer as set and the turn made none: LocAI said so (capabilities/actionTruth.ts). */ reminderClaim?: 'replaced';
   /** v6.8.8.10 s3 (Gate B): each tool a realtime voice (Gemini Live 1, Grok) called on this reply: its name, whether it ran
    *  and how it ended, and how long it took (brains/realtimeTools.ts). Never what it read. */
   realtimeTools?: Array<{ name: string; ok: boolean; outcome: string; ms: number; /** Gemini: the result came after her interaction was IDLE */ afterIdle?: boolean }>;

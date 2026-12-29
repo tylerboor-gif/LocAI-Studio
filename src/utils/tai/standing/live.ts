@@ -109,11 +109,19 @@ async function notify(text: string, host: StandingHost, key: string, why: string
   if (await nativeNotify(id, text).catch(() => false)) { standingCount('notificationsShown'); void recordNotify({ id, body: text, why, at: Date.now(), path: 'native', ok: true }); return; }
   if (browserNotify(text, host, id)) void recordNotify({ id, body: text, why, at: Date.now(), path: 'browser', ok: true });
 }
+const shownInBrowser = new Map<string, Notification>();
+/** v6.9 s5 (B4): takes a notice back once what it said is no longer true, wherever it was shown. */
+async function withdrawNotice(noticeId: string): Promise<void> {
+  const id = notifyId(noticeId), n = shownInBrowser.get(id);
+  if (n) { shownInBrowser.delete(id); try { n.close(); } catch { /* already gone */ } return; }
+  await nativeNotifyCancel(id).catch(() => undefined);
+}
 function browserNotify(text: string, host: StandingHost, id?: string): boolean {
   try {
     const N = (globalThis as { Notification?: typeof Notification }).Notification;
     if (!N || N.permission !== 'granted') return false;
     const n = new N('TIA', { body: text }); standingCount('notificationsShown');
+    if (id) { shownInBrowser.set(id, n); while (shownInBrowser.size > 50) shownInBrowser.delete(shownInBrowser.keys().next().value!); }
     n.onclick = () => { standingCount('notificationsOpened'); try { window.focus(); } catch { /* not focusable */ } openNotice(host, id); n.close(); };
     return true;
   } catch { return false; /* notifications are best effort */ }
@@ -170,6 +178,39 @@ export function watchNeedsForNotices(host: StandingHost, o: { afterMs?: number; 
     for (const [job, t] of waiting) if (!jobs.has(job)) { clearTimeout(t); waiting.delete(job); }
     for (const known of [seen, told]) for (const id of known) if (!now.has(id)) known.delete(id);   // answered: the same job may need him again later
     for (const job of jobs) if (!waiting.has(job) && !o.hers?.(job) && isNews(ofJob(job))) waiting.set(job, setTimeout(() => say(job), o.afterMs ?? NEED_NOTICE_AFTER_MS));
+  };
+  const off = subscribeNeeds(look);
+  look();
+  return () => { off(); attention.stop(); for (const t of waiting.values()) clearTimeout(t); waiting.clear(); };
+}
+
+/* v6.9 session 5 (Gate B4) — a card that waits for his yes, while he is not looking at LocAI: one Mac notice. Cause: the lookout above
+   reads the Hub's needs alone, so a card of hers told his iPhone (scripts/remote/link-push.mjs) and nothing on the Mac he was
+   working on, and ended unanswered. As on the iPhone: once a card, after a moment in which he may answer it at once, and not while
+   LocAI is in front of him; there it waits until he looks away with the card still up. Her setting and quiet hours decide, as for
+   every notice of hers. Answered, declined or run out, the notice is taken back. */
+/** The iPhone's own moment (link-push.mjs ALERT_TIMES.settleMs), and how often a card in front of him is looked at again. */
+export const APPROVAL_NOTICE_AFTER_MS = 4_000, APPROVAL_LOOK_EVERY_MS = 2_000;
+export function watchApprovalsForNotices(host: StandingHost, o: { afterMs?: number; everyMs?: number; awayMs?: number; looking?: () => boolean } = {}): () => void {
+  const attention = watchAttention({ awayMs: o.awayMs }), where = (): Attention => (o.looking ? (o.looking() ? 'here' : 'away') : attention.where());
+  const waiting = new Map<string, ReturnType<typeof setTimeout>>(), told = new Map<string, string>();   // a need's id → its timer; its notice
+  const card = (id: string) => activeNeeds().find(n => n.id === id && n.kind === 'approval');
+  const again = (id: string, ms: number) => { waiting.set(id, setTimeout(() => say(id), ms)); };
+  const say = (id: string) => {
+    waiting.delete(id);
+    const n = card(id), at = where();
+    if (!n) return;
+    if (at !== 'away') { again(id, at === 'here' ? o.everyMs ?? APPROVAL_LOOK_EVERY_MS : at.settlesInMs); return; }
+    const notice = noticeIdOf(n);
+    told.set(id, notice);
+    const body = n.line.length <= 200 ? n.line : `${n.line.slice(0, 170).trimEnd()}… waits for your yes.`;
+    void notify(body, host, id, 'A card waits for your yes while LocAI is not in front of you.', undefined, notice).then(() => { if (!card(id)) void withdrawNotice(notice); });   // answered while it was being shown
+  };
+  const look = () => {
+    const now = activeNeeds().filter(n => n.kind === 'approval');
+    for (const [id, t] of waiting) if (!now.some(n => n.id === id)) { clearTimeout(t); waiting.delete(id); }
+    for (const [id, notice] of told) if (!now.some(n => n.id === id)) { told.delete(id); void withdrawNotice(notice); }
+    for (const n of now) if (!waiting.has(n.id) && !told.has(n.id)) again(n.id, o.afterMs ?? APPROVAL_NOTICE_AFTER_MS);
   };
   const off = subscribeNeeds(look);
   look();
@@ -403,9 +444,10 @@ export function startStanding(host: StandingHost, o: { startDelayMs?: number; /*
   // her to finish, as a Say does; quiet hours do not silence it); the native notification is the backup.
   const offTimers = startTimers({ chime, speak: (text, key) => speakUp(host, text, 'timer', { key }) });
   const offNeeds = o.windowless ? () => {} : watchNeedsForNotices(host, { hers: id => taiJobs.jobs().some(j => j.hub?.jobId === id) });
+  const offCards = o.windowless ? () => {} : watchApprovalsForNotices(host);   // v6.9 s5 (B4)
   const live = setInterval(() => { const c = host.conversation(); setConversationLive(c.live); idleSince = c.live ? null : idleSince ?? Date.now(); }, 5000);
   (live as { unref?: () => void }).unref?.();
-  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offTimers(); offNeeds(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
+  return () => { beatNowFn = null; clearTimeout(startTimer); hb.stop(); clock.stop(); offTimers(); offNeeds(); offCards(); offJobs(); offModels(); clearInterval(live); clearInterval(clicks); doc?.removeEventListener('visibilitychange', nudge); win?.removeEventListener('focus', nudge); win?.removeEventListener('pageshow', nudge); doc?.removeEventListener('visibilitychange', pollClicks); win?.removeEventListener('focus', pollClicks); };
 }
 
 /** v6.8.8.5 session 3 (Gate C2): what she says when a provider lists a new chat model. */

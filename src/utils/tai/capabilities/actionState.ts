@@ -73,6 +73,27 @@ export function claimsDocumentEdit(reply: string): { verb: string; noun: boolean
    remember it. Checked by the caller against the turn's own record of a keep (actionTruth.ts). Her words, never his. */
 const KEEP_CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i(?:'|’)?ll|i will|i(?:'|’)?m going to)\s+(?:also\s+|now\s+)?(?:got (?:that|it|this) (?:down|noted|saved|written down)|noted (?:that|it|this|down)|made a note|written (?:that|it|this) down|jotted (?:that|it|this) down|stored (?:that|it|this)|kept (?:that|it|this)|saved (?:that|it|this)|(?:remember|remembered|keep|save|note) (?:that|it|this)|committed (?:that|it|this) to memory|added (?:that|it|this) to (?:my|your) memory)\b/i;
 export function claimsKeep(reply: string): boolean { return KEEP_CLAIM.test(reply); }
+/* v6.9 session 5 (Gate B5, house rule 4). Cause (Ty's 12-28 trace): "I'll remind you to stretch.", "Got it, a 30-minute reminder to
+   stretch." and "I've set a reminder" went out as she wrote them on turns where no reminder and no timer was made. CLAIM above holds
+   no "set", and a promise was only recorded (jobs/conversation.ts `promiseUnbacked`; Ty, 11-24). A reminder is a thing he then
+   relies on, so Ty asked for these to be corrected (12-29). The forms: she will remind him, or will make one; she has made one; one
+   "is set"; or a sentence that opens by agreeing and names one ("Got it, a …"). A question, an offer ("if you like") and a sentence
+   saying that there is none are none of these. Checked by the caller against what the turn made (actionTruth.ts). Her words, never his. */
+const RING = '(?:reminder|timer|alarm)s?\\b', NAMED = `(?:(?:a|an|the|that|your|another|\\d+)\\s+(?:[\\w:.'’-]+\\s+){0,6}?)`;
+const REMIND_CLAIMS: readonly RegExp[] = [
+  /\b(?:i(?:'|’)?ll|i will|i(?:'|’)?m going to|i am going to)\s+(?:(?:be sure to|make sure to|definitely|gently|also|just|then|go ahead and)\s+)*remind you(?=\s*(?:$|[.!,;:…—–-])|\s+(?:to|about|at|in|on|by|for|when|every|each|tomorrow|tonight|today|then|again|later|before|after|this|next|once|as soon)\b)/i,
+  new RegExp(`\\b(?:i(?:'|’)?ll|i will|i(?:'|’)?m going to|i am going to)\\s+(?:(?:also|just|then|go ahead and)\\s+)*(?:set|add|create|make|schedule|start)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
+  new RegExp(`\\bi(?:(?:'|’)?ve| have| just| went ahead and)?\\s+(?:(?:also|now|just|already|gone ahead and)\\s+)*(?:set|created|made|added|scheduled|started)(?:\\s+up)?\\s+(?:you\\s+)?${NAMED}${RING}`, 'i'),
+  new RegExp(`\\b(?:reminder|timer|alarm)s?(?:\\s+(?:to|for|about)\\s+[^.!?]{1,60}?)?\\s*(?:(?:'|’)s|\\s(?:is|are|has been|have been))?\\s+(?:now\\s+|all\\s+)?(?:set|scheduled|created|added|in place)\\b`, 'i'),
+  new RegExp(`^\\s*(?:got it|okay|ok|sure(?: thing)?|done|all set|you got it|alright|all right|on it|noted|will do|roger|perfect)\\b[\\s,!.:;—–-]*(?:boss\\b[\\s,!.:;—–-]*)?(?:a|an|another|one)\\s+(?:[\\w:.'’-]+\\s+){0,5}?${RING}`, 'i'),
+];
+const NOT_A_CLAIM = /\b(?:no|not|never|without|if|unless|until|once you|whenever you|want me|would you like)\b|n(?:'|’)t\b/i;
+const ON_CONDITION = /\bif you(?:(?:'|’)d)?\s+(?:want|like|ask|tell|say|need|wish|prefer|give)\b|\bwhenever you\b|\bjust (?:say|ask|tell me|let me know|give me)\b/i;
+/** Whether her sentence says that a reminder, a timer or an alarm is made or will ring for him. Pure. */
+export function claimsReminder(reply: string): boolean {
+  if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply)) return false;
+  return REMIND_CLAIMS.some(r => { const m = r.exec(reply); return !!m && !NOT_A_CLAIM.test(reply.slice(0, m.index)); });
+}
 /** v6.8.8.1 B5 (house rule 4): a reply that PROMISES an action of TIA's own ("I'll be right back", "I'm going to check…",
  *  "let me go and fetch…"). The same method as CLAIM: the claim's form (here a promise) followed by an action verb, checked
  *  by the caller against what started on the turn. Verbs that also open ordinary turns of phrase ("put it this way",
