@@ -38,6 +38,8 @@ jobs:
         run: set -o pipefail; ios/check.sh 2>&1 | tee "$RUNNER_TEMP/tia/out/rules.txt"
       - name: The app, built and tried in the simulator
         if: matrix.part == 'app'
+        env:
+          TIA_PRINT: 1
         run: ios/ci-app.sh "$RUNNER_TEMP/tia/out"
       - name: Logs and pictures, also when something fails
         if: always()

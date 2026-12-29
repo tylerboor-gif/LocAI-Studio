@@ -6,11 +6,11 @@ struct Source: Identifiable, Equatable { enum Kind: Equatable { case phone(Ready
 @MainActor @Observable final class Making {
   enum Pick: Equatable { case maker(Maker), chat(ChatModel) }
   @ObservationIgnored weak var app: App!
-  var text = "", sources: [Source] = [], values: [String: Values] = [:]
-  private(set) var provider: String?, picked: [String: String] = [:]   // provider → "make:model" or "chat:model"
+  var text = ""; var sources: [Source] = []; var values: [String: Values] = [:]
+  private(set) var provider: String?; private(set) var picked: [String: String] = [:]   // provider → "make:model" or "chat:model"
   /// The others at the table, by provider. Empty: he asks one.
-  var seats: [String] = [], preset: String?, rounds = 1
-  private(set) var order: [String] = [], asked: [String: (text: String, who: String, made: Bool)] = [:], keys: [String: String] = [:], sending = false; var why: String?
+  var seats: [String] = []; var preset: String?; var rounds = 1
+  private(set) var order: [String] = []; private(set) var asked: [String: (text: String, who: String, made: Bool)] = [:]; private(set) var keys: [String: String] = [:]; private(set) var sending = false; var why: String?
   private var c: Composer? { app.her.composer }
 
   struct Who: Identifiable, Equatable { var id: String, name: String }
@@ -116,8 +116,8 @@ struct Source: Identifiable, Equatable { enum Kind: Equatable { case phone(Ready
   @ObservationIgnored weak var app: App!
   struct Day: Identifiable, Equatable { var id: String, shots: [Shot] }
   enum At: Equatable { case none, looking, here, locked(String, pin: Bool), failed(String) }
-  private(set) var days: [Day] = [], at = At.none, total = 0, found: [Shot]?, shuffled: [Shot]?, thumbs: [String: Shot] = [:]; var why: String?
-  @ObservationIgnored private var want: [String] = [], asking = false, tried = Set<String>()
+  private(set) var days: [Day] = []; private(set) var at = At.none; private(set) var total = 0; private(set) var found: [Shot]?; private(set) var shuffled: [Shot]?; private(set) var thumbs: [String: Shot] = [:]; var why: String?
+  @ObservationIgnored private var want: [String] = []; @ObservationIgnored private var asking = false; @ObservationIgnored private var tried = Set<String>()
   func clear() { days = []; at = .none; thumbs = [:]; found = nil; shuffled = nil; tried = []; want = [] }
   private func fail(_ a: Ack) { let y = a.reason ?? "Your Mac did not answer."; if a.code == "locked" { clear(); at = .locked(y, pin: a.result["pin"].bool != false) } else if days.isEmpty { at = .failed(y) } else { app.say(toast: y) } }
   func load() async {

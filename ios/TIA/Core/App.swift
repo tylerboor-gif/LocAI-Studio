@@ -1,3 +1,4 @@
+import OSLog
 import SwiftUI
 import TIAKit
 
@@ -18,11 +19,11 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, t
   static let version = Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "1"
   static let shared = App()
 
-  private(set) var paired: Paired?, her = HerState(), line = LineWords(pill: "Connecting…", tone: .wait, why: nil), ready = false, spend: Spend?, talking = TalkState(), decisions: [Decision] = [], finished: [Decision] = []
+  private(set) var paired: Paired?; private(set) var her = HerState(); private(set) var line = LineWords(pill: "Connecting…", tone: .wait, why: nil); private(set) var ready = false; private(set) var spend: Spend?; private(set) var talking = TalkState(); private(set) var decisions: [Decision] = []; private(set) var finished: [Decision] = []
   var place = Place.tia { didSet { if place != oldValue { typing = false; film.quiet(); sit() } } }
   var face = Face.now { didSet { if face != oldValue { film.quiet() }; sit() } }
   var sheet: Sheet? { didSet { if sheet != nil { film.quiet() } } }
-  var toast: String?, typing = false, own: [OwnTurn] = []
+  var toast: String?; var typing = false; var own: [OwnTurn] = []
   var waiting: [Waiting] = [] { didSet { keepWaiting() } }
   let make = Making(), wall = Wall(), film = FirstLightShow()
   @ObservationIgnored private(set) var home: Home?
@@ -30,7 +31,7 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, t
   @ObservationIgnored private(set) var talk: Talk?
   @ObservationIgnored let body = BodyEngine()
   @ObservationIgnored private let alone = OnHerOwn()
-  @ObservationIgnored private var ownTask: Task<Void, Never>?, toastTask: Task<Void, Never>?, sending = false
+  @ObservationIgnored private var ownTask: Task<Void, Never>?; @ObservationIgnored private var toastTask: Task<Void, Never>?; @ObservationIgnored private var sending = false
 
   // how it looks here, kept on this phone
   var sky = UserDefaults.standard.string(forKey: "sky") ?? "auto" { didSet { UserDefaults.standard.set(sky, forKey: "sky") } }
@@ -62,6 +63,7 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, t
     guard let h = home else { return }
     let was = ready; her = h.state; line = h.words; ready = h.ready; spend = h.spend; (decisions, finished) = her.waits; wear()
     if film.playing, !her.approvals.isEmpty { film.skip() }
+    if ready { Opened.mark("home") }
     if was, !ready { talk?.broke() }
     if ready, UIApplication.shared.applicationState == .active { Notices.seen(her) }
     if ready, !waiting.isEmpty { bringHome() }
@@ -150,6 +152,16 @@ struct Waiting: Codable, Identifiable, Equatable { var id = UUID().uuidString, t
   /// Something asked of the Mac: true when it did it. A no is said in its own words.
   @discardableResult func ask(_ type: String, _ body: JSON, done: String? = nil) async -> Bool {
     guard let a = await home?.send(type, body) else { return false }; if a.ok { if let done { say(toast: done) } } else { say(toast: a.reason ?? "Your Mac did not do that.") }; return a.ok
+  }
+}
+
+/// How fast it opens, from the moment iOS starts it: written once each to this phone's own log, times only.
+@MainActor enum Opened {
+  private static var said = Set<String>()
+  static func mark(_ what: String) {
+    guard said.insert(what).inserted else { return }; var i = kinfo_proc(), n = MemoryLayout<kinfo_proc>.stride, q = [CTL_KERN, KERN_PROC, KERN_PROC_PID, getpid()]
+    guard sysctl(&q, 4, &i, &n, nil, 0) == 0 else { return }; let t = i.kp_proc.p_starttime, ms = Int(Date().timeIntervalSince1970 * 1000 - Double(t.tv_sec) * 1000 - Double(t.tv_usec) / 1000)
+    Logger(subsystem: "tia.opened", category: "open").notice("\(what, privacy: .public) \(ms) ms")
   }
 }
 

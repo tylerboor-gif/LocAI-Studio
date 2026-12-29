@@ -48,13 +48,26 @@ private struct Gallery: View {
     } }
   }
 }
-/// One of the Gallery's, whole: it comes from the Mac when it is opened, and is not kept.
+/// The picture he opened, and its neighbours in the order he saw them: by a swipe, or by the arrows.
 struct PictureSheet: View {
-  let shot: Shot; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss
+  let shot: Shot; @Environment(App.self) private var app; @State private var at: Shot?
+  private var row: [Shot] { app.wall.found ?? app.wall.shuffled ?? app.wall.days.flatMap(\.shots) }
+  private func next(_ by: Int) -> Shot? { let l = row; guard let i = l.firstIndex(where: { $0.id == (at ?? shot).id }), l.indices.contains(i + by) else { return nil }; return app.wall.thumbs[l[i + by].id] ?? l[i + by] }
+  private func go(_ by: Int) { if let s = next(by) { app.wall.see(s.id); at = s } }
+  var body: some View {
+    let now = at ?? shot
+    PictureView(shot: app.wall.thumbs[now.id] ?? now, before: next(-1) == nil ? nil : { go(-1) }, after: next(1) == nil ? nil : { go(1) }).id(now.id)
+  }
+}
+/// One of the Gallery's, whole: it comes from the Mac when it is opened, and is not kept.
+private struct PictureView: View {
+  let shot: Shot, before: (() -> Void)?, after: (() -> Void)?; @Environment(App.self) private var app; @Environment(\.dismiss) private var dismiss
   @State private var image: UIImage?, player: AVQueuePlayer?, loop: AVPlayerLooper?, file: URL?, why: String?, about = "", zoom = 1.0, busy = false
   var body: some View {
     VStack(spacing: 14) {
-      ZStack { if let player { VideoPlayer(player: player) } else if let image { Image(uiImage: image).resizable().scaledToFit().scaleEffect(zoom).gesture(MagnifyGesture().onChanged { zoom = max(1, $0.magnification) }.onEnded { _ in withAnimation(.snappy) { zoom = 1 } }).accessibilityLabel(shot.prompt ?? "Picture").accessibilityIdentifier("whole") } else { Thumb(uri: shot.thumb).aspectRatio(shot.ratio, contentMode: .fit).blur(radius: 6); if why == nil { ProgressView() } } }.frame(maxWidth: .infinity, maxHeight: .infinity)
+      ZStack { if let player { VideoPlayer(player: player) } else if let image { Image(uiImage: image).resizable().scaledToFit().scaleEffect(zoom).gesture(MagnifyGesture().onChanged { zoom = max(1, $0.magnification) }.onEnded { _ in withAnimation(.snappy) { zoom = 1 } }).accessibilityLabel(shot.prompt ?? "Picture").accessibilityIdentifier("whole") } else { Thumb(uri: shot.thumb).aspectRatio(shot.ratio, contentMode: .fit).blur(radius: 6); if why == nil { ProgressView() } } }.frame(maxWidth: .infinity, maxHeight: .infinity).contentShape(.rect)
+        .simultaneousGesture(DragGesture(minimumDistance: 30).onEnded { g in guard zoom == 1, abs(g.translation.width) > 60, abs(g.translation.width) > 2 * abs(g.translation.height) else { return }; g.translation.width < 0 ? after?() : before?() })
+        .overlay(alignment: .leading) { arrow("chevron.left", "The one before", before) }.overlay(alignment: .trailing) { arrow("chevron.right", "The next one", after) }
       VStack(alignment: .leading, spacing: 6) { if let p = shot.prompt { ScrollView { Text(p).font(.subheadline).frame(maxWidth: .infinity, alignment: .leading).textSelection(.enabled) }.frame(maxHeight: 96).scrollBounceBehavior(.basedOnSize) }; Quiet([shot.label, shot.at > 0 ? when(shot.at) : nil, about.isEmpty ? nil : about].compactMap { $0 }.joined(separator: " · ")); if let why { Quiet(why, .bad) } }.frame(maxWidth: .infinity, alignment: .leading)
       if shot.seconds == nil { HStack(spacing: 10) { Button("Make it move", systemImage: "play.rectangle") { app.make.from(shot, moving: true) }.buttonStyle(Act(quiet: true)); Button("Change it", systemImage: "paintbrush") { app.make.from(shot, moving: false) }.buttonStyle(Act(quiet: true)) }.disabled(!app.ready || app.her.composer == nil) }
       HStack(spacing: 10) {
@@ -69,6 +82,7 @@ struct PictureSheet: View {
     guard let u = Pictures.keep(d, as: a.result["name"].string ?? "picture") else { why = "This iPhone had no room for it."; return }; file = u; if a.result["whole"].bool == false { about = "a smaller copy; the whole one is on your Mac" }
     if shot.seconds != nil { let q = AVQueuePlayer(); loop = AVPlayerLooper(player: q, templateItem: AVPlayerItem(url: u)); q.isMuted = true; player = q; q.play() } else if let i = await Pictures.shown(d) { image = i } else { why = "This picture could not be shown here." }
   }
+  @ViewBuilder private func arrow(_ i: String, _ name: String, _ go: (() -> Void)?) -> some View { if let go { Button(action: go) { Image(systemName: i).font(.subheadline.bold()).frame(width: 44, height: 44).glassEffect(.regular, in: .circle) }.buttonStyle(.plain).padding(4).accessibilityLabel(name) } }
   private func redo() { busy = true; Task { defer { busy = false }; guard let a = await app.home?.send("gallery.redo", ["id": .string(shot.id)]) else { return }; if a.ok || a.code == "retired" && a.result.has("prompt") { app.make.redo(a.result, why: a.ok ? nil : a.reason) } else { why = a.reason ?? "That cannot be done again." } } }
 }
 /// One of his own, into LocAI's Gallery. "It is in your Gallery" is said when the Mac has said so.

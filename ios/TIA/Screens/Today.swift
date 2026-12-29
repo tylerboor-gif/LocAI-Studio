@@ -43,7 +43,7 @@ struct ApprovalSheet: View {
         Button("Close") { dismiss() }.buttonStyle(Act(quiet: true))
       } else if let c = card {
         Quiet("TIA needs your yes"); Hers(c.title, .title).accessibilityIdentifier("approval-title")
-        if let f = c.from { Quiet("Asked from \(f)") }
+        Quiet((c.from.map { "Asked from \($0). " } ?? "") + (c.expiresAt > 0 ? "It waits until \(Date(timeIntervalSince1970: c.expiresAt / 1000).formatted(date: .omitted, time: .shortened))." : ""))
         VStack(alignment: .leading, spacing: 0) { ForEach(Array(c.lines.enumerated()), id: \.offset) { _, l in VStack(alignment: .leading, spacing: 2) { if !l.1.isEmpty { Text(l.0).font(.caption).foregroundStyle(Color.faint) }; Text(l.1.isEmpty ? l.0 : l.1).textSelection(.enabled) }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 10).overlay(alignment: .bottom) { Rectangle().fill(Color.hair).frame(height: 0.5) } } }.padding(.horizontal, 16).pane()
         if c.macOnly { Label("Answer this one on your Mac. It \(["send": "sends something", "delete": "deletes something", "spend": "spends money"][c.tier] ?? "is not on this phone’s list"), and that yes is only given there.", systemImage: "macbook").font(.subheadline).foregroundStyle(Color.soft) }
         else { Hold(busy ? "Asking your Mac…" : "Hold to approve") { answer(c, true) }.disabled(busy || !app.ready) }

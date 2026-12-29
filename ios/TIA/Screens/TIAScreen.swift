@@ -33,7 +33,7 @@ struct Now: View {
         Spacer()
         round("camera", "Show TIA something", "show") { app.sheet = .camera }.disabled(!app.ready).opacity(app.ready ? 1 : 0.4)
       }.padding(.bottom, 26)
-    }.padding(.horizontal, 22)
+    }.padding(.horizontal, 22).onAppear { Opened.mark("screen") }
   }
   private func need(_ a: String, _ b: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { HStack { VStack(alignment: .leading, spacing: 3) { Text(a).font(.headline).multilineTextAlignment(.leading); Text(b).font(.footnote).foregroundStyle(Color.soft) }; Spacer(); Image(systemName: "chevron.right").foregroundStyle(Color.warn) }.padding(16).pane() }.buttonStyle(.plain).accessibilityIdentifier("need") }
   private func round(_ i: String, _ l: String, _ id: String, _ f: @escaping () -> Void) -> some View { Button(action: f) { Image(systemName: i).font(.system(size: 21)).frame(width: 58, height: 58) }.buttonStyle(.plain).glassEffect(.regular.interactive(), in: .circle).accessibilityLabel(l).accessibilityIdentifier(id) }

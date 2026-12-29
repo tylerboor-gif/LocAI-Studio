@@ -146,7 +146,8 @@ public enum Given: Sendable, Equatable { case ok(picture: String?, turn: String?
 }
 
 /// The connection in words: what the pill says, and why when it is not there.
-public struct LineWords: Equatable, Sendable { public enum Tone: Sendable { case ok, wait, shut }; public var pill: String, tone: Tone, why: String?, removed = false }
+public struct LineWords: Equatable, Sendable { public enum Tone: Sendable { case ok, wait, shut }; public var pill: String, tone: Tone, why: String?, removed = false
+  public init(pill: String, tone: Tone, why: String?, removed: Bool = false) { self.pill = pill; self.tone = tone; self.why = why; self.removed = removed } }
 extension Home {
   public var words: LineWords {
     let why = line.why
