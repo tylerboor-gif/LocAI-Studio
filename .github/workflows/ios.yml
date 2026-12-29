@@ -1,0 +1,27 @@
+# TIA's native iPhone app, checked on GitHub's own Mac: Ty's Mac and the sandbox Mac are not used, and nothing here holds a key or signs anything.
+name: TIA for iPhone
+on:
+  push:
+    branches: ['claude/**', 'locai/**']
+    paths: ['ios/**', '.github/workflows/ios.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ios-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  ios:
+    if: github.repository == 'tylerboor-gif/LocAI-Studio'
+    runs-on: xcode-27
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: What this Mac has
+        run: |
+          sw_vers; xcodebuild -version; swift --version; node --version
+          xcrun simctl list devices available | grep -E "iOS|iPhone" | head -30
+      - name: Her rules
+        run: swift build --package-path ios/TIAKit
