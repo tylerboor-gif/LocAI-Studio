@@ -11,6 +11,12 @@ concurrency:
   group: ios-${{ github.ref }}
   cancel-in-progress: true
 jobs:
+  starts:
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 5
+    strategy: { fail-fast: false, matrix: { os: [ubuntu-latest, macos-26, macos-latest] } }
+    steps:
+      - run: uname -a; ls /Applications | grep Xcode || true
   ios:
     if: github.repository == 'tylerboor-gif/LocAI-Studio'
     runs-on: xcode-27
