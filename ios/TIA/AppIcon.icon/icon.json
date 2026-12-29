@@ -1,0 +1,8 @@
+{
+  "fill" : { "solid" : "srgb:0.01961,0.02745,0.05882,1.00000" },
+  "groups" : [
+    { "layers" : [ { "image-name" : "ring.svg", "name" : "ring" } ], "shadow" : { "kind" : "neutral", "opacity" : 0.5 }, "translucency" : { "enabled" : false, "value" : 0.5 } },
+    { "layers" : [ { "image-name" : "network.svg", "name" : "network" } ], "shadow" : { "kind" : "neutral", "opacity" : 0.3 }, "translucency" : { "enabled" : true, "value" : 0.3 } }
+  ],
+  "supported-platforms" : { "squares" : [ "iOS" ] }
+}

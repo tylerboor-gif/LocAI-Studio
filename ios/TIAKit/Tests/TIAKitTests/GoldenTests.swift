@@ -64,6 +64,14 @@ let golden: JSON = {
       "today": .array(s.today.map { .string($0.line) }), "errands": .array(s.errands.map { .string($0.line) }), "memories": .int(s.memories), "changes": .array(s.changes.map { [.string($0.id), .bool($0.undone)] }), "switches": .array((s.controls?.switches ?? []).map { [.string($0.id), .bool($0.on)] }),
       "look": .array([s.look(ready: true, waiting: false), s.look(ready: true, waiting: true), s.look(ready: false, waiting: false)].map { .string($0.rawValue) })]
   }
+  /// The number on Today is the Mac's number.
+  @Test func whatWaits() {
+    for x in golden["waits"].array {
+      var h = HerState(); h.take(LinkEvent(seq: 1, epoch: "e", type: "snapshot", at: 0, body: ["needs": x["needs"], "approvals": .array(x["cards"].array.map { ["requestId": $0["id"], "shown": "A card", "at": $0["at"]] }), "state": [:]]))
+      func say(_ d: Decision) -> JSON { ["id": .string(d.id), "at": .number(d.at), "now": .bool(d.now), "n": .int(d.needs.count), "line": d.cardId == nil ? .string(d.line) : .null] }
+      let w = h.waits; #expect(JSON.array(w.decisions.map(say)) == x["decisions"]); #expect(JSON.array(w.finished.map(say)) == x["finished"])
+    }
+  }
   @Test func herBody() {
     let g = TIAGraph(), b = golden["body"]
     #expect(g.edges.flatMap { [$0.0, $0.1] } == b["edges"].array.compactMap(\.int)); #expect(g.cluster == b["cluster"].array.compactMap(\.int))

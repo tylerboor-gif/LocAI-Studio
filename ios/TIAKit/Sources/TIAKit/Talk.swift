@@ -20,6 +20,8 @@ public struct TalkState: Equatable, Sendable {
   public var phase = Phase.off, muted = false, open = false, hearing = "", asked: String?, replyId: String?, why: String?, silent: String?, level = 0.0, denied = false
   /// who has her ears, when it is not this phone; `phone`: another one
   public var busyPhone = false
+  /// the Mac's microphone may rest while the talk is here; minutes and another phone's talk are not taken away
+  public var mayTake = false
   public init() {}
 }
 
@@ -37,7 +39,7 @@ public struct TalkState: Equatable, Sendable {
   /// tests
   public var now: () -> Double = { ProcessInfo.processInfo.systemUptime }
   private let home: Home, make: () -> any TalkSound
-  private var sound: (any TalkSound)?, turn = 0, seq = 0, acked = 0, waitingSince = 0.0, refused = 0, keptAt = 0.0, saidAt = 0.0, heardAt = 0.0, held = false, micOpen = false, opening = 0, watch: Task<Void, Never>?, busy: (phone: Bool, why: String)?, awaySince: Double?
+  private var sound: (any TalkSound)?, turn = 0, seq = 0, acked = 0, waitingSince = 0.0, refused = 0, keptAt = 0.0, saidAt = 0.0, heardAt = 0.0, held = false, micOpen = false, opening = 0, watch: Task<Void, Never>?, busy: (phone: Bool, why: String, take: Bool)?, awaySince: Double?
 
   public init(home: Home, sound: @escaping () -> any TalkSound) { self.home = home; make = sound }
   private func set(_ f: (inout TalkState) -> Void) { f(&s); onChange() }
@@ -79,7 +81,7 @@ public struct TalkState: Equatable, Sendable {
     if now() - keptAt >= Self.keep, s.muted || s.phase == .speaking { keptAt = now(); if !home.tell("voice.keepalive") { return lost("The line to your Mac broke. Tap to talk again.", told: false) } }
     if s.phase == .speaking { let l = sound?.level ?? 0; set { $0.level = l } }
     if s.phase == .thinking, saidAt > 0, now() - saidAt > Self.noVoice { saidAt = 0; listenAgain() }   // her words came, and no sound of them
-    if s.phase == .listening, let a = awaySince, now() - a > Self.awayFor { lost("Nothing was said for a minute with the phone away, so TIA stopped listening.") }
+    if s.phase == .listening || s.phase == .thinking, let a = awaySince, now() - a > Self.awayFor { lost("Nothing was said for a minute with the phone away, so TIA stopped listening.") }
   }
 
   /// `take`: the Mac is listening, and the talk is to be here instead.
@@ -90,7 +92,7 @@ public struct TalkState: Equatable, Sendable {
     var b: [String: JSON] = ["sampleRate": 16000, "channels": 1, "aloud": true]; if take { b["take"] = true }
     let a = await home.send("voice.start", .object(b))
     guard mine == turn else { if a.ok, !held, s.phase != .asking { _ = await home.send("voice.end") }; return }   // it was ended meanwhile
-    guard a.ok else { let was = busy; return over(told: false) { if let was { $0.phase = .busy; $0.busyPhone = was.phone; $0.why = was.why } else { $0.phase = .blocked; $0.why = a.reason ?? "Your Mac did not answer." } } }
+    guard a.ok else { let was = busy; return over(told: false) { if let was { $0.phase = .busy; $0.busyPhone = was.phone; $0.mayTake = was.take; $0.why = was.why } else { $0.phase = .blocked; $0.why = a.reason ?? "Your Mac did not answer." } } }
     held = true; keptAt = now()
     watch = Task { @MainActor [weak self] in while !Task.isCancelled { try? await Task.sleep(nanoseconds: 250_000_000); if Task.isCancelled { return }; self?.look() } }
     if !s.muted { await openMic(mine) }
@@ -124,7 +126,7 @@ public struct TalkState: Equatable, Sendable {
     let b = e.body
     switch e.type {
     case "voice.busy":
-      if s.phase == .asking { busy = (b["owner"].string != "mac", b["why"].string ?? "Your Mac is listening."); return }
+      if s.phase == .asking { busy = (b["owner"].string != "mac", b["why"].string ?? "Your Mac is listening.", ["mac-listening", "mac-ambient"].contains(b["code"].string ?? "")); return }
       guard held else { return }
       if ["timeout", "taken", "not-held"].contains(b["code"].string ?? "") { held = false; return lost(b["why"].string ?? "Your Mac has her ears again.", told: false) }
       refused += 1; if refused >= 3 { lost(b["why"].string ?? "Your Mac did not take the sound from this phone.") }

@@ -122,7 +122,7 @@ public func nowMs() -> Double { (Date().timeIntervalSince1970 * 1000).rounded() 
       Task { @MainActor in
         let signature = await o.sign(Link.proofText(nonce: nonce, device: o.device, epoch: e.epoch))
         guard mine == line else { return }
-        if let signature { write("proof", ["signature": .string(signature)]) } else { drop("auth") }
+        if let signature { write("proof", ["signature": .string(signature)]) } else { drop("key") }
       }
     case "upgrade": o.onEvent(e)
     case "welcome":

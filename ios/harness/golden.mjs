@@ -3,7 +3,7 @@
 // Swift ones over the same values. Nothing here is a copy: a rule that changes in LocAI changes this file, and the Swift that has not followed fails.
 import { build } from 'esbuild';
 import { createHash } from 'node:crypto';
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
@@ -59,8 +59,15 @@ const tidy = (s) => ({ epoch: s.epoch, seq: s.seq, missed: s.missed, visual: s.v
   needs: s.needs.map((n) => n.id), approvals: s.approvals.map((a) => a.requestId), settled: Object.fromEntries(Object.entries(s.settled).map(([k, v]) => [k, v.outcome])), notices: s.notices.map((n) => n.id), awake: s.chrome.awake, phone: s.floor.holder === 'phone', today: s.today.map((t) => t.line), errands: s.errands.map((t) => t.line), memories: s.memory?.count ?? null, changes: (s.sleep?.changes ?? []).map((c) => [c.id, !!c.undoneAt]), switches: (s.controls?.switches ?? []).map((x) => [x.id, x.on]), look: [state.lookOf(s, 'ready', false), state.lookOf(s, 'ready', true), state.lookOf(s, 'none', false)] });
 const reduced = Object.entries(scripts).map(([name, events]) => { let s = state.EMPTY; const after = events.map((e) => { s = state.reduce(s, e); return tidy(s); }); return { name, events, after }; });
 
+/* what waits for him, counted as Today on the Mac counts it: once this LocAI has that rule (v6.9) */
+const truth = existsSync(join(root, 'src/utils/tai/standing/todayTruth.ts')) ? await load('src/utils/tai/standing/todayTruth.ts') : null, waits = [];
+if (truth) for (let k = 0; k < 40; k++) {
+  const cards = Array.from({ length: k % 3 }, (_, i) => ({ id: `q${i}`, at: i })), needs = Array.from({ length: k % 8 }, (_, i) => { const kind = one(['approval', 'hub-decision', 'hub-finished', 'trigger', 'booking', 'errand']), job = one(['j1', 'j2']); return { id: kind === 'approval' ? `approval:q${i % 4}` : kind === 'hub-finished' ? `hub:${job}:${one(['finished', 'review'])}` : `${kind}:${i}`, kind, urgency: one(['now', 'soon']), line: `Line ${i}${one(['.', ''])}`, at: Math.floor(rnd() * 100), target: { space: 'hub', view: 'v', id: job }, ...(rnd() < .5 ? { says: one(['waits', 'stopped']) } : {}), ...(kind === 'errand' || kind === 'booking' ? { about: one(['errand:1', 'errand:2']) } : {}) }; });
+  const r = truth.decisionsOf(needs, cards), say = (d) => ({ id: d.id, at: d.at, now: d.urgency === 'now', n: d.needs.length, line: d.cardId ? null : d.line }); waits.push({ needs, cards, decisions: r.decisions.map(say), finished: r.finished.map(say) });
+}
+
 const g = graph.buildTaiGraph(240, 130), body = { pos: [...g.pos].map((v) => Math.round(v * 100) / 100), edges: [...g.edges], cluster: [...g.cluster] };
-writeFileSync(out, JSON.stringify({ version: 1, canonical, approvals, pairing, link: protocol.LINK, words: protocol.PAIR_WORDS, composer, makes, asks, limits, tables, reduced, body }));
+writeFileSync(out, JSON.stringify({ version: 1, canonical, approvals, pairing, link: protocol.LINK, words: protocol.PAIR_WORDS, composer, makes, asks, limits, tables, reduced, waits, body }));
 rmSync(dir, { recursive: true, force: true });
 console.log(`${out}: ${makes.length} makes, ${asks.length} asks, ${limits.length} limits, ${tables.length} tables, ${reduced.map((r) => `${r.name} ${r.events.length}`).join(', ')}`);
 process.exit(0);

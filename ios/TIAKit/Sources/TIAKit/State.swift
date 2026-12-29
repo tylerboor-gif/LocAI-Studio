@@ -18,7 +18,9 @@ public struct Work: Identifiable, Equatable, Sendable {
   public var line: String?, note: String?, label: String?, percent: Double?, spentUsd: Double?, priced = false, pictures: [Picture] = [], conversation: String?, turns: [SeatSay] = []
   public init(id: String) { self.id = id }
 }
-public struct Need: Identifiable, Equatable, Sendable { public var id: String, kind: String, now: Bool, line: String, at: Double, says: String? }
+public struct Need: Identifiable, Equatable, Sendable { public var id: String, kind: String, now: Bool, line: String, at: Double, says: String?, target = "", about: String? }
+/// One thing that waits for him, by the rule Today on the Mac counts with (src/utils/tai/standing/todayTruth.ts): a Hub job with three reasons is one thing.
+public struct Decision: Identifiable, Equatable, Sendable { public var id: String, line: String, at: Double, now: Bool, target: String, needs: [Need], cardId: String? }
 public struct ApprovalCard: Identifiable, Equatable, Sendable {
   public var id: String { requestId }
   public var requestId: String, shown: String, tier: String, macOnly: Bool, at: Double, expiresAt: Double, from: String?, needId: String?, raw: JSON
@@ -33,11 +35,11 @@ public struct Notice: Identifiable, Equatable, Sendable { public var id: String,
 public struct Line: Identifiable, Equatable, Sendable { public var id: String, kind: String, line: String, at: Double? }
 public struct Change: Identifiable, Equatable, Sendable { public var id: String, at: Double, text: String, reason: String, undone: Bool }
 public struct Brain: Identifiable, Equatable, Sendable { public var id: String, name: String, kind: String?, paid: Bool, seesTo: String?, seesReady: Bool, seesWhy: String? }
-public struct Brains: Equatable, Sendable { public var chosen: Brain, yours: Bool, fixed: Bool, macName: String?, list: [Brain], sees: String?, seesReady: Bool, seesWhy: String? }
+public struct Brains: Equatable, Sendable { public var chosen: Brain, yours: Bool, fixed: Bool, macName: String?, macId: String?, list: [Brain], sees: String?, seesReady: Bool, seesWhy: String? }
 public struct Switch: Identifiable, Equatable, Sendable { public var id: String, label: String, on: Bool, group: String? }
 public struct Controls: Equatable, Sendable { public var zeroEgress: Bool, switches: [Switch] }
 public struct Review: Identifiable, Equatable, Sendable {
-  public var id: String { "\(jobId)|\(artifactId)|\(revision)" }
+  public var id: String { "\(jobId)|\(artifactId)|\(revision)|\(contentHash)" }
   public var jobId: String, artifactId: String, revision: Int, contentHash: String, kind: String, title: String, line: String, passed: Int, of: Int, notes: [String], workers: [String], spentUsd: Double, spendOpen: Bool, canAccept: Bool, settled: String?, files: [String], text: String?, cut: Bool
 }
 public struct Chrome: Equatable, Sendable { public var awake = false, can: Set<String> = [], why: String? }
@@ -46,7 +48,7 @@ public struct HerState: Sendable {
   public var epoch: String?, seq = 0, missed = 0, device: String?, home: String?, features: Set<String> = [], upgrade: String?
   public var turns: [Turn] = [], sending: [Sending] = [], works: [String: Work] = [:], workOrder: [String] = []
   public var visual = "rest", needs: [Need] = [], approvals: [ApprovalCard] = [], settled: [String: String] = [:], notices: [Notice] = [], chrome = Chrome(), floorPhone = false
-  public var today: [Line] = [], errands: [Line] = [], sleptAt: Double?, changes: [Change] = [], memories: Int?, brains: Brains?, controls: Controls?, reviews: [Review] = [], reviewsTold = false, composer: Composer?
+  public var today: [Line] = [], counts: [String: Int] = [:], errands: [Line] = [], sleptAt: Double?, changes: [Change] = [], memories: Int?, brains: Brains?, controls: Controls?, reviews: [Review] = [], reviewsTold = false, composer: Composer?
   public init() {}
 
   private static let most = 200
@@ -103,8 +105,8 @@ public struct HerState: Sendable {
       turns = b["turns"].array.compactMap(Self.turn).map { var t = $0; t.asked = t.asked ?? names[t.id]; return t }
       let here = Set(turns.filter(\.mine).map { $0.text.trimmingCharacters(in: .whitespacesAndNewlines) })
       sending.removeAll { $0.state == .sent && here.contains($0.text.trimmingCharacters(in: .whitespacesAndNewlines)) }   // a message Home has in the picture has arrived
-      needs = b["needs"].array.compactMap(Self.need); approvals = b["approvals"].array.compactMap(ApprovalCard.init); notices = b["notices"].array.compactMap(Self.notice); chrome = Self.chrome(b["chrome"]); floorPhone = b["floor"]["holder"].string == "phone"
-      brains = nil; controls = nil; today = []; errands = []; sleptAt = nil; changes = []; memories = nil; reviews = []; reviewsTold = false
+      needs = b["needs"].array.compactMap(Self.need); approvals = b["approvals"].array.compactMap(ApprovalCard.init); for a in approvals { settled[a.requestId] = nil }; notices = b["notices"].array.compactMap(Self.notice); chrome = Self.chrome(b["chrome"]); floorPhone = b["floor"]["holder"].string == "phone"
+      brains = nil; controls = nil; today = []; counts = [:]; errands = []; sleptAt = nil; changes = []; memories = nil; reviews = []; reviewsTold = false
       for (k, v) in b["state"].object { part(k, v) }
     case "turn.user":
       let asked = b["asked"].string, text = b["text"].string ?? "", said = text.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -120,7 +122,7 @@ public struct HerState: Sendable {
     case "response.cancelled": put(Self.reply(b)) { $0.done = true; $0.cancelled = true; if let t = b["text"].string { $0.text = t } }
     case "needs": needs = b["needs"].array.compactMap(Self.need)
     case "needs.cleared": let ids = Set(b["ids"].strings); needs.removeAll { ids.contains($0.id) }
-    case "approval.asked": if let a = ApprovalCard(b) { approvals.removeAll { $0.requestId == a.requestId }; approvals.append(a) }
+    case "approval.asked": if let a = ApprovalCard(b) { approvals.removeAll { $0.requestId == a.requestId }; settled[a.requestId] = nil; approvals.append(a) }
     case "approval.settled": let id = b["requestId"].string ?? ""; approvals.removeAll { $0.requestId == id }; settled[id] = b["outcome"].string ?? "gone"
     case "notice": if let n = Self.notice(b), !notices.contains(where: { $0.id == n.id }) { notices = (notices + [n]).suffix(20) }
     case "chrome.status": chrome = Self.chrome(b)
@@ -139,13 +141,13 @@ public struct HerState: Sendable {
   private mutating func part(_ type: String, _ b: JSON) {
     switch type {
     case "visual": visual = b["state"].string ?? visual
-    case "today": today = b["items"].array.compactMap(Self.line)
+    case "today": today = b["items"].array.compactMap(Self.line); counts = b["counts"].object.compactMapValues(\.int)
     case "errand": errands = b["errands"].array.compactMap { x in x["id"].string.map { Line(id: $0, kind: x["state"].string ?? "", line: x["line"].string ?? "", at: nil) } }
     case "sleep": sleptAt = b["at"].double; changes = b["changes"].array.compactMap { c in c["id"].string.map { Change(id: $0, at: c["at"].double ?? 0, text: c["text"].string ?? "", reason: c["reason"].string ?? "", undone: c["undoneAt"].double != nil) } }
     case "memory": memories = b["count"].int
     case "brains":
       func one(_ x: JSON) -> Brain { Brain(id: x["id"].string ?? "", name: x["name"].string ?? "", kind: x["kind"].string, paid: x["paid"].bool ?? false, seesTo: x["sees"]["to"].string, seesReady: x["sees"]["ready"].bool ?? false, seesWhy: x["sees"]["why"].string) }
-      brains = Brains(chosen: one(b["chosen"]), yours: b["chosen"]["yours"].bool ?? false, fixed: b["fixed"].bool ?? false, macName: b["mac"]["name"].string, list: b["list"].array.map(one), sees: b["sees"]["to"].string, seesReady: b["sees"]["ready"].bool ?? false, seesWhy: b["sees"]["why"].string)
+      brains = Brains(chosen: one(b["chosen"]), yours: b["chosen"]["yours"].bool ?? false, fixed: b["fixed"].bool ?? false, macName: b["mac"]["name"].string, macId: b["mac"]["id"].string, list: b["list"].array.map(one), sees: b["sees"]["to"].string, seesReady: b["sees"]["ready"].bool ?? false, seesWhy: b["sees"]["why"].string)
     case "controls": controls = Controls(zeroEgress: b["zeroEgress"].bool ?? false, switches: b["switches"].array.compactMap { s in s["id"].string.map { Switch(id: $0, label: s["label"].string ?? $0, on: s["on"].bool ?? false, group: s["group"].string) } })
     case "composer": composer = Composer(b)
     case "review": reviewsTold = true; reviews = b["cards"].array.compactMap(Self.review)
@@ -155,7 +157,7 @@ public struct HerState: Sendable {
 
   // MARK: reading one thing
   static func turn(_ t: JSON) -> Turn? { t["id"].string.map { Turn(id: $0, mine: t["role"].string == "user", text: t["text"].string ?? "", at: t["at"].double ?? 0, home: t["where"].string == "home", responseId: t["responseId"].string, from: t["from"].string, done: t["done"].bool ?? false, cancelled: t["cancelled"].bool ?? false, label: t["label"].string, spentUsd: t["spentUsd"].double) } }
-  static func need(_ n: JSON) -> Need? { n["id"].string.map { Need(id: $0, kind: n["kind"].string ?? "", now: n["urgency"].string == "now", line: n["line"].string ?? "", at: n["at"].double ?? 0, says: n["says"].string) } }
+  static func need(_ n: JSON) -> Need? { n["id"].string.map { Need(id: $0, kind: n["kind"].string ?? "", now: n["urgency"].string == "now", line: n["line"].string ?? "", at: n["at"].double ?? 0, says: n["says"].string, target: n["target"]["id"].string ?? "", about: n["about"].string) } }
   static func notice(_ n: JSON) -> Notice? { n["id"].string.map { Notice(id: $0, text: n["text"].string ?? "", at: n["at"].double ?? 0, kind: n["kind"].string, needId: n["needId"].string) } }
   static func line(_ x: JSON) -> Line? { x["id"].string.map { Line(id: $0, kind: x["kind"].string ?? "", line: x["line"].string ?? "", at: x["at"].double) } }
   static func chrome(_ c: JSON) -> Chrome { Chrome(awake: c["awake"].bool ?? false, can: Set(c["capabilities"].strings), why: c["why"].string) }
@@ -168,6 +170,23 @@ public struct HerState: Sendable {
   }
 
   // MARK: what the screens ask of it
+  /// Everything that waits for him, each thing once, and the Hub's jobs that ended with nothing to judge: news, in no number.
+  public var waits: (decisions: [Decision], finished: [Decision]) {
+    let here = Set(approvals.map { "approval:\($0.requestId)" }); var order: [String] = [], groups: [String: [Need]] = [:], finished: [Decision] = []
+    var out = approvals.map { Decision(id: "card:\($0.requestId)", line: $0.shown.split(separator: "\n").first.map(String.init) ?? "TIA waits for your yes.", at: $0.at, now: true, target: $0.requestId, needs: [], cardId: $0.requestId) }
+    func key(_ n: Need) -> String { n.kind.hasPrefix("hub-") ? "hub:\(n.target)" : n.about ?? n.id }
+    func one(_ l: [Need]) -> Decision {
+      let f = l[0], more = l.dropFirst().compactMap(\.says).filter { !$0.isEmpty && $0 != f.says }
+      let line = more.isEmpty ? f.line : "\(([f.line.hasSuffix(".") ? String(f.line.dropLast()) : f.line] + more.dropLast()).joined(separator: ", ")) and \(more.last!)."
+      return Decision(id: key(f), line: line, at: l.map(\.at).min()!, now: l.contains(where: \.now), target: f.target, needs: l, cardId: nil)
+    }
+    for n in needs {
+      if n.kind == "approval" { if !here.contains(n.id) { out.append(one([n])) }; continue }
+      if n.kind == "hub-finished", n.id.hasSuffix(":finished") { finished.append(one([n])); continue }
+      let k = key(n); if groups[k] == nil { order.append(k) }; groups[k, default: []].append(n)
+    }
+    out += order.map { one(groups[$0]!) }; return (out, finished.filter { groups[$0.id] == nil })
+  }
   /// The reply she is writing now, if any.
   public var liveReply: Turn? { guard let t = turns.last(where: { !$0.mine }), !t.done else { return nil }; return t }
   /// Whether this phone is to be told a result is acceptable here: never code, and never an answer that is not all there (Ty, 26 December).

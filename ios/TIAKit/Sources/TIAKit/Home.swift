@@ -1,5 +1,8 @@
 import Foundation
 
+/// Lengths are counted as the Mac counts them: in UTF-16, where an emoji is two or more. Nothing is cut through the middle of a character.
+public func cut(_ s: String, _ most: Int) -> String { guard s.utf16.count > most else { return s }; var n = 0; return String(s.prefix { n += $0.utf16.count; return n <= most }) }
+
 /// Plain HTTPS to the Mac's own door.
 public protocol HomeHTTP: Sendable {
   /// Status and body. Nil: nobody answered.
@@ -78,7 +81,7 @@ public enum Given: Sendable, Equatable { case ok(picture: String?, turn: String?
 
   /// A typed message. It stands in the conversation at once, and says what became of it.
   @discardableResult public func say(_ text: String) async -> Ack {
-    let said = String(text.trimmingCharacters(in: .whitespacesAndNewlines).prefix(Link.maxText)), id = newIntentId()
+    let said = cut(text.trimmingCharacters(in: .whitespacesAndNewlines), Link.maxText), id = newIntentId()
     change { $0.sending.append(Sending(id: id, text: said, at: nowMs(), state: .sending, asked: nil, why: nil)) }
     let a = await send("say", ["text": .string(said)], id: id), asked = a.result["turn"].string
     change { s in
@@ -118,7 +121,7 @@ public enum Given: Sendable, Equatable { case ok(picture: String?, turn: String?
   /// One picture to the address Home gives for exactly these bytes. For her: her answer comes as this phone's message `turn`.
   public func give(_ p: ReadyPicture, for whom: String, text: String = "") async -> Given {
     var body: [String: JSON] = ["source": "phone", "for": .string(whom), "sha256": .string(hex(sha256([UInt8](p.data)))), "bytes": .int(p.data.count), "type": "image/jpeg", "width": .int(p.width), "height": .int(p.height)]
-    if !text.isEmpty { body["text"] = .string(text) }
+    if !text.isEmpty { body["text"] = .string(cut(text, Link.maxText)) }
     let a = await send("look", .object(body))
     guard a.ok, let url = Self.local(a.result["url"].string) else { return .no(code: a.code, reason: a.reason ?? "Your Mac did not take the picture.") }
     guard let r = await http.request("POST", url, type: "image/jpeg", body: p.data) else { return .no(code: "gone", reason: "The picture did not reach your Mac.\(whom == "her" ? " Nothing was shown to her." : "")") }
@@ -149,6 +152,7 @@ extension Home {
     let why = line.why
     if line.state == .ready { return LineWords(pill: "Home", tone: .ok, why: nil) }
     if why == "revoked" || why == "auth" { return LineWords(pill: "Not paired", tone: .shut, why: "Your Mac does not know this phone any more: it was removed there. Unpair here, then pair again.", removed: true) }
+    if why == "key" { return LineWords(pill: "Locked", tone: .wait, why: "This iPhone could not use its key. Unlock it, and open TIA again.") }
     if door == .zeroEgress || why == "zero-egress" { return LineWords(pill: "Zero-egress", tone: .shut, why: "Zero-egress is on at your Mac, so nothing leaves it, this phone included. It can only be turned off at your Mac.") }
     if door == .off || why == "off" { return LineWords(pill: "Remote access is off", tone: .shut, why: "Remote access is turned off at your Mac. Turn it on there, in TIA › Settings › System & Remote.") }
     if door == .identity { return LineWords(pill: "Not your tailnet", tone: .shut, why: "Your Mac did not see your Tailscale login. Open Tailscale on this phone and check who is signed in.") }
