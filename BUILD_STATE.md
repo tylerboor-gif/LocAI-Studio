@@ -1,6 +1,6 @@
 # v6.9.0 "First Light": session 6 (what went wrong on December 30 and 31, fixed; NOT RELEASED; candidate on `claude/loving-wright-aojtfz`, from session 5's `4b493dab`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S6](docs/build-contract/v6.9/GATE_S6.md). Kickoff: [SESSION_6](docs/build-contract/v6.9/SESSION_6.md). **Zero Swift changed; one Mac app is rebuilt, LocAI Browser, for how it reads a page and for its press rules.** `package.json` stays 6.9.0. No provider was called; $0. CI: it has not run on this session's code yet.
+Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S6](docs/build-contract/v6.9/GATE_S6.md). Kickoff: [SESSION_6](docs/build-contract/v6.9/SESSION_6.md). **Zero Swift changed; one Mac app is rebuilt, LocAI Browser, for how it reads a page and for its press rules.** `package.json` stays 6.9.0. No provider was called; $0. CI: [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7` waits for the sandbox Mac to be on.
 
 | Gate | State |
 |---|---|
@@ -10,7 +10,7 @@ Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: 
 | Gate B: LocAI Voice gets his calibration each time it starts; what he goes on to say is one message | `2bc2066c` (skip marker) |
 | Gate C: an errand, a booking or a keep is said to be done only when this turn's record holds it | `6319f1c2` (skip marker) |
 | What an independent review found, fixed, with the tests; the papers | `77105530` (CI never began on it: the sandbox Mac was away) |
-| What a second review found in those fixes, fixed, with the tests | this commit (CI not run yet) |
+| What a second review found in those fixes, fixed, with the tests | `59874ee7` (CI waits for the sandbox Mac) |
 
 Not done and not claimed: anything on Ty's Mac or a real iPhone, his breath by ear and the calibration on the real LocAI Voice first of all; a real booking site; the paid web errand; the milestone grid; the merge.
 
