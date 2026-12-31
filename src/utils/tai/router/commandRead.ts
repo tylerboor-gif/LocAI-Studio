@@ -161,14 +161,17 @@ export function lastMediaDidOf(history: ReadonlyArray<{ role: string; id?: strin
  *  opening Calendar, each right after her own question, refused only by the word check after 2.8 s and 5.3 s): a turn that
  *  answers her question was read for a Mac command. When her last reply in this conversation ended on a question mark and
  *  nothing has run since (it is the last reply in the conversation: anything LocAI ran would have a reply after it), the
- *  read is skipped and the turn goes to the brain that asked. This reads her reply's last mark, never his words. Pure. */
+ *  read is skipped and the turn goes to the brain that asked. This reads her reply's last mark, never his words. Pure.
+ *  v6.9 s6: until now it never held in the app, whose history ended with her empty reply (sessionProtocol.ts `turnsBefore`). Now that it does, an offer of more ("Anything else?") is no
+ *  question: "Play some jazz" after it is a command, and is read for one. */
+const OFFERS_MORE = /(?:\b(?:anything|something|what) else\b[^.!?]*|\bwhat(?:(?:'|’)s| is) next[^.!?]*|\b(?:how|what) (?:else )?(?:can|may) i (?:help|do for you|do)\b[^.!?]*)\?$/i;
 export function answersHerQuestion(history: ReadonlyArray<{ role: string; id?: string; heardText?: string; generatedText?: string; route?: unknown }> | undefined, currentTurnId?: string): boolean {
   for (const t of [...(history ?? [])].reverse()) {
     if (t.id && currentTurnId && t.id === currentTurnId) continue;
     if (t.role === 'user') continue;
     if (t.role !== 'assistant') return false;
     const said = String((t.heardText && t.heardText.trim()) ? t.heardText : t.generatedText ?? '').replace(/[\s"'’”»)\]]+$/u, '');
-    return said.endsWith('?');
+    return said.endsWith('?') && !OFFERS_MORE.test(said);
   }
   return false;
 }

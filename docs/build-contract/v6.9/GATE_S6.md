@@ -10,15 +10,15 @@ Every fix here comes from something that went wrong for Ty on 12-30 and 12-31, o
 |---|---|---|
 | **0.1** A button is read by what is written on it and by its label, both | DONE. "Pay $480" labelled "Continue" is a payment and is never pressed; "Complete booking" labelled "Next" needs his yes. She says "Pay $480 (labeled Continue)", and both cards show that | `scripts/tai-native/Browser/page/observe.js:18`, `:58`; `commit-rules.mjs:38`; `site-step.mjs:112` |
 | **0.2** The Face ID test runs alone in CI | DONE | `scripts/quick-lane.mjs:80` |
-| **A1** One errand tool; LocAI decides what his words do | DONE. `answer_errand` is offered to no brain; an old call of it still works. What waits is asked first with his whole message, and only words about something else begin a new errand | `src/utils/tai/turn/tools.ts:117`; `turn/deepTools.ts:487`; `errands/errand.ts:449`, `:454` |
-| **A1.3** The same without a deep brain first | DONE. The days she asked for, or a bare yes or no, go to the errand before any brain or calendar rule | `brains/hybridBrain.ts:496` to `:500`; `errands/errand.ts:471` |
-| **A2** The days he gives on the first turn are used | DONE, across the new year too. With both days and a site nothing is searched for and she goes straight to the site. "Book parking for my Chicago trip" is looked up as before | `errands/errand.ts:52`, `:367`, `:373`, `:407`; `errands/days.ts:57`, `:118`, `:152` |
-| **A3** What she asked is kept with the errand | DONE, for ten minutes, through a reload and in a new conversation | `scripts/tai-standing/errands.mjs:60`; `service.mjs:136`; `errands/errand.ts:290` |
-| **A3, Ty's addition** A yes in another conversation presses nothing | DONE. She reads the terms again there and needs a yes to that reading. The digest check is as it was | `errands/errand.ts:616`, `:647` |
+| **A1** One errand tool; LocAI decides what his words do | DONE. `answer_errand` is offered to no brain; an old call of it still works. What waits is asked first with his whole message, and only words about something else begin a new errand | `src/utils/tai/turn/tools.ts:117`; `turn/deepTools.ts:487`; `errands/errand.ts:455`, `:460` |
+| **A1.3** The same without a deep brain first | DONE. The days she asked for, or a bare yes or no, go to the errand before any brain or calendar rule | `brains/hybridBrain.ts:496` to `:500`; `errands/errand.ts:479` |
+| **A2** The days he gives on the first turn are used | DONE, across the new year too. With both days and a site nothing is searched for and she goes straight to the site. "Book parking for my Chicago trip" is looked up as before | `errands/errand.ts:53`, `:371`, `:377`, `:413`; `errands/days.ts:58`, `:130`, `:185` |
+| **A3** What she asked is kept with the errand | DONE, for ten minutes, through a reload and in a new conversation | `scripts/tai-standing/errands.mjs:60`; `service.mjs:136`; `errands/errand.ts:294` |
+| **A3, Ty's addition** A yes in another conversation presses nothing | DONE. She reads the terms again there and needs a yes to that reading. The digest check is as it was | `errands/errand.ts:624`, `:631`, `:648`; `errands/yes.ts` |
 | **B1** Saved voice calibration, each time LocAI Voice starts | DONE. It is given as the app comes up and again before a phone's sound begins, and the page is told at once | `scripts/locai-tai-services.mjs:218`, `:1068`, `:1082`; `scripts/tai-native/services.mjs:139`; `scripts/dev-local.mjs:874` |
 | **B2** A breath on the iPhone does not cut a sentence in two | DONE. What he goes on to say joins the same message, and her answer starts again from the whole of it. It is never logged as an interruption | `scripts/remote/link-ears.mjs:17`, `:58`; `tia-link.mjs:38`, `:87`; `remote-tai.mjs:417`; `src/utils/tai/sessionController.ts:267` |
 | **B3** "." is not small talk and never a turn | DONE, at both ears, at the relay and in the session | `src/utils/tai/router/router.ts:305`; `scripts/tai-native/has-words.mjs:7` |
-| **C1** "Booked" and "started" are said only when this conversation's record holds it | DONE. Each claim is judged by its own kind: a kept memory or a look at the web backs no booking, no mail sent, nothing deleted | `src/utils/tai/capabilities/actionState.ts:149`; `actionTruth.ts:58`, `:85`, `:139` |
+| **C1** "Booked" and "started" are said only when this conversation's record holds it | DONE. Each claim is judged by its own kind: a kept memory or a look at the web backs no booking, no mail sent, nothing deleted | `src/utils/tai/capabilities/actionState.ts:156`; `actionTruth.ts:58`, `:85`, `:139` |
 | **C1.3** `l1`, "it ran", and Ty's addition | DONE. What the backup saver did is on the turn's record first. "Nothing was kept" is said only when nothing was; saved, already there and nothing saved each have their test. A fourth, the store has not answered yet, says that | `src/utils/tai/memory/learner.ts:36`, `:63`; `actionTruth.ts:142` |
 | **C2** Tests and their registration | DONE; 0 design allowlist entries added | `src/utils/bench/suites.ts`; [TEST_DISPOSITION](../../TEST_DISPOSITION.md) "v6.9 session 6" |
 
@@ -34,7 +34,7 @@ Every fix here comes from something that went wrong for Ty on 12-30 and 12-31, o
 | Found | What was done |
 |---|---|
 | A paid deep brain was never told that errands can go to the web: the words were set for one path only | It is told when Browser computer use is on (`brains/deepSeat.ts:62`) |
-| Qwen may never call the errand tool at all | A plain request to book on a site she knows by name goes to the errand before any brain (`errands/errand.ts:463`). A correction of her words books nothing |
+| Qwen may never call the errand tool at all | A plain request to book on a site she knows by name goes to the errand before any brain (`errands/errand.ts:471`). A correction of her words books nothing |
 | When a brain said something beside its errand call, LocAI's own line was dropped | Both are said |
 | "Tell me what to change." waited for nothing | It waits for his answer |
 | "Actually the 2nd", said on 12-31 of a day in January, went to the wrong month; a day that has passed was taken | It is the nearest such day; for a day that has passed she asks |
@@ -42,7 +42,7 @@ Every fix here comes from something that went wrong for Ty on 12-30 and 12-31, o
 | The phone's spoken turns were learned from before he had finished the sentence | They wait as the Mac's do |
 | Today said that she had found dates which he gave himself | "You gave the dates" |
 
-## An independent review, before CI
+## An independent review
 
 A reviewer that had not written the code read all four gates and ran it. It found 11 defects. All are fixed, each with a test. **The first four could have pressed a button without a fresh yes to what was read.**
 
@@ -58,11 +58,21 @@ A reviewer that had not written the code read all four gates and ran it. It foun
 10. An old booking backed a new false one. It has to be on the site she names, and he has to be asking how it stands.
 11. "Your reservation went through" and "I got your spot" were not caught. They are.
 
-**Three more came out of testing those fixes,** and are fixed too:
+## A second independent review, of the fixes
 
-- **Only a plain yes presses a button.** No list of "buts" was long enough: "Yes, one more day" and "Yes, if it is refundable" still pressed. The rule is turned round (`errands/errand.ts:641`). Each word has to be one a yes is made of, a name or a number she had just read, or this booking's own days. With anything more she says that she pressed nothing, and the step waits.
-- **A sentence with no yes in it is never one.** The on-device model could take "Find my Chicago trip" for a yes to the booking that waited.
-- **A yes said over her, before she had come to the question, presses nothing.** She reads the step again (`heardWhole`). A yes he types counts, because the words are on his screen.
+Another reviewer read the fixes and ran them, through the real session and voice code as well. It found 11 more. All are fixed, each with a test.
+
+1. **The check whether he had heard the terms whole never worked in the app.** The conversation given to a brain always ended with the empty reply that was being written, and that was taken for her last words. It is left out now, at the source, for every reader (`sessionProtocol.ts` `turnsBefore`). The same cause had switched off the check of "Your parking is booked" after his yes, and the taking of a bare yes in a new conversation. Two older rules begin to work in the app with it: an answer to her question is not read as a Mac command, and a conversation whose reply was cut short stays with the brain that was answering. "Anything else?" is an offer and not such a question, so "Play some jazz" after it is still a command.
+2. **Only a plain yes presses a button** (`errands/yes.ts`). No list of "buts" was long enough: "Yes, one more day" and "Yes, just the 12th" still pressed. The rule is turned round. Each word has to be one a yes is made of, a name or the price she had just read, or this booking's own days or site. With anything more she says that she pressed nothing, and the step waits.
+3. A yes to a later question of hers is not a yes to the booking. After other talk she reads the step again, unless he names the booking.
+4. "Coming back the 15th instead", said of a trip in February, went to January. A day without its month is near the one it changes.
+5. "Pick a lot", "go back to the practice site", "January 12th is when I leave", "arriving … and leaving …" and "next Friday" gave wrong days. They are read right.
+6. LocAI Voice counts his turns from 1 again when it restarts, so a turn of a new conversation could be taken for one of the last. A turn is his only with its conversation.
+7. "No, coming back January 15th" stopped the booking and lost the change. It is the change now.
+8. True sentences about a hotel or how reservations work were corrected. They stand.
+9. "The booking is complete", "You now have a confirmed reservation" and "I found a spot and booked it" were not caught. They are.
+10. "Of course", "By all means" and "Please" were no answer. They are a yes.
+11. "Tonight" was no day. It is today.
 
 ## Choices made here
 
@@ -76,5 +86,6 @@ A reviewer that had not written the code read all four gates and ran it. It foun
 
 - **Nothing here was seen on Ty's Mac or iPhone.** Whether his breath joins, by ear, is step 2 of [RESUME](../../../RESUME.md).
 - A price drawn as a picture with no text cannot be read by anyone but him. The payment rules on the page's address and fields still hold.
+- She may still ask for a plain yes when he gave one in words LocAI does not know. That is on purpose: a button waits, and nothing is lost.
 - After a yes that did something, words he goes on to add in the same breath are answered with how it stands. He has to say them again.
 - Kept-live sessions (`keepLive`, off) were not looked at.

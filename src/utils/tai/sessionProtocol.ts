@@ -50,6 +50,10 @@ export const hybridPaid = () => { try { return hybridPaidNow(); } catch { return
 /** v6.8.8.9 s2 (A3): the id the session keeps a reply under (response.started), so a responder told it renders that turn
  *  as the next request will. Pure. */
 export const replyTurnIdOf = (responseId: string): string => `a-${responseId}`;
+/** v6.9 s6: the conversation a reply is made from: every turn but that reply itself. Cause: the session begins a reply's turn before its brain is asked, so the newest reply of hers in the
+ *  history was always the empty one being written. A few readers knew it (browser/webLookup.ts); others took it for her last words, and what he answered, whether he had heard it, and
+ *  whether a booking was being talked about were never seen in the app. Pure. */
+export const turnsBefore = <T extends { id: string }>(turns: readonly T[] | undefined, replyTurnId: string): readonly T[] | undefined => turns?.filter(t => t.id !== replyTurnId);
 export function setHybridPaid(f: () => { name: string; provider: 'gemini' | 'anthropic' } | null) { hybridPaidNow = f; }
 export const hybridModeName = () => hybridLabel(hybridSeat(), hybridPaid()?.name);
 export function setHybridSeat(f: () => 'pcc' | 'qwen') { hybridSeatNow = f; }

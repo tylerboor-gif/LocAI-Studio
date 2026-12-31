@@ -33,7 +33,7 @@ If sessions 1's apps are built on your Mac already, only LocAI Browser is rebuil
 
 Session 5 was read three times by reviewers that had not written it. Everything it found was fixed but one gap, a button's name read from its label alone ([GATE_S5](GATE_S5.md), "One gap is open"). Session 6 closed it.
 
-Session 6 was read by a reviewer that had not written it. It found 11 defects, and testing the fixes found three more; all are fixed with tests. Seven of them could have pressed a booking's button without a fresh, plain yes ([GATE_S6](GATE_S6.md), "An independent review, before CI").
+Session 6 was read twice by reviewers that had not written it: once whole, and once for the fixes. Each found 11 defects, and all are fixed with tests. Several could have pressed a booking's button without a fresh, plain yes ([GATE_S6](GATE_S6.md), the two reviews).
 
 ## What each session left, and where it stands
 
@@ -64,7 +64,7 @@ Session 6 was read by a reviewer that had not written it. It found 11 defects, a
 
 | | New test files | Changed | Deleted |
 |---|---|---|---|
-| Sessions 1 to 6 | 16 | 62 | 0 |
+| Sessions 1 to 6 | 16 | 63 | 0 |
 
 Counted from git against `992bd7eb`, `tests/` and `*.test.mjs` under `scripts/`, without the helpers in `tests/support/`. Each is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with its reason.
 
@@ -80,7 +80,7 @@ Session 6, run here on Node 24:
 - `npx tsc -b` clean; `npm run check:design` passes with no new allowlist entry; `check-no-artifacts` and `scripts/preflight.mjs --runs-ci` pass.
 - `scripts/boot-check.mjs`: passes, 0 failed.
 - `scripts/remote/*.test.mjs`: 235 of 235. With the other launcher and Mac-app test files that touch what changed: 1163 of 1163.
-- The new test file, and about 270 files under `tests/` that load what changed: all pass, but for the ones that need Apple's Swift compiler. Those cannot run on Linux; CI's Mac runs them.
+- The new test file, and the 391 files under `tests/` that load what changed: all pass, but for the ten that need Apple's Swift compiler. Those cannot run on Linux; CI's Mac runs them.
 
 ## The milestone grid
 

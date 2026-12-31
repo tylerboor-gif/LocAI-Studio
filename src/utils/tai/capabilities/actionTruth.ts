@@ -89,7 +89,7 @@ function bookingTalk(text: string, history: TaiResponderContext['history']): { n
   const now = asksForBooking(text) || (open && !asksHow && (ANSWERS.test(text) || daysSaid(text, dayOf(new Date())).all.length > 0));
   // One made in this conversation, by its record; its site when LocAI knows it (one it does not know the site of is not held against her).
   const here = said.map(of).filter(r => r?.booking?.state === 'reserved').map(r => madeSite(String(r!.booking!.id ?? '')));
-  return { now, answer: ANSWERS.test(text), talk: now || talksOfBooking(text, last?.generatedText || last?.heardText || '') || (on(of(last)) && !asksHow), begun: said.some(t => on(of(t))),
+  return { now, answer: ANSWERS.test(text), talk: now || talksOfBooking(text, last?.generatedText || last?.heardText || '', on(of(last))), begun: said.some(t => on(of(t))),
     made: site => here.some(s => !site || !s || s === site) || (asksHow && bookingMadeKnown(site)) };
 }
 /** "Done!" on its own: what it is said of comes in the next sentence. */

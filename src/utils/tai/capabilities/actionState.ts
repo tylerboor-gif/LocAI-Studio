@@ -128,18 +128,25 @@ const BOOKABLE = '(?:errands?|bookings?|reservations?|parking|parking (?:spot|sp
 const UNDER_WAY = '(?:errands?|bookings?|reservations?|parking|orders?|rentals?)';
 const HERS = `\\b(?:i(?:(?:'|’)?ve| have| just| went ahead and|(?:'|’)?m| am)?|we(?:(?:'|’)?ve| have)?)\\s+(?:(?:also|now|just|already|gone ahead and|went ahead and|been|successfully|officially)\\s+)*`;
 const SHE_BOOKED = new RegExp(`${HERS}(?:booked|reserved|secured|placed (?:the|your|that|an?) (?:order|booking|reservation)|(?:made|completed|confirmed|finali[sz]ed|finished|submitted) (?:the|your|that|this|a) (?:[\\w'’-]+ ){0,4}?${BOOKABLE}|(?:got |have |had )?(?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${BOOKABLE} (?:is |are |now |all )*(?:booked|reserved|confirmed|secured))\\b`, 'i');
+const SHE_DID_TOO: readonly RegExp[] = [
+  /\bi(?:(?:'|’)ve| have)? (?!(?:can|could|would|will|may|might|should|want|need)\b)[^.!?;:]{1,60}?\band (?:booked|reserved|secured) (?:it|that|one|you|your|the|an?)\b/i,
+  /\bi (?:was able to|managed to|did) (?:go ahead and )?(?:book|reserve|secure) (?:it|that|one|you|your|the|an?|parking)\b/i,
+];
 const SHE_STARTED: readonly RegExp[] = [
   new RegExp(`${HERS}(?:booking|reserving|started booking|started reserving|started (?:on |working on )?(?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${UNDER_WAY}|(?:begun|began|opened|kicked off|set up|starting|opening|processing|handling|working on|arranging|setting up|launched|initiated) (?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${UNDER_WAY})\\b`, 'i'),
   new RegExp(`${HERS}(?:got |have |had )?(?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${UNDER_WAY} (?:is |now )?(?:started|under ?way|going|moving|in progress|open|in motion)\\b`, 'i'),
   new RegExp(`\\b(?:the|your|that|this) (?:[\\w'’-]+ ){0,4}?(?:errand|booking|reservation) (?:is|has been|(?:'|’)s) (?:now |already )?(?:started|under ?way|in progress|in motion|being (?:made|processed|handled))\\b`, 'i'),
 ];
-const HOW_IT_IS = '(?:now\\s+|all\\s+|already\\s+|officially\\s+|successfully\\s+)*', LEAD = '^\\s*(?:(?:yes|yep|done|all set|great|perfect|okay|ok|sure(?: thing)?|got it)[\\s,!.:;—–-]+)?(?:boss[\\s,!.:;—–-]+)?';
+const HOW_IT_IS = '(?:now\\s+|all\\s+|already\\s+|officially\\s+|successfully\\s+)*', LEAD = '^\\s*(?:(?:yes|yep|done|all set|great|perfect|okay|ok|alright|sure(?: thing)?|got it|(?:good|great) news)(?: boss)?[\\s,!.:;—–-]+)?(?:boss[\\s,!.:;—–-]+)?', IT_STANDS = '(?:booked|reserved|confirmed|secured)', A_BOOKING = '(?:bookings?|reservations?|orders?|parking)';
 const ONE_IS_BOOKED: readonly RegExp[] = [
-  new RegExp(`\\b${BOOKABLE}\\b[^.!?]{0,60}?(?:\\b(?:is|are|has been|have been|was)|(?:'|’)(?:s|re))\\s+${HOW_IT_IS}(?:booked|reserved|confirmed|secured)\\b`, 'i'),
+  new RegExp(`\\b${BOOKABLE}\\b[^.!?]{0,60}?(?:\\b(?:is|are|has been|have been|was)|(?:'|’)(?:s|re))\\s+${HOW_IT_IS}${IT_STANDS}\\b`, 'i'),
+  new RegExp(`\\b(?:the|your|that|this) (?:[\\w'’-]+ ){0,4}?${A_BOOKING}(?:\\s+(?:is|are|has been|have been)|(?:'|’)s)\\s+${HOW_IT_IS}(?:complete|completed|made|done|placed|finali[sz]ed|set|successful|sorted|taken care of|in place)\\b(?! (?:up|for you to|by|of|with)\\b)`, 'i'),
   new RegExp(`${LEAD}(?:you|it|that|this|everything)(?:(?:'|’)(?:s|re)|\\s+(?:is|are|has been|have been))\\s+${HOW_IT_IS}(?:booked|reserved|secured)\\b`, 'i'),
   new RegExp(`\\b(?:bookings?|reservations?|orders?|it)\\s+(?:just |has |have |(?:'|’)s )*(?:went|gone) through\\b`, 'i'),
   new RegExp(`${HERS}(?:got|gotten|grabbed|snagged|locked in|nailed down) (?:you |us )?(?:your|the|that|an?) (?:(?!(?:questions?|about|of|on|for|with|to|in|at)\\b)[\\w'’-]+ ){0,3}?(?:spot|space|table|room|seat|reservation|booking|ticket)s?\\b(?!(?:'|’)|\\s+(?:of|preference|detail|info|information|page|question|number|request|site|form|step|option|in mind|down|noted|ready|open|started|under|going|moving))`, 'i'),
-  new RegExp(`^\\s*(?:(?:done|all set|great|perfect|okay|ok|sure|got it)[\\s,!.:;—–-]+)?(?:(?:your|the) )?(?:[\\w'’-]+ ){0,4}?${BOOKABLE} (?:booked|reserved|confirmed|secured)\\b`, 'i'),
+  new RegExp(`${LEAD}(?:(?:your|the) )?(?:[\\w'’-]+ ){0,4}?${BOOKABLE} (?:booked|reserved|confirmed|secured|made)\\b(?! (?:by|of|with|from)\\b)`, 'i'),
+  new RegExp(`\\byou(?:(?:'|’)ve| now| have)+ (?:now |got )*(?:an?|your) (?:[\\w'’-]+ ){0,2}?${IT_STANDS} (?:[\\w'’-]+ ){0,2}?${BOOKABLE}\\b`, 'i'),
+  new RegExp(`${LEAD}got (?:it|that|this|(?:your|the) (?:[\\w'’-]+ ){0,3}?${BOOKABLE}) (?:all )?${IT_STANDS}\\b`, 'i'),
   /^\s*(?:all )?(?:booked|reserved)\b/i,
 ];
 /** Said of what is still to come; and the calendar's and the world's own ways of being booked. */
@@ -150,10 +157,10 @@ export function claimsErrandOrBooking(sentence: string, asked = true): 'started'
   const reply = sentence.replace(/“[^”]*”|"[^"]*"/g, '“”');
   if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply) || FULL.test(reply)) return null;
   const stands = (r: RegExp) => { const m = r.exec(reply), before = m ? reply.slice(0, m.index) : ''; return !!m && !DENIED.test(before) && !ON_TERMS.test(before) && !NOT_YET.test(before) && !/\b(?:not|never|nothing|no longer|n(?:'|’)t)\b/i.test(m[0]); };
-  if (stands(SHE_BOOKED) || (asked && ONE_IS_BOOKED.some(stands))) return 'done';
+  if (stands(SHE_BOOKED) || SHE_DID_TOO.some(stands) || (asked && ONE_IS_BOOKED.some(stands))) return 'done';
   return SHE_STARTED.some(stands) ? 'started' : null;
 }
-const BOOKS = /\b(?:book|reserve|errand)\b|\b(?:booking|reservation)\b/i, ABOUT_ONE = /\b(?:book(?:ed|ings?)|reserv\w+|errands?|parking|go(?:ne)? through|went through)\b/i;
+const BOOKS = /\b(?:book|reserve|errand)\b|\b(?:booking|reservation)\b/i;
 /** His words open as a question about how things are (or were), not as a request. Pure. */
 export const asksHowThingsAre = (text: string): boolean => /^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how|why|where)\b/i.test(text);
 /* A booking is asked for with a verb: "book parking", "can you find one and reserve it", "proceed with booking". "The book Project Hail Mary", "in alphabetical order", "thanks for booking that"
@@ -167,8 +174,13 @@ const WANTS_ONE: readonly RegExp[] = [
 ];
 /** Does he ask for a booking or an errand on this turn? Asking how one stands, or speaking of one, asks for none. Pure. */
 export const asksForBooking = (text: string): boolean => !asksHowThingsAre(text) && WANTS_ONE.some(r => r.test(text));
-/** Is a booking what is being talked about: he asks for one, asks about one, or says something that is no question of its own to words of hers about one (`before`)? Pure. */
-export const talksOfBooking = (text: string, before = ''): boolean => asksForBooking(text) || (asksHowThingsAre(text) ? ABOUT_ONE.test(text) : BOOKS.test(before));
+/* What he asks about one of hers: whether she did it, how his parking stands, or, right after words about one, "Did it go through?". "When is my hotel reservation?" and "How do restaurant
+   reservations work?" ask of the world, and she may know. */
+const DID_SHE = /\b(?:did|have|are|were) you (?:\w+ )?(?:book(?:ed|ing)?|reserv(?:e|ed|ing)|[^.?!]*\b(?:booking|reservation|errand))\b/i, HER_KIND = /\b(?:parking|errands?|park\s?rdu|practice site)\b/i, THE_ONE = /\b(?:it|that|this|everything|booking|reservation)\b/i, STANDS = /\b(?:book(?:ed|ings?)|reserv(?:ed|ations?)|errands?|confirmed|go(?:ne)? through|went through|done|made|set)\b/i;
+/** Is a booking what is being talked about: he asks for one, asks how one of hers stands, or says something that is no question of its own to words of hers about one (`before`, or `on`, her
+ *  last turn's record)? Pure. */
+export const talksOfBooking = (text: string, before = '', on = false): boolean => asksForBooking(text) || (asksHowThingsAre(text)
+  ? DID_SHE.test(text) || STANDS.test(text) && (HER_KIND.test(text) || ((on || BOOKS.test(before)) && THE_ONE.test(text))) : on || BOOKS.test(before));
 const RINGS_WORD = /\b(?:reminder|timer|alarm)s?\b/i;
 /** Did he ask for a reminder or a timer on this turn, or say yes to her question about one (`before`: her last words)? A question about one
  *  there is ("Is it set?", "Did you set a timer?") asks for none. Pure. */

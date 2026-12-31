@@ -9,7 +9,8 @@ Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: 
 | Gate A: one errand tool; the days he gives are used; what waits for his answer is kept by the launcher; a yes from another conversation presses nothing | `1e5fc886` (skip marker) |
 | Gate B: LocAI Voice gets his calibration each time it starts; what he goes on to say is one message | `2bc2066c` (skip marker) |
 | Gate C: an errand, a booking or a keep is said to be done only when this turn's record holds it | `6319f1c2` (skip marker) |
-| What an independent review found, fixed, with the tests; the papers | this commit (CI not run yet) |
+| What an independent review found, fixed, with the tests; the papers | `77105530` (CI never began on it: the sandbox Mac was away) |
+| What a second review found in those fixes, fixed, with the tests | this commit (CI not run yet) |
 
 Not done and not claimed: anything on Ty's Mac or a real iPhone, his breath by ear and the calibration on the real LocAI Voice first of all; a real booking site; the paid web errand; the milestone grid; the merge.
 
