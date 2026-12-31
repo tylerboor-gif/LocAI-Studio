@@ -24,7 +24,7 @@ import { runDeepTool, UNREAD_LINE, type DeepToolCall, type DeepToolDeps } from '
 import { lookUp } from '../../src/utils/tai/browser/webLookup';
 import { forgetWebDocsForTests, setWebEmbedderForTests } from '../../src/utils/tai/browser/webLookup';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
-import { withActionTruth, NOTHING_DONE } from '../../src/utils/tai/capabilities/actionTruth';
+import { KEEP_NOT_KNOWN, withActionTruth, NOTHING_DONE } from '../../src/utils/tai/capabilities/actionTruth';
 import { setActionState, actionStatesFor, actionSentence, resetActionStatesForTests } from '../../src/utils/tai/capabilities/actionState';
 import { resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
 import { UNCONFIRMED_WORDS } from '../../scripts/tai-native/turn-done.mjs';
@@ -272,7 +272,8 @@ async function guarded(routes: Patch[], o: { stream?: boolean; turnId?: string; 
     onText: (t: string) => { shown.push(t); if (!marks.resolved) before.push(t); }, onRoute: (x: never) => out.push(x) } as unknown as TaiResponderContext);
   return { text, shown: shown.join(''), shownBeforeResolve: before.join(''), routes: out, turnId };
 }
-const CORRECTION = `Correction: Remember something: ${UNCONFIRMED_WORDS} (not checked automatically).`;
+// v6.9 s6 (C1.3): LocAI's "it ran, but …" is never said of a keep any more (Ty's l1): what the store answered is on the record, and where it has not answered, that is what is said.
+const CORRECTION = KEEP_NOT_KNOWN;
 await provesAsync({ ...C, id: 'v6888.s3.a2.a_keep_that_was_kept_leaves_her_claim_standing_with_no_correction', sourceRef: 'capabilities/actionTruth.ts withActionTruth (RESULT_ON_RECORD, doneOnRoute)' }, async () => {
   resetDispatcherForTests(); resetActionStatesForTests();
   assert.equal(UNCONFIRMED_WORDS, 'it ran, but LocAI hasn’t confirmed the result', 'the words the replay\'s judge reads');
@@ -303,15 +304,15 @@ await provesAsync({ ...C, id: 'v6888.s3.a2.with_no_keep_on_the_record_the_old_co
   for (const stream of [true, false]) {
     const r = await guarded([], { stream });
     // the claim alone is replaced; the sentence before it stands, streamed or whole (v6.9 s5 B5: a whole reply is judged sentence by sentence too)
-    assert.equal(r.text.trim(), `Got it. ${CORRECTION}`, `streaming=${stream}: the correction, with its "it ran, but LocAI hasn’t confirmed the result"`); assert.ok(!r.text.includes("I've saved that"));
-    assert.equal(CORRECTION, `Correction: ${actionSentence(actionStatesFor(r.turnId)[0]!)}`, 'it is the dispatcher\'s own sentence');
+    assert.equal(r.text.trim(), `Got it. ${CORRECTION}`, `streaming=${stream}: the correction`); assert.ok(!r.text.includes("I've saved that"));
+    assert.ok(!r.text.includes(UNCONFIRMED_WORDS), 'never "it ran" of a keep');
   }
   for (const route of [{ kept: { outcome: 'not-kept', refused: 'asked-before' } }, { deepTool: { called: ['remember'], ran: 'remember', outcome: 'done' } }, { macCommand: { outcome: 'done' } }]) {
     const r = await guarded([route]); assert.equal(r.text.trim(), `Got it. ${CORRECTION}`, `${JSON.stringify(route)}: not a keep that was kept`);
   }
   // no keep on the route, a memory.remember action whose result is not known AND another action still unsettled: the claim is answered with the keep's own sentence
   const mixed = await guarded([], { actions: [{ capabilityId: 'memory.remember', title: 'Remember something', state: 'unknown', detail: 'not checked automatically' }, { capabilityId: 'calendar.create', title: 'Test event', state: 'unknown', detail: 'not checked automatically' }] });
-  assert.ok(mixed.text.includes('Correction: Remember something'), mixed.text); assert.ok(!mixed.text.includes('Test event'), 'a keep claim is answered with the keeps on the record only');
+  assert.ok(mixed.text.includes(CORRECTION), mixed.text); assert.ok(!mixed.text.includes('Test event'), 'a keep claim is answered with the keeps on the record only');
   // a memory.remember action that failed or was refused (and no keep on the route) is corrected in its own words
   for (const state of ['failed', 'refused'] as const) {
     const r = await guarded([], { actions: [{ capabilityId: 'memory.remember', title: 'Remember something', state, detail: 'made-up reason' }] });

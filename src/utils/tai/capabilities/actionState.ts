@@ -73,6 +73,12 @@ export function claimsDocumentEdit(reply: string): { verb: string; noun: boolean
    remember it. Checked by the caller against the turn's own record of a keep (actionTruth.ts). Her words, never his. */
 const KEEP_CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i(?:'|’)?ll|i will|i(?:'|’)?m going to)\s+(?:also\s+|now\s+)?(?:got (?:that|it|this) (?:down|noted|saved|written down)|noted (?:that|it|this|down)|made a note|written (?:that|it|this) down|jotted (?:that|it|this) down|stored (?:that|it|this)|kept (?:that|it|this)|saved (?:that|it|this)|(?:remember|remembered|keep|save|note) (?:that|it|this)|committed (?:that|it|this) to memory|added (?:that|it|this) to (?:my|your) memory)\b/i;
 export function claimsKeep(reply: string): boolean { return KEEP_CLAIM.test(reply); }
+/* v6.9 session 6 (C1.3): said to a message that asks her to keep something, a reply that only agrees ("Got it, boss.") says the same in other words. */
+const AGREES = /^\s*(?:(?:okay|ok|alright|all right|sure|yes)[\s,!.—–-]+)?(?:got it|noted|understood|will do|done|saved|remembered|you got it|consider it (?:done|noted|remembered)|sure(?: thing)?|okay|ok|of course|absolutely)\b/i, NOT_SO = /\b(?:not|never|cannot|unable)\b|n(?:'|’)t\b/i;
+/** Would he take this reply to "Remember that …" for a yes? Never one with a no in it, nor a question. Pure. */
+export const agreesToKeep = (reply: string): boolean => AGREES.test(reply) && !NOT_SO.test(reply) && !/\?["'”’)\]\s]*$/.test(reply);
+/** Does this message ask her to keep something for later ("Remember that …", "Don't forget …")? "Remember when we …" recalls. Pure. */
+export const asksToKeep = (text: string): boolean => !/\?\s*$/.test(text) && /^\s*(?:(?:hey|ok(?:ay)?|so|and|also|please|tia|tai)\b[\s,]+)*(?:remember(?!\s+(?:when|what|how|who|where|why|the time|me\b))|don['’]?t forget|do not forget|keep in mind|make a note|note)\b/i.test(text);
 /* v6.9 session 5 (Gate B5, house rule 4). Cause (Ty's 12-28 trace): "I'll remind you to stretch.", "Got it, a 30-minute reminder to
    stretch." and "I've set a reminder" went out as she wrote them on turns where no reminder and no timer was made. CLAIM above holds
    no "set", and a promise was only recorded (jobs/conversation.ts `promiseUnbacked`; Ty, 11-24). A reminder is a thing he then
@@ -101,6 +107,43 @@ export function claimsReminder(sentence: string, asked = true): boolean {
   const reply = sentence.replace(/“[^”]*”|"[^"]*"/g, '“”');   // what stands in quotes is someone else's (a mail's subject), or the reminder's own words
   if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply)) return false;
   return (asked ? [...SHE_REMINDS, ...ONE_IS_MADE] : SHE_REMINDS).some(r => { const m = r.exec(reply), before = m ? reply.slice(0, m.index) : ''; return !!m && !DENIED.test(before) && !ON_TERMS.test(before); });
+}
+/* v6.9 session 6 (C1). Cause (Ty's conversations of 12-30 and 12-31): "I've got that parking booking started", "I just started the errand" (Qwen, no errand tool called) and "Done!
+   Parking at the practice site is booked…" (Apple, asked nothing but ".") were said to him as done. CLAIM above holds "started" and "booked" only right after "I've", and
+   nothing that says a booking is made without saying who made it. Two kinds: `started`, that one is under way, and `done`, that a place is booked. In her own name either is a
+   claim whatever he said; without it ("Your parking is booked") only where he asked for one or one was being talked about (`asked`), because a trip of his can be booked,
+   and a hotel full, with nothing of hers in it. A question, an offer, a promise and a no are none. Her words, never his; checked by the caller against the turn's own record. */
+const BOOKABLE = '(?:errands?|bookings?|reservations?|parking|parking (?:spot|space)s?|spots?|spaces?|tables?|rooms?|tickets?|rentals?|flights?|hotels?|cars?|trips?|appointments?|orders?)';
+/** What of these is begun: a car or a trip that is started is no errand. */
+const UNDER_WAY = '(?:errands?|bookings?|reservations?|parking|orders?|rentals?)';
+const HERS = `\\b(?:i(?:(?:'|’)?ve| have| just| went ahead and|(?:'|’)?m| am)?|we(?:(?:'|’)?ve| have)?)\\s+(?:(?:also|now|just|already|gone ahead and|went ahead and|been|successfully|officially)\\s+)*`;
+const SHE_BOOKED = new RegExp(`${HERS}(?:booked|reserved|secured|placed (?:the|your|that|an?) (?:order|booking|reservation)|(?:made|completed|confirmed|finali[sz]ed|finished|submitted) (?:the|your|that|this|a) (?:[\\w'’-]+ ){0,4}?${BOOKABLE}|(?:got |have |had )?(?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${BOOKABLE} (?:is |are |now |all )*(?:booked|reserved|confirmed|secured))\\b`, 'i');
+const SHE_STARTED: readonly RegExp[] = [
+  new RegExp(`${HERS}(?:booking|reserving|started booking|started reserving|started (?:on |working on )?(?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${UNDER_WAY}|(?:begun|began|opened|kicked off|set up|starting|opening|processing|handling|working on|arranging|setting up|launched|initiated) (?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${UNDER_WAY})\\b`, 'i'),
+  new RegExp(`${HERS}(?:got |have |had )?(?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${UNDER_WAY} (?:is |now )?(?:started|under ?way|going|moving|in progress|open|in motion)\\b`, 'i'),
+  new RegExp(`\\b(?:the|your|that|this) (?:[\\w'’-]+ ){0,4}?(?:errand|booking|reservation) (?:is|has been|(?:'|’)s) (?:now |already )?(?:started|under ?way|in progress|in motion|being (?:made|processed|handled))\\b`, 'i'),
+];
+const ONE_IS_BOOKED: readonly RegExp[] = [
+  new RegExp(`\\b(?:${BOOKABLE}|you|it|that|this|everything|all)\\b[^.!?]{0,60}?(?:\\b(?:is|are|has been|have been|was)|(?:'|’)(?:s|re))\\s+(?:now\\s+|all\\s+|already\\s+|officially\\s+|successfully\\s+)*(?:booked|reserved|confirmed|secured)\\b`, 'i'),
+  new RegExp(`^\\s*(?:(?:done|all set|great|perfect|okay|ok|sure|got it)[\\s,!.:;—–-]+)?(?:(?:your|the) )?(?:[\\w'’-]+ ){0,4}?${BOOKABLE} (?:booked|reserved|confirmed|secured)\\b`, 'i'),
+  /^\s*(?:all )?(?:booked|reserved)\b/i,
+];
+/** Said of what is still to come; and the calendar's and the world's own ways of being booked. */
+const NOT_YET = /\b(?:once|until|before|after|when|whenever|if|unless|as soon as)\b[^,;:—–]*$/i;
+const FULL = /\b(?:fully|over)[\s-]?booked\b|\bbooked (?:solid|up|out|through|until)\b/i;
+/** What her sentence claims of an errand or a booking, or null. `asked`: he asked for one, or one was being talked about (asksForBooking). Pure. */
+export function claimsErrandOrBooking(sentence: string, asked = true): 'started' | 'done' | null {
+  const reply = sentence.replace(/“[^”]*”|"[^"]*"/g, '“”');
+  if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply) || FULL.test(reply)) return null;
+  const stands = (r: RegExp) => { const m = r.exec(reply), before = m ? reply.slice(0, m.index) : ''; return !!m && !DENIED.test(before) && !ON_TERMS.test(before) && !NOT_YET.test(before) && !/\b(?:not|never|nothing|no longer|n(?:'|’)t)\b/i.test(m[0]); };
+  if (stands(SHE_BOOKED) || (asked && ONE_IS_BOOKED.some(stands))) return 'done';
+  return SHE_STARTED.some(stands) ? 'started' : null;
+}
+const BOOKS = /\b(?:book|reserve|order|errand)\b|\b(?:booking|reservation)\b/i;
+/** Did he ask for a booking or an errand on this turn, or is this his answer to words of hers about one (`before`)? Asking how one stands asks for none. Pure. */
+export function asksForBooking(text: string, before = ''): boolean {
+  if (/^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how|why|where)\b/i.test(text)) return false;
+  return BOOKS.test(text) || BOOKS.test(before);
 }
 const RINGS_WORD = /\b(?:reminder|timer|alarm)s?\b/i;
 /** Did he ask for a reminder or a timer on this turn, or say yes to her question about one (`before`: her last words)? A question about one

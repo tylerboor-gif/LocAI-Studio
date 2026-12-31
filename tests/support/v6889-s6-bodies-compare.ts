@@ -5,11 +5,12 @@
 // other tool, in the tool order, or in anything but `tools` throws.
 // v6.8.8.9 s7 (Gate Q, rule 19): look_up's and wait's descriptions were reworded on purpose (look_up: anything that may have changed since she was
 // trained; wait: not for a correction). Each differs from cbd2ad51 in its description alone, and its description now is the tools module's own.
+// v6.9 s6 (rule 19): start_errand is the one errand tool: what it says of itself and of its one field changed; its name, its field and nothing else did not.
 import { MAC_TOOLS, ON_THIS_MAC_TOOL, TURN_TOOLS, LOOK_UP_RULE } from '../../src/utils/tai/turn/tools';
 
 type Body = Record<string, any>;
 export function bodiesDifferOnlyInTheEditedTools(now: Record<string, Body[]>, then: Record<string, Body[]>): string[] {
-  const edited = new Set(['add_event', 'add_reminder', 'on_this_mac']), reworded = new Set(['look_up', 'wait']), differing = new Set<string>();
+  const edited = new Set(['add_event', 'add_reminder', 'on_this_mac']), reworded = new Set(['look_up', 'wait', 'start_errand']), differing = new Set<string>();
   const strip = (b: Body) => { const { tools: _t, ...rest } = b; return rest; };
   const nameOf = (t: any) => String(t?.function?.name ?? t?.name);
   for (const k of Object.keys(then)) {
@@ -25,6 +26,7 @@ export function bodiesDifferOnlyInTheEditedTools(now: Record<string, Body[]>, th
         const name = nameOf(t);
         if (reworded.has(name)) {
           const f = (x: any) => x.function ?? x, { description: dNow, ...restNow } = f(b[j]), { description: dThen, ...restThen } = f(t);
+          if (name === 'start_errand') for (const p of [restNow, restThen]) p.parameters = JSON.parse(JSON.stringify(p.parameters, (key, v) => (key === 'description' ? undefined : v)));
           if (JSON.stringify(restNow) !== JSON.stringify(restThen)) throw new Error(`${k}[${i}]: ${name} differs in more than its description`);
           const mod = TURN_TOOLS.find(x => x.function.name === name)!.function.description;
           if (dNow === dThen) throw new Error(`${name}: unchanged`);

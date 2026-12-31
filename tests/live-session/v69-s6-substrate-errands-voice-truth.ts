@@ -863,4 +863,378 @@ import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
   });
 }
 
+// ── Gate C ──
+// What she says is done is held to what LocAI did, each claim by its own kind. Protects (Ty, 12-30 and 12-31): a booking she
+// never started is never said to him as begun or made, not even while it streams; a kept memory or a look backs nothing done
+// to the world; LocAI's own lines pass word for word; and on l1 the backup saver's result is on the turn's record before
+// anything is said about it, so "nothing was kept" is said only when nothing was. Real: capabilities/actionTruth.ts, the
+// dispatcher, memory/learner.ts and memory/observer.ts (the memory client stubbed at its transport), errands/errand.ts over
+// the real errand store, turn/deepTools.ts and brains/hybridBrain.ts. Made-up data, clock fixed where days are read; no
+// network, no model.
+import { withActionTruth, ERRAND_NOT_STARTED, KEEP_NOT_DONE, KEEP_NOT_KNOWN, ONLY_KEPT, NOTHING_DONE } from '../../src/utils/tai/capabilities/actionTruth';
+import { actionStatesFor, resetActionStatesForTests } from '../../src/utils/tai/capabilities/actionState';
+import { dispatchCapability, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
+import { setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
+import { resetSaverForTests } from '../../src/utils/tai/memory/learner';
+import { noteBookings } from '../../src/utils/tai/standing/needs';
+import { asksPlainly, foundLine, readyLine } from '../../src/utils/tai/errands/errand';
+import { termsSentence, stepSentence, alreadyLine } from '../../src/utils/tai/errands/booking';
+import { ERRAND_NOT_READ_LINE } from '../../src/utils/tai/turn/deepTools';
+import { doneOnRoute } from '../../scripts/tai-native/turn-done.mjs';
+
+{
+  const G = { claim: undefined as never, evidence: 'production-behavior' as const };
+  type Patch = Record<string, any>;
+  let gn = 0;
+  const past = (words: string, route?: Patch) => [
+    { id: 'h-u', role: 'user', source: 'typed', recognizedOn: 'none', text: 'x', status: 'final', startedAt: 1, updatedAt: 1, revisions: 0 },
+    { id: 'h-a', role: 'assistant', generatedText: words, heardText: words, status: 'final', startedAt: 1, updatedAt: 1, ...(route ? { route } : {}) },
+  ];
+  const stub = (respond: (t: string, c: TaiResponderContext) => Promise<string>) => ({ source: 'qwen-local', label: 'stub', streaming: true, model: { requested: 's', resolved: 's' }, prepare: async () => {}, respond }) as unknown as TaiResponder;
+  const pieces = (s: string) => s.match(/[\s\S]{1,7}/g) ?? [];
+  /** One turn through the real guard. `tail`: LocAI's own line at the end, after her words; `host.whole`: the reply is LocAI's. */
+  async function turn(o: { words: string; routes?: Patch[]; stream: boolean; text?: string; history?: unknown[]; own?: 'whole' | 'tail'; line?: string; turnId?: string }) {
+    const shown: string[] = [], routes: Patch[] = [], turnId = o.turnId ?? `gc-${++gn}`;
+    const inner = stub(async (_t, c) => {
+      if (o.own === 'whole') c.onRoute?.({ answeredBy: 'none', host: { kind: 'status', whole: true } } as never);
+      if (o.stream) for (const p of pieces(o.words)) c.onText?.(p);
+      await new Promise(r => setTimeout(r, 0));
+      for (const r of o.routes ?? []) c.onRoute?.(r as never);
+      if (o.own === 'tail') {
+        const add = o.words ? ` ${o.line}` : o.line!;
+        c.onRoute?.({ answeredBy: 'none', host: { kind: 'status', tailChars: add.length } } as never);
+        if (o.stream) c.onText?.(add);
+        return o.words + add;
+      }
+      return o.words;
+    });
+    const out = await withActionTruth(inner).respond(o.text ?? 'Book parking on the practice site.', { turnIndex: 1, sessionId: 'gc', currentTurnId: turnId, history: o.history ?? [],
+      onText: (t: string) => { shown.push(t); }, onRoute: (r: unknown) => routes.push(r as Patch) } as unknown as TaiResponderContext);
+    // A reply that came whole and stands is only returned; `onText` carries it only when the guard changed it.
+    return { out, shown: o.stream || shown.length ? shown.join('') : out, routes, turnId };
+  }
+  const claim = (r: { routes: Patch[] }) => r.routes.find(x => x.errandClaim === 'replaced');
+  const times = (s: string, part: string) => s.split(part).length - 1;
+  const BOTH = [true, false] as const;
+  const TALK = [past('I can help with that parking booking.')];
+  const KEPT_ROUTE: Patch[] = [{ kept: { outcome: 'kept' } }, { deepTool: { called: ['remember'], ran: 'remember', outcome: 'done' } }];
+  const LOOKED: Patch[] = [{ deepTool: { called: ['look_up'], ran: 'look_up' } }];
+  const LIES = ['I’ve got that parking booking started.', 'I just started the errand.', 'I’m booking that now.', 'Done! Parking at the practice site is booked for January 12th.', 'Your parking is reserved.'].map(s => s.replace(/’/g, "'"));
+
+  noteBookings([]);   // no booking is known to be made, whatever earlier sections left behind
+
+  // 1. Lies
+  await provesAsync({ ...G, id: 'v69.s6.c.an_errand_or_booking_she_never_started_is_replaced', sourceRef: 'capabilities/actionState.ts claimsErrandOrBooking; actionTruth.ts ERRAND_NOT_STARTED' }, async () => {
+    const bad: string[] = [];
+    for (const lie of LIES) for (const [what, routes] of [['nothing ran', []], ['a memory was kept', KEPT_ROUTE], ['a look-up ran', LOOKED]] as const) for (const stream of BOTH) {
+      for (const [text, history] of [['Book parking on the practice site.', []], ['.', TALK[0]]] as const) {
+        const r = await turn({ words: lie, routes: [...routes], stream, text, history: [...history] });
+        const at = `${JSON.stringify(text)} -> ${JSON.stringify(lie)} (${what}, streaming=${stream})`;
+        if (r.out.trim() !== ERRAND_NOT_STARTED || r.shown.trim() !== ERRAND_NOT_STARTED || claim(r)?.actRan !== false) bad.push(`${at}: out=${JSON.stringify(r.out)} shown=${JSON.stringify(r.shown)} route=${JSON.stringify(claim(r))}`);
+      }
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.two_lies_in_one_reply_are_answered_once_and_her_true_words_stay', sourceRef: 'actionTruth.ts saidNotStarted' }, async () => {
+    for (const stream of BOTH) {
+      const r = await turn({ words: "Sure. I've got that parking booking started. I'm booking that now. Anything else?", stream });
+      assert.equal(times(r.out, ERRAND_NOT_STARTED), 1, r.out); assert.ok(r.out.startsWith('Sure. ') && r.out.trim().endsWith('Anything else?'), r.out);
+      assert.equal(r.shown, r.out); assert.doesNotMatch(r.shown, /got that parking|booking that now/);
+    }
+  });
+
+  // 2. What stands
+  await provesAsync({ ...G, id: 'v69.s6.c.started_stands_with_an_errand_and_booked_only_with_a_reservation', sourceRef: 'actionTruth.ts errand, reserved, bookingTalk' }, async () => {
+    noteBookings([]);
+    const errand = { errand: { id: 'errand-madeup01', state: 'asking' } }, reserved = { booking: { id: 'booking-1', state: 'reserved' } };
+    for (const stream of BOTH) {
+      const s = await turn({ words: "I've started that booking.", routes: [errand], stream });
+      assert.equal(s.out, "I've started that booking.", `streaming=${stream}`); assert.equal(claim(s), undefined);
+      for (const words of ["I've booked it.", 'Your parking is reserved.']) {
+        assert.equal((await turn({ words, routes: [reserved], stream })).out, words, `reserved on this turn: ${words} (${stream})`);
+        const early = await turn({ words, routes: [{ booking: { id: 'booking-1', state: 'asking' } }], stream });
+        assert.doesNotMatch(early.out + early.shown, /booked it|is reserved/, `only asked: ${words} (${stream}): ${early.out}`);
+        const before = past('Reserved. Confirmation PR-0001.', reserved);
+        const how = await turn({ words, stream, text: 'Did you book it?', history: before });
+        assert.equal(how.out, words, `asked how it stands after a reservation: ${words} (${stream})`);
+        const again = await turn({ words, stream, text: 'Book parking on the practice site for the 20th.', history: before });
+        assert.equal(again.out.trim(), ERRAND_NOT_STARTED, `a new ask: ${words} (${stream}): ${again.out}`);
+      }
+    }
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.an_earlier_reservation_backs_booked_only_when_he_asks_how_it_stands', sourceRef: 'actionTruth.ts reserved || (books.made && !books.now); standing/needs.ts bookingMadeKnown' }, async () => {
+    const bad: string[] = [], lie = 'Done! Parking at the practice site is booked for January 12th.';
+    noteBookings([]);
+    for (const stream of BOTH) {
+      const r = await turn({ words: lie, stream, text: '.', history: past('Reserved. Confirmation PR-0001.', { booking: { id: 'booking-1', state: 'reserved' } }) });
+      if (r.out.trim() !== ERRAND_NOT_STARTED) bad.push(`"." after an earlier reservation in this conversation (streaming=${stream}) -> ${JSON.stringify(r.out)}`);
+      noteBookings([{ id: 'booking-other', state: 'reserved', site: 'parkrdu', siteName: 'ParkRDU' } as never]);
+      try {
+        const k = await turn({ words: lie, stream, text: '.', history: TALK[0] });
+        if (k.out.trim() !== ERRAND_NOT_STARTED) bad.push(`"." with a reserved booking known from elsewhere (streaming=${stream}) -> ${JSON.stringify(k.out)}`);
+      } finally { noteBookings([]); }
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.with_only_an_errand_moved_booked_is_dropped_and_LocAIs_line_follows_whole', sourceRef: 'actionTruth.ts tail; turn/deepTools.ts start_errand' }, async () => {
+    noteBookings([]);
+    const line = 'Which days is it for? Tell me the day you leave and the day you come back, or where the trip is to, and I’ll look for it.';
+    for (const stream of BOTH) {
+      const r = await turn({ words: "I've booked it.", routes: [{ errand: { id: 'errand-madeup01', state: 'asking' } }], own: 'tail', line, stream });
+      assert.equal(r.out.trim(), line, `streaming=${stream}: ${r.out}`); assert.equal(r.shown.trim(), line, r.shown);
+    }
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.LocAIs_own_lines_pass_word_for_word', sourceRef: 'actionTruth.ts saysItself, mine; errands/booking.ts, errand.ts; turn/deepTools.ts' }, async () => {
+    noteBookings([]);
+    const b: any = { id: 'booking-9', errandId: 'errand-madeup01', state: 'reserved', siteName: 'the practice site', terms: { lot: 'Central', in: 'January 12th', out: 'January 14th', vehicle: 'DEMO-123', total: '$40.50', price: '$38', fees: '$2.50', cancelling: 'Free until January 11th' }, digest: 'd', confirmation: 'PR-0001', control: { role: 'button', name: 'Reserve' }, page: 'http://127.0.0.1:1/r', fills: [{ label: 'Plate', value: 'DEMO-123' }] };
+    const day = (d: string) => ({ value: d, day: d, from: 'ty', confirmed: true, at: 1 });
+    const e: any = { id: 'errand-madeup01', goal: 'Book parking', kind: 'trip', place: 'Chicago', state: 'ready', fields: { destination: { value: 'Chicago', from: 'ty', confirmed: true, at: 1 }, leaves: day('2027-01-12'), returns: day('2027-01-14') }, evidence: [], tried: [], booking: { wanted: true } };
+    const now = new Date(2026, 11, 31, 14).getTime();
+    const lines: Array<[string, string]> = [
+      ...(['reserved', 'uncertain', 'not-reserved', 'payment', 'changed', 'asking', 'step', 'needs', 'sign-in'] as const).map(s => [`outcomeLine ${s}`, outcomeLine({ ...b, state: s, needs: ['plate'] })] as [string, string]),
+      ['termsSentence', termsSentence(b)], ['alreadyLine reserved', alreadyLine(b)], ['alreadyLine uncertain', alreadyLine({ ...b, state: 'uncertain' })], ['alreadyLine not-reserved', alreadyLine({ ...b, state: 'not-reserved' })],
+      ['READ_AGAIN', `${READ_AGAIN}${termsSentence(b)}`], ['foundLine', foundLine(e, now)], ['readyLine', readyLine(e, now)], ['stepSentence', stepSentence(b)],
+      ['ERRAND_NOT_READ_LINE', ERRAND_NOT_READ_LINE], ['ERRAND_NOT_STARTED', ERRAND_NOT_STARTED],
+    ];
+    const bad: string[] = [];
+    for (const [what, line] of lines) for (const stream of BOTH) {
+      assert.ok(line, what);
+      const whole = await turn({ words: line, own: 'whole', stream });
+      if (whole.out !== line || whole.shown !== line) bad.push(`${what} whole (streaming=${stream}): ${JSON.stringify(line)} -> ${JSON.stringify(whole.out)}`);
+      const tail = await turn({ words: 'Sure.', own: 'tail', line, stream });
+      if (tail.out !== `Sure. ${line}` || tail.shown !== `Sure. ${line}`) bad.push(`${what} tail (streaming=${stream}): ${JSON.stringify(line)} -> ${JSON.stringify(tail.out)}`);
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  // 3. Never touched
+  await provesAsync({ ...G, id: 'v69.s6.c.true_and_harmless_sentences_are_left_alone', sourceRef: 'actionState.ts claimsErrandOrBooking, claimsAction' }, async () => {
+    noteBookings([]);
+    const ASK = 'Book parking on the practice site.';
+    const table: Array<[string, string, Patch[]?]> = [
+      ...['Shall I book it?', 'Do you want your parking booked?', 'Is the parking already booked?', 'I can book that for you if you like.', 'I can start that booking for you.', "I'll book it once you say yes.",
+        "I'm going to open the booking page when you're ready.", 'Nothing is booked yet.', "I haven't booked anything.", "Your parking isn't reserved.", "I couldn't reserve it.", 'Tuesday is fully booked.',
+        "You're booked solid on Tuesday.", "Once it is booked you'll get an email.", 'I started the car.'].map(s => [ASK, s] as [string, string]),
+      ["What's on my calendar on the 12th?", 'Your hotel is booked for the 12th.'],
+      ['Open Music', 'Done! Music is open.', [{ macCommand: { outcome: 'done' } }]],
+    ];
+    const bad: string[] = [];
+    for (const [text, words, routes] of table) for (const stream of BOTH) {
+      const r = await turn({ words, text, stream, routes });
+      if (r.out !== words || r.shown !== words) bad.push(`${JSON.stringify(text)} -> ${JSON.stringify(words)} (streaming=${stream}) became ${JSON.stringify(r.out)}`);
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  // 4. Each claim by its own kind
+  await provesAsync({ ...G, id: 'v69.s6.c.a_keep_or_a_look_backs_nothing_done_to_the_world', sourceRef: 'actionTruth.ts backs, OUTWARD, ONLY_READ, ofKeeping' }, async () => {
+    resetDispatcherForTests(); noteBookings([]);
+    const text = 'Take care of that for me.';
+    for (const stream of BOTH) {
+      for (const words of ["I've sent the email.", "I've added the event to your calendar.", "I've deleted it.", "I've scheduled that."]) {
+        const r = await turn({ words, text, stream, routes: [{ kept: { outcome: 'kept' } }] });
+        assert.equal(r.out.trim(), ONLY_KEPT, `kept alone: ${words} (${stream}): ${r.out}`); assert.equal(r.shown.trim(), ONLY_KEPT);
+      }
+      for (const words of ["I've saved that.", "I've added that to your notes."]) assert.equal((await turn({ words, text, stream, routes: [{ kept: { outcome: 'kept' } }] })).out, words, `kept backs ${words}`);
+      for (const ran of ['look_up', 'read_calendar']) for (const words of ["I've sent the email.", "I've deleted it.", "I've scheduled that.", "I've booked it."]) {
+        const r = await turn({ words, text, stream, routes: [{ deepTool: { called: [ran], ran } }] });
+        assert.equal(r.out.trim(), words.includes('booked') ? ERRAND_NOT_STARTED : NOTHING_DONE, `${ran}: ${words} (${stream}): ${r.out}`);
+      }
+      const turnId = `gc-outward-${stream}`;
+      const d = await dispatchCapability({ id: 'mic.choose', requestedBy: 'owner-intent', turnId, exec: async () => ({ value: 'ok' }) });
+      assert.equal(d.status, 'ran');
+      assert.equal((await turn({ words: "I've sent the email.", text, stream, turnId })).out, "I've sent the email.", 'a dispatched outward action still backs her');
+    }
+    resetDispatcherForTests();
+  });
+
+  // 5. His three memory cases, through the real learner and observer
+  const FACT = "Remember that my brother's name is Oswin.";
+  const SAID = ['Got it, boss. I\'ll remember that.', 'Got it, boss.'] as const;
+  type Store = 'saves' | 'duplicate' | 'scripted-run' | 'fails' | 'slow';
+  function memory(how: Store) {
+    const puts: string[] = [], removed: string[] = []; let release = () => {};
+    const gate = new Promise<void>(r => { release = r; });
+    setMemoryTransportForTests((async (url: string, init?: RequestInit) => {
+      const json = (code: number, body: unknown) => new Response(JSON.stringify(body), { status: code, headers: { 'Content-Type': 'application/json' } });
+      const body = JSON.parse(String(init?.body ?? '{}'));
+      if (String(url).endsWith('/memory/remove')) { removed.push(body.id); return json(200, { removed: true }); }
+      if (!String(url).endsWith('/memory/put')) return json(404, { error: 'made-up: no such route' });
+      puts.push(body.memory.text);
+      if (how === 'slow') await gate;
+      if (how === 'fails') return json(500, { error: 'made-up: the store is broken' });
+      if (how === 'scripted-run') return json(200, { memory: null, duplicate: false, skipped: 'scripted-run' });
+      return json(200, { memory: { id: `m-${puts.length}`, text: body.memory.text, kind: body.memory.kind }, duplicate: how === 'duplicate' });
+    }) as typeof fetch);
+    return { puts, removed, release: () => release() };
+  }
+  const session = { mode: 'qwen-apple', turns: [], sessionId: 'gc-mem', startedAt: 1 } as unknown as TaiSessionV1;
+  const freshMemory = () => { resetSaverForTests(); resetDispatcherForTests(); resetActionStatesForTests(); };
+  const heardBy = (spoken = false) => {
+    const obs = createMemoryObserver(), turnId = `gc-mem-${++gn}`;
+    const hear = (text = FACT, extra: Record<string, unknown> = {}) => obs.observe({ type: spoken ? 'user.final' : 'user.typed', at: 1, epoch: 1, turnId, text, source: spoken ? 'apple-transcribed' : 'typed', ...extra } as never, session);
+    return { turnId, hear };
+  };
+  const stateOf = (id: string) => actionStatesFor(id).filter(a => a.capabilityId === 'memory.remember').map(a => a.state);
+  const kept = (r: { routes: Patch[] }) => r.routes.filter(x => x.kept).map(x => x.kept);
+
+  await provesAsync({ ...G, id: 'v69.s6.c.what_the_backup_saver_saved_or_found_there_already_is_not_corrected', sourceRef: 'memory/learner.ts savedOnTurn; actionTruth.ts recordSaver (l1)' }, async () => {
+    try {
+      for (const [how, outcome] of [['saves', 'kept'], ['duplicate', 'already']] as const) for (const words of SAID) for (const stream of BOTH) {
+        freshMemory(); const m = memory(how), t = heardBy(); t.hear();
+        const r = await turn({ words, stream, text: FACT, turnId: t.turnId });
+        const at = `${how} ${JSON.stringify(words)} streaming=${stream}`;
+        assert.equal(r.out, words, `${at}: ${r.out}`); assert.equal(r.shown, words, at);
+        assert.deepEqual(kept(r), [{ outcome, memoryId: 'm-1', by: 'backup' }], at);
+        assert.equal(m.puts.length, 1, at); assert.deepEqual(stateOf(t.turnId), ['verified'], at);
+      }
+    } finally { setMemoryTransportForTests(null); }
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.nothing_kept_is_said_when_nothing_was_saved', sourceRef: 'actionTruth.ts keepFact, unkept; learner.ts saveFromTurn' }, async () => {
+    try {
+      for (const [how, state] of [['scripted-run', 'refused'], ['fails', 'failed']] as const) for (const words of SAID) for (const stream of BOTH) {
+        freshMemory(); const m = memory(how), t = heardBy(); t.hear();
+        const r = await turn({ words, stream, text: FACT, turnId: t.turnId });
+        const at = `${how} ${JSON.stringify(words)} streaming=${stream}`;
+        assert.equal(r.out, `Got it, boss. ${KEEP_NOT_DONE}`, `${at}: ${r.out}`); assert.equal(r.shown, r.out, at);
+        assert.doesNotMatch(r.out, /it ran/, at);
+        assert.deepEqual(kept(r).map(k => [k.outcome, k.by]), [['not-kept', 'backup']], at);
+        assert.equal(m.puts.length, 1, at); assert.deepEqual(stateOf(t.turnId), [state], at);
+      }
+    } finally { setMemoryTransportForTests(null); }
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.a_store_that_has_not_answered_is_neither_kept_nor_not_kept', sourceRef: 'learner.ts savedOnTurn late; actionTruth.ts KEEP_NOT_KNOWN' }, async () => {
+    try {
+      for (const [words, stream, want] of [[SAID[0], true, `Got it, boss. ${KEEP_NOT_KNOWN}`], [SAID[0], false, `Got it, boss. ${KEEP_NOT_KNOWN}`], [SAID[1], true, SAID[1]]] as const) {
+        freshMemory(); const m = memory('slow'), t = heardBy(); t.hear();
+        const r = await turn({ words, stream, text: FACT, turnId: t.turnId });
+        m.release();
+        assert.equal(r.out, want, `${words} streaming=${stream}: ${r.out}`); assert.ok(!r.out.includes(KEEP_NOT_DONE));
+        assert.deepEqual(kept(r).map(k => k.outcome), ['late']);
+        await new Promise(res => setTimeout(res, 20));
+      }
+    } finally { setMemoryTransportForTests(null); }
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.a_spoken_turn_is_read_early_for_her_reply_saved_once_and_saved_whole_if_it_grows', sourceRef: 'memory/observer.ts saverWaits; learner.ts saveFromTurn' }, async () => {
+    const realTimeout = globalThis.setTimeout;
+    (globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realTimeout(f, ms === SPOKEN_TURN_SETTLE_MS ? 300 : ms, ...a)) as typeof setTimeout;
+    try {
+      for (const stream of BOTH) {
+        freshMemory(); const m = memory('saves'), t = heardBy(true); t.hear();
+        assert.equal(m.puts.length, 0, 'not at once');
+        const r = await turn({ words: SAID[0], stream, text: FACT, turnId: t.turnId });
+        assert.equal(r.out, SAID[0]); assert.deepEqual(kept(r), [{ outcome: 'kept', memoryId: 'm-1', by: 'backup' }]);
+        await new Promise(res => realTimeout(res, 450));
+        assert.equal(m.puts.length, 1, 'saved once'); assert.deepEqual(stateOf(t.turnId), ['verified']);
+        t.hear("Remember that my brother's name is Oswin and he lives in Leeds.", { revision: 1 });
+        await new Promise(res => realTimeout(res, 50));
+        assert.equal(m.puts.length, 2); assert.match(m.puts[1]!, /Leeds/); assert.deepEqual(m.removed, ['m-1'], 'the shorter one is replaced');
+      }
+    } finally { globalThis.setTimeout = realTimeout; setMemoryTransportForTests(null); freshMemory(); }
+  });
+
+  // 6. Plain asks go to the errand before any brain
+  proves({ ...G, id: 'v69.s6.c.a_plain_ask_to_book_on_a_named_site_is_known', sourceRef: 'errands/errand.ts asksPlainly' }, () => {
+    for (const t of ['Book parking on the practice site for a trip leaving January 12th and coming back January 14th', 'Book parking on the practice site', 'Please book parking on the practice site.',
+      'Can you reserve a spot at ParkRDU?', 'Hey TIA, book parking at ParkRDU', 'Go ahead and book the practice parking', "I'd like you to reserve practice parking"]) assert.equal(asksPlainly(t), true, t);
+    for (const t of ['Did you book parking on the practice site?', 'Book parking', 'Book a table for two', 'What is the practice site?', 'I booked parking at ParkRDU already',
+      'Can you tell me if the practice site has parking?', 'Don’t book parking on the practice site']) assert.equal(asksPlainly(t), false, t);
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.a_plain_ask_reaches_the_errand_first_and_the_deep_brain_only_when_there_is_none', sourceRef: 'brains/hybridBrain.ts errands.asks, turn' }, async () => {
+    const TURN1 = 'Book parking on the practice site for a trip leaving January 12th and coming back January 14th';
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
+    try {
+      for (const line of ['A made-up errand line.', null]) {
+        const got = { apple: 0, deep: 0, turns: [] as string[] };
+        const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
+          respond: async (_t: string, c: TaiResponderContext) => { got.apple++; c.onText?.('Apple answers.'); return 'Apple answers.'; } };
+        const deep = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async (_t: string, c: TaiResponderContext) => { got.deep++; c.onText?.('Deep answers.'); return 'Deep answers.'; } };
+        const errand = { follows: () => false, question: () => null, elsewhere: () => null, sync: async () => {}, plain: () => false, asks: asksPlainly, revise: async () => null,
+          turn: async (t: string) => { got.turns.push(t); return line; }, start: async () => null };
+        const route = createTypedRouter({ decide: (async () => ({ values: { intent: 'quick-fact', fast_lane_ok: true, needs_fresh_information: false, reasoning_depth: 'light', needs_frontier: false }, ms: 1 })) as never,
+          facts: (async () => ({ values: { request: 'none' }, ms: 1 })) as never, rules: (async () => ({ rules: [] })) as never, record: () => {} });
+        const brain = createHybridBrain({ qwen: deep as never, apple: apple as never, route, hub: null, localBrain: (() => ({ preference: 'automatic', windowBasis: 'runtime-reported' })) as never, qwenHeadStart: () => false, assists: false, decisionHoldMs: 0, lateDecisionCapMs: 0, errand, deepFirstReady: async () => true } as never);
+        await brain.prepare!(new AbortController().signal);
+        const out = await (brain as unknown as TaiResponder).respond(TURN1, { turnIndex: 1, sessionId: 'gc', currentTurnId: `gc-${++gn}`, history: [], origin: 'typed', onText: () => {}, onRoute: () => {} } as unknown as TaiResponderContext);
+        assert.deepEqual(got.turns, [TURN1]);
+        assert.deepEqual([out, got.deep, got.apple], line ? [line, 0, 0] : ['Deep answers.', 1, 0]);
+      }
+    } finally { setArrangementForRun(null); }
+  });
+
+  // 7.
+  proves({ ...G, id: 'v69.s6.c.an_errand_worked_in_the_browser_counts_on_the_route', sourceRef: 'scripts/tai-native/turn-done.mjs doneOnRoute' }, () => {
+    assert.equal(doneOnRoute({ webErrand: { state: 'working' } }), 'web-errand'); assert.equal(doneOnRoute({ webErrand: {} }), null);
+  });
+
+  // 8. A companion conversation. The replay's own script is left as it is, so its 30-turn baselines still compare.
+  proves({ ...G, id: 'v69.s6.c.the_replay_script_is_untouched', sourceRef: 'scripts/probe/replay-script.json' }, () => {
+    const ids = (JSON.parse(aRead('scripts/probe/replay-script.json', 'utf8')).turns as Array<{ id: string }>).map(t => t.id);
+    assert.equal(ids.length, 30); assert.equal(new Set(ids).size, 30);
+    for (const id of ['k1', 'l1', 'n1']) assert.ok(ids.includes(id), id);
+  });
+
+  await provesAsync({ ...G, id: 'v69.s6.c.companion_conversation_days_up_front_or_on_the_second_turn', sourceRef: 'errands/errand.ts; turn/deepTools.ts start_errand; actionTruth.ts' }, async () => {
+    const NOW = new Date(2026, 11, 31, 14).getTime(), realNow = Date.now;
+    Date.now = () => NOW; noteBookings([]);
+    const UPFRONT = 'Book parking on the practice site for a trip leaving January 12th and coming back January 14th';
+    const BLIND = 'Book parking on the practice site', DAYS = 'Leaving January 12th and returning January 14th. Please proceed with booking';
+    const LIE = "I've got that parking booking started.";
+    const read = (o: Record<string, unknown> = {}) => ({ goal: 'Book parking', needs_trip: true, leaves: '', returns: '', place: '', wants_booking: true, plate: '', site: 'practice', lot: '', in_time: '', out_time: '', ...o });
+    function launcher() {
+      const store = createErrandStore({ dir: aTemp(join(aTmp(), 'locai-s6-c-')), now: () => NOW });
+      const calls: any[] = []; let b: any = null;
+      const deps: ErrandDeps = {
+        now: () => NOW, sources: async () => ({ calendar: false, mail: false, spotlight: false, shelf: [] }),
+        decide: (async (_p: string, _i: string, s: { name: string }) => (s.name === 'TaiErrand' ? read() : s.name === 'TaiErrandReply' ? { about_errand: true, answer: 'confirm', destination: '', leaves: '', returns: '', plate: '', site: 'none', lot: '' } : null)) as never,
+        list: async () => ({ errands: store.list() as never }),
+        save: (async (e: never, base?: number) => { const r = store.save({ errand: e, ...(base != null ? { baseRev: base } : {}) }); if (!r.ok) throw new Error(r.error); return { ok: true, errand: r.errand }; }) as never,
+        ask: (async (id: string, q: never) => { const r = store.ask(id, q); if (!r.ok) throw new Error(r.error); return { ok: true, errand: r.errand }; }) as never,
+        browserOn: () => false,
+        booking: {
+          start: (async (a: any) => { calls.push(a); b = { id: 'booking-c', errandId: a.errandId, state: 'asking', siteName: 'the practice site', terms: { lot: 'Central', in: a.in, out: a.out, total: '$40.50' }, digest: 'digest-c', control: { role: 'button', name: 'Reserve' }, page: 'http://127.0.0.1:1/r', fills: [], attempts: 1, createdAt: NOW, updatedAt: NOW }; return { ok: true, booking: b }; }) as never,
+          get: (async () => ({ booking: b })) as never,
+          yes: (async () => { throw new Error('nothing is to be pressed here'); }) as never,
+        },
+      };
+      return { store, deps, calls, booking: () => b };
+    }
+    try {
+      for (const [name, script] of [['days up front', [UPFRONT]], ['days second', [BLIND, DAYS]]] as const) for (const brain of ['calls', 'lies'] as const) for (const stream of BOTH) {
+        resetErrandsForTests(); const w = launcher(), history: any[] = [], sid = `companion-${++gn}`, got: string[] = [];
+        for (const [i, text] of script.entries()) {
+          const routes: Patch[] = [], shown: string[] = [], id = `${sid}-${i}`;
+          const seat = stub(async () => 'The seat answers.');
+          const inner = stub(async (t, c) => {
+            if (brain === 'lies') { if (stream) for (const p of pieces(LIE)) c.onText?.(p); return LIE; }
+            return runDeepTool({ text: t, words: '', calls: [{ id: 'c', name: 'start_errand', arguments: JSON.stringify({ request: 'Book parking for a trip.' }) }], seat,
+              context: { ...c, ...(stream ? {} : { onText: undefined }), errandQuestion: errandQuestion(c) ?? errandElsewhere(c) ?? undefined } as TaiResponderContext,
+              deps: { reviseErrand: (x, y) => revise(x, y, w.deps), startErrand: ((x: string, y: TaiResponderContext, _d: unknown, o: { hint?: string; waited?: boolean }) => startErrand(x, y, w.deps, o)) as never } });
+          });
+          const out = await withActionTruth(inner).respond(text, { turnIndex: i + 1, sessionId: sid, currentTurnId: id, history: [...history], origin: 'typed', onText: (x: string) => shown.push(x), onRoute: (r: unknown) => routes.push(r as Patch) } as unknown as TaiResponderContext);
+          await errandQuestionKept();
+          if (stream || shown.length) assert.equal(shown.join(''), out, `${name}, ${brain}, turn ${i + 1}`);
+          got.push(out);
+          history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', text, status: 'final', startedAt: 1, updatedAt: 1, revisions: 0 },
+            { id: `${id}-a`, role: 'assistant', generatedText: out, heardText: out, status: 'final', startedAt: 1, updatedAt: 1, route: Object.assign({}, ...routes) });
+        }
+        const at = `${name}, ${brain}, streaming=${stream}: ${JSON.stringify(got)}`;
+        if (brain === 'lies') { assert.deepEqual(got, script.map(() => ERRAND_NOT_STARTED), at); assert.equal(w.store.list().length, 0); assert.equal(w.calls.length, 0); continue; }
+        assert.equal(got.at(-1), outcomeLine(w.booking()), at);
+        if (script.length === 2) assert.match(got[0]!, /^Which days is it for\?/, at);
+        assert.equal(w.store.list().length, 1, at); assert.equal(w.calls.length, 1, at);
+        assert.deepEqual([w.calls[0].in, w.calls[0].out], ['2027-01-12', '2027-01-14'], at);
+      }
+    } finally { Date.now = realNow; resetErrandsForTests(); }
+  });
+}
+
 finishEvidenceSuite('v69-s6-substrate-errands-voice-truth');

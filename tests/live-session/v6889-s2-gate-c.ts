@@ -32,7 +32,7 @@ import { createQwenResponder, saidBeforeLine, qwenHistory } from '../../src/util
 import { deepToolList } from '../../src/utils/tai/router/intents';
 import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
 import { keptSaidLine, NOT_CALCULATED_SAID, withoutRepeats, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
-import { withActionTruth, KEEP_NOT_DONE } from '../../src/utils/tai/capabilities/actionTruth';
+import { withActionTruth, KEEP_NOT_DONE, KEEP_NOT_KNOWN } from '../../src/utils/tai/capabilities/actionTruth';
 import { claimsKeep, setActionState, resetActionStatesForTests, actionSentence } from '../../src/utils/tai/capabilities/actionState';
 import { leftOutTurns, actionNotDone, summaryToSave } from '../../src/utils/tai/memory/rollingSummary';
 import { carryThread } from '../../src/utils/tai/memory/thread';
@@ -146,7 +146,7 @@ await provesAsync({ ...C, id: 'v6889.s2.c1.a_memory_remember_action_on_the_turn_
     const stands = state === 'verified';
     const turnId = `c1-action-${state}`;
     const r = await converse({ seat: 'pcc', sessionId: `c1-action-${state}`, turnId, script: () => reply(CLAIM), before: () => setActionState({ turnId, capabilityId: 'memory.remember', title: 'Remember', state }) });
-    assert.equal(r.out, stands ? CLAIM : `Correction: ${actionSentence({ turnId, capabilityId: 'memory.remember', title: 'Remember', state, at: 0 } as never)}`, `memory.remember ${state}`);
+    assert.equal(r.out, stands ? CLAIM : ['failed', 'refused'].includes(state) ? `Correction: ${actionSentence({ turnId, capabilityId: 'memory.remember', title: 'Remember', state, at: 0 } as never)}` : KEEP_NOT_KNOWN, `memory.remember ${state}`);   // v6.9 s6 (C1.3): a state that says nothing of the result is said as that
   }
   const plain = await converse({ seat: 'local', sessionId: 'c1-plain', script: () => reply('Your brother is called Oswin, you said.') });
   assert.equal(plain.out, 'Your brother is called Oswin, you said.', 'a reply that claims no keep is unchanged'); assert.equal(routeOf(plain, 'keepClaim'), undefined);

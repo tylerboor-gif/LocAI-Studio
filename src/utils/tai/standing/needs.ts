@@ -16,8 +16,11 @@ export function bookingNeed(b: Pick<Booking, 'id' | 'state' | 'site' | 'siteName
   const waits = BOOKING_WAITS[b.state];
   return waits ? { id: `booking:${b.id}`, kind: 'booking', urgency: 'now', line: `The booking at ${b.siteName || (b.site === 'parkrdu' ? 'ParkRDU' : 'the practice site')} ${waits}.`, target: { space: 'hub', view: 'tai-today', id: b.id }, ...(b.errandId ? { about: `errand:${b.errandId}` } : {}) } : null;
 }
-export function noteBooking(b: Booking | null | undefined): void { if (!b?.id) return; const n = bookingNeed(b); if (n) emitNeed(n); else clearNeed(`booking:${b.id}`); underWay.set(b.id, goesOn(b)); sayErrands(); }
-export function noteBookings(list: readonly Booking[] | null | undefined): void { if (!Array.isArray(list)) return; const of = list.filter(b => b?.id); syncNeeds('booking:', of.map(bookingNeed).filter((n): n is NeedInput => !!n)); underWay.clear(); for (const b of of) underWay.set(b.id, goesOn(b)); sayErrands(); }
+/** v6.9 s6 (C1): bookings known here to be made, so that what she says of one is not called untrue in a conversation it was not made in. */
+const made = new Set<string>(), noteMade = (b: Booking) => { if (b.state === 'reserved') made.add(b.id); else made.delete(b.id); };
+export const bookingMadeKnown = (): boolean => made.size > 0;
+export function noteBooking(b: Booking | null | undefined): void { if (!b?.id) return; noteMade(b); const n = bookingNeed(b); if (n) emitNeed(n); else clearNeed(`booking:${b.id}`); underWay.set(b.id, goesOn(b)); sayErrands(); }
+export function noteBookings(list: readonly Booking[] | null | undefined): void { if (!Array.isArray(list)) return; const of = list.filter(b => b?.id); made.clear(); of.forEach(noteMade); syncNeeds('booking:', of.map(bookingNeed).filter((n): n is NeedInput => !!n)); underWay.clear(); for (const b of of) underWay.set(b.id, goesOn(b)); sayErrands(); }
 
 /* v6.9 S1 (Gate B): an open errand that asks him something, or is ready and waits for his word. Cause: Today counted it under what she is doing, and nothing
    else knew of it. One whose booking has begun waits only when that booking does (its own need, about the same errand). It is `soon`: it was asked in

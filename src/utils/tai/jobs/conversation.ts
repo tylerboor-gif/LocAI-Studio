@@ -30,6 +30,8 @@ export const ASKS_ABOUT_JOB = /\b(?:is (?:it|that) (?:done|finished|ready)(?: ye
 export const PROMISE = /\b(?:I['’]ll|I will|I['’]m going to|I am going to|let me)\s+(?:get back to you|let you know|remind you|ping you|notify you|tell you (?:when|once|as soon as|later)|check (?:back|again|on (?:it|that)) (?:later|in|and|tomorrow|tonight)|follow up|keep (?:an eye|watch|track|looking|checking)|look into (?:it|that|this) (?:and|later|for you and)|have (?:it|that) (?:ready|for you) (?:later|soon|shortly|by)|work on (?:it|that|this) (?:in the background|and get back|later))\b/i;
 
 const lowerFirst = (s: string) => (s ? s[0]!.toLowerCase() + s.slice(1) : s);
+/** v6.9 s6 (C1): was a job made on this turn? */
+export const jobOfTurn = (turnId: string | undefined, queue: Pick<JobQueue, 'jobs'> = taiJobs): boolean => !!turnId && queue.jobs().some(j => j.turnId === turnId);
 /** Did this turn make something that will really happen later: a job, or an action the dispatcher ran or is asking about? */
 export function turnMadeSomething(turnId: string | undefined, since: number, queue: Pick<JobQueue, 'jobs'> = taiJobs): boolean {
   if (turnId && actionStatesFor(turnId).length) return true;

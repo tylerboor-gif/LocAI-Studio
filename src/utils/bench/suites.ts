@@ -1162,6 +1162,8 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.9 s5 (money, consent, privacy): steps that move money are never pressed and "Complete booking" needs his yes; a yes from a phone presses no booking and brings the step up there; a repeating reminder is refused; what a mail summary covers; "Good morning, TIA"; one Mac notice for a waiting card; no reminder claimed that was not made
   'tests/live-session/v69-s5-safety-and-daily-use.ts',
   'tests/mounted-ui/v69-s5-pocket-face-id.tsx',
+  // v6.9 s6 (money, consent, memory, action truth): a control is judged by what is written on it and by its label; one errand tool, his days on the first turn, what waits for his answer kept by the launcher, a yes from another conversation presses nothing; LocAI Voice gets his calibration each time it starts, what he goes on to say into his iPhone is one message, a breath is none; no errand, booking or keep is said to be done that is not on the turn's record
+  'tests/live-session/v69-s6-substrate-errands-voice-truth.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

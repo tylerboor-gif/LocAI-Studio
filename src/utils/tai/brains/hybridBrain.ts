@@ -495,8 +495,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          about it; when it says they are not, the turn goes on as any turn. One that waits from another conversation is told to the errand tool as that. */
       if (errands?.sync) await errands.sync(context).catch(() => undefined);
       const errandQ = errands?.question?.(context) ?? null, errandFar = errandQ ? null : errands?.elsewhere?.(context) ?? null;
-      if (errands && context.turnSettled !== false && errands.plain?.(text, context)) {
-        const line = await errands.revise(text, context).catch(() => null);
+      const answers = !!errands && context.turnSettled !== false && errands.plain?.(text, context) === true;
+      if (errands && context.turnSettled !== false && (answers || errands.asks?.(text) === true)) {
+        const line = await (answers ? errands.revise : errands.turn ?? errands.start)(text, context).catch(() => null);
         if (line != null) {
           noteTurnPath(id, 'light'); markTurn(id, 'routeDecided');
           context.onRoute?.({ answeredBy: 'none', tier: 'rules', host: { kind: 'status', whole: true } } as import('../sessionProtocol').TaiTurnRoute);

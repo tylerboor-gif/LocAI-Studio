@@ -439,6 +439,13 @@ export async function revise(text: string, ctx: TaiResponderContext, deps: Erran
   if (here ? waitsHere(read, ctx, now) : waitsElsewhere(read, ctx, now)) return reviseBooking(text, ctx, deps);
   return (here ? waitsHere(asked, ctx, now) : waitsElsewhere(asked, ctx, now)) ? reviseErrand(text, ctx, deps) : null;
 }
+/** v6.9 session 6 (not in the kickoff). Does he ask, in so many words, to book on a site she knows by name ("Book parking on the practice site …")? Then the errand's own read takes the message
+ *  before any brain does, as the calendar rule does with his calendar. Cause (Ty, 12-30 and 12-31, on Qwen): the errand tool was not called, and she said that the booking was started. LocAI now
+ *  corrects that sentence, but a correction books nothing. Apple's read still decides: with no errand in the message the turn goes on as any turn. Pure. */
+export function asksPlainly(text: string): boolean {
+  const lead = '(?:(?:hey|ok(?:ay)?|so|and|please|tia|tai|boss)\\b[\\s,]*|(?:can|could|would|will) you\\s+(?:please\\s+)?|(?:i need|i want|i(?:\'|’)?d like) you to\\s+|go ahead and\\s+|let(?:\'|’)?s\\s+|help me\\s+)*';
+  return !!siteNamed(text) && new RegExp(`^\\s*${lead}(?:book|reserve)\\b`, 'i').test(text);
+}
 const PLAIN = /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|correct|right|that['’]?s right|exactly|go ahead|do it|go on|book it|sounds good|please|no|nope|stop|don['’]?t|cancel(?: it| that)?|boss|tia|thanks|thank you|and|it|with|the|booking|proceed)[\s,.!]*)+$/i;
 /** v6.9 session 6 (A1): do his words plainly answer what she asked, so that no brain need be asked whose they are? The days she asked for; or a bare yes or no
  *  as his very next words, with nothing between. Apple's read of the errand still decides what they say, and whether they are about it at all. For another
@@ -691,13 +698,14 @@ export { termsSentence };
 export interface ErrandHooks { follows: (ctx: TaiResponderContext) => boolean; revise: (text: string, ctx: TaiResponderContext) => Promise<string | null>; start: (text: string, ctx: TaiResponderContext) => Promise<string | null>;
   /** v6.8.8.7 s5 (F4): the question an errand waits on in this conversation (null: none). */ question?: (ctx: TaiResponderContext) => string | null;
   /** v6.9 s6 (A3): what the launcher keeps, read before the turn is; and a question that waits from another conversation. */ sync?: (ctx: TaiResponderContext) => Promise<void>; elsewhere?: (ctx: TaiResponderContext) => string | null;
-  /** v6.9 s6 (A1): his words plainly answer it; and the one way in, for a turn read as an errand's. */ plain?: (text: string, ctx: TaiResponderContext) => boolean; turn?: (text: string, ctx: TaiResponderContext) => Promise<string | null> }
+  /** v6.9 s6 (A1): his words plainly answer it; and the one way in, for a turn read as an errand's. */ plain?: (text: string, ctx: TaiResponderContext) => boolean; asks?: (text: string) => boolean; turn?: (text: string, ctx: TaiResponderContext) => Promise<string | null> }
 export const errandHooks: ErrandHooks = {
   follows: ctx => followsBooking(ctx) || followsErrand(ctx),
   question: ctx => errandQuestion(ctx),
   sync: ctx => syncErrandQuestion(ctx),
   elsewhere: ctx => errandElsewhere(ctx),
   plain: (t, c) => answersPlainly(t, c),
+  asks: t => asksPlainly(t),
   revise: (t, c) => revise(t, c),
   turn: (t, c) => errandTurn(t, c),
   start: (t, c) => startErrand(t, c),
