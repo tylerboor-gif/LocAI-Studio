@@ -1,5 +1,6 @@
 export interface ObservedControl {
   ref: string; role: string; name: string; tag: string; enabled: boolean; excluded: boolean;
+  /** v6.9 s6: what he sees on it and what it is labeled for screen readers, where the two differ; `name` then says both. */ visibleName?: string; ariaLabel?: string;
   inputType?: string; autocomplete?: string; submit?: boolean; targetOrigin?: string | null;
   form?: { method: string; sensitive: boolean; onlyTextInputs: boolean; actionOrigin: string | null } | null;
   /** v6.8.8.6 session 6: the row or card a button sits in (its heading or first words), the field's placeholder, a select's options. */

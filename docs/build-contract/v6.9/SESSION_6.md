@@ -143,3 +143,13 @@
 While implementing this instruction, be looking for any potential traps or failure states that could block v6.9 from delivering a functioning personal assistant, and fix what you find while documenting those findings and any other decisions made not included in the kickoff instruction. This session needs to fix all the gaps with TIA and deliver v6.9. 
 
 /autocompact 1m
+
+---
+
+## Added by Ty while the session ran
+
+Two additions to the kickoff:
+
+1. Gate A3 (safety): details such as dates may carry over to a new conversation, but a "yes" may not approve a booking step there. If the exact terms were read in a different conversation, read them again and get a fresh yes before anything is pressed. Keep the digest check. Add a test: terms read in conversation A, a bare "yes" in conversation B, nothing is pressed.
+
+2. Gate C1.3: on Replay l1, memory.remember appears because the backup saver (src/utils/tai/memory/learner.ts, learnFromTurn) dispatched it, even though the model called no tool. Its result never reaches the turn's route. Record that result first. Say KEEP_NOT_DONE only when nothing was saved, never when the backup saver saved it or it was already there. Test all three cases.

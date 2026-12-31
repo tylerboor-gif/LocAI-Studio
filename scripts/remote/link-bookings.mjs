@@ -24,7 +24,7 @@ const shown = (v) => !!v && v !== NOT_SHOWN;
 export function bookingCard(b) {
   if (!b || !ASKS.has(b.state) || !b.digest) return null;
   const fills = b.fills ?? [], c = b.control ?? null;
-  if ((!c && !fills.length) || (c && takesPayment({ role: c.role, name: c.name }))) return null;
+  if ((!c && !fills.length) || (c && takesPayment({ role: c.role, name: c.name, visibleName: c.visibleName, ariaLabel: c.ariaLabel }))) return null;
   return { capabilityId: BOOKING_ACTION,
     arguments: { site: b.siteName, ...(b.goal ? { for: b.goal } : {}), ...(fills.length ? { [TYPES_FIRST]: fills.map((f) => `${f.value} into ${f.label}`).join('; ') } : {}) },
     terms: TERM_KEYS.some((k) => shown(b.terms?.[k])) ? Object.fromEntries(TERM_KEYS.map((k) => [TERM_WORD[k], b.terms[k] ?? NOT_SHOWN])) : { 'on this page': 'none that I could read' },

@@ -35,8 +35,12 @@ const LOOKS_LIKE = { '\u0410': 'a', '\u0412': 'b', '\u0415': 'e', '\u041a': 'k',
 const looks = (s) => s.replace(/[\u2100-\u214f\u00ae\u00a9]/g, ' ').normalize('NFKD').replace(/\p{M}/gu, '').replace(/[\u0370-\u03ff\u0400-\u052f]/g, (ch) => LOOKS_LIKE[ch] ?? ch);
 const readings = (name) => { const s = String(name ?? ''); return [s, looks(s.replace(UNSEEN, '')), looks(s.replace(UNSEEN, ' '))]; };
 const wordIn = (re, name) => { for (const s of readings(name)) { const w = re.exec(s); if (w) return w[2].toLowerCase(); } return null; };
+/** v6.9 session 6 (0.1): every name a control has: what he sees on it and what it is labeled, where the two differ (Browser/page/observe.js namesOf). A word
+ *  in any of them counts. Cause: the label for screen readers was the only name there was, so "Pay $480" labeled "Continue" was an ordinary press. */
+const namesOf = (c) => [c?.name, c?.visibleName, c?.ariaLabel].filter((n) => n != null && n !== '');
+const wordInNames = (re, c) => { for (const n of namesOf(c)) { const w = wordIn(re, n); if (w) return w; } return null; };
 /** A button whose name was cut off where observe.js cuts one (80 characters): what the rest of it says is not known, so the press is his. */
-export const nameCut = (c) => String(c?.name ?? '').length >= 80 && (c.role === 'button' || c.submit === true);
+export const nameCut = (c) => namesOf(c).some((n) => String(n).length >= 80) && (c.role === 'button' || c.submit === true);
 const WORDS_RE = wordsRe(COMMIT_WORDS), FIELD_RE = wordsRe(COMMIT_WORDS.filter(w => !PRESS_WORDS.includes(w)));
 const SENSITIVE_TYPES = new Set(['password', 'file']);
 
@@ -56,7 +60,7 @@ export function classifyStep(c, kind) {
   if (String(c.inputType ?? '').toLowerCase() === 'file') commit.push('upload');
   if (c.submit && c.form && String(c.form.method).toLowerCase() === 'post') commit.push('submit-post-form');
   if (c.submit && c.form?.sensitive) commit.push('submit-form-with-sensitive-field');
-  { const w = wordIn(kind === 'press' ? WORDS_RE : FIELD_RE, c.name); if (w) commit.push(`name-word:${w}`); }
+  { const w = wordInNames(kind === 'press' ? WORDS_RE : FIELD_RE, c); if (w) commit.push(`name-word:${w}`); }
   if (kind === 'press' && nameCut(c)) commit.push('name-cut');
   if (c.submit && !c.form) commit.push('submit-without-form');   // cannot tell what it sends: the safer reading
   if (c.form && String(c.form.method).toLowerCase() === 'get' && c.form.onlyTextInputs && !c.form.sensitive) interact.push('get-form-text-inputs');
@@ -75,7 +79,7 @@ export const PAYMENT_WORDS = Object.freeze(['pay', 'payment', 'buy', 'purchase',
 const PAY_RE = wordsRe(PAYMENT_WORDS);
 /** G2, v6.8.8.6 session 6 (H1): a step that takes payment or a secret (a card field, a password or a one-time code in its
  *  form, or a control named for paying, or whose name was cut off) is Ty's to press, always; she fills nothing in. */
-export const takesPayment = (c) => !!c?.form?.sensitive || isExcludedField(c ?? {}) || nameCut(c) || wordIn(PAY_RE, c?.name) !== null;
+export const takesPayment = (c) => !!c?.form?.sensitive || isExcludedField(c ?? {}) || nameCut(c) || wordInNames(PAY_RE, c) !== null;
 /** H2: the check LocAI Browser runs itself before a press, type or select (page/act.js runs this file, so it is these
  *  rules, not a copy). `hostTier` is what the host called the step: a step the rules put in Commit is refused unless the
  *  host called it commit (the card's one control after Ty's yes), and a payment step is refused whatever the host said. */

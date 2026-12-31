@@ -108,9 +108,13 @@ export function choicesOf(elements, origin, skip = new Set()) {
   return out;
 }
 
-/** A playbook step's control on this page: same role, the label as its name (a lot step: the one naming his lot). */
+/** v6.9 s6 (0.1): the names a control goes by: the one it is shown as, what is written on it, what it is labeled (observe.js namesOf), as a trail keeps them. */
+const goesBy = (e) => [...new Set([e?.name, e?.visibleName, e?.ariaLabel].filter(Boolean).map((n) => accessible(n).slice(0, 60)))];
+/** A playbook step's control on this page: same role, the label as its name (a lot step: the one naming his lot). A control whose written words are its
+ *  value ("6:00 AM" labeled "Arrival time") is known by its label (`also`), and one learned by its label alone is still known. */
 export function playbookControl(step, elements, values) {
-  const same = (elements ?? []).filter((e) => e.role === step.role && e.enabled !== false && !e.excluded && (accessible(e.name) === accessible(step.label) || (step.key === 'lot' && accessible(e.name).startsWith(accessible(step.label)))));
+  const known = [step.label, step.also].filter(Boolean).map((n) => accessible(n).slice(0, 60));
+  const same = (elements ?? []).filter((e) => e.role === step.role && e.enabled !== false && !e.excluded && goesBy(e).some((n) => known.includes(n) || (step.key === 'lot' && n.startsWith(known[0]))));
   const fit = step.key === 'lot' ? same.filter((e) => namesLot(e, values?.lot)) : step.context ? same.filter((e) => accessible(e.context) === accessible(step.context)) : same;
   return fit.length === 1 ? fit[0] : same.length === 1 && step.key !== 'lot' ? same[0] : null;
 }
@@ -182,7 +186,7 @@ export function checked({ action, control, key, purpose }, values) {
   if (key === 'in-time' || key === 'out-time') {
     const want = key === 'in-time' ? values?.inTime : values?.outTime;
     if (!want) return { kind: 'needs', keys: [key === 'in-time' ? 'inTime' : 'outTime'] };
-    if (namesTime(control.name, want)) return { kind: 'press', control, purpose: 'choose-time', key };
+    if (namesTime(control.name, want) || (control.role === 'option' && [control.visibleName, control.ariaLabel].some((n) => n && namesTime(n, want)))) return { kind: 'press', control, purpose: 'choose-time', key };
     // A site's own drop-down shows its current time on the control that opens it: pressing it opens the list (ParkRDU's
     // times are not native selects); the time itself is chosen on the next step, by its words.
     return ['button', 'link', 'combobox'].includes(control.role) ? { kind: 'press', control, purpose: 'open-list' } : { kind: 'none', why: 'not-the-time' };
@@ -201,7 +205,7 @@ export function pageGate(elements) {
 }
 
 /** One step of the trail a run leaves (for the site's playbook): the page's path, role, label, the value's name. Pure. */
-export const trailStep = (path, kind, control, key, purpose, tier) => ({ page: path, action: kind, role: control.role, label: squash(control.name).slice(0, 60),
+export const trailStep = (path, kind, control, key, purpose, tier) => ({ page: path, action: kind, role: control.role, label: squash(control.name).slice(0, 60), ...(control.ariaLabel ? { also: squash(control.ariaLabel).slice(0, 60) } : {}),
   ...(control.context && key !== 'lot' ? { context: squash(control.context).slice(0, 40) } : {}), ...(key ? { key } : {}), ...(purpose ? { purpose } : {}), tier });
 /** A playbook learned from a run's trail: its steps in order, each once (H7). Holds no value of Ty's. Pure. */
 export function playbookFrom(origin, trail, now) {

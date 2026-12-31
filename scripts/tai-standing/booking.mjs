@@ -229,7 +229,7 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     const r = await termsOf(h);
     if (r.ok && r.asksForPayment) return atPayment(h, b, ob, r);   // the safer reading: a page that asks for payment is his
     const terms = r.ok ? r.terms : blankTerms(), withTerms = r.ok && showsTerms(r) && !!control;
-    const ctl = control ? { role: control.role, name: squash(control.name).slice(0, 80), ...(control.context ? { context: squash(control.context).slice(0, 60) } : {}) } : null;
+    const ctl = control ? { role: control.role, name: squash(control.name).slice(0, 80), ...(control.context ? { context: squash(control.context).slice(0, 60) } : {}), ...(control.visibleName ? { visibleName: control.visibleName, ariaLabel: control.ariaLabel } : {}) } : null;   // v6.9 s6: both names, for whoever judges it again (link-bookings.mjs)
     const shown = fills.map(({ label, key: k, value, select }) => ({ label, key: k, value, ...(select ? { select: true } : {}) }));
     /* v6.9 s5: the button that may have reserved is back, for the same terms. Whether it went through is not known, so it is never asked about a second
        time. One that says it reserves counts wherever it comes back (a form is often shown again at the address it was sent to); a plain "Continue" only on
