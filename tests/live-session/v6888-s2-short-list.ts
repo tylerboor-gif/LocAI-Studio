@@ -45,14 +45,16 @@ proves({ ...C, id: 'v6888.s2.p1.the_live_list_is_short_for_the_private_cloud_ful
   assert.deepEqual(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'full');
 });
 
-proves({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this_mac_and_shortcuts_and_the_errand_answer_ride_on_both', sourceRef: 'turn/tools.ts turnToolsFor' }, () => {
+proves({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this_mac_and_shortcuts_ride_on_both_and_a_waiting_errand_adds_no_tool', sourceRef: 'turn/tools.ts turnToolsFor' }, () => {
   assert.deepEqual(names(turnToolsFor('short')), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'on_this_mac']); assert.equal(turnToolsFor('short').length, 7);
   assert.equal(turnToolsFor('short')[6], ON_THIS_MAC_TOOL);
   for (const list of DEEP_TOOL_LISTS) {
     const core = names(turnToolsFor(list));
     assert.deepEqual(names(turnToolsFor(list, { shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] })), [...core, 'run_shortcut'], `${list}: his shortcut after the core`);
-    assert.deepEqual(names(turnToolsFor(list, { errandQuestion: 'Which day do you leave?' })), [...core, 'answer_errand'], `${list}: the errand's answer while one waits`);
-    assert.deepEqual(names(turnToolsFor(list, { shortcuts: [{ name: 'Morning Mode', approval: 'free' }], errandQuestion: 'Which day?' })), [...core, 'run_shortcut', 'answer_errand'], `${list}: both, in that order`);
+    // v6.9 s6 (A1): one errand tool. While one waits the list is the same names; start_errand's description carries the question.
+    assert.deepEqual(names(turnToolsFor(list, { errandQuestion: 'Which day do you leave?' })), core, `${list}: no second errand tool while one waits`);
+    assert.ok(turnToolsFor(list, { errandQuestion: 'Which day do you leave?' }).find(t => t.function.name === 'start_errand')!.function.description.includes('Which day do you leave?'), `${list}: the question is in it`);
+    assert.deepEqual(names(turnToolsFor(list, { shortcuts: [{ name: 'Morning Mode', approval: 'free' }], errandQuestion: 'Which day?' })), [...core, 'run_shortcut'], `${list}: both`);
     assert.deepEqual(names(turnToolsFor(list, { shortcuts: [], errandQuestion: '   ' })), core, `${list}: none of either`);
   }
   assert.deepEqual(names(turnToolsFor('nope' as never)), FULL, 'a list that does not exist is the full list');

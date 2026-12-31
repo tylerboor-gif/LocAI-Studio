@@ -133,6 +133,8 @@ export function createStandingService({ prefsDir, booking = null, health = null,
       if (p === 'timer' && mutating) { const r = timers.set(body); json(r.ok ? 200 : r.code, r); return true; }
       if (p === 'timer/cancel' && mutating) { const r = timers.cancel(body); json(r.ok ? 200 : r.code, r); return true; }
       if (p === 'timer/rung' && mutating) { json(200, timers.rung(String(body?.id ?? ''))); return true; }
+      // v6.9 session 6 (A3): POST errand/question {id, question|null}: what she asked him about it, kept with it until it is answered.
+      if (p === 'errand/question' && mutating) { const r = errands.ask(body.id, body.question ?? null); json(r.ok ? 200 : r.code, r); return true; }
       if (p === 'errand/close' && mutating) { const r = errands.close(body.id, body.outcome, body.by); json(r.ok ? 200 : r.code, r); return true; }
       // v6.8.8.6 session 5B (G1–G4), session 6 (H1–H8): the booking. POST booking/start {errandId, site?, in, out, inTime?,
       // outTime?, lot?, plate?, goal?, scenario?}; POST booking/yes {id, digest}; booking/provide {id, values}; booking/go-on

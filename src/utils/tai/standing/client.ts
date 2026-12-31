@@ -138,7 +138,12 @@ export interface Errand {
    *  he gave for it. A ready errand with `wanted` goes on to the practice site. */
   /** v6.8.8.6 session 6: `site` where to book, `lot` the lot he confirmed (H8), `inTime`/`outTime` HH:MM he gave. */
   booking?: { wanted: boolean; vehicle?: string; site?: BookingSite; lot?: string; inTime?: string; outTime?: string };
+  /** v6.9 session 6 (A3): what she last asked him about it and he has not answered (errands/errand.ts). */
+  question?: ErrandQuestion;
 }
+/** `errand`: a detail of the errand itself; the rest are a booking's stop: a step he says yes to, details it needs, his signing in, his payment. `digest`: the exact
+ *  step she read; `sessionId`: the conversation she asked in. */
+export interface ErrandQuestion { kind: 'errand' | 'yes' | 'values' | 'signed-in' | 'paid'; line: string; at: number; turnId: string; sessionId: string; bookingId?: string; digest?: string; needs: string[] }
 /** A page that shows errands (Today) hears when one is saved or closed here. */
 const errandListeners = new Set<() => void>();
 export function subscribeErrands(f: () => void): () => void { errandListeners.add(f); return () => { errandListeners.delete(f); }; }
@@ -147,6 +152,8 @@ export const errandsList = () => call<{ errands: Errand[] }>('errands').then(r =
 export const errandGet = (id: string) => call<{ errand: Errand | null }>(`errand?id=${encodeURIComponent(id)}`);
 /** Saves one record; `baseRev` is the revision it was read at (a stale write is refused with code http-409). */
 export const errandSave = (errand: Errand, baseRev?: number) => changed(call<{ ok: true; errand: Errand }>('errand', { errand, ...(baseRev != null ? { baseRev } : {}) }).then(r => { noteErrand(r?.errand); return r; }));
+/** v6.9 s6 (A3): keeps what she asked about an errand with it, or (null) says that nothing is asked any more. */
+export const errandAsk = (id: string, question: ErrandQuestion | null) => call<{ ok: true; errand: Errand }>('errand/question', { id, question });
 export const errandClose = (id: string, outcome: 'cancelled' | 'done' | 'not-owed' = 'cancelled', by: 'ty' | 'tia' = 'ty') => changed(call<{ ok: true; errand: Errand }>('errand/close', { id, outcome, by }).then(r => { noteErrand(r?.errand); return r; }));
 
 /* v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site this Mac serves (scripts/tai-standing/booking.mjs).

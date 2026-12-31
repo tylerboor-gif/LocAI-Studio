@@ -18,7 +18,7 @@ import {
 import { termsSentence, stepSentence, changedSentence, outcomeLine, momentOf, termSource, bookingSteps, resetBookingLinesForTests, WAITING_MOMENTS, TERM_WORD } from '../../src/utils/tai/errands/booking';
 import {
   startErrand, reviseErrand, afterReady, goOn, matchBookingEmail, resetEmailMatchForTests, followsErrand, followsBooking, reviseBooking, errandHooks, plateOf, resetErrandsForTests, readyLine,
-  ERRAND_SCHEMA, REVISE_SCHEMA, BOOKING_REPLY_SCHEMA, ERRAND_FOLLOW_MS, type ErrandDeps, type ApprovedSources,
+  errandQuestionKept, ERRAND_SCHEMA, REVISE_SCHEMA, BOOKING_REPLY_SCHEMA, ERRAND_FOLLOW_MS, type ErrandDeps, type ApprovedSources,
 } from '../../src/utils/tai/errands/errand';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -80,10 +80,11 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_a_409_from_errand_save_leads_to_one_r
     const deps: ErrandDeps = { now: () => NOW, sources: async () => none, decide: async () => ({ goal: 'Find my Chicago trip', needs_trip: true, place: 'Chicago' }) };   // list and save are the client's own
     const line = await startErrand('Find my Chicago trip', { turnIndex: 1, sessionId: 's', currentTurnId: 't1', history: [] } as unknown as TaiResponderContext, deps);
     assert.ok(line, 'she answered');
+    await errandQuestionKept();   // v6.9 s6 (A3): what she asked is kept with the errand, after the save
     const saveCalls = seen.filter(s => s.path === 'errand'), reads = seen.filter(s => s.path === 'errands');
     assert.equal(saveCalls.length, 2, `a 409 on the first save must lead to exactly ONE retried save (saw ${saveCalls.length}); if it is 1 the client did not read the 409 as http-409, if 3 the retry loops`);
     assert.equal(reads.length, 2, `one read to find an open errand and ONE re-read after the 409 (saw ${reads.length})`);
-    assert.deepEqual(seen.map(s => s.path), ['errands', 'errand', 'errands', 'errand'], 'the order: look, save (409), re-read, save again');
+    assert.deepEqual(seen.map(s => s.path), ['errands', 'errand', 'errands', 'errand', 'errand/question'], 'the order: look, save (409), re-read, save again, then (v6.9 s6) the question');
     assert.equal((saveCalls[1]!.body as { baseRev?: number }).baseRev, 5, 'the retry carries the revision just re-read, not the stale one');
   } finally { setStandingTransportForTests(null); }
 });
@@ -239,7 +240,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_startErrand_keeps_the_booking_wish_an
     assert.equal(plateOf('A'.repeat(30)), 'A'.repeat(16), 'at most 16'); for (const none of ['', '   ', '---', '-AB', null, undefined, 42 as unknown as string]) assert.equal(plateOf(none), none === 42 ? '42' : null, `${JSON.stringify(none)}`);
     assert.match(plateOf('a-b 1')!, /^[A-Z0-9][A-Z0-9 -]{0,15}$/, 'whatever it returns passes the launcher\'s own pattern');
   });
-  assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'place', 'wants_booking', 'plate', 'site', 'lot', 'in_time', 'out_time']);
+  assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'leaves', 'returns', 'place', 'wants_booking', 'plate', 'site', 'lot', 'in_time', 'out_time']);
   assert.deepEqual(REVISE_SCHEMA.fields.map(f => f.name), ['about_errand', 'answer', 'destination', 'leaves', 'returns', 'plate', 'site', 'lot']);
   assert.deepEqual((ERRAND_SCHEMA.fields.find(f => f.name === 'site') as { choices: string[] }).choices, ['parkrdu', 'practice', 'none']);
   assert.deepEqual(BOOKING_REPLY_SCHEMA.fields.map(f => f.name), ['about_booking', 'answer']); assert.deepEqual((BOOKING_REPLY_SCHEMA.fields[1] as { choices: string[] }).choices, ['yes', 'no', 'change', 'none']);

@@ -1,7 +1,7 @@
 // v6.8.8.7 session 1, Gate T (T1): the candidate reader's tools (turn/tools.ts). Made-up data, no network, no clock (the date is passed in).
 // Proves: the five tools have the shape `fm serve` takes and fit the launcher's limits; a tool call maps to its act; the reader's
 // messages are in order; today's reading maps to an act in the hybrid brain's order. v6.8.8.7 s5 (F3, F5, F4): the rule and the
-// descriptions say remember, wait and look_up and hold no sentence of the replay; answer_errand is a tool only while a question waits.
+// descriptions say remember, wait and look_up and hold no sentence of the replay; v6.9 s6: answer_errand is never offered (start_errand carries a waiting question), and its act stays for old records.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
@@ -27,12 +27,13 @@ proves({ ...C, id: 'v6887.s1.t1_the_five_tools_have_the_function_shape_and_fit_t
   assert.ok(TURN_TOOLS.length <= MAX_TOOLS, 'no more tools than the launcher passes on');
   assert.ok(JSON.stringify(TURN_TOOLS).length <= MAX_TOOLS_CHARS, `under ${MAX_TOOLS_CHARS} characters, or the launcher drops every tool`);
   // v6.8.8.7 s4 (Gate H): her Mac commands and his shortcuts joined the five (MAC_TOOLS, shortcutTool), each mapped to the act 'command'.
-  // v6.8.8.7 s5 (F4): and `answer_errand` while an errand's question waits in the conversation (the act 'errand'), never otherwise.
+  // v6.9 s6 (A1): one errand tool. `answer_errand` is no longer offered, waiting or not; TOOL_ACT keeps it for calls read from old records.
   const everyList = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), everyTool = [...everyList, ...turnToolsFor('full', { screen: false }), ...turnToolsFor('short', { shortcuts: [{ name: 'Morning', approval: 'free' }], errandQuestion: 'Which day do you leave?' }), DOCUMENT_TOOL, ...LOOK_TOOLS, RECALL_PAST_TOOL, /* v6.8.8.13 s5 (Gate A, rule 19) */ LOCAI_CODE_TOOL, ...governorAdviceTools(true), ...[desktopContextTool(['finder', 'browser_tab', 'clipboard'])!]].map((t) => t.function.name).filter((n, i, a) => a.indexOf(n) === i);   // v6.8.8.8 s2 (P1): the tools of both named lists (the short list's on_this_mac is in none but it)
   assert.ok(everyList.length <= MAX_TOOLS && JSON.stringify(everyList).length <= MAX_TOOLS_CHARS, 'the whole list, every tool at once, still fits the launcher\'s limits');
-  assert.ok(!turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }] }).some((t) => t.function.name === 'answer_errand'), 'no waiting question: no answer_errand'); assert.ok(!turnToolsNow({ errandQuestion: '   ' }).some((t) => t.function.name === 'answer_errand'), 'a blank question is none');
-  for (const [tool, act] of Object.entries(TOOL_ACT)) assert.ok(everyTool.includes(tool) && (TURN_ACTS.includes(act) || act === 'command'), `${tool} is one of her tools and maps to a known act`);
-  assert.deepEqual(Object.keys(TOOL_ACT).sort(), [...everyTool].sort(), 'one act for each tool she can be given');
+  for (const q of [undefined, '   ', 'Which day do you leave?']) assert.ok(!turnToolsNow({ errandQuestion: q }).some((t) => t.function.name === 'answer_errand'), 'no answer_errand');
+  assert.equal(turnToolsNow({ errandQuestion: 'Which day do you leave?' }).length, turnToolsNow().length, 'the list keeps its length while one waits');
+  for (const [tool, act] of Object.entries(TOOL_ACT).filter(([t]) => t !== 'answer_errand')) assert.ok(everyTool.includes(tool) && (TURN_ACTS.includes(act) || act === 'command'), `${tool} is one of her tools and maps to a known act`);
+  assert.deepEqual(Object.keys(TOOL_ACT).sort(), [...everyTool, 'answer_errand'].sort(), 'one act for each tool she can be given, and one for the old record\'s answer_errand');
   assert.deepEqual(Object.entries(TOOL_ACT).filter(([, a]) => a === 'command').map(([t]) => t).sort(), ['add_event', 'add_reminder', 'cancel_timer', 'control_media', 'document', 'on_this_mac', 'open_app', 'open_in_browser', 'press_in_app', 'run_shortcut', 'set_timer', 'time_left', 'type_in_app'], 'the Mac commands, type_in_app (v6.8.8.8 s9 H2), press_in_app (s10 H1), the timer\'s three, on_this_mac (v6.8.8.8 s2 P2), the browser, an event and a reminder (v6.8.8.8 s3 Gate C) his shortcuts and the document tool (v6.8.8.9 s3 D3) are the command act');
   assert.equal(Object.keys(TOOL_ACT).filter((t) => TURN_TOOLS.some((x) => x.function.name === t)).length, 5, 'one act for each of the five'); assert.equal(TOOL_ACT.answer_errand, 'errand', 'answering an errand\'s question is the errand act');
 });
@@ -94,7 +95,7 @@ proves({ ...C, id: 'v6887.s1.t1_todays_reading_maps_to_an_act_in_the_hybrid_brai
 
 
 /* ── v6.8.8.7 session 5 (F3, F5): the words beside the tools never hold a sentence of the replay ── */
-proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_description_or_the_rule_and_the_rule_names_the_three', evidence: 'production-behavior', sourceRef: 'turn/tools.ts TURN_TOOLS, MAC_TOOLS, TIMER_TOOLS, shortcutTool, errandAnswerTool, TURN_TOOLS_RULE, TURN_TOOLS_INSTRUCTION' }, () => {
+proves({ ...C, id: 'v6887.s5.f3.no_sentence_of_the_replay_is_in_a_tool_description_or_the_rule_and_the_rule_names_the_three', evidence: 'production-behavior', sourceRef: 'turn/tools.ts TURN_TOOLS, MAC_TOOLS, TIMER_TOOLS, shortcutTool, errandTool, TURN_TOOLS_RULE, TURN_TOOLS_INSTRUCTION' }, () => {
   const script = JSON.parse(readFileSync('scripts/probe/replay-script.json', 'utf8')).turns as Array<{ text: string; expect?: Record<string, unknown> }>;
   assert.ok(script.length >= 20, 'the replay script is the one the probe plays');
   const list = turnToolsNow({ shortcuts: [{ name: 'Morning', approval: 'free' }, { name: 'Lights', approval: 'ask' }], errandQuestion: 'Which day do you leave?' });

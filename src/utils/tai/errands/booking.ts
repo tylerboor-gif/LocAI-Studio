@@ -146,8 +146,8 @@ export function bookingStatus(b: Booking): { word: string; tone: 'neutral' | 'wa
 }
 /** The errand's steps once a booking exists (Today and the card's aside): found the trip; found the lot and price; his
  *  approval of the terms; the press; the confirmation read. */
-export function bookingSteps(b: Booking | null): Array<{ label: string; state: 'done' | 'now' | 'ahead' }> {
-  const labels = ['Found the trip', 'Found the lot and price', 'You approve the terms', 'Reserve', 'Confirmation read'];
+export function bookingSteps(b: Booking | null, /** v6.9 s6: he gave the days himself, so no trip was looked for */ gave = false): Array<{ label: string; state: 'done' | 'now' | 'ahead' }> {
+  const labels = [gave ? 'You gave the dates' : 'Found the trip', 'Found the lot and price', 'You approve the terms', 'Reserve', 'Confirmation read'];
   const at = !b ? 1 : b.state === 'asking' || b.state === 'changed' ? 2 : b.state === 'payment' ? 3 : b.state === 'uncertain' ? 3 : b.state === 'reserved' ? 5 : b.state === 'not-reserved' ? 3 : 1;
   return labels.map((label, i) => ({ label, state: i < at ? 'done' : i === at ? 'now' : 'ahead' }));
 }

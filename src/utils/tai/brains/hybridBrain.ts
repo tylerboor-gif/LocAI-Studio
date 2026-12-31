@@ -487,9 +487,25 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
       }
       /* v6.8.8.7 s5 (F4): the question an errand waits on in this conversation (errands/errand.ts errandQuestion). It no
          longer takes his next turn by itself: the turn's own reading says whether this turn answers it (the deep brain's
-         `answer_errand` under deep brain first; the turn facts' `answers_errand` field otherwise). Any other turn goes on
+         errand tool under deep brain first; the turn facts' `answers_errand` field otherwise). Any other turn goes on
          and the errand keeps waiting. */
-      const errandQ = errands?.question?.(context) ?? null;
+      /* v6.9 session 6 (A1, A3). What waits is read from the launcher first, where it is kept. When his words plainly answer it (the days she asked for, or a bare yes or
+         no as his very next words), the errand is asked before anything else reads the turn: no calendar rule, no command read and no brain. Cause (Ty, 12-31): "Leaving
+         January 12th and returning January 14th" was read as a new errand or as a question about his calendar. Apple's read of the errand still says whether the words are
+         about it; when it says they are not, the turn goes on as any turn. One that waits from another conversation is told to the errand tool as that. */
+      if (errands?.sync) await errands.sync(context).catch(() => undefined);
+      const errandQ = errands?.question?.(context) ?? null, errandFar = errandQ ? null : errands?.elsewhere?.(context) ?? null;
+      if (errands && context.turnSettled !== false && errands.plain?.(text, context)) {
+        const line = await errands.revise(text, context).catch(() => null);
+        if (line != null) {
+          noteTurnPath(id, 'light'); markTurn(id, 'routeDecided');
+          context.onRoute?.({ answeredBy: 'none', tier: 'rules', host: { kind: 'status', whole: true } } as import('../sessionProtocol').TaiTurnRoute);
+          context.onText?.(line);
+          brain.onEvent?.({ type: 'answered', decisionId: `errand-${Date.now().toString(36)}`, by: 'none' });
+          return settle('none', line);
+        }
+      }
+      if (errandQ || errandFar) context = { ...context, errandQuestion: (errandQ ?? errandFar)!, ...(errandQ ? {} : { errandEarlier: true as const }) };   // whichever way the turn goes on, her errand tool knows
       // v6.8.7.4 D4: a heavy job Ty asked for is running, and only one heavy thing runs at a time. Apple takes this turn
       // as a light one; if he cannot, or hands it up, LocAI says the job is still running. No look, no lookup, no Qwen.
       if (context.heavyBusy) {
@@ -637,7 +653,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         firstRoute(true);
         context.onRoute?.({ decisionId, answeredBy: 'qwen', tier: 'rules', turnArrangement: 'deep-first', reason: tried ? 'Deep brain first, with the command read on: the read named a Mac command LocAI could not do (no match), so the deep brain answers, told what was tried.' : "Deep brain first: no rule of LocAI's owns this turn, so the deep brain answers it, with its tools; no on-device decision was asked." } as import('../sessionProtocol').TaiTurnRoute);
         const actExpected = first && (first.first === 'in_app' || first.then === 'in_app') ? { actExpected: 'in_app' as const, ...(first.inApp ? { actApp: first.inApp } : {}) } : {};   // s9 (0.3): with the app he named   // v6.8.8.9 s8 (0.1): the read named an act in an app
-        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepFirst: true, ...(errandQ ? { errandQuestion: errandQ } : {}), ...(tried ? { tried } : {}), ...actExpected }));
+        const out = await qwen.respond(text, await assisted({ ...context, cloudAuto: undefined, deepFirst: true, ...(tried ? { tried } : {}), ...actExpected }));
         brain.onEvent?.({ type: 'answered', decisionId, by: 'qwen' });
         return settle('qwen', before && out ? `${before} ${out}` : before || out);
       }
@@ -1054,7 +1070,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          launcher and shows on Today. Otherwise (null) the turn is answered as before. Not on a turn LocAI Voice did not
          settle; nothing is pressed on any page. */
       if (decision.actForMe && decision.tier === 'apple-model' && !unsettled && errands) {
-        const line = await errands.start(text, context).catch(() => null);
+        const line = await (errands.turn ?? errands.start)(text, context).catch(() => null);   // v6.9 s6 (A1): what waits first, then something new
         if (line != null) {
           spec?.drop(); dropHead(true);
           context.onText?.(line);

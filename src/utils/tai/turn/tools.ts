@@ -26,9 +26,14 @@ const him = PERSONA_RECORD.boss.name;
    since she was trained; the turn's note carries today's date (now.ts nowLine), so "this month" and "next" have a date. */
 export const LOOK_UP_RULE = 'Search the web for anything that may have changed since you were trained: what is current or coming up (news, releases, prices, scores, schedules, weather), and a specific page he names. Your own knowledge stops when you were trained; today\'s date is in LocAI\'s note. Answer general knowledge, explanations, and follow-ups from this conversation directly without calling look_up.';
 /** The five tools. No tool at all is the sixth choice: answer him directly. */
-/** v6.8.8.10 s4 (B4): start_errand as the paid brain is offered it while his Browser computer use switch is on: the same
+/* v6.9 session 6 (A1): one errand tool. Cause (Ty, 12-31, on the private cloud, at its 26 tools): while an errand waited for his answer two tools were offered, `start_errand` and
+   `answer_errand`, and "Leaving January 12th and returning January 14th. Please proceed with booking" called the first, for good. Which of the two a message is was never
+   the brain's to know: LocAI has what waits (errands/errand.ts errandTurn). So she calls one tool for all of it, it says what waits when something does, and
+   LocAI decides. Its name stays, so the replays and what she did before read as they did; `answer_errand` is only read from old records now. */
+const ERRAND_WHAT = 'He asks for something new, answers what LocAI asked him about one, or changes or drops one: LocAI knows which errand it is, does it and says how it stands. Never say yourself that one is started, booked or done.';
+/** v6.8.8.10 s4 (B4): the errand tool as the paid brain is offered it while his Browser computer use switch is on: the same
  *  tool, which then also covers finding something out on a site (browser/computerUse.ts works it in LocAI Browser). */
-export const START_ERRAND_WEB = fn('start_errand', `${him} asked you to do something for him that takes steps on a site: book, order or reserve, or find something out on a site he names (prices, hours, availability), which you work in LocAI Browser. You never sign in, pay or press a final button: those stop for him.`, { request: { type: 'string', description: 'What he asked you to do, in one sentence, with the site if he named it.' } });
+export const START_ERRAND_WEB = fn('start_errand', `Start, answer or change an errand: something ${him} asks you to do for him that takes steps on a site: book, order or reserve, or find something out on a site he names (prices, hours, availability), which you work in LocAI Browser. You never sign in, pay or press a final button: those stop for him. ${ERRAND_WHAT}`, { request: { type: 'string', description: 'What he asked or answered, in one sentence, with the site if he named it.' } });
 export const TURN_TOOLS = Object.freeze([
   /* v6.8.8.7 s5 (F5): the web is for what may have changed. v6.8.8.8 s9A (D1, Ty 12-13: "she's searching answers that she
      used to know off the cuff"): six of seven plain questions went to a look-up under the negative ending; one short positive
@@ -39,7 +44,7 @@ export const TURN_TOOLS = Object.freeze([
   /* v6.8.8.8 s3 (A4). Cause (the private cloud's replay of 12-10, e2): a request to stop doing something, with no ask to
      keep anything, was kept. The tool is for what he asks her to keep for later, and only that. */
   fn('remember', `Keep something for later only when ${him} asks you to keep or remember it, about anyone or anything. Not for a request about what you are doing now, and never on your own. Call this instead of only saying you will remember.`, { fact: { type: 'string', description: 'What he asked you to keep, in one short sentence.' } }),
-  fn('start_errand', `${him} asked you to do something for him that takes steps on a site (book, order, reserve).`, { request: { type: 'string', description: 'What he asked you to do, in one sentence.' } }),
+  fn('start_errand', `Start, answer or change an errand: something ${him} asks you to do for him that takes steps on a site (book, order, reserve). ${ERRAND_WHAT}`, { request: { type: 'string', description: 'What he asked or answered, in one sentence.' } }),
   // v6.8.8.7 s5 (F3): "hold on" calls it; it is not answered in words.
   /* v6.8.8.9 s7 (Q1). Cause ("Actually, just the first thing." answered by calling wait): its description named only what it
      is for; a correction of what he asked is not a pause. */
@@ -104,12 +109,22 @@ export function shortcutTool(list: ReadonlyArray<{ name: string; approval: 'free
   return shown.length ? fn('run_shortcut', `Run one of ${him}'s approved shortcuts by its exact name when what he asks for is what it does: ${names}. Those marked run freely run at once; LocAI asks him to confirm the others.`,
     { name: { type: 'string', description: 'The shortcut\'s exact name from the list.' }, input: { type: 'string', description: 'Text to give it, only when he said some.' } }, ['input']) : null;
 }
-/** v6.8.8.7 s5 (F4): while an errand waits on his answer in this conversation, one tool says his message answers it. The
- *  question is given as data (LocAI's own line never reaches a model's transcript). Null when nothing waits. Pure. */
-export function errandAnswerTool(question: string | null | undefined) {
-  const q = String(question ?? '').replace(/\s+/g, ' ').trim().slice(0, 300);
-  return q ? fn('answer_errand', `Call this only when ${him}'s message answers this question LocAI asked him about an errand: "${q}". Not for anything else.`) : null;
+/** v6.8.8.7 s5 (F4), v6.9 s6 (A1): what the errand tool says while one waits for his answer. The question is given as data (LocAI's own line never reaches a
+ *  model's transcript); one asked in another conversation (`earlier`) is told as that, so that nothing else he says is taken for its answer. */
+export interface ErrandWaits { question?: string | null; earlier?: boolean; /** with his Browser computer use switch on, for the paid brain */ web?: boolean }
+const WAITS_NOW = 'One waits for him now.';
+/** The errand tool this turn. With nothing waiting it is the very object of the list. Pure. */
+export function errandTool(o: ErrandWaits = {}): TurnTool {
+  const base: TurnTool = o.web ? START_ERRAND_WEB : TURN_TOOLS.find(t => t.function.name === 'start_errand')!, q = String(o.question ?? '').replace(/\s+/g, ' ').trim().slice(0, 400);
+  if (!q) return base;
+  const waits = o.earlier ? `${WAITS_NOW} LocAI asked him in an earlier conversation: "${q}" Call this when his message plainly answers that or goes on with it. Anything else he says, a question or a yes to something else, is not about it.`
+    : `${WAITS_NOW} LocAI asked him: "${q}" When his message answers that, gives a detail it asks for, says yes or no to it, or changes or drops it, call this. Anything else he says is not about it.`;
+  return { ...base, function: { ...base.function, description: `${base.function.description} ${waits}` } } as TurnTool;
 }
+/** Does this list say that an errand waits for him? Pure. */
+export const offersErrandAnswer = (tools?: readonly unknown[]): boolean => !!tools?.some(t => String((t as { function?: { description?: string } } | null)?.function?.description ?? '').includes(WAITS_NOW));
+/** The rule's one line while one waits (never otherwise): "never start an errand for a question" is about new ones. */
+export const ERRAND_WAITS_RULE_LINE = `When his message answers the errand that waits for him, call start_errand with his answer; do not look anything up for it, read his calendar for it or answer it in words.`;
 export type TurnTool = ReturnType<typeof fn>;
 /* v6.8.8.8 s2 (P2): her Mac commands and timers as one tool, for a short list. Ty's measure of 12-09: the private cloud
    with the five and calculate read 12 of 12 with no unwanted look-up; with the full list as it was then (eleven tools, six of them Mac
@@ -276,21 +291,21 @@ export function documentCallChanges(args: Record<string, unknown>): Array<Record
 export const CALCULATE_RULE = 'For arithmetic, calculate; do not work it out yourself.';
 /* v6.8.8.8 s2 (P1): the tools a deep brain is handed are a per-brain setting (router/intents.ts LIVE_DEEP_TOOL_LIST), one
    of these named lists, kept here in one place. `full`: the five, calculate, her six Mac commands and her three timers (fourteen; v6.8.8.8 s8 T1: it was eleven before add_event and add_reminder and calculate).
-   `short`: the five, calculate and on_this_mac (seven). His approved shortcuts and an errand's answer ride on either. */
+   `short`: the five, calculate and on_this_mac (seven). His approved shortcuts ride on either. */
 export type DeepToolListName = 'full' | 'short';
 export const DEEP_TOOL_LISTS: readonly DeepToolListName[] = Object.freeze(['full', 'short']);
 const LIST_CORE: Readonly<Record<DeepToolListName, readonly TurnTool[]>> = Object.freeze({ full: Object.freeze([...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS]), short: Object.freeze([...TURN_TOOLS, CALCULATE_TOOL, ON_THIS_MAC_TOOL]) });
-type ToolListInputs = { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null;
+type ToolListInputs = { shortcuts?: ReadonlyArray<{ name: string; approval: 'free' | 'ask' }>; extra?: readonly TurnTool[]; errandQuestion?: string | null; /** v6.9 s6 (A1, A3) */ errandEarlier?: boolean; webErrands?: boolean;
   /** v6.8.8.8 s9 (H1.3): whether this brain may be given his screen's text (the private cloud: always; the paid brain: his
    *  "your desk and screen descriptions"). Off: the full list carries the private cloud's read instead. Default on. */ screen?: boolean };
-/** A named list's tools this turn: its core, his shortcuts when he has approved any, and the errand's answer while one
- *  waits. Pure over its inputs. */
+/** A named list's tools this turn: its core, with the errand tool as it stands (what waits, and what it may do on the web), and his shortcuts when he has
+ *  approved any. Pure over its inputs. */
 export function turnToolsFor(list: DeepToolListName, o: ToolListInputs = {}): TurnTool[] {
-  const sc = shortcutTool(o.shortcuts ?? []), ea = errandAnswerTool(o.errandQuestion);
-  const core = LIST_CORE[list] ?? LIST_CORE.full, hands = list === 'short' ? [] : handsTools(o.screen !== false);
+  const sc = shortcutTool(o.shortcuts ?? []), errand = errandTool({ question: o.errandQuestion, earlier: o.errandEarlier, web: o.webErrands });
+  const core = (LIST_CORE[list] ?? LIST_CORE.full).map(t => (t.function.name === 'start_errand' ? errand : t)), hands = list === 'short' ? [] : handsTools(o.screen !== false);
   // H1.3: on the short list, a brain that may not see his screen has on_this_mac without read_window.
   const shortCore = list === 'short' && o.screen === false ? core.map(t => (t === ON_THIS_MAC_TOOL ? ON_THIS_MAC_NO_SCREEN : t)) : core;
-  return [...shortCore, ...hands, ...(sc ? [sc] : []), ...(ea ? [ea] : []), ...(o.extra ?? [])];
+  return [...shortCore, ...hands, ...(sc ? [sc] : []), ...(o.extra ?? [])];
 }
 /** The deep brain's full list this turn (`turnToolsFor('full', …)`). Pure over its inputs. */
 export const turnToolsNow = (o: ToolListInputs = {}): TurnTool[] => turnToolsFor('full', o);
@@ -335,7 +350,7 @@ export function wordedTools<T extends TurnTool>(tools: readonly T[], wording: To
 }
 /** The tools' rule in a wording (W0: TURN_TOOLS_RULE exactly). Pure. */
 export const toolRuleFor = (wording: ToolWording, tools?: readonly unknown[]): string => { const base = wording === 'W0' ? TURN_TOOLS_RULE : wording === 'W1' ? `${TURN_TOOLS_RULE} ${W1_RULE_LINE}` : `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}`;
-  return [base, offersDesktop(tools) ? DESKTOP_RULE_LINE : '', offersLook(tools) ? LOOK_RULE_LINE : '', offersRecall(tools) ? RECALL_RULE_LINE : '', offersLocaiCode(tools) ? LOCAI_CODE_RULE_LINE : ''].filter(Boolean).join(' '); };
+  return [base, offersDesktop(tools) ? DESKTOP_RULE_LINE : '', offersLook(tools) ? LOOK_RULE_LINE : '', offersRecall(tools) ? RECALL_RULE_LINE : '', offersLocaiCode(tools) ? LOCAI_CODE_RULE_LINE : '', offersErrandAnswer(tools) ? ERRAND_WAITS_RULE_LINE : ''].filter(Boolean).join(' '); };
 /** v6.8.8.13 s5 (Gate A): the rule's one line while locai_code is offered (never otherwise). */
 export const LOCAI_CODE_RULE_LINE = `When ${him} asks how you or LocAI work inside, or where something is in the code, call locai_code: search or outline first, then read_range the lines that answer it. Say what they do in your own words with the file and the line, and never describe code you have not read on this turn.`;
 /** Whether a list of tools holds locai_code. Pure. */

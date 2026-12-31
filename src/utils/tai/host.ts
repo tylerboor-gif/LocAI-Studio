@@ -7,7 +7,7 @@ import { cloudSafeHistory } from './sourcePolicy';
 import { setPaidQueryAsk, pccLineValues, QUERY_LINE_SYSTEM } from './browser/queryWriter';
 import { createAppleBrain } from './brains/appleBrain';
 import { asQwenBrain } from './brains/qwenBrain';
-import { createDeepSeat, loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';
+import { createDeepSeat, webErrandsFor, loadDeepBrain, subscribeDeepBrain } from './brains/deepSeat';
 import { hybridLabel } from './brains/deepBrainNames';
 import { loadDeepFallback } from './brains/deepChoice';   // v6.8.8.11 s3 (Gate C)
 import { cloudBlockedReason, subscribeCloudPrefs, zeroEgressChosen } from './cloudPrefs';
@@ -247,7 +247,7 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   /* v6.8.8.13 s5 (Gate A): locai_code, only while "Read LocAI's source code" is on; the paid brain also needs "LocAI's own source code" on. */
   const codeTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => (locaiCodeOffered(brain ?? 'local') ? [LOCAI_CODE_TOOL] : []);
   const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...lookTools(brain), ...recallTool(brain), ...codeTool(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
-    return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
+    return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), errandQuestion: c?.errandQuestion, errandEarlier: c?.errandEarlier, webErrands: webErrandsFor(brain), screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
   /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
      is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
   /* v6.8.8.9 s8 (0.5). Cause (Ty's 12-18 document turns: first word at 19 s, `cachedPromptTokens` 0, `warmRead.differs.toolsSame`

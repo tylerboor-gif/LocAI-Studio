@@ -11,7 +11,7 @@ import { mock } from 'node:test';
 import { COMMIT_WORDS, classifyStep, takesPayment, nativeRefusal } from '../../scripts/tai-native/commit-rules.mjs';
 import { createComputerUseDriver, stepWall, type BrowserOps, type ObservedElement } from '../../src/utils/tai/browser/computerUseDriver';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
-import { startErrand, reviseErrand, reviseBooking, followsBooking, errandHooks, resetErrandsForTests, bookingMoved, PRESS_AT_THE_MAC, PRESS_WITH_FACE_ID, FACE_ID_OFF, type ErrandDeps } from '../../src/utils/tai/errands/errand';
+import { startErrand, reviseErrand, reviseBooking, followsBooking, errandHooks, errandQuestionKept, resetErrandsForTests, bookingMoved, PRESS_AT_THE_MAC, PRESS_WITH_FACE_ID, FACE_ID_OFF, type ErrandDeps } from '../../src/utils/tai/errands/errand';
 import { outcomeLine } from '../../src/utils/tai/errands/booking';
 import type { Booking } from '../../src/utils/tai/standing/client';
 import { bindTurnOrigin, bindSignalToTurn, resetTurnOriginsForTests, type TurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
@@ -154,9 +154,12 @@ await provesAsync({ ...C, id: 'v69.s5.a2.the_abort_signal_alone_and_the_hook_are
   standing.setStandingTransportForTests((async (url: string, init?: RequestInit) => { posts.push([String(url), init?.body ? JSON.parse(String(init.body)) : null]); return { ok: true, status: 200, json: async () => ({ ok: true, booking: book({ state: 'reserved' }) }) } as Response; }) as typeof fetch);
   bindTurnOrigin('r3', phone('link'));
   assert.equal(await errandHooks.revise('yes', turn('r3')), PRESS_WITH_FACE_ID);
-  assert.equal(posts.length, 1, 'one route: the step is brought up on his iPhone');
-  assert.ok(posts[0][0].endsWith('/booking/phone'), posts[0][0]);
-  assert.deepEqual(posts[0][1], { id: 'booking-demo01', device: 'd1' });
+  // v6.9 s6 (A3): what she asked is also kept with the errand (errand/question). No other booking route is posted.
+  await errandQuestionKept();
+  const routes = posts.filter(p => !p[0].endsWith('/errand/question'));
+  assert.equal(routes.length, 1, 'one route: the step is brought up on his iPhone');
+  assert.ok(routes[0][0].endsWith('/booking/phone'), routes[0][0]);
+  assert.deepEqual(routes[0][1], { id: 'booking-demo01', device: 'd1' });
   setNativeTransportForTests(null); standing.setStandingTransportForTests(null);
 });
 await provesAsync({ ...C, id: 'v69.s5.a2.a_no_or_change_from_the_phone_still_stops', sourceRef: 'errands/errand.ts reviseBooking (stop)' }, async () => {

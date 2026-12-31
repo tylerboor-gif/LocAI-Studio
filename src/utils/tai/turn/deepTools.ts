@@ -7,7 +7,7 @@
 //                        under the date guard;
 //   remember(fact)       the in-turn keep (memory/keepTold.ts keepThisTurn): shown in TIA › Memory, correctable on his next
 //                        turn as today;
-//   start_errand(request) errands/errand.ts startErrand; its line is LocAI's, host-marked;
+//   start_errand(request) errands/errand.ts: what waits for his answer first, then something new; its line is LocAI's, host-marked;
 //   wait()               her hold line (floor/holdLine.ts).
 //   calculate(expression) v6.8.8.8 s1 (D3): LocAI works the sum out exactly (turn/calculate.ts, no eval) and hands the result
 //                        back; the seat says it (a second call, as a look-up's answer is), never her own arithmetic.
@@ -17,7 +17,7 @@
 // v6.8.8.7 s5 (F6): when the first is a Mac command (open an app, media, a timer, a shortcut), up to two Mac commands it
 // called run, in the order called, each through the dispatcher with its own pill, said in one marked line
 // (mac/commands.ts runMacCommands); any other call is recorded as not run (`deepTool.notRun`).
-// v6.8.8.7 s5 (F4): answer_errand(): his message answers the question an errand waits on; the errand reads it.
+// v6.8.8.7 s5 (F4), v6.9 s6 (A1): start_errand is also his answer to the question an errand waits on; `answer_errand` is read from old records only.
 // v6.8.8.7 s5 (F9): remember carries his explicit ask to the keeper; a keep not kept gets LocAI's own line saying why (at
 // the reply's end, host-marked), and the same fact is not carried to the keeper again in that conversation. (F10): wait
 // always sets the hold, with or without her words.
@@ -52,6 +52,10 @@ import { groundCheck } from '../router/commandRead';   // v6.8.8.9 s9 (0.3)
 import { repeatsEvery, timerRepeats } from '../senses/reminderDraft';   // v6.9 s5 (B1)
 import { runGovernorAdvice, GOVERNOR_ADVICE_TOOL_NAME, GOVERNOR_OFF_NOTE } from '../capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
 
+/** v6.9 s6 (A1): told to her when her errand tool was called and LocAI read no errand in his message. */
+export const ERRAND_NOT_READ_NOTE = 'LocAI looked for an errand it can do in his message and found none: nothing was started, booked or changed. Say so only if he asked for one, and ask what he wants done and for which days; otherwise just answer him.';
+/** Said when she then says nothing. */
+export const ERRAND_NOT_READ_LINE = 'I couldn’t tell what errand you want from that. What would you like me to do, and for which days?';
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
@@ -477,13 +481,16 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(hers ? ` ${why}` : why);
       return hers ? `${hers} ${why}` : why;
     }
-    case 'start_errand': {
-      const line = await (d.startErrand ?? startErrand)(str(args.request, 300) || text, context).catch(() => null);
-      if (line == null) return words || seat.respond(text, again);   // no errand she could read: answered as any turn
-      if (words) return words;   // her words are the reply; the errand shows on Today
-      route({ host: { kind: 'status', whole: true }, reason: 'The deep brain started an errand: LocAI said so.' });
-      context.onText?.(line);
-      return line;
+    /* v6.9 session 6 (A1). Cause, three faults in one place: what she wrote in the call was read in place of his message, so his days and his site were lost in it; an errand
+       that waited for his answer was never looked at, so his answer began it again; and when she had said something beside the call, LocAI's line (the question, the
+       terms) was dropped, so he heard "I'm on it" and never what was asked of him. His message is what is read, whole; what waits is asked first; LocAI's line is always said. */
+    case 'start_errand': case 'answer_errand': {
+      const answers = await (d.reviseErrand ?? errandHooks.revise)(text, context).catch(() => null);
+      const line = answers ?? (call.name === 'answer_errand' ? null : await (d.startErrand ?? startErrand)(text, context, {}, { hint: str(args.request, 300), waited: !!context.errandQuestion }).catch(() => null));
+      if (line == null) return words || orLine(seat.respond(text, { ...again, tried: ERRAND_NOT_READ_NOTE }), ERRAND_NOT_READ_LINE, 'Her errand tool was called, LocAI read no errand in his message, and she said nothing.');   // no errand she could read: answered as any turn, told so
+      context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: answers ? 'His message was about an errand that waited for him: LocAI went on with it and said how it stands.' : 'The deep brain read an errand in his message: LocAI took it on and said how it stands.' } as TaiTurnRoute);
+      context.onText?.(words ? ` ${line}` : line);
+      return words ? `${words} ${line}` : line;
     }
     /* v6.8.8.9 s9 (S9) [Ty, 12-18]: the Governor's model advice returns behind his switch (off by default): a tool she may call,
        its evidence card as before; never a word match. What it says is LocAI's advisory answer; refused or declined, she is told. */
@@ -643,14 +650,6 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       route({ deepTool: { called, ran: call.name, ...(notRun.length ? { notRun, notRunWhy } : {}), cure: { code: stopped.hands!.ready, asked: asked.map(c => c.name.slice(0, 40)).slice(0, 4), ran: second.steps.length, outcome: finished ? 'done' : second.steps.length ? 'not-done' : 'no-call', ...(redo ? { again: redo.steps[0]?.outcome === 'done' ? 'done' : 'not-done' } : {}), ...(cureWhy.length ? { notRunWhy: cureWhy.slice(0, 4) } : {}) } } } as Partial<TaiTurnRoute>);
       const doneLine = redo && finished ? redo.steps.map(x => x.line).join(' ') : all.map(x => x.line).join(' ');
       const line = sayMacSteps(context, finished ? all : [...first.steps.filter(x => x !== stopped), ...second.steps, ...(second.steps.length ? [] : [stopped])], 'conductor', second.notRun, finished ? doneLine : triedLine([...first.steps.filter(x => x !== stopped), ...(second.steps.length ? second.steps : [stopped])]));
-      return words ? `${words} ${line}` : line;
-    }
-    case 'answer_errand': {
-      // F4: the deep brain read his message as his answer to the errand's question; the errand reads its details. When
-      // it cannot use them, the errand keeps waiting and the turn is answered as any turn.
-      const line = await (d.reviseErrand ?? errandHooks.revise)(text, context).catch(() => null);
-      if (line == null) return words || seat.respond(text, again);
-      context.onText?.(line);
       return words ? `${words} ${line}` : line;
     }
     default: return words;
