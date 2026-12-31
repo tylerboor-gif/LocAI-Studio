@@ -11,6 +11,7 @@
 import { clipSpanMs, noteTurnHeard, noteWordsConfidence } from './heard';   // v6.8.8.9 s8 (Gate A); s10 (Z7)
 import { beginTurnTimings, markTurn, noteTurnAck, noteTurnAckFact, noteTurnAckState, noteTurnCutOff, noteTurnFinish, noteTurnWait, noteUnheardCause, noteVoiceStart, noteVoiceRoute, timedWait } from './telemetry/turnTimings';
 import { noteNativeHop, startLagMeter, widenResourceTimings } from './telemetry/pageLoad';
+import { hasWords } from '../../../scripts/tai-native/has-words.mjs';   // v6.9 s6 (B3)
 import { taiJobs } from './jobs/client';
 import type { UnheardReason } from './telemetry/types';
 import { beginTurnFloor, endTurnFloor } from './floor/turnFloor';
@@ -269,8 +270,8 @@ export function echoOfHerReply(text: string, beganAt: number, heard: HeardReply 
    before it is shown, routed or answered (a partial is not shown either), and recorded by code with numbers only. A later
    result for the same audio that has words is judged afresh as a first result. Typed turns do not come this way (the
    session controller's typed path, sendText). */
-/** v6.8.8 close (F13): does this text hold a word (a letter or a digit in any script)? */
-export const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
+/** v6.8.8 close (F13): does this text hold a word (a letter or a digit in any script)? One answer for everyone who hears him (v6.9 s6, B3). */
+export { hasWords };
 /** Counts only: finals with no words dropped since LocAI started (F13). */
 export const wordlessFinalStats = { dropped: 0 };
 /** v6.8.8.4 A5: the voice layer's marks that say a turn may not be Ty's at all: such a turn is never answered. The other
@@ -1473,7 +1474,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
       return;
     }
     switch (e.type) {
-      case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; turnBoundaries = e.turnBoundary === 1; break;
+      case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; turnBoundaries = e.turnBoundary === 1; if (e.tuning && typeof e.tuning === 'object') noteTuned(e.tuning as Record<string, unknown>); break;   // v6.9 s6 (B1): his delays, from the first moment
       case 'permission': emit({ type: 'permission.result', at, microphone: e.microphone === 'granted' ? 'granted' : e.microphone === 'requested' ? 'requested' : 'denied' }); break;
       case 'micStarted':
         // v6.8.6 Gate E: what LocAI Voice actually captured from (and whether echo cancellation could be combined with it).

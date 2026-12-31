@@ -76,7 +76,7 @@ export interface EventBodies {
   'voice.go': { sampleRate: number; channels: number; maxChunkBytes: number; timeoutMs: number; input?: string };
   'voice.busy': { owner: string; input: string; why?: string; code?: string };
   /** v6.8.8.14 s1: his words as her ears on the Mac have them. `final`: they became the message `turn`, or `why` they did not. */
-  'voice.heard': { text: string; final: boolean; turn?: string; code?: string; why?: string };
+  'voice.heard': { text: string; final: boolean; turn?: string; /** v6.9 s6 (B2): he went on speaking: this message, whole, takes the place of that one */ instead?: string; code?: string; why?: string };
   /** v6.8.8.14 s1: her own voice for the phone he spoke to, a piece at a time (16-bit, one channel). `over`: nothing more of this reply; `why`: it is not said aloud. */
   'voice.said': { responseId: string; index: number; part?: number; sampleRate?: number; pcm?: string; last?: boolean; over?: boolean; why?: string };
   'voice.ack': { seq: number };

@@ -129,7 +129,8 @@ test('what he says is shown as he says it and becomes this phone’s message; it
   assert.equal(R.hear('micStopped', {}), true, 'the phone’s own capture ended');
 });
 
-test('a sentence is said once: the settled one, only what is new when he goes on, and never an echo or a check', async () => {
+// v6.9 s6: LocAI Voice alone says when a sentence is over, and what he goes on to say before her answer is heard is sent again whole.
+test('a sentence is said once: the settled one, the whole of it again when he goes on, and never an echo or a check', async () => {
   const R = await rig(), line = await phone(R);
   await hold(line);
   R.hear('final', { turnId: 'v1', text: 'turn on', provisional: true });
@@ -139,13 +140,16 @@ test('a sentence is said once: the settled one, only what is new when he goes on
   assert.deepEqual(await heard(line, 1), { text: '', final: false });
   R.hear('turnReopened', { turnId: 'v1' });
   R.hear('final', { turnId: 'v1', text: 'turn on the lamp and the fan' });
-  assert.equal((await heard(line, 2)).text, 'and the fan');
-  R.hear('final', { turnId: 'v2', text: 'never settled', provisional: true });   // taken as it stands after the wait
+  const longer = await heard(line, 2);
+  assert.equal(longer.text, 'turn on the lamp and the fan'); assert.ok(longer.instead, 'it takes the place of the first');
+  R.hear('final', { turnId: 'v2', text: 'never settled', provisional: true });   // LocAI Voice never settled it: taken as it stands after the guard
   assert.equal((await heard(line, 3)).text, 'never settled');
   R.hear('partial', { turnId: 'v3', text: 'her own words' }); R.hear('echoSuppressed', { turnId: 'v3' });
   assert.deepEqual(await heard(line, 5), { text: '', final: false });
   await sync(line);
-  assert.deepEqual(R.turns().map((t) => t.text), ['turn on the lamp', 'and the fan', 'never settled']);
+  const sent = R.turns();
+  assert.deepEqual(sent.map((t) => t.text), ['turn on the lamp', 'turn on the lamp and the fan', 'never settled']);
+  assert.deepEqual(sent.map((t) => t.goesOn ?? null), [null, sent[0].id, null]);
   assert.equal((await line.ask('voice.end')).ok, true);
   await hold(line, { check: true });
   const n = line.of('voice.heard').length;
@@ -325,7 +329,8 @@ test('a phone’s own brain is told to it with the Mac’s beside it', async () 
   assert.equal(read.message.body.chosen.id, 'paid:made-up');
 });
 test('ears by themselves: the times, a late settled sentence is not said twice, and the end of a hold leaves nothing behind', () => {
-  assert.ok(SETTLE_MS < LAST_WORDS_MS);
+  // v6.9 s6: the guard is longer than LocAI Voice's own 4 s bound for settling a sentence closed on a pause.
+  assert.ok(SETTLE_MS > 4000);
   const said = [], timers = []; const c = { send: () => {} };
   const ears = createPhoneEars({ submit: (who, text) => { assert.equal(who, c); said.push(text); return { ok: true, turn: `rt-${said.length}` }; }, setTimer: (f, ms) => timers.push({ f, ms }) - 1, clearTimer: (i) => { if (i != null) timers[i] = null; } });
   const final = (turnId, text, provisional = false) => ears.event({ type: 'final', turnId, text, provisional });
@@ -336,6 +341,14 @@ test('ears by themselves: the times, a late settled sentence is not said twice, 
   final('u1', 'turn a lamp on'); assert.equal(said.length, 2, 'the same words heard better are not said twice');
   ears.event({ type: 'partial', turnId: 'u2', text: 'half a' }); ears.end(c);
   assert.equal(final('u2', 'late'), true); assert.equal(final('u3', 'new'), false); assert.equal(said.length, 2);
+  // v6.9 s6: once he has pressed Done, a sentence closed on a pause is taken at once, not after the guard.
+  ears.begin(c, {}); ears.event({ type: 'partial', turnId: 'u4', text: 'last' });
+  void ears.lastWords(c);
+  const before = timers.filter((t) => t?.ms === SETTLE_MS).length;
+  final('u4', 'last words', true);
+  assert.equal(said.at(-1), 'last words'); assert.equal(timers.filter((t) => t?.ms === SETTLE_MS).length, before);
+  ears.end(c);
+  assert.ok(LAST_WORDS_MS > 0);
 });
 
 /* ── whose sentence, and talks that follow each other ── */
@@ -476,14 +489,16 @@ test('after LocAI Voice exits, a remote capture is forgotten: the Mac’s own ev
   assert.equal(R.hear('micStarted', { input: { name: 'Mic' } }), false); assert.equal(R.hear('micStopped'), false);
 });
 
-test('a sentence reopened inside a word sends only the whole new words', async () => {
+// v6.9 s6: before her answer is heard, the sentence goes again whole, never as the tail alone.
+test('a sentence reopened inside a word is sent again whole, in the first one’s place', async () => {
   const R = await rig(), line = await phone(R);
   await hold(line);
   R.hear('final', { turnId: 'v1', text: 'Call Ann' });
   R.hear('turnReopened', { turnId: 'v1' });
   R.hear('final', { turnId: 'v1', text: 'Call Anna tomorrow' });
   await heard(line, 1); await sync(line);
-  assert.deepEqual(R.turns().map((t) => t.text), ['Call Ann', 'tomorrow']);
+  assert.deepEqual(R.turns().map((t) => t.text), ['Call Ann', 'Call Anna tomorrow']);
+  assert.equal(R.turns()[1].goesOn, R.turns()[0].id);
 });
 
 /* ── pairing ── */

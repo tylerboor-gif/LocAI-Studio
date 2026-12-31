@@ -8,7 +8,7 @@ import { LINK, approvalRecord, approveText, canonicalJson, passkeyText, type Eve
 import { shownText } from '../../scripts/remote/link-rules.mjs';
 import { hex, sha256, signProof, signText, type PocketDevice } from './deviceKey';
 import { faceOptions, type FaceAnswer, type FaceReady } from './passkey';
-import { asked, EMPTY, reduce, type PocketState, type Sending } from './state';
+import { answerTo, asked, EMPTY, reduce, type PocketState, type Sending } from './state';
 
 /** Why Home's door is shut, asked over plain HTTPS: a browser does not tell a page why its WebSocket was refused. */
 export type Door = 'open' | 'zero-egress' | 'off' | 'identity' | 'unreachable' | 'other';
@@ -85,7 +85,9 @@ export function createPocketLink(o: PocketLinkOptions) {
       return a;
     },
     /** A spoken one, already hers (`voice.heard`): it stands there until her mind has it as a turn. */
-    spoken(text: string, asked: string) { if (state.turns.some(t => t.asked === asked)) return; state = { ...state, sending: [...state.sending, { id: asked, text, at: Date.now(), state: 'sent', asked }] }; tell(); },
+    spoken(text: string, asked: string, instead?: string) { if (state.turns.some(t => t.asked === asked)) return;
+      if (instead && state.turns.some(t => t.asked === instead)) { state = { ...state, turns: state.turns.map(t => (t.asked === instead ? { ...t, text, asked } : t)) }; tell(); return; }   // he went on speaking: the same message, longer
+      state = { ...state, sending: [...state.sending.filter(m => m.asked !== instead || !instead), { id: asked, text, at: Date.now(), state: 'sent', asked }] }; tell(); },
     drop(id: string) { state = { ...state, sending: state.sending.filter(m => m.id !== id) }; tell(); },
     /** One picture of his to the address Home gives for exactly these bytes (v6.8.8.14 s2, B2). For her: her answer comes as this phone's message `turn`. */
     async give(p: { blob: Blob; sha256: string; width: number; height: number }, to: 'her' | 'composer' | 'gallery', text = ''): Promise<{ ok: true; picture?: string; turn?: string } | { ok: false; code?: string; reason: string }> {
@@ -101,7 +103,7 @@ export function createPocketLink(o: PocketLinkOptions) {
     /** Stops this one reply. */
     stopReply: (responseId: string) => client.send('stop', { responseId }),
     /** The answer to this message of his, begun or not. */ stopAsked: (asked: string) => client.send('stop', { asked }),
-    replyOf(asked: string): string | null { const i = state.turns.findIndex(t => t.asked === asked); return i < 0 ? null : state.turns.slice(i + 1).find(t => t.role === 'assistant')?.responseId ?? null; },
+    replyOf(asked: string): string | null { return answerTo(state.turns, state.turns.findIndex(t => t.asked === asked))?.responseId ?? null; },
     /** His yes to exactly what is on the sheet. */
     async approve(shown: LinkApproval): Promise<Ack> {
       const s = await signed(shown); if (!s.ok) return s.ack;

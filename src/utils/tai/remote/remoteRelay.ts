@@ -13,7 +13,7 @@
 // they are what is left for a launcher without the link, or a line that is down.
 import { pollHoldMs, whileOpen, QUICK_POLL_GAP_MS } from '../../launcherPool';
 import type { TaiSessionV1 } from '../sessionProtocol';
-import type { TypedTurnOutcome } from '../typedTurn';
+import type { TypedMore, TypedTurnOutcome } from '../typedTurn';
 import type { RemoteTurnContext } from './remoteContext';
 import { approvalSummary } from '../origin/approvalSummary';
 import { setRemotePresence } from './remotePresence';
@@ -26,7 +26,7 @@ type Fetch = typeof fetch;
 const HEADERS = { 'X-LocAI-Client': 'locai-app', 'Content-Type': 'application/json' };
 export interface RemoteRelayDeps {
   /** Submit a typed turn whose origin is bound to that turn alone (F0.2). */
-  submit: (text: string, origin: RemoteTurnContext) => Promise<TypedTurnOutcome>;
+  submit: (text: string, origin: RemoteTurnContext, more?: TypedMore) => Promise<TypedTurnOutcome>;
   session: () => TaiSessionV1;
   stop: () => void | Promise<void>;
   /** A short capability summary for the phone's "What TIA can do" (no words, no data). */
@@ -39,7 +39,8 @@ export interface RemoteRelayDeps {
   /** Test seams. */
   replyTimeoutMs?: number; idleRetryMs?: number; approvalMs?: number;
 }
-export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link'; /** v6.8.8.13 s5 (Gate 0): the paid brain this phone chose, for its own messages */ paid?: PaidChoice; /** v6.8.8.14 s2 (Gate B2): what he shows her with it, taken from Home's slot for this message alone */ picture?: { dataUri: string; sha256: string; width: number; height: number } };
+export type RemoteItem = { kind: 'turn'; id: string; text: string; deviceId: string; deviceName: string; lookSenses: boolean; via?: 'page' | 'ask' | 'link'; /** v6.8.8.13 s5 (Gate 0): the paid brain this phone chose, for its own messages */ paid?: PaidChoice; /** v6.8.8.14 s2 (Gate B2): what he shows her with it, taken from Home's slot for this message alone */ picture?: { dataUri: string; sha256: string; width: number; height: number };
+  /** v6.9 s6 (B2): said into the phone; and the message of his that this one takes the place of, because he went on speaking (scripts/remote/link-ears.mjs). */ spoken?: true; goesOn?: string };
 type Item = RemoteItem;
 type RunnerDeps = Pick<RemoteRelayDeps, 'submit' | 'session' | 'fetchImpl' | 'replyTimeoutMs' | 'approvalMs' | 'show'> & Partial<Pick<RemoteRelayDeps, 'stop'>>;
 /** A live cloud voice is billed by the minute, with no figure for one reply. */
@@ -53,8 +54,8 @@ export function spentOfReply(t: { route?: { paidSpend?: { costUsd: number | null
 
 /** Everything a phone's message was billed for: her answer, and what she looked up for it. Its rows in her spend, by its turn; a row that names no
  *  turn, by its time and conversation. v6.8.8.13 s5: by time alone a message was charged for the one before it, whose call ended after it began. */
-function spentOn(turnId: string, from: number, conversation: string | null, reply: number | null | undefined): { spentUsd?: number | null; unpriced?: number } {
-  const rows = paidSpendRows().filter(r => (r.turn ? r.turn === turnId : !!conversation && r.at >= from && r.conversation === conversation));
+function spentOn(turnId: string, from: number, conversation: string | null, reply: number | null | undefined, /** v6.9 s6: this turn answered another message of his before: only what was billed since is this one's */ since = false): { spentUsd?: number | null; unpriced?: number } {
+  const rows = paidSpendRows().filter(r => (r.turn ? r.turn === turnId && (!since || r.at >= from) : !!conversation && r.at >= from && r.conversation === conversation));
   if (!rows.length) return reply === undefined ? {} : { spentUsd: reply };
   const known = rows.filter(r => typeof r.usd === 'number' && Number.isFinite(r.usd));
   return { spentUsd: known.reduce((n, r) => n + r.usd!, 0), unpriced: rows.length - known.length };
@@ -72,6 +73,8 @@ const phonesBrain = (item: Item): { paid?: PaidChoice } => {
   try { return { paid: admitPaidChoice({ ...chosen, tools: (tools ?? []).filter(t => mac?.tools?.includes(t)), ...(fast && mac?.fast ? { fast: true } : {}) }) }; } catch { return {}; }
 };
 
+/** v6.9 s6 (B2): the message he went on from may still be starting her conversation: its turn is waited for this long. */
+const BEGIN_WAIT_MS = 20_000;
 /** How long the cost of a reply that outlived its phone is waited for (the launcher forgets a message after ten minutes), and how often it is looked at. */
 const COST_WAIT_MS = 7 * 60_000, COST_LOOK_MS = 500;
 /** v6.8.8.14 s2 (Gate B2): his picture takes the way of one he drops on her: the same slot, the same hash check, one turn (senses/look.ts giveLook). The
@@ -90,6 +93,10 @@ export function createRemoteRunner(d: RunnerDeps) {
   const mine = new Map<string, string>();
   /** Messages being run now, and those he stopped before their reply had begun: such a reply is stopped as it begins. */
   const running = new Set<string>(), stopSoon = new Set<string>();
+  /** v6.9 s6 (B2): messages he went on from: the longer one is answered, and these end without a word. */
+  const joined = new Set<string>();
+  /** Her replies to this turn of his, before he says anything else. */
+  const repliesTo = (turnId: string) => { const turns = d.session().turns, i = turns.findIndex(t => t.id === turnId), next = turns.findIndex((t, k) => k > i && t.role === 'user'); return i < 0 ? [] : turns.slice(i + 1, next < 0 ? undefined : next).filter((t): t is Extract<typeof t, { role: 'assistant' }> => t.role === 'assistant'); };
   const post = (path: string, body: unknown) => f(`/launcher/tai/remote/${path}`, { method: 'POST', headers: HEADERS, body: JSON.stringify(body) });
   // Never keeps a process alive by itself (Node tests), and never spins: an answer that is not a real long-poll reply
   // (no `enabled` flag, or back sooner than a second with nothing in it) waits before asking again.
@@ -126,12 +133,13 @@ export function createRemoteRunner(d: RunnerDeps) {
   /* v6.8.6.4 Gate 4 (TAI05): the phone gets TIA's final text as soon as the responder has finished it (textCompletedAt),
    * or the reply ended (heard, shown, interrupted, cancelled). It no longer waits for the Mac to finish SPEAKING it:
    * `done` and activeResponseId both last until the speech ends, so they are only the fallback. */
-  async function replyFor(turnId: string, done: Promise<void> | undefined, itemId: string): Promise<string | null> {
+  async function replyFor(turnId: string, done: Promise<void> | undefined, itemId: string, before: ReadonlySet<string>): Promise<string | null> {
     let finished = false; void done?.then(() => { finished = true; }, () => { finished = true; });
     const end = Date.now() + (d.replyTimeoutMs ?? 120_000);
     for (;;) {
+      if (joined.has(itemId)) return null;
       const s = d.session(), i = s.turns.findIndex(t => t.id === turnId);
-      const reply = i >= 0 ? s.turns.slice(i + 1).find(t => t.role === 'assistant') : undefined;
+      const reply = repliesTo(turnId).filter(t => !before.has(t.responseId)).at(-1) ?? (i >= 0 && s.turns.slice(i + 1).some(t => t.role === 'user') ? s.turns.slice(i + 1).find(t => t.role === 'assistant' && !before.has(t.responseId)) : undefined);
       if (stopSoon.has(itemId) && reply?.role === 'assistant' && reply.responseId === s.activeResponseId) { stopSoon.delete(itemId); await d.stop?.(); continue; }
       if (reply && reply.role === 'assistant' && (reply.textCompletedAt != null || ['heard', 'text-only', 'interrupted', 'cancelled'].includes(reply.delivery) || (finished && !s.activeResponseId))) return reply.generatedText || reply.heardText || '';
       if (Date.now() > end || stopped) return reply && reply.role === 'assistant' ? reply.generatedText || null : null;
@@ -139,7 +147,7 @@ export function createRemoteRunner(d: RunnerDeps) {
     }
   }
 
-  const replyTo = (turnId: string) => { const s = d.session(), i = s.turns.findIndex(t => t.id === turnId), r = i >= 0 ? s.turns.slice(i + 1).find(t => t.role === 'assistant') : undefined; return r?.role === 'assistant' ? r : undefined; };
+  const replyTo = (turnId: string) => { const own = repliesTo(turnId).at(-1); if (own) return own; const s = d.session(), i = s.turns.findIndex(t => t.id === turnId), r = i >= 0 ? s.turns.slice(i + 1).find(t => t.role === 'assistant') : undefined; return r?.role === 'assistant' ? r : undefined; };
   const names = new Map<string, string>();
   const deviceName = (id: string) => names.get(id) ?? null;
   async function handle(item: Item) {
@@ -149,14 +157,22 @@ export function createRemoteRunner(d: RunnerDeps) {
     try {
       await origin.validate!();
       if (item.picture) letGo = await (d.show ?? showPicture)(item.picture, item.text);
-      const out = await d.submit(item.text, origin);
+      let goesOn: string | undefined, before: ReadonlySet<string> = new Set();
+      if (item.goesOn) {
+        for (const until = Date.now() + BEGIN_WAIT_MS; running.has(item.goesOn) && !mine.has(item.goesOn) && !stopped && Date.now() < until;) await pause(40);
+        goesOn = mine.get(item.goesOn);
+        if (running.has(item.goesOn)) joined.add(item.goesOn);
+        if (goesOn) before = new Set(repliesTo(goesOn).map(t => t.responseId));
+      }
+      const out = await d.submit(item.text, origin, { ...(item.spoken ? { spoken: true as const } : {}), ...(goesOn ? { goesOn } : {}) });
       if (!out.accepted || !out.turnId) { letGo?.(); await post('outbox', { id: item.id, status: 'refused', reason: out.reason ?? 'TIA did not take the message.' }); return; }
       mine.set(item.id, out.turnId); while (mine.size > 50) mine.delete(mine.keys().next().value!);
       // asked now: the Mac's paid brain may be put away while it writes; and a message dropped before it began (Stop, while she was still speaking) has ended
       const turnId = out.turnId, paid = !!paidChoiceFor({ turnId });
       let ended = false; void out.done?.then(() => { ended = true; }, () => { ended = true; });
-      const reply = await replyFor(turnId, out.done, item.id), conversation = d.session().sessionId ?? null;
-      const cost = () => spentOn(turnId, from, conversation, spentOfReply(replyTo(turnId), d.session().mode));
+      const same = turnId === goesOn, reply = await replyFor(turnId, out.done, item.id, same ? before : new Set()), conversation = d.session().sessionId ?? null;
+      const cost = () => spentOn(turnId, from, conversation, spentOfReply(replyTo(turnId), d.session().mode), same);
+      if (joined.has(item.id)) { await post('outbox', { id: item.id, status: 'joined', ...cost() }); return; }   // v6.9 s6 (B2): he went on speaking
       /* v6.8.8.13 s5. Cause: after two minutes the phone is told she did not finish, and the $0.25 held for the message was given back, while the
          paid call went on and was billed: a phone could pass its daily limit with slow answers. The hold now stays (`open`) until the reply is
          over, and what it cost is sent then. A line that ends first leaves the hold to the launcher, which counts it. */
@@ -172,7 +188,7 @@ export function createRemoteRunner(d: RunnerDeps) {
     } catch (e) {
       letGo?.();
       await post('outbox', { id: item.id, status: 'failed', reason: String((e as Error)?.message ?? e).slice(0, 200) }).catch(() => undefined);
-    } finally { running.delete(item.id); stopSoon.delete(item.id); setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends
+    } finally { running.delete(item.id); stopSoon.delete(item.id); joined.delete(item.id); if (!running.size) setRemotePresence('idle'); }   // U.4: cleared when the remote interaction ends
   }
 
   return { handle, replyTo, /** her turn for a phone's message, while it is known */ turnOf: (id: string) => mine.get(id) ?? null,

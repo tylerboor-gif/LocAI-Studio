@@ -20,8 +20,10 @@ export function pieces(text) {
 }
 
 /** `synthesize({ voiceId, text }, onChunk, signal, info)`: the Mac's own voice model; each chunk is { sampleRate, pcm16 }. */
-export function createLinkSpeech({ synthesize = null, log = () => {} } = {}) {
+export function createLinkSpeech({ synthesize = null, log = () => {}, now = () => Date.now() } = {}) {
+  const sounded = new Map();   // v6.9 s6 (B2): his message → when her answer to it first sounded on his phone
   const asked = new Map(), turns = new Map(), replies = new Map();   // his message → phone; her turn → phone; her reply → what is said of it
+  const names = new Map();   // her turn → his message
   const bound = (m, n = 50) => { while (m.size > n) m.delete(m.keys().next().value); };
   function over(r, more = {}) { if (r.over) return; r.over = true; r.ac.abort('over'); r.queue.length = 0; r.c.send('voice.said', { responseId: r.id, index: r.index, over: true, ...more }); replies.delete(r.id); }
   async function pump(r) {
@@ -33,7 +35,7 @@ export function createLinkSpeech({ synthesize = null, log = () => {} } = {}) {
       try {
         for (const text of pieces(s.text)) {
           if (r.over) break;
-          await synthesize({ voiceId: s.voice, text }, (chunk) => { if (!r.over && r.c.send('voice.said', { responseId: r.id, index: s.index, part: ++part, sampleRate: chunk.sampleRate, pcm: chunk.pcm16 }) === false) over(r); }, r.ac.signal, { purpose: 'phone' });
+          await synthesize({ voiceId: s.voice, text }, (chunk) => { if (r.asked && !sounded.has(r.asked) && !r.over) { sounded.set(r.asked, now()); bound(sounded); } if (!r.over && r.c.send('voice.said', { responseId: r.id, index: s.index, part: ++part, sampleRate: chunk.sampleRate, pcm: chunk.pcm16 }) === false) over(r); }, r.ac.signal, { purpose: 'phone' });
         }
         if (!r.over) r.c.send('voice.said', { responseId: r.id, index: s.index, last: true });
       } catch (e) { if (!r.over) { log(`[link] her voice for the phone was not made: ${e?.code ?? e?.message ?? e}`); over(r, { why: NO_VOICE }); } }
@@ -44,10 +46,14 @@ export function createLinkSpeech({ synthesize = null, log = () => {} } = {}) {
   return {
     /** The reply to this message is said on this phone. */
     expect(turn, c) { if (synthesize) { asked.set(turn, c); bound(asked); } },
+    /** v6.9 s6 (B2): how long her answer to this message has been sounding on his phone, in milliseconds; null: nothing of it has. */
+    /** Is it still to be heard there? */
+    awaited(turn) { return asked.has(turn) || [...replies.values()].some((r) => r.asked === turn && !r.over); },
+    soundedMs(turn) { const at = sounded.get(turn); return at === undefined ? null : now() - at; },
     /** What her mind said happened, as it is passed on to everyone. */
     event(type, b) {
-      if (type === 'turn.user') { const c = b.asked ? asked.get(b.asked) : null; if (c) { asked.delete(b.asked); turns.set(b.turnId, c); bound(turns); } return; }
-      if (type === 'response.started') { const c = b.turnId ? turns.get(b.turnId) : null; if (c && !replies.has(b.responseId)) replies.set(b.responseId, { id: b.responseId, c, queue: [], index: 0, busy: false, whole: false, over: false, ac: new AbortController() }); return; }
+      if (type === 'turn.user') { const c = b.asked ? asked.get(b.asked) : null; if (c) { asked.delete(b.asked); turns.set(b.turnId, c); names.set(b.turnId, b.asked); bound(turns); bound(names); } return; }
+      if (type === 'response.started') { const c = b.turnId ? turns.get(b.turnId) : null; if (c && !replies.has(b.responseId)) replies.set(b.responseId, { id: b.responseId, c, asked: names.get(b.turnId) ?? null, queue: [], index: 0, busy: false, whole: false, over: false, ac: new AbortController() }); return; }
       const r = b.responseId ? replies.get(b.responseId) : null; if (!r) return;
       if (type === 'response.sentence') { r.queue.push({ index: b.index, text: b.text, voice: b.voice ?? null }); void pump(r); }
       else if (type === 'response.completed') { r.whole = true; void pump(r); }

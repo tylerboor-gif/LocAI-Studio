@@ -26,9 +26,10 @@ const REMEMBERED = 200;
 export const SAID_AGAIN = 6;
 
 export function createTurnSpeaker(publish: Publish, where: Where, o: TurnSpeakerOptions = {}) {
-  const users = new Set<string>(), replies = new Map<string, Said>();
+  /** His turns as they were said; one that has grown since (he went on speaking), or has another message of his phone's behind it, is said again. */
+  const users = new Map<string, { text: string; asked?: string }>(), replies = new Map<string, Said>();
   let visual = '';
-  const forget = () => { while (users.size > REMEMBERED) users.delete(users.values().next().value!); while (replies.size > REMEMBERED) replies.delete(replies.keys().next().value!); };
+  const forget = () => { while (users.size > REMEMBERED) users.delete(users.keys().next().value!); while (replies.size > REMEMBERED) replies.delete(replies.keys().next().value!); };
   const grown = (was: string | null, now: string) => (was !== null && now.startsWith(was) ? { text: now.slice(was.length) } : { text: now, replace: true });
   function aloud(id: string, said: Said, text: string, whole: boolean): void {
     const a = said.aloud; if (!a) return;
@@ -54,8 +55,9 @@ export function createTurnSpeaker(publish: Publish, where: Where, o: TurnSpeaker
       for (const t of s.turns) {
         if (t.role === 'user') {
           lastUser = t.id;
-          if (t.status !== 'final' || users.has(t.id) || !t.text.trim()) continue;
-          users.add(t.id); publish('turn.user', { turnId: t.id, sessionId: s.sessionId ?? null, text: t.text, source: t.source, where, startedAt: t.startedAt, ...(t.from ? { from: t.from } : {}), ...(o.askedOf?.(t.id) ? { asked: o.askedOf(t.id)! } : {}) });
+          const asked = o.askedOf?.(t.id), was = users.get(t.id);
+          if (t.status !== 'final' || !t.text.trim() || (was && was.text === t.text && (!asked || asked === was.asked))) continue;
+          users.set(t.id, { text: t.text, ...(asked ? { asked } : {}) }); publish('turn.user', { turnId: t.id, sessionId: s.sessionId ?? null, text: t.text, source: t.source, where, startedAt: t.startedAt, ...(t.from ? { from: t.from } : {}), ...(asked ? { asked } : {}) });
           continue;
         }
         const id = t.responseId;

@@ -20,7 +20,7 @@ import { createSessionEvidence } from '../sessionEvidence';
 import { createMemoryObserver } from '../memory/observer';
 import { createTaiTelemetry } from '../telemetry/session';
 import { createTypedRouter } from '../router/router';
-import { submitTypedTurn, TYPED_START_MODES } from '../typedTurn';
+import { submitTypedTurn, TYPED_START_MODES, type TypedMore } from '../typedTurn';
 import { startStanding, sayWhenQuiet, countSaid, nativeNotify, lastBeat, type StandingHost } from '../standing/live';
 import { startTriggerRunner } from '../triggers/runner';
 import { sayAloud, lastSayStopAt, stopSaying } from '../triggers/sayAloud';
@@ -85,10 +85,10 @@ export function createHomeMind(o: HomeMindOptions) {
     conversation: () => ({ live: busy(), replyActive: busy(), ownerSpeaking: false }), lastStopAt: () => lastSayStopAt(), openToday: () => {}, composeBrief: p => written(p) };
 
   /* One typed turn on its own: from the launcher's own route, or a phone's with who asked bound to it. */
-  const submit = async (text: string, origin?: Parameters<Parameters<typeof createLinkMind>[0]['submit']>[1]) => {
+  const submit = async (text: string, origin?: Parameters<Parameters<typeof createLinkMind>[0]['submit']>[1], more?: TypedMore) => {
     if (idle) clearTimeout(idle);
     const m = mode(); if (o.standIn && ENDED.includes(controller.getSnapshot().state)) await begin(m);
-    return submitTypedTurn(controller, text, { preferredMode: m, label: TRANSPORT_LABEL[m], starting, start: begin, ...(origin ? { origin } : {}) });
+    return submitTypedTurn(controller, text, { preferredMode: m, label: TRANSPORT_LABEL[m], starting, start: begin, ...(origin ? { origin } : {}), ...(more ? { more } : {}) });
   };
   const quietSoon = () => { if (idle) clearTimeout(idle); idle = setTimeout(() => { if (!busy()) void quietly(controller.stop('ended after a quiet stretch')); }, o.idleEndMs ?? HOME_IDLE_END_MS); idle.unref?.(); };
   let composer: ReturnType<typeof watchComposer> | null = null, composerChanged: (() => void) | null = null;

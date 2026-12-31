@@ -23,7 +23,7 @@ export interface TalkState {
 export const TALK_OFF: TalkState = Object.freeze({ phase: 'off', muted: false, open: false, hearing: '', asked: null, replyId: null, busy: null, why: null, mic: null, silent: null, level: 0 }) as TalkState;
 export const RATE = 16_000, STALL_MS = 4000, KEEP_MS = 3000, NO_VOICE_MS = 15_000;   // her voice model may have to load first
 type VoiceEvent = Extract<LinkEvent, { type: 'voice.go' | 'voice.busy' | 'voice.ack' | 'voice.heard' | 'voice.said' }>;
-export interface TalkLink { send(type: 'voice.start' | 'voice.end', body: Record<string, unknown>): Promise<Ack>; tell(type: 'voice.sound' | 'voice.keepalive', body: Record<string, unknown>): boolean; spoken(text: string, asked: string): void; stopReply(responseId: string): Promise<Ack>; stopAsked(asked: string): Promise<Ack>; /** her reply to this message, once she began it */ replyOf(asked: string): string | null }
+export interface TalkLink { send(type: 'voice.start' | 'voice.end', body: Record<string, unknown>): Promise<Ack>; tell(type: 'voice.sound' | 'voice.keepalive', body: Record<string, unknown>): boolean; spoken(text: string, asked: string, instead?: string): void; stopReply(responseId: string): Promise<Ack>; stopAsked(asked: string): Promise<Ack>; /** her reply to this message, once she began it */ replyOf(asked: string): string | null }
 export interface TalkOptions { link: TalkLink; sound: () => Sound; onChange: () => void; /** The hardware check: nothing heard becomes a message (checks.ts). */ check?: boolean; onPiece?: (pcm: Int16Array, level: number) => void; onAck?: (seq: number) => void; now?: () => number; every?: (f: () => void, ms: number) => unknown; stopEvery?: (t: never) => void }
 
 export function createTalk(o: TalkOptions) {
@@ -116,9 +116,9 @@ export function createTalk(o: TalkOptions) {
         }
         case 'voice.ack': acked = Math.max(acked, e.body.seq); refused = 0; waitingSince = acked >= seq ? 0 : now(); o.onAck?.(e.body.seq); return;
         case 'voice.heard': {
-          if (!held) { if (e.body.final && e.body.turn) o.link.spoken(e.body.text, e.body.turn); return; }   // his last sentence, after he pressed End
+          if (!held) { if (e.body.final && e.body.turn) o.link.spoken(e.body.text, e.body.turn, e.body.instead); return; }   // his last sentence, after he pressed End
           if (!e.body.final) { set({ hearing: e.body.text }); return; }
-          if (e.body.turn) { o.link.spoken(e.body.text, e.body.turn); sound?.quiet(); saidAt = 0; set({ hearing: '', asked: e.body.turn, replyId: null, silent: null, phase: 'thinking' }); }
+          if (e.body.turn) { o.link.spoken(e.body.text, e.body.turn, e.body.instead); sound?.quiet(); saidAt = 0; set({ hearing: '', asked: e.body.turn, replyId: null, silent: null, phase: 'thinking' }); }
           else set({ hearing: o.check ? e.body.text : '', silent: e.body.why ?? null });
           return;
         }

@@ -560,4 +560,307 @@ import { replayStarted, replayEnded } from '../../src/utils/tai/telemetry/replay
   } finally { Date.now = realNow; fresh(); setArrangementForRun(null); }
 }
 
+// ── Gate B ──
+// His saved voice calibration is given to LocAI Voice as it starts (B1); a sentence he goes on with is one turn, not two (B2);
+// a result with no word in it is never a turn and never small talk (B3). Real here: the launcher services and the LocAI Voice
+// twin (fixture broker), createRemoteRunner, TaiSessionController, submitTypedTurn, turnOrigin, the turn speaker, the phone's
+// reducer and the memory observer. Stand-ins: the reply (answered by hand) and the launcher's routes for a phone's message.
+// Made-up words; no network beyond 127.0.0.1, no model, no Mac, $0. The launcher's half of B2 is scripts/remote/phone-goes-on.test.mjs.
+import { createServer as bServe } from 'node:http';
+import { rmSync as bRm, writeFileSync as bWrite } from 'node:fs';
+import { createLocalServices } from '../../scripts/locai-local-services.mjs';
+import { VOICE_TUNING_DEFAULTS, VOICE_TUNING_SCHEMA } from '../../scripts/tai-native/voice-tuning.mjs';
+import { nativeConsentArm, setNativeTransportForTests, voiceTuning } from '../../src/utils/tai/nativeClient';
+import { createAppleSpeechAdapter, launcherSpeechBridge, wordlessFinalStats, CONTINUATION_MS, LATE_JOIN_MS, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
+import { GOES_ON_LATE_MS, GOES_ON_MS } from '../../scripts/remote/tia-link.mjs';
+import { TaiSessionController } from '../../src/utils/tai/sessionController';
+import { submitTypedTurn } from '../../src/utils/tai/typedTurn';
+import { createTurnRecorder } from '../../src/utils/tai/telemetry/turnRecorder';
+import { setEarlyClose } from '../../src/utils/tai/floor/finishRule';
+import { createRemoteRunner, type RemoteItem } from '../../src/utils/tai/remote/remoteRelay';
+import { noteSpend, resetPaidSpendForTests } from '../../src/utils/tai/brains/paidSpend';
+import { nonLocalInFlight, resolveOrigin } from '../../src/utils/tai/origin/turnOrigin';
+import { createTurnSpeaker } from '../../src/utils/tai/link/mindEvents';
+import { answerTo, EMPTY, reduce } from '../../src/pocket/state';
+import { createMemoryObserver, SPOKEN_TURN_SETTLE_MS } from '../../src/utils/tai/memory/observer';
+import { deterministicIntent, simpleTurn, smallTalk } from '../../src/utils/tai/router/router';
+import type { TaiVoiceAdapter, TaiAdapterConnectContext } from '../../src/utils/tai/voiceAdapter';
+import type { TaiSessionV1 } from '../../src/utils/tai/sessionProtocol';
+import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
+
+{
+  const B = { claim: undefined as never, evidence: 'production-behavior' as const };
+  const bSleep = (ms: number) => new Promise<void>(r => setTimeout(r, ms));
+  const bUntil = async (f: () => boolean | Promise<boolean>, what: string, ms = 8000) => { const end = Date.now() + ms; while (!await f()) { if (Date.now() > end) throw new Error(`Timed out: ${what}`); await bSleep(10); } };
+  const SAVED = { partialTurnDelayMs: 2200, finalTurnDelayMs: 1400 };
+  const realFetch = globalThis.fetch;
+
+  /* 1. Calibration ─ the real launcher services over the LocAI Voice twin */
+  async function bLauncher(saved: boolean) {
+    const dir = aTemp(join(aTmp(), 'locai-s6-tuning-'));
+    if (saved) bWrite(join(dir, 'voice-calibration.json'), JSON.stringify({ schema: VOICE_TUNING_SCHEMA, values: { ...VOICE_TUNING_DEFAULTS, ...SAVED } }));
+    const env: Record<string, string> = { LOCAI_TAI_SPEECH_FIXTURE: '1', LOCAI_TAI_VOICE_PATH: 'broker', LOCAI_TAI_CALIBRATION_DIR: dir };
+    const services = createLocalServices({ selfRoot: process.cwd(), envValue: (k: string) => env[k] });
+    const server = bServe(async (req, res) => { const json = (code: number, body: unknown) => { if (!res.headersSent) { res.statusCode = code; res.setHeader('Content-Type', 'application/json'); } res.end(JSON.stringify(body)); }; if (!await services.handle(new URL(req.url ?? '/', 'http://127.0.0.1'), req, json, res)) json(404, {}); });
+    await new Promise<void>(r => server.listen(0, '127.0.0.1', r));
+    const port = (server.address() as { port: number }).port;
+    const local = ((input: RequestInfo | URL, init?: RequestInit) => realFetch(String(input).replace(/^\/launcher/, `http://127.0.0.1:${port}`), init)) as typeof fetch;
+    setNativeTransportForTests(local);
+    const tai = services.tai!;
+    return {
+      services, tai, local,
+      uses: async () => (await tai.native.supervisor.invoke('voice', 'voice', 'tuning', {}, { deadlineMs: 4000, launch: false, record: false })).result as { effective: Record<string, number>; appliedRevision: number },
+      app: () => tai.native.supervisor.status().apps.voice as { state: string; pid: number | null },
+      command: async (body: unknown) => { const r = await local('/launcher/tai/speech/command', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, body: JSON.stringify(body) }); return { status: r.status, body: await r.json() as Record<string, unknown> }; },
+      close: async () => { setNativeTransportForTests(null); await tai.native.shutdown(); services.shutdown(); server.closeAllConnections(); await new Promise<void>(r => server.close(() => r())); bRm(dir, { recursive: true, force: true }); },
+    };
+  }
+  const bUses = async (L: Awaited<ReturnType<typeof bLauncher>>, want: typeof SAVED, what: string) => {
+    const u = await L.uses();
+    assert.ok(u.appliedRevision >= 1, `${what}: applied (${u.appliedRevision})`);
+    assert.deepEqual([u.effective.partialTurnDelayMs, u.effective.finalTurnDelayMs], [want.partialTurnDelayMs, want.finalTurnDelayMs], what);
+    return u.appliedRevision;
+  };
+
+  await provesAsync({ ...B, id: 'v69.s6.b.saved_calibration_is_in_use_as_LocAI_Voice_starts_and_after_a_restart', sourceRef: 'locai-tai-services.mjs voiceSetUp, voiceForPhone; tai-native/services.mjs onReady' }, async () => {
+    const L = await bLauncher(true);
+    try {
+      await L.tai.native.ready('voice');   // no conversation was started
+      const first = await bUses(L, SAVED, 'after ready alone');
+      await L.tai.native.ready('voice'); await L.tai.voiceForPhone(); await L.tai.voiceForPhone(); await L.tai.native.ready('voice');
+      assert.equal(await bUses(L, SAVED, 'asked again'), first, 'given once for this process, not on every call');
+      await L.tai.native.supervisor.invoke('voice', 'voice', 'holdForRemote', { reason: 'made-up phone' }, { deadlineMs: 4000 });
+      await L.tai.voiceForPhone();
+      await bUses(L, SAVED, 'before the phone\'s sound');
+      await L.tai.native.supervisor.invoke('voice', 'voice', 'remoteAudioStart', { sampleRate: 16000, channels: 1 }, { deadlineMs: 4000 });
+      await bUses(L, SAVED, 'with the phone\'s sound begun');
+      await L.tai.native.supervisor.invoke('voice', 'voice', 'releaseFromRemote', {}, { deadlineMs: 4000 });
+      assert.equal((await voiceTuning() as { atStart?: { ok: boolean } }).atStart?.ok, true);
+      const was = L.app().pid;
+      assert.equal(L.tai.native.supervisor.killForTest('voice'), true);
+      await bUntil(() => L.app().state === 'ready' && L.app().pid !== was, 'LocAI Voice started again by itself', 20_000);
+      await bUntil(async () => (await L.uses()).appliedRevision >= 1, 'the new process was given his values', 10_000);
+      await bUses(L, SAVED, 'the new process');
+    } finally { await L.close(); }
+  });
+
+  await provesAsync({ ...B, id: 'v69.s6.b.an_ambient_start_finds_his_values_and_with_no_saved_file_the_defaults_are_given', sourceRef: 'locai-tai-services.mjs command(start), deliver(ready)' }, async () => {
+    let L = await bLauncher(true);
+    try {
+      await nativeConsentArm('ambient-listening', { minutes: 30 });
+      await L.tai.native.ready('voice');
+      const out = await L.command({ cmd: 'start', ambient: { wakePhrases: ['hey tia'] } });
+      assert.ok(out.status < 300, JSON.stringify(out));
+      await bUses(L, SAVED, 'ambient');
+    } finally { await L.close(); }
+    L = await bLauncher(false);
+    try {
+      await L.tai.native.ready('voice');
+      await bUses(L, VOICE_TUNING_DEFAULTS, 'no saved file');
+    } finally { await L.close(); }
+    L = await bLauncher(true);
+    try {
+      const launched = await L.local('/launcher/tai/speech/launch', { method: 'POST', headers: { 'Content-Type': 'application/json', 'X-LocAI-Client': 'locai-app' }, body: '{}' });
+      assert.ok(launched.ok);
+      const got: Array<Record<string, any>> = [], stop = new AbortController();
+      const stream = launcherSpeechBridge(L.local).events(e => { got.push(e as never); }, stop.signal).catch(() => undefined);
+      await bSleep(50);
+      await L.command({ cmd: 'hello' });
+      await bUntil(() => got.some(e => e.type === 'ready'), 'the ready event');
+      const ready = got.find(e => e.type === 'ready')!;
+      assert.equal(ready.tuning?.finalTurnDelayMs, 1400); assert.equal(ready.tuning?.partialTurnDelayMs, 2200);
+      stop.abort(); await stream;
+    } finally { await L.close(); }
+  });
+
+  await provesAsync({ ...B, id: 'v69.s6.b.the_delays_on_the_ready_event_are_the_ones_the_page_closes_by', sourceRef: 'appleSpeechAdapter onHelper ready → noteTuned → finishSilenceMs' }, async () => {
+    let receive: (e: HelperEvent) => void = () => {};
+    const ok = { ok: true, status: 200, body: {} };
+    const bridge: SpeechBridge = { async get() { return ok; }, async events(cb, signal) { receive = e => { if (!signal.aborted) cb(e); }; },
+      async post(_p, body: any) {
+        if (body?.cmd === 'hello') setTimeout(() => receive({ type: 'ready', transcriberAvailable: true, tuning: { partialTurnDelayMs: 200, finalTurnDelayMs: 150 } } as never), 0);
+        if (body?.cmd === 'speak') setTimeout(() => { receive({ type: 'ttsStarted', utteranceId: body.utteranceId } as never); receive({ type: 'ttsEnded', utteranceId: body.utteranceId, completed: true, heardText: body.text, heardMs: 5 } as never); }, 2);
+        return ok; } };
+    const records: TaiTurnRecord[] = [];
+    const recorder = createTurnRecorder({ queue: r => { records.push(r); } });
+    const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, speechTimeoutMs: 3000, responder: { source: 'qwen-local', label: 'scripted', async respond() { return 'Paris.'; } } as TaiResponder }) }, observe: (e, snap) => recorder.observe(e, snap) });
+    try {
+      await c.start('qwen-local'); setEarlyClose(true); await bSleep(10);
+      receive({ type: 'partial', turnId: 'apple-u1', text: 'What is the capital of France?', cumulative: true } as never);
+      await bUntil(() => c.getSnapshot().turns.some(t => t.role === 'user' && t.status === 'final'), 'closed');
+      await bUntil(() => records.length >= 1, 'the turn record', 4000);
+      assert.equal(records[0]!.finish?.silenceMs, 150, 'his delay from the ready event, not the 350 the defaults give');
+    } finally { setEarlyClose(false); await c.stop(); }
+  });
+
+  /* 2. A phone's sentence that he goes on with: the relay and the real controller, her replies answered by hand */
+  type Call = { turnId: string; text: string; responseId: string; done: boolean; finish: (reply: string) => void };
+  function bStage(o: { connect?: Promise<void>; observe?: (e: never, s: TaiSessionV1) => void } = {}) {
+    const calls: Call[] = [], posts: Array<Record<string, any>> = [], events: Array<Record<string, any>> = [];
+    let sink: TaiAdapterConnectContext['sink'] | null = null, n = 0;
+    const adapter: TaiVoiceAdapter = {
+      mode: 'qwen-apple', label: 'by hand',
+      capabilities: { capture: false, playback: false, responder: 'fixture', remoteCancel: false, serverTruncate: 'unsupported', voiceSelection: false, onDevice: true, bargeIn: 'natural' },
+      disclosure: { egress: 'none', billing: '$0.', privacy: 'made up', ratePerMinuteUsd: null, rateSource: null, rateAsOf: null },
+      async availability() { return { available: true }; }, async voices() { return []; },
+      async connect(ctx) { sink = ctx.sink; await o.connect; sink.emit({ type: 'permission.result', at: Date.now(), microphone: 'granted' }); sink.emit({ type: 'session.connected', at: Date.now() }); },
+      async startCapture() {}, async stopCapture() {},
+      sendText(turnId, text) {
+        const responseId = `r${++n}`;
+        sink!.emit({ type: 'response.started', at: Date.now(), responseId, source: 'fixture' });
+        return new Promise<void>(res => {
+          const call: Call = { turnId, text, responseId, done: false, finish: reply => { call.done = true; sink!.emit({ type: 'response.generated', at: Date.now(), responseId, text: reply, cumulative: true }); sink!.emit({ type: 'response.completed', at: Date.now(), responseId, audible: false }); res(); } };
+          calls.push(call);
+        });
+      },
+      async interrupt(id) { for (const c of calls) if (!c.done && (!id || c.responseId === id)) { c.done = true; sink!.emit({ type: 'response.cancelled', at: Date.now(), responseId: c.responseId, remote: false }); } },
+      async stop() {}, dispose() {},
+    };
+    const controller = new TaiSessionController({ adapters: { 'qwen-apple': () => adapter }, observe: (e, s) => { events.push(e as never); o.observe?.(e as never, s); } });
+    const starting = { current: false };
+    const runner = createRemoteRunner({
+      session: () => controller.getSnapshot(), stop: async () => {},
+      submit: (text, origin, more) => submitTypedTurn(controller, text, { preferredMode: 'qwen-apple', starting, origin, ...(more ? { more } : {}), start: async m => { await controller.start(m, { capture: false }); } }),
+      fetchImpl: (async (input: RequestInfo | URL, init?: RequestInit) => { if (String(input).endsWith('/outbox')) posts.push(JSON.parse(String(init!.body))); return Response.json({ ok: true }); }) as typeof fetch,
+    });
+    const item = (id: string, text: string, goesOn?: string): RemoteItem => ({ kind: 'turn', id, text, deviceId: 'dev-made-up', deviceName: 'Made-up phone', lookSenses: false, via: 'link', spoken: true, ...(goesOn ? { goesOn } : {}) });
+    const users = () => controller.getSnapshot().turns.filter(t => t.role === 'user') as Array<{ id: string; text: string; revisions: number }>;
+    const replies = () => controller.getSnapshot().turns.filter(t => t.role === 'assistant') as Array<{ responseId: string; delivery: string; endedBy?: string; generatedText: string }>;
+    return { controller, runner, calls, posts, events, item, users, replies };
+  }
+  const HALF = 'Leaving January 12th and coming back', WHOLE = 'Leaving January 12th and coming back January 14th.';
+  const bCalls = (s: ReturnType<typeof bStage>, k: number) => bUntil(() => s.calls.length >= k, `reply ${k} asked for`);
+
+  await provesAsync({ ...B, id: 'v69.s6.b.a_longer_sentence_takes_the_first_ones_place_as_one_turn', sourceRef: 'remote/remoteRelay.ts handle(goesOn) → sessionController sendLonger' }, async () => {
+    resetPaidSpendForTests();
+    const s = bStage();
+    try {
+      const one = s.runner.handle(s.item('rt-1', HALF)); await bCalls(s, 1);
+      const turnId = s.calls[0]!.turnId;
+      noteSpend(0.01, { model: 'made-up', what: 'turn' as never, turn: turnId }); await bSleep(20);
+      const two = s.runner.handle(s.item('rt-2', WHOLE, 'rt-1')); await bCalls(s, 2);
+      await one;
+      assert.deepEqual(s.users().map(u => [u.id, u.text, u.revisions]), [[turnId, WHOLE, 1]], 'one turn of his, the whole sentence');
+      assert.equal(s.calls[1]!.turnId, turnId); assert.equal(s.calls[1]!.text, WHOLE);
+      assert.deepEqual([s.replies()[0]!.delivery, s.replies()[0]!.endedBy], ['cancelled', undefined]);
+      assert.deepEqual(s.posts.map(p => [p.id, p.status]), [['rt-1', 'joined']]);
+      assert.ok(nonLocalInFlight() > 0, 'the turn still counts as the phone\'s while it is answered');
+      noteSpend(0.02, { model: 'made-up', what: 'turn' as never, turn: turnId });
+      s.calls[1]!.finish('The whole answer.'); await two;
+      assert.deepEqual([s.posts[1]!.id, s.posts[1]!.status, s.posts[1]!.reply], ['rt-2', 'answered', 'The whole answer.']);
+      assert.deepEqual([s.posts[0]!.spentUsd, s.posts[1]!.spentUsd], [0.01, 0.02], 'neither call is counted twice');
+      assert.equal(s.calls.length, 2); assert.equal(s.replies().filter(r => r.delivery !== 'cancelled').length, 1, 'exactly one answer');
+      const origin = resolveOrigin({ turnId }).origin;
+      assert.equal(origin.kind === 'remote' && origin.item, 'rt-2');
+      await bUntil(() => nonLocalInFlight() === 0, 'the origin closes with the second answer');
+      assert.ok(!s.users().some(u => u.text === 'January 14th.'));
+    } finally { s.runner.stop(); await s.controller.stop(); }
+  });
+
+  await provesAsync({ ...B, id: 'v69.s6.b.with_something_typed_at_the_Mac_between_the_longer_one_is_its_own_turn', sourceRef: 'sessionController submitTyped(goesOn)' }, async () => {
+    const s = bStage();
+    try {
+      const one = s.runner.handle(s.item('rt-1', HALF)); await bCalls(s, 1);
+      const mac = await s.controller.submitTyped('A made-up question at the Mac.'); assert.equal(mac.outcome, 'accepted'); await bCalls(s, 2);
+      const two = s.runner.handle(s.item('rt-2', WHOLE, 'rt-1')); await bCalls(s, 3);
+      s.calls[2]!.finish('Her answer to the whole.'); await one; await two;
+      assert.deepEqual(s.users().map(u => u.text), [HALF, 'A made-up question at the Mac.', WHOLE]);
+      assert.notEqual(s.calls[2]!.turnId, s.calls[0]!.turnId);
+      assert.deepEqual(s.posts.filter(p => p.id === 'rt-2').map(p => [p.status, p.reply]), [['answered', 'Her answer to the whole.']]);
+    } finally { s.runner.stop(); await s.controller.stop(); }
+  });
+
+  await provesAsync({ ...B, id: 'v69.s6.b.a_first_message_still_starting_the_conversation_is_waited_for', sourceRef: 'remote/remoteRelay.ts BEGIN_WAIT_MS' }, async () => {
+    let go!: () => void;
+    const s = bStage({ connect: new Promise<void>(r => { go = r; }) });
+    try {
+      const one = s.runner.handle(s.item('rt-1', HALF)); await bSleep(30);
+      const two = s.runner.handle(s.item('rt-2', WHOLE, 'rt-1')); await bSleep(60);
+      assert.equal(s.calls.length, 0);
+      go();
+      await bUntil(() => s.calls.some(c => c.text === WHOLE), 'the whole sentence reached her');
+      s.calls.find(c => c.text === WHOLE)!.finish('One answer.'); await one; await two;
+      assert.deepEqual(s.users().map(u => u.text), [WHOLE]);
+      assert.deepEqual(s.posts.map(p => [p.id, p.status]).sort(), [['rt-1', 'joined'], ['rt-2', 'answered']]);
+    } finally { s.runner.stop(); await s.controller.stop(); }
+  });
+
+  /* 3. What is said to the phone, and what it keeps */
+  proves({ ...B, id: 'v69.s6.b.a_grown_turn_is_said_again_once_and_the_phone_keeps_one_bubble', sourceRef: 'link/mindEvents.ts createTurnSpeaker; pocket/state.ts turn.user, answerTo' }, () => {
+    const said: Array<{ type: string; body: any }> = [];
+    const speaker = createTurnSpeaker((type, body) => { said.push({ type, body }); }, 'window', { askedOf: () => asked });
+    let asked = 'rt-1';
+    const user = (text: string) => ({ id: 'u1', role: 'user' as const, text, status: 'final' as const, source: 'typed' as const, startedAt: 1, updatedAt: 1, revisions: 0 });
+    const look = (text: string) => speaker.look({ sessionId: 's', state: 'listening', activeResponseId: null, mode: 'qwen-apple', turns: [user(text)] } as never);
+    look(HALF); look(HALF); asked = 'rt-2'; look(WHOLE); look(WHOLE);
+    const turns = said.filter(e => e.type === 'turn.user');
+    assert.deepEqual(turns.map(e => [e.body.text, e.body.asked]), [[HALF, 'rt-1'], [WHOLE, 'rt-2']]);
+    let n = 0, state = EMPTY;
+    const give = (type: string, body: unknown) => { state = reduce(state, { type, body, at: ++n, epoch: 'e', seq: n } as never); };
+    give('turn.user', turns[0]!.body);
+    give('response.started', { responseId: 'r1', turnId: 'u1', where: 'window' }); give('response.delta', { responseId: 'r1', text: 'A half' });
+    give('response.cancelled', { responseId: 'r1' });
+    give('turn.user', turns[1]!.body);
+    give('response.started', { responseId: 'r2', turnId: 'u1', where: 'window' }); give('response.completed', { responseId: 'r2', text: 'The second answer.' });
+    assert.deepEqual(state.turns.filter(t => t.role === 'user').map(t => [t.text, t.asked]), [[WHOLE, 'rt-2']], 'one bubble, the whole sentence');
+    assert.deepEqual(state.turns.filter(t => t.role === 'assistant').map(t => t.responseId), ['r2'], 'the unfinished answer to the shorter one is gone');
+    assert.equal(answerTo(state.turns, state.turns.findIndex(t => t.asked === 'rt-2'))?.text, 'The second answer.');
+  });
+
+  /* 4. A result with no word in it */
+  proves({ ...B, id: 'v69.s6.b.no_word_is_no_small_talk', sourceRef: 'router/router.ts smallTalk' }, () => {
+    for (const t of ['.', '?', '...', '?!', '—', ' . ']) assert.deepEqual([smallTalk(t), deterministicIntent(t), simpleTurn(t)], [false, null, false], JSON.stringify(t));
+    for (const t of ['Hi', 'TIA?', 'Thanks!', 'good morning, TIA']) { assert.equal(smallTalk(t), true, t); assert.equal(deterministicIntent(t), 'small-talk', t); assert.equal(simpleTurn(t), true, t); }
+  });
+
+  await provesAsync({ ...B, id: 'v69.s6.b.a_wordless_final_from_any_voice_is_no_turn_and_a_typed_question_mark_stays', sourceRef: 'sessionController sinkFor; appleSpeechAdapter F13' }, async () => {
+    const s = bStage();
+    let sink: TaiAdapterConnectContext['sink'] | null = null;
+    const voice = s.controller.adapterFor('qwen-apple')!, connect = voice.connect.bind(voice);
+    voice.connect = async ctx => { sink = ctx.sink; await connect(ctx); };
+    try {
+      await s.controller.start('qwen-apple', { capture: false });
+      for (const [i, text] of ['.', '?', '…', '—'].entries()) {
+        sink!.emit({ type: 'user.partial', at: Date.now(), turnId: `w${i}`, text, source: 'fixture-transcribed', cumulative: true });
+        sink!.emit({ type: 'user.final', at: Date.now(), turnId: `w${i}`, text, source: 'fixture-transcribed' });
+      }
+      assert.deepEqual(s.users(), []); assert.equal(s.calls.length, 0); assert.equal(s.controller.getSnapshot().state, 'listening');
+      const typed = await s.controller.submitTyped('?'); assert.equal(typed.outcome, 'accepted'); await bCalls(s, 1);
+      assert.deepEqual(s.users().map(u => u.text), ['?']);
+      s.calls[0]!.finish('Yes?');
+    } finally { await s.controller.stop(); }
+    let receive: (e: HelperEvent) => void = () => {};
+    const ok = { ok: true, status: 200, body: {} }; let asked = 0;
+    const bridge: SpeechBridge = { async get() { return ok; }, async events(cb, signal) { receive = e => { if (!signal.aborted) cb(e); }; }, async post(_p, body: any) { if (body?.cmd === 'hello') setTimeout(() => receive({ type: 'ready', transcriberAvailable: true } as never), 0); return ok; } };
+    const c = new TaiSessionController({ adapters: { 'qwen-local': () => createAppleSpeechAdapter({ mode: 'qwen-local', allowFixtureSpeech: true, bridge, speechTimeoutMs: 3000, responder: { source: 'qwen-local', label: 'scripted', async respond() { asked++; return 'x'; } } as TaiResponder }) } });
+    try {
+      await c.start('qwen-local'); await bSleep(10);
+      const before = wordlessFinalStats.dropped;
+      receive({ type: 'final', turnId: 'apple-u1', text: '.', provisional: false } as never); await bSleep(30);
+      assert.equal(wordlessFinalStats.dropped, before + 1); assert.deepEqual(c.getSnapshot().turns, []); assert.equal(asked, 0);
+    } finally { await c.stop(); }
+  });
+
+  /* 5. What she learns from it */
+  await provesAsync({ ...B, id: 'v69.s6.b.a_phones_spoken_turn_is_learned_whole_once_after_the_settle_time', sourceRef: 'memory/observer.ts user.typed spoken' }, async () => {
+    const realTimeout = globalThis.setTimeout, WAIT = 700, learned: string[] = [];
+    (globalThis as { setTimeout: unknown }).setTimeout = ((f: () => void, ms?: number, ...a: unknown[]) => realTimeout(f, ms === SPOKEN_TURN_SETTLE_MS ? WAIT : ms, ...a)) as typeof setTimeout;
+    const obs = createMemoryObserver({ learn: async (_id, text) => { learned.push(text); return null; }, used: (async () => []) as never, correct: (async () => null) as never, ended: async () => ({ queued: 0 }) as never, active: async () => ({}) as never, handover: async () => undefined });
+    const s = bStage({ observe: (e, snap) => obs.observe(e, snap) });
+    try {
+      const one = s.runner.handle(s.item('rt-1', 'My made-up boat is')); await bCalls(s, 1);
+      assert.deepEqual(learned, [], 'not at once: he may go on');
+      const two = s.runner.handle(s.item('rt-2', 'My made-up boat is called Teal.', 'rt-1')); await bCalls(s, 2);
+      s.calls[1]!.finish('Noted.'); await one; await two;
+      await bUntil(() => learned.length >= 1, 'learned');
+      await bSleep(WAIT);
+      assert.deepEqual(learned, ['My made-up boat is called Teal.']);
+    } finally { globalThis.setTimeout = realTimeout; s.runner.stop(); await s.controller.stop(); }
+  });
+
+  proves({ ...B, id: 'v69.s6.b.the_phones_two_numbers_are_the_Macs', sourceRef: 'scripts/remote/tia-link.mjs GOES_ON_MS, GOES_ON_LATE_MS; appleSpeechAdapter' }, () => {
+    assert.deepEqual([GOES_ON_MS, GOES_ON_LATE_MS], [CONTINUATION_MS, LATE_JOIN_MS]);
+  });
+}
+
 finishEvidenceSuite('v69-s6-substrate-errands-voice-truth');

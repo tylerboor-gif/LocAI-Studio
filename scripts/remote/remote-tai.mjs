@@ -414,17 +414,19 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   function paidGate(d) { return !link || (!pickFor(d) && link.paidNow() === false) ? null : room(); }
   function room() { const over = spend.admit(GATE); if (!over) spend.settle(GATE); else audit('refused', { reason: 'spend-cap' }); return over; }
   /** Queue one remote turn for her mind (the page's Send, the Ask TAI shortcut and TIA Link's `say` share this). */
-  function queueTurn(d, text, via, paid = false, picture = null) {
+  /** v6.9 s6 (B2): `goesOn`: the message of his that this one takes the place of, because he went on speaking. One that had not begun never does; one that has, her mind takes
+   *  back and answers as one with this (remoteRelay.ts). `spoken`: said into the phone, not typed. */
+  function queueTurn(d, text, via, paid = false, picture = null, { spoken = false, goesOn = null } = {}) {
     const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued', via }, pick = pickFor(d);
     if (link && (pick || paid !== false)) { spend.admit(t.id); t.held = true; }
-    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}), ...(picture ? { picture } : {}) });
+    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}), ...(picture ? { picture } : {}), ...(spoken ? { spoken: true } : {}), ...(goesOn ? { goesOn } : {}) });
     audit(via === 'ask' ? 'ask' : 'turn', { device: d.id }); return t;
   }
   /** The turn is over: what it cost is counted, once, held or not (her brain can change between his ask and her answer). Never begun:
    *  nothing was. */
   function settleHeld(t, usd) { if (!t || t.counted || (!t.held && usd === undefined)) return; t.counted = true; t.held = false; spend.settle(t.id, usd); }
   /** Three at a time. One whose answer never came is given up after its time first, so it cannot hold a place for ever. */
-  function tooMany() { prune(); return [...turns.values()].filter((t) => t.status === 'queued' || t.status === 'running').length >= 3; }
+  function tooMany(but = null) { prune(); return [...turns.values()].filter((t) => t.id !== but && (t.status === 'queued' || t.status === 'running')).length >= 3; }
   const pendingApprovalFor = (turnId) => [...approvals.values()].find((a) => a.turnId === turnId && !a.decision && now() < a.expiresAt) ?? null;
   /** A short spoken-length reply: whole sentences up to ~420 characters. */
   function shortReply(text) {
@@ -544,10 +546,10 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       // v6.8.8.13 s5: her reply was still being written when the phone was answered (`open`): what it cost comes now, once.
       if (t?.costOpen && body.cost === true) { t.costOpen = false; settleHeld(t, cost); json(200, { ok: true }); return true; }
       if (!t || t.status !== 'running') { json(409, { error: 'That remote turn is no longer running.' }); return true; }
-      const status = ['answered', 'refused', 'failed', 'cancelled'].includes(body.status) ? body.status : 'failed';
+      const status = ['answered', 'refused', 'failed', 'cancelled', 'joined'].includes(body.status) ? body.status : 'failed';
       if (body.open === true) t.costOpen = true; else settleHeld(t, cost);   // open: what was held stays held; `prune` counts it if nothing more is heard
       Object.assign(t, { status, reply: body.reply == null ? null : String(body.reply).slice(0, 8000), reason: body.reason == null ? null : clean(body.reason, 300), doneAt: now() });
-      if (status !== 'answered') tellFailed(t);
+      if (status !== 'answered' && status !== 'joined') tellFailed(t);
       json(200, { ok: true }); return true;
     }
     if (!get && p === 'approval') {
@@ -607,11 +609,15 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   link?.attachRemote({ enabled: () => state.enabled && !state.loadError, device: (id) => state.devices.find((x) => x.id === id) ?? null, spend,
     seen: (id) => { const d = state.devices.find((x) => x.id === id); if (d) { d.lastSeenAt = now(); save(); audit('link', { device: id }); } }, refused: (reason) => audit('refused', { route: 'GET /link/v1', reason }),
     revoke: (id, by) => revoke(id, by), room, pickOf: (id) => picks.get(id) ?? null, pick: (id, p) => { if (p) picks.set(id, p); else picks.delete(id); }, kill: () => setEnabled(false, 'kill'), stopLooking: () => { state = { ...state, lookSenses: false }; save(); audit('look-senses', { reason: 'false' }); },
-    say(d, text, { paid, picture = null }) {
+    /** v6.9 s6 (B2): how a message of his stands: being answered, or answered this long ago; null when it is not here. */
+    messageOf(id) { const t = turns.get(id); return t ? { deviceId: t.deviceId, live: t.status === 'queued' || t.status === 'running', answeredMsAgo: t.status === 'answered' && t.doneAt ? now() - t.doneAt : null } : null; },
+    say(d, text, { paid, picture = null, spoken = false, goesOn = null }) {
       const said = clean(text, MAX_TEXT); if (!said) return { ok: false, code: 'invalid', reason: 'Nothing to send.' };
-      if (tooMany()) return { ok: false, code: 'busy', reason: 'TIA is still working on your earlier messages.' };
+      const before = goesOn ? turns.get(goesOn) : null, begun = before?.deviceId === d.id ? before : null;
+      if (tooMany(begun?.id)) return { ok: false, code: 'busy', reason: 'TIA is still working on your earlier messages.' };
       const over = paid === false && !pickFor(d) ? null : room(); if (over) return { ok: false, code: 'spend-cap', reason: over };
-      return { ok: true, turn: queueTurn(d, said, 'link', paid, picture).id };
+      if (begun?.status === 'queued') { settleHeld(begun, undefined); Object.assign(begun, { status: 'joined', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === begun.id) inbox.splice(i, 1); }
+      return { ok: true, turn: queueTurn(d, said, 'link', paid, picture, { spoken, goesOn: begun && begun.status !== 'joined' ? begun.id : null }).id };
     },
     passkey: { ask: askPasskey, used: (id, count) => { const d = state.devices.find((x) => x.id === id); if (d?.passkey && d.passkey.count !== count) { d.passkey.count = count; save(); } } },
     push: { phones: () => phonesWithNotices().map(({ id }) => ({ id })), send: sendNotice },

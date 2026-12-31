@@ -8,6 +8,7 @@
 // goes to Qwen, whose existing tools ask Ty through approval cards: no new automatic egress.
 // Every decision is written as a record (inputs, choice, alternatives, timings, outcome later). Never spoken aloud.
 import { nativeInvoke, NativeCallError } from '../nativeClient';
+import { hasWords } from '../../../../scripts/tai-native/has-words.mjs';   // v6.9 s6 (B3)
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
 import { musicLibraryHas, musicLibraryFind, musicLibraryReady } from '../mac/musicLibrary';
 import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, LAST_DID_LIVE, inAppOf, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
@@ -299,9 +300,11 @@ const GREETING = "(hi|hello|hey|hiya|howdy|yo|morning|evening|good (morning|afte
 const CHECK_IN = "(how are you( doing| feeling)?( today| this (morning|afternoon|evening))?|how('s| is| has) (it going|your (day|morning|afternoon|evening|week)( going| been)?|everything|life|things)|how have you been|how are things|how('s| is) (HER)|what's up|what's new|sup|how do you do|nice to (see|meet|talk to) you|good to (see|hear from|talk to) you|long time no see)";
 const CLOSING = "(thanks?( you)?( so much| a lot| (HER))?|thank you( so much| very much)?|cheers|ok(ay)?|cool|great|nice|perfect|awesome|got it|sounds good|bye|goodbye|good ?night|see you( later| soon| tomorrow)?|night|talk (to you )?later|have a good (one|day|night|evening))";
 const SMALL_TALK = new RegExp(`^(${GREETING}([,!.]?\\s+(${HER}|there|buddy|friend|mate))?[,!.]?\\s*)?(${CHECK_IN}|${CLOSING}|${GREETING})?([,!.]?\\s*(${HER}|buddy|friend|mate))?[.!?]*$`.split('(HER)').join(`(${HER})`));
+/* v6.9 session 6 (B3). Cause (Ty's iPhone, 12-30): every part of the pattern may be left out, so "." alone was a greeting, went to Apple as small talk with no tools, and was
+   answered "Done! Parking at the practice site is booked…" out of the conversation before it. Small talk has a word in it. */
 export function smallTalk(text: string): boolean {
   const t = text.trim().toLowerCase().replace(/[’']/g, "'").replace(/\s+/g, ' ').replace(LEAD_NAME, '');
-  return !!t && t.length <= 80 && SMALL_TALK.test(t);
+  return hasWords(text) && !!t && t.length <= 80 && SMALL_TALK.test(t);
 }
 export function deterministicIntent(text: string): Intent | null {
   if (smallTalk(text)) return 'small-talk';

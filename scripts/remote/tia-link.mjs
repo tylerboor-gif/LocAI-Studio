@@ -33,6 +33,10 @@ const PUBLISHED = new Set(LINK.published), STATE = new Set(LINK.state), LOCAL_ON
 const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files', 'gallery-add', 'table', 'booking-approval']);
 /** In the contract for v6.8.8.14's phone and answered honestly until then: nothing is started for them. */
 export const NOT_YET = Object.freeze(['voice.token', 'voice.tool', 'handover']);
+/** v6.9 session 6 (B2): how long her answer may have sounded, and how long ago it may have ended, for his next words to belong to the message before. The Mac's own two numbers
+ *  (src/utils/tai/appleSpeechAdapter.ts CONTINUATION_MS, LATE_JOIN_MS; a test holds them equal). */
+export const GOES_ON_MS = 1500, GOES_ON_LATE_MS = 4000;
+
 /** A hello and a proof are small; nothing larger is read from someone who has not said who they are. */
 const FIRST_BYTES = 8192;
 const TAB_ASLEEP = 'LocAI tab isn’t awake on your Mac';
@@ -75,12 +79,17 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
 
   const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, passkeyUsed: (d, count) => remote?.passkey.used(d.id, count), ...(T.approval ? { ttlMs: T.approval } : {}) });
   /* v6.8.8.14 s1: his spoken words are that phone's message, by the same rules as one he typed there, and her answer is said where he spoke. */
-  const speech = createLinkSpeech({ synthesize, log });
-  const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords, firstWordMs: T.lastWords } : {}), now, submit: (c, text, { aloud }) => {
+  const speech = createLinkSpeech({ synthesize, log, now });
+  const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords, firstWordMs: T.lastWords } : {}), now,
+    /* v6.9 s6 (B2): the Mac's one rule (appleSpeechAdapter.ts continuesTurn, CONTINUATION_MS and LATE_JOIN_MS), by what is known here: until her answer has sounded on his phone for that long, what he
+       goes on to say belongs to the message he began; so it does while she is still working it out. Once her whole answer is there and nothing of it is to be heard, only the
+       very sentence LocAI Voice opened again does, for a moment: he may be reading the answer, and asking the next thing. */
+    mayGoOn: (c, turn, { same }) => { const t = remote?.messageOf(turn), ms = speech.soundedMs(turn); return !!t && t.deviceId === c.deviceId && (ms === null || ms < GOES_ON_MS) && (t.live || (t.answeredMsAgo !== null && t.answeredMsAgo <= GOES_ON_LATE_MS && (same || ms !== null || speech.awaited(turn)))); },
+    submit: (c, text, { aloud, goesOn = null }) => {
     speech.hush(c);   // he went on talking: she does not talk on over him
     const d = liveDevice(c.deviceId); if (!d || !remoteAllowed()) return no('refused', 'Your phone’s line to your Mac ended.');
     if (!mindReady()) return nobodyHome();
-    const r = remote.say(d, text, { paid: paidNow() }); if (r.ok && aloud) speech.expect(r.turn, c); return r;
+    const r = remote.say(d, text, { paid: paidNow(), spoken: true, goesOn }); if (r.ok && aloud) speech.expect(r.turn, c); return r;
   } });
   const voice = createLinkVoice({ invoke: invokeVoice, timeoutMs: T.voice, log, ears, ...(macListening ? { macListening: async () => { const m = await macListening(); return m ? { ambient: m.ambient === true, input: ears.mac.input } : null; } } : {}), floor: (holder, device) => { floor = { holder, ...(device ? { device } : {}) }; emit('floor', floor); } });
   const tickets = createTickets({ now, readFile: (id, rel) => shelf.read(id, rel), deviceOk: (id) => !!remote && remoteAllowed() && !!liveDevice(id),

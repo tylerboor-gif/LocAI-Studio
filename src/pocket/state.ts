@@ -39,6 +39,10 @@ function put(s: PocketState, id: string, patch: Partial<PocketTurn>, fresh?: Poc
   if (i < 0) return fresh ? [...s.turns, { ...fresh, ...patch }].slice(-TURNS) : s.turns;
   const turns = [...s.turns]; turns[i] = { ...turns[i]!, ...patch }; return turns;
 }
+/** Her answer to his message at `i`: the last one before he says something else. v6.9 s6 (B2): he may have gone on speaking, and what she had begun was taken back. */
+export const answerTo = (turns: readonly PocketTurn[], i: number): PocketTurn | undefined => { if (i < 0) return undefined; const next = turns.findIndex((t, k) => k > i && t.role === 'user'); return turns.slice(i + 1, next < 0 ? undefined : next).filter(t => t.role === 'assistant').at(-1); };
+/** His message `id` was sent again, longer: an answer to the shorter one that never became whole goes with it. */
+const retold = (turns: PocketTurn[], id: string): PocketTurn[] => { const i = turns.findIndex(t => t.id === id), next = turns.findIndex((t, k) => k > i && t.role === 'user'); return i < 0 ? turns : turns.filter((t, k) => !(k > i && (next < 0 || k < next) && t.role === 'assistant' && (!t.done || t.cancelled))); };
 const grow = (was: string | undefined, text: string, replace?: boolean) => (replace ? text : (was ?? '') + text);
 
 /** The parts of the picture her mind says as states, from a snapshot or one at a time. */
@@ -96,7 +100,7 @@ function step(s: PocketState, e: LinkEvent): PocketState {
     case 'turn.user': {
       const b = e.body, asked = b.asked;
       return { ...s, sending: asked ? s.sending.filter(m => m.asked !== asked && !(m.asked === undefined && m.state !== 'failed' && m.text.trim() === b.text.trim())) : s.sending,
-        turns: put(s, b.turnId, { text: b.text }, { id: b.turnId, role: 'user', text: b.text, at: b.startedAt ?? e.at, where: b.where, sessionId: b.sessionId ?? null, done: true, ...(b.from ? { from: b.from } : {}), ...(asked ? { asked } : {}) }) };
+        turns: put(s.turns.some(t => t.id === b.turnId && t.text !== b.text) ? { ...s, turns: retold(s.turns, b.turnId) } : s, b.turnId, { text: b.text, ...(asked ? { asked } : {}) }, { id: b.turnId, role: 'user', text: b.text, at: b.startedAt ?? e.at, where: b.where, sessionId: b.sessionId ?? null, done: true, ...(b.from ? { from: b.from } : {}), ...(asked ? { asked } : {}) }) };
     }
     case 'turn.failed': return { ...s, sending: s.sending.map(m => (m.asked === e.body.asked ? { ...m, state: 'failed', why: e.body.reason } : m)) };
     case 'response.started': return { ...s, turns: put(s, replyId(e.body.responseId), {}, { id: replyId(e.body.responseId), role: 'assistant', text: '', at: e.body.startedAt ?? e.at, where: e.body.where, responseId: e.body.responseId, sessionId: e.body.sessionId ?? null, done: false }) };

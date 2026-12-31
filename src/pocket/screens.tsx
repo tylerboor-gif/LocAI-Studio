@@ -1,7 +1,7 @@
 // ── pocket/screens.tsx (v6.8.8.14 session 1, Gate B1) — Now, Thread, Talk, Today and one yes ──
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePocket, lineWords, part, type Pocket } from './app';
-import { fromWords, liveReply, type PocketTurn } from './state';
+import { answerTo, fromWords, liveReply, type PocketTurn } from './state';
 import { clock, Hers, HoldToConfirm, Icon, Row, Sure, Top, when, type IconName } from './parts';
 import type { LinkApproval } from '../utils/tai/link/protocol';
 import { askFace, noPasskeys, passkeyState, type FaceReady, type PasskeyState } from './passkey';
@@ -80,7 +80,7 @@ export function Thread() {
 
 /* ── Talk ── */
 export function TalkScreen() {
-  const p = usePocket(), { talking: t, view: v } = p, i = v.turns.findIndex(x => x.asked && x.asked === t.asked), reply = i >= 0 ? v.turns.slice(i + 1).find(x => x.role === 'assistant') : undefined, cap = useRef<HTMLDivElement>(null);
+  const p = usePocket(), { talking: t, view: v } = p, i = v.turns.findIndex(x => x.asked && x.asked === t.asked), reply = answerTo(v.turns, i), cap = useRef<HTMLDivElement>(null);
   const asked = t.asked ? (v.turns[i]?.text ?? v.sending.find(m => m.asked === t.asked)?.text ?? '') : '', lastReply = !t.asked ? [...v.turns].reverse().find(x => x.role === 'assistant' && x.done && v.turns[v.turns.indexOf(x) - 1]?.asked) : undefined;
   useLayoutEffect(() => { const e = cap.current; if (e) e.scrollTop = e.scrollHeight; }, [reply?.text, t.hearing]);
   const [state, sub] = t.muted ? ['Muted', 'the microphone is shut'] : { off: ['Not listening', 'tap to talk'], asking: ['Asking your Mac', 'the microphone is still shut'], busy: ['Your Mac is listening', 'the microphone here is shut'], listening: ['Listening', `${v.device ?? 'this iPhone'} is her ears`], thinking: ['Thinking', reply?.label ?? 'on your Mac'], speaking: ['Speaking', 'her own voice, from your Mac'], ending: ['Ending', ''], blocked: ['Not listening', 'the microphone is shut'], lost: ['Not listening', 'the microphone is shut'] }[t.phase];

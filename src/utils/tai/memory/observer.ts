@@ -7,7 +7,7 @@
 //   · When the session ends, its turns go to the Mac-side noticer, which reads the owner's own words once the Mac is idle
 //     and keeps the session's summary as an episode. Turns made from a private source are marked and never read.
 import type { TaiSessionEvent, TaiSessionMode, TaiSessionV1, TaiVoiceUnsure } from '../sessionProtocol';
-import { learnFromTurn } from './learner';
+import { learnFromTurn, saverRead, saverWaits } from './learner';
 import { memoryUsed, memoryCorrect, memorySessionEnded, memorySessionActive, type EndedSession } from './client';
 import { takeRecall, usedMemories, correctionOf, correctedMemory, noteUsedForNext, peekWhich, takeWhich } from './usage';
 import { effectiveRestrictions } from '../sourcePolicy';
@@ -70,6 +70,8 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
   const seen = new Set<string>(), sent = new Set<string>();
   /** v6.8.8.4 A3: turns of his joined into the turn before them (user.joined): their words are learned with that turn. */
   const joinedAway = new Set<string>();
+  /** v6.9 s6: his turns read before their seconds were over. */
+  const early = new Set<string>();
   /** Memories each reply used, under the reply's turn id, waiting for the owner's next turn.
    *  v6.8.8.6 session 4B: was one slot, the last reply's. A spoken turn is read SPOKEN_TURN_SETTLE_MS (6 s) after it, and
    *  her reply to it usually completes sooner and overwrote the slot (with nothing, when it recalled nothing), so his
@@ -138,17 +140,23 @@ export function createMemoryObserver(learnOrDeps: typeof learnFromTurn | MemoryO
          Scripted runs (the speed check types through the composer) stay skipped by the launcher's windows: TAI's own put,
          reinforcement, and now a correction (sessionStartedAt) from a scripted conversation are refused there. */
       if (e.type === 'user.joined') { joinedAway.add(e.turnId); if (joinedAway.size > 200) joinedAway.delete(joinedAway.values().next().value!); return; }
+      if (e.type === 'user.final' && e.revision && early.has(e.turnId)) { later(() => learn(e.turnId, e.text)); return; }   // v6.9 s6: saved at once for her reply, and he went on: saved again as it is now, in its place
       if ((e.type !== 'user.final' && e.type !== 'user.typed') || seen.has(e.turnId)) return;
       seen.add(e.turnId); if (seen.size > 500) seen.delete(seen.values().next().value!);
-      if (e.type === 'user.final') {
+      if (e.type === 'user.final' || e.spoken) {   // v6.9 s6 (B2): a sentence said into his iPhone may still go on, as one at the Mac may: learned from once it is whole
         const turnId = e.turnId;
-        setTimeout(() => {
+        /* v6.9 s6 (C1.3): her reply may say that it is kept long before these seconds are over; then it is read there and then (learner.ts savedOnTurn), by the same rules. */
+        let done = false;
+        const read = () => {
+          if (done) return; done = true; clearTimeout(timer); saverRead(turnId);
           if (joinedAway.has(turnId)) return;   // joined into the turn before it (user.joined): learned there
           const now = Array.isArray(latest?.turns) ? latest!.turns.find(t => t.id === turnId) : undefined;
           const turn = now?.role === 'user' ? now : null;
-          if ((turn?.transcriptionReceipt?.voiceTiming ?? e.voiceTiming)?.unsure) return;
+          if ((turn?.transcriptionReceipt?.voiceTiming ?? (e.type === 'user.final' ? e.voiceTiming : undefined))?.unsure) return;
           heard(turnId, turn?.text ?? e.text, latest ?? s);
-        }, SPOKEN_TURN_SETTLE_MS);
+        };
+        const timer = setTimeout(read, SPOKEN_TURN_SETTLE_MS);
+        saverWaits(turnId, () => { early.add(turnId); if (early.size > 100) early.delete(early.values().next().value!); read(); });
         return;
       }
       heard(e.turnId, e.text, s);

@@ -253,7 +253,7 @@ export function paidSourcesOfRoute(r: Partial<TaiTurnRoute> | undefined): TaiPai
   if (r.errand) out.add('errand');
   if (r.desktopRead?.ok) out.add('desktop');   // v6.8.8.10 s2 (Gate A)
   if (r.deepTool?.ran === 'locai_code' && r.deepTool.outcome === 'read') out.add('locaiCode');   // v6.8.8.13 s5 (Gate A): her answers from it are not sent to a cloud he closed to it since
-  if ((r.memory?.recalled ?? 0) > 0 || (r.kept && r.kept.outcome !== 'not-kept' && r.kept.outcome !== 'failed' && r.kept.outcome !== 'late')) out.add('memory');
+  if ((r.memory?.recalled ?? 0) > 0 || (r.kept && r.kept.by !== 'backup' && r.kept.outcome !== 'not-kept' && r.kept.outcome !== 'failed' && r.kept.outcome !== 'late')) out.add('memory');
   return [...out];
 }
 export interface TaiUserTurnV1 {
@@ -470,6 +470,7 @@ export interface TaiTurnRoute {
    *  checked against `document` (capabilities/actionTruth.ts), and `documentClaim` says when it was replaced. */
   documentInPlay?: true; documentClaim?: 'replaced';
   /** v6.9 s5 (B5): she spoke of a reminder or a timer as set and the turn made none: LocAI said so (capabilities/actionTruth.ts). */ reminderClaim?: 'replaced';
+  /** v6.9 s6 (C1): she spoke of an errand or a booking as begun or made and the turn's record holds none: LocAI said so. */ errandClaim?: 'replaced';
   /** v6.8.8.10 s3 (Gate B): each tool a realtime voice (Gemini Live 1, Grok) called on this reply: its name, whether it ran
    *  and how it ended, and how long it took (brains/realtimeTools.ts). Never what it read. */
   realtimeTools?: Array<{ name: string; ok: boolean; outcome: string; ms: number; /** Gemini: the result came after her interaction was IDLE */ afterIdle?: boolean }>;
@@ -582,7 +583,7 @@ export interface TaiTurnRoute {
   /** v6.8.8.2 Gate F (F1.5, F6): her reply was word for word her previous one. */
   repeatedOwnLine?: true;
   /** v6.8.8.6 session 6B (C3): what the in-turn keep did (memory/keepTold.ts): the memory kept or changed, or why not. */
-  kept?: { outcome: 'kept' | 'already' | 'corrected' | 'removed' | 'not-kept' | 'late' | 'failed'; memoryId?: string; refused?: string };
+  kept?: { outcome: 'kept' | 'already' | 'corrected' | 'removed' | 'not-kept' | 'late' | 'failed'; memoryId?: string; refused?: string; /** v6.9 s6 (C1.3): by the saver behind her remember tool (memory/learner.ts), which she did not call */ by?: 'backup' };
   /** v6.8.8.2 Gate S (S2): Apple's guardrails declined to answer this turn (the deep seat answered it). */
   guardrail?: { by: 'apple' };
   /** v6.8.8.2 D4: the handover note's list lines that fit this turn (sent), of how many. */
@@ -877,7 +878,7 @@ export type TaiSessionEvent =
   /** v6.8.8.4 A3: a turn of Ty's joined to the one before it (the one rule, CONTINUATION_MS): it is no longer a turn of its own. */
   | { type: 'user.joined'; epoch: number; at: number; turnId: string; into: string }
   | { type: 'user.final'; epoch: number; at: number; turnId: string; text: string; source: TaiUtteranceSource; revision?: boolean; voiceTiming?: TaiVoiceTiming; origin?: TaiImageReceipt['origin']; nativeAmbientAuthorized?: boolean }
-  | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string; /** v6.8.6.3 Stage 3 U.5: owner-chosen words, e.g. "from iPhone" (never a device id). */ from?: string }
+  | { type: 'user.typed'; epoch: number; at: number; turnId: string; text: string; /** v6.8.6.3 Stage 3 U.5: owner-chosen words, e.g. "from iPhone" (never a device id). */ from?: string; /** v6.9 s6 (B2): said into his iPhone: he may still go on with it */ spoken?: true }
   | { type: 'response.started'; epoch: number; at: number; responseId: string; source: TaiResponderSource; speechSource?: TaiAssistantTurnV1['speechSource']; model?: { requested: string; resolved: string | null } }
   | { type: 'response.local-receipt'; epoch: number; at: number; responseId: string; receipt: TaiLocalGenerationReceipt }
   | { type: 'response.route'; epoch: number; at: number; responseId: string; route: TaiTurnRoute }

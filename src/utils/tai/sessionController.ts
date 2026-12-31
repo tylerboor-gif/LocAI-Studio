@@ -10,6 +10,7 @@ import { abortable } from './abortable';
  * callbacks. Hosts observe facts through `observe` (Test Lab forwards them to its event bus) and
  * decide everything consequential themselves.
  */
+import { hasWords } from '../../../scripts/tai-native/has-words.mjs';   // v6.9 s6 (B3)
 import { AudioCoordinator, type AudioOwnership } from './audioCoordinator';
 import { geminiLiveConsentProblem } from './geminiLiveConsent';
 import {
@@ -146,6 +147,8 @@ export class TaiSessionController {
       emit: (e: TaiAdapterEvent) => {
         if (epoch !== this.session.epoch || !this.adapter) return; // stale or torn-down adapter: discarded before reduction
         const event = { ...e, epoch, ...(e.type==='response.started'&&!e.speechSource ? {speechSource: mode==='qwen-text'?'none':mode==='qwen-local'?'apple-native':mode==='xai-realtime'?'xai-native':mode==='openai-live'?'openai-native':mode.startsWith('gemini-live-')?'google-native':undefined} : {}) } as TaiSessionEvent;
+        /* v6.9 session 6 (B3): a spoken turn has a word in it, whichever voice heard it. "." for a breath is taken off the screen, and nobody is asked about it. */
+        if (event.type === 'user.final' && event.source !== 'typed' && !event.revision && !hasWords(event.text)) { this.dispatch({ type: 'user.partial-withdrawn', epoch, at: event.at, turnId: event.turnId }); return; }
         /* Playback ownership follows real playback facts. */
         if (event.type === 'playback.started') {
           try { this.playback = this.audio.acquire('playback', mode, epoch); }
@@ -251,20 +254,48 @@ export class TaiSessionController {
   /** v6.8.6.3 Stage 3 F0.2: the caller binds its origin to THIS turn id (`bind`, before any responder sees the turn;
    *  `release` when the responder finished), so the dispatcher attributes the turn's actions to it and to nothing else.
    *  `from` is the transcript's owner-chosen words ("from iPhone"). The controller itself imports nothing for this. */
-  async submitTyped(text: string, opts: { from?: string; bind?: (turnId: string) => void; release?: (turnId: string) => void } = {}): Promise<TaiTypedOutcome> {
+  async submitTyped(text: string, opts: { from?: string; bind?: (turnId: string) => void; release?: (turnId: string) => void; /** v6.9 s6 (B2): said into his iPhone; and the turn of his that he went on from */ spoken?: true; goesOn?: string } = {}): Promise<TaiTypedOutcome> {
     const trimmed = text.trim();
     if (!trimmed) return { outcome: 'blocked', reason: 'Nothing to send.' };
     const s = this.session;
     if (!this.adapter || s.mode === 'text') return { outcome: 'blocked', reason: 'No TIA conversation is running, so nothing would answer.' };
     if (this.adapter.capabilities.responder === 'none') return { outcome: 'blocked', reason: 'This session has no responder.' };
     if (['idle', 'stopped', 'error', 'requesting-permission', 'connecting', 'recovering'].includes(s.state)) return { outcome: 'blocked', reason: s.state === 'error' ? `The session stopped: ${s.error?.reason ?? 'an error'}.` : `The session is ${s.state}; try again in a moment.` };
+    /* v6.9 session 6 (B2). Cause (Ty's iPhone, 12-30): the rest of a sentence he had paused in came as a turn of its own: the answer to the first half was stopped as if he had pressed Stop
+       (`interrupt-control`), and "January 14th." was answered alone. While nothing else was said since, it is the same turn, longer, as LocAI Voice's own revisions are at the
+       Mac (`lateRevision: 'joined'`): what she had begun is taken back, and the whole sentence is answered once. */
+    if (opts.goesOn && s.turns.filter(t => t.role === 'user').at(-1)?.id === opts.goesOn) return this.sendLonger(opts.goesOn, trimmed, opts, s.epoch);
     // v6.8.7.4 D1.7: a reply already speaking is not cut off by a newer typed turn: the turn waits its turn (Ty's Stop and
     // talking over it still stop the reply, and Stop drops the waiting turn too). One still thinking is replaced as before.
     const turnId = this.newId('typed');
     opts.bind?.(turnId);
     return this.sendTyped(turnId, trimmed, opts, s.epoch);
   }
-  private async sendTyped(turnId: string, trimmed: string, opts: { from?: string; release?: (turnId: string) => void }, epochAtSubmit: number): Promise<TaiTypedOutcome> {
+  /** How often each turn was sent: an answer that was taken back does not end what the next one is still doing for the same turn. */
+  private readonly sent = new Map<string, number>();
+  private async sendLonger(turnId: string, trimmed: string, opts: { bind?: (turnId: string) => void; release?: (turnId: string) => void }, epochAtSubmit: number): Promise<TaiTypedOutcome> {
+    const run = this.runOf(turnId);
+    opts.bind?.(turnId);
+    const reply = this.session.activeResponseId, adapter = this.adapter;
+    if (!adapter) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session ended.' }; }
+    if (reply) {
+      this.audio.release(this.playback); this.playback = null;
+      await adapter.interrupt(reply);
+      this.dispatch({ type: 'response.cancelled', epoch: epochAtSubmit, at: this.now(), responseId: reply, remote: false });   // an adapter that said so already changes nothing
+    }
+    if (this.adapter !== adapter || this.session.epoch !== epochAtSubmit) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session ended.' }; }
+    this.dispatch({ type: 'user.final', epoch: epochAtSubmit, at: this.now(), turnId, text: trimmed, source: 'typed', revision: true, voiceTiming: { closedOn: 'settled', lateRevision: 'joined' } });
+    return { outcome: 'accepted', turnId, done: this.answer(adapter, turnId, trimmed, run, opts.release) };
+  }
+  private runOf(turnId: string): number { const n = (this.sent.get(turnId) ?? 0) + 1; this.sent.delete(turnId); this.sent.set(turnId, n); while (this.sent.size > 100) this.sent.delete(this.sent.keys().next().value!); return n; }
+  private answer(adapter: TaiVoiceAdapter, turnId: string, text: string, run: number, release?: (turnId: string) => void): Promise<void> {
+    const epoch = this.session.epoch;
+    return adapter.sendText(turnId, text).finally(() => { if (this.sent.get(turnId) === run) release?.(turnId); }).then(() => undefined, (err) => {
+      // A responder that refuses the turn outright (e.g. it lost its context) is reported, never silently dropped.
+      if (epoch === this.session.epoch) this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: true, hint: 'Your typed turn was recorded; send it again once TIA is ready.' });
+    });
+  }
+  private async sendTyped(turnId: string, trimmed: string, opts: { from?: string; spoken?: true; release?: (turnId: string) => void }, epochAtSubmit: number): Promise<TaiTypedOutcome> {
     if (this.isSpeaking()) {
       let finished: () => void = () => {};
       const done = new Promise<void>(r => { finished = r; });
@@ -274,12 +305,8 @@ export class TaiSessionController {
     if (this.session.activeResponseId && this.session.epoch === epochAtSubmit) await this.interrupt('stop-control', true);
     const adapter = this.adapter, epoch = this.session.epoch;
     if (!adapter || epoch !== epochAtSubmit) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session ended.' }; }
-    if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed, ...(opts.from ? { from: opts.from } : {}) })) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session did not take the turn.' }; }
-    const done = adapter.sendText(turnId, trimmed).finally(() => opts.release?.(turnId)).then(() => undefined, (err) => {
-      // A responder that refuses the turn outright (e.g. it lost its context) is reported, never silently dropped.
-      if (epoch === this.session.epoch) this.dispatch({ type: 'error', epoch, at: this.now(), reason: (err as Error)?.message ?? String(err), retryable: true, hint: 'Your typed turn was recorded; send it again once TIA is ready.' });
-    });
-    return { outcome: 'accepted', turnId, done };
+    if (!this.dispatch({ type: 'user.typed', epoch, at: this.now(), turnId, text: trimmed, ...(opts.from ? { from: opts.from } : {}), ...(opts.spoken ? { spoken: true as const } : {}) })) { opts.release?.(turnId); return { outcome: 'blocked', reason: 'The session did not take the turn.' }; }
+    return { outcome: 'accepted', turnId, done: this.answer(adapter, turnId, trimmed, this.runOf(turnId), opts.release) };
   }
 
   /**
