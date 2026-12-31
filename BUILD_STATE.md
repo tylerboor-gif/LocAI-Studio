@@ -1,3 +1,18 @@
+# v6.9.0 "First Light": session 6 (what went wrong on December 30 and 31, fixed; NOT RELEASED; candidate on `claude/loving-wright-aojtfz`, from session 5's `4b493dab`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S6](docs/build-contract/v6.9/GATE_S6.md). Kickoff: [SESSION_6](docs/build-contract/v6.9/SESSION_6.md). **Zero Swift changed; one Mac app is rebuilt, LocAI Browser, for how it reads a page and for its press rules.** `package.json` stays 6.9.0. No provider was called; $0. CI: it has not run on this session's code yet.
+
+| Gate | State |
+|---|---|
+| The kickoff | `1edc51e0` (skip marker) |
+| Gate 0: a control is judged and shown by what is written on it and by its label, both; the Face ID test runs alone in CI | `6fa35c97` (skip marker) |
+| Gate A: one errand tool; the days he gives are used; what waits for his answer is kept by the launcher; a yes from another conversation presses nothing | `1e5fc886` (skip marker) |
+| Gate B: LocAI Voice gets his calibration each time it starts; what he goes on to say is one message | `2bc2066c` (skip marker) |
+| Gate C: an errand, a booking or a keep is said to be done only when this turn's record holds it | `6319f1c2` (skip marker) |
+| What an independent review found, fixed, with the tests; the papers | this commit (CI not run yet) |
+
+Not done and not claimed: anything on Ty's Mac or a real iPhone, his breath by ear and the calibration on the real LocAI Voice first of all; a real booking site; the paid web errand; the milestone grid; the merge.
+
 # v6.9.0 "First Light": session 5 and the close (safety before a real errand, five honesty fixes, a booking approved with Face ID, then Gate Z; NOT RELEASED; candidate on `claude/loving-wright-aojtfz`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S5](docs/build-contract/v6.9/GATE_S5.md). Kickoff: [SESSION_5](docs/build-contract/v6.9/SESSION_5.md). **Zero Swift changed; one Mac app is rebuilt, LocAI Browser, for its rule file.** `package.json` 6.9.0. No provider was called; $0. CI: green, [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203`, the session's one run.
@@ -12,7 +27,7 @@ Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: 
 | Added by Ty: a booking's step approved on the iPhone with Face ID; what two more reviews found, fixed | `cca5ed4a` (skip marker) |
 | Gate Z: 6.9.0 in five places, the release entry, the papers | `9a74b203` (CI green) |
 
-Open, for Ty: a button's name comes from its screen-reader label, which a page can set to something other than what it shows (`observe.js`; GATE_S5). Not done and not claimed: anything on Ty's Mac or a real iPhone, Face ID in the Home Screen app first of all; a real booking site; the paid web errand; the milestone grid; the merge.
+Open, for Ty: a button's name comes from its screen-reader label, which a page can set to something other than what it shows (`observe.js`; GATE_S5). Closed in session 6. Not done and not claimed: anything on Ty's Mac or a real iPhone, Face ID in the Home Screen app first of all; a real booking site; the paid web errand; the milestone grid; the merge.
 
 # v6.9 "First Light" session 4 (NOT RELEASED; `claude/loving-wright-aojtfz`, from session 3's `e79015b9`)
 

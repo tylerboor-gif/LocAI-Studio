@@ -877,7 +877,8 @@ import { dispatchCapability, resetDispatcherForTests } from '../../src/utils/tai
 import { setMemoryTransportForTests } from '../../src/utils/tai/memory/client';
 import { resetSaverForTests } from '../../src/utils/tai/memory/learner';
 import { noteBookings } from '../../src/utils/tai/standing/needs';
-import { asksPlainly, foundLine, readyLine } from '../../src/utils/tai/errands/errand';
+import { asksPlainly, foundLine, readyLine, bookingMoved, READ_MOVED, READ_CUT, MORE_THAN_YES } from '../../src/utils/tai/errands/errand';
+import { asksForBooking, claimsErrandOrBooking } from '../../src/utils/tai/capabilities/actionState';
 import { termsSentence, stepSentence, alreadyLine } from '../../src/utils/tai/errands/booking';
 import { ERRAND_NOT_READ_LINE } from '../../src/utils/tai/turn/deepTools';
 import { doneOnRoute } from '../../scripts/tai-native/turn-done.mjs';
@@ -965,11 +966,12 @@ import { doneOnRoute } from '../../scripts/tai-native/turn-done.mjs';
   });
 
   await provesAsync({ ...G, id: 'v69.s6.c.an_earlier_reservation_backs_booked_only_when_he_asks_how_it_stands', sourceRef: 'actionTruth.ts reserved || (books.made && !books.now); standing/needs.ts bookingMadeKnown' }, async () => {
+    // v6.9 s6 review: "." after a reservation made in this conversation now stands; one known only from elsewhere is still corrected.
     const bad: string[] = [], lie = 'Done! Parking at the practice site is booked for January 12th.';
     noteBookings([]);
     for (const stream of BOTH) {
       const r = await turn({ words: lie, stream, text: '.', history: past('Reserved. Confirmation PR-0001.', { booking: { id: 'booking-1', state: 'reserved' } }) });
-      if (r.out.trim() !== ERRAND_NOT_STARTED) bad.push(`"." after an earlier reservation in this conversation (streaming=${stream}) -> ${JSON.stringify(r.out)}`);
+      if (r.out !== lie || r.shown !== lie) bad.push(`"." after an earlier reservation in this conversation (streaming=${stream}) -> ${JSON.stringify(r.out)}`);
       noteBookings([{ id: 'booking-other', state: 'reserved', site: 'parkrdu', siteName: 'ParkRDU' } as never]);
       try {
         const k = await turn({ words: lie, stream, text: '.', history: TALK[0] });
@@ -1234,6 +1236,377 @@ import { doneOnRoute } from '../../scripts/tai-native/turn-done.mjs';
         assert.deepEqual([w.calls[0].in, w.calls[0].out], ['2027-01-12', '2027-01-14'], at);
       }
     } finally { Date.now = realNow; resetErrandsForTests(); }
+  });
+
+  // ── Review ── (the independent review of session 6: what was pressed, what a turn does again, and what is left as said)
+  {
+    const NOW = new Date(2026, 11, 31, 14).getTime(), realNow = Date.now;
+    const TRIP = 'Book parking on the practice site for a trip leaving January 12th and coming back January 14th';
+    const BLIND = 'Book parking on the practice site', FIND = 'Find my Chicago trip';
+    const read = (o: Record<string, unknown> = {}) => ({ goal: 'Book parking', needs_trip: true, leaves: '', returns: '', place: '', wants_booking: true, plate: '', site: 'practice', lot: '', in_time: '', out_time: '', ...o });
+    const CHICAGO = read({ goal: 'Find Chicago trip', place: 'Chicago', wants_booking: false, site: 'none' });
+    /** The real errand store, a stand-in booking site that keeps what it made (a made one is `already`, as the launcher answers), and a stand-in Apple. */
+    function rig() {
+      resetErrandsForTests(); noteBookings([]);
+      const store = createErrandStore({ dir: aTemp(join(aTmp(), 'locai-s6-r-')), now: () => NOW });
+      const apple: Record<string, any> = { TaiErrand: read(), TaiErrandReply: { about_errand: true, answer: 'confirm', destination: '', leaves: '', returns: '', plate: '', site: 'none', lot: '' }, TaiBookingReply: { about_booking: true, answer: 'yes' } };
+      const calls = { start: [] as any[], yes: [] as Array<[string, string]>, stop: [] as string[] }, made = new Map<string, any>();
+      const hooks: { onStart?: () => void; onCalendar?: () => void } = {};
+      const put = (b: any) => { made.set(b.id, b); return { ok: true, booking: b }; };
+      const deps: ErrandDeps = {
+        now: () => NOW, sources: async () => ({ calendar: true, mail: false, spotlight: false, shelf: [] }),
+        calendar: (async () => { hooks.onCalendar?.(); return [{ eventId: 'ev', title: 'Chicago trip', start: new Date(2027, 1, 1, 9).toISOString(), end: new Date(2027, 1, 3, 18).toISOString(), allDay: false, calendar: 'Home', location: '' }]; }) as never,
+        decide: (async (_p: string, _i: string, s: { name: string }) => apple[s.name] ?? null) as never,
+        list: async () => ({ errands: store.list() as never }),
+        save: (async (e: never, base?: number) => { const r = store.save({ errand: e, ...(base != null ? { baseRev: base } : {}) }); if (!r.ok) throw new Error(r.error); return { ok: true, errand: r.errand }; }) as never,
+        close: (async (id: string, o: string, by: string) => ({ ok: true, errand: store.close(id, o, by).errand })) as never,
+        ask: (async (id: string, q: never) => { const r = store.ask(id, q); if (!r.ok) throw new Error(r.error); return { ok: true, errand: r.errand }; }) as never,
+        browserOn: () => false,
+        booking: {
+          start: (async (a: any) => { calls.start.push(a); hooks.onStart?.(); const prev = [...made.values()].find(x => x.errandId === a.errandId && x.state === 'reserved'); if (prev) return { ok: true, booking: prev, already: true };
+            return put({ id: `booking-${calls.start.length}`, errandId: a.errandId, site: 'practice', siteName: 'the practice site', state: 'asking', values: { in: a.in, out: a.out }, terms: { lot: 'Central', in: a.in, out: a.out, total: '$40.50' }, digest: `digest-${calls.start.length}-${a.in}-${a.out}`, control: { role: 'button', name: 'Reserve' }, page: 'http://127.0.0.1:1/r', fills: [], attempts: 1, createdAt: NOW, updatedAt: NOW }); }) as never,
+          yes: (async (id: string, digest: string) => { calls.yes.push([id, digest]); const b = made.get(id); if (b.digest !== digest) throw Object.assign(new Error('other terms'), { code: 'http-409' }); return put({ ...b, state: 'reserved', confirmation: 'PR-0001' }); }) as never,
+          stop: (async (id: string) => { calls.stop.push(id); return put({ ...made.get(id), state: 'stopped' }); }) as never,
+          get: (async (id: string) => ({ booking: made.get(id) })) as never,
+          list: (async () => ({ bookings: [...made.values()] })) as never,
+        },
+      };
+      return { store, apple, calls, made, hooks, deps };
+    }
+    type W = ReturnType<typeof rig>;
+    const user = (id: string) => ({ id, role: 'user', source: 'typed', recognizedOn: 'none', text: 'x', status: 'final', startedAt: 1, updatedAt: 1, revisions: 0 });
+    const ctx = (turnId: string, before: string[] = [], signal?: AbortSignal, more: Record<string, unknown> = {}) => ({ turnIndex: before.length + 1, sessionId: 'R', currentTurnId: turnId, history: before.map(user), origin: 'typed', onRoute: () => {}, onText: () => {}, ...(signal ? { signal } : {}), ...more }) as unknown as TaiResponderContext;
+    const say = async (w: W, text: string, turnId: string, before: string[] = [], signal?: AbortSignal, more?: Record<string, unknown>) => { const c = ctx(turnId, before, signal, more); await syncErrandQuestion(c, w.deps); const out = await errandTurn(text, c, w.deps); await errandQuestionKept(); return out ?? ''; };
+    /** The terms for January 12 to 14 are read to him on turn t1. */
+    const terms = async () => { const w = rig(); const line = await say(w, TRIP, 't1'); assert.match(line, /Shall I press Reserve\?$/, line); assert.equal(w.calls.yes.length, 0); return { ...w, line, digest: [...w.made.values()][0].digest as string }; };
+    const days = (e: any) => [e.fields.leaves?.day, e.fields.returns?.day];
+    /** A turn that Apple reads as no answer to the terms waiting: something new he asks for. */
+    const sayNew = async (w: W, text: string, turnId: string, before: string[]) => { const yes = w.apple.TaiBookingReply; w.apple.TaiBookingReply = { about_booking: false, answer: 'none' }; try { return await say(w, text, turnId, before); } finally { w.apple.TaiBookingReply = yes; } };
+    Date.now = () => NOW;
+    try {
+      // 1
+      await provesAsync({ ...G, id: 'v69.s6.r.a_yes_answers_the_newer_question_and_never_presses_the_older_booking', sourceRef: 'errands/errand.ts wait, setAsked, setRead' }, async () => {
+        const w = await terms();
+        w.apple.TaiErrand = CHICAGO;
+        const q = await sayNew(w, FIND, 't2', ['t1']);
+        assert.match(q, /is that right\?$/, q);
+        const out = await say(w, 'Yes', 't3', ['t1', 't2']);
+        assert.deepEqual(w.calls.yes, [], `"Yes" to ${JSON.stringify(q)} pressed: ${out}`);
+        assert.equal(w.calls.start.length, 1);
+        const chicago = w.store.list().find((e: any) => e.place === 'Chicago') as any;
+        assert.deepEqual([days(chicago), chicago.state], [['2027-02-01', '2027-02-03'], 'ready'], 'the yes confirmed the newer errand');
+      });
+
+      // 2
+      await provesAsync({ ...G, id: 'v69.s6.r.a_yes_that_says_more_than_yes_presses_nothing_and_asks', sourceRef: 'errands/errand.ts reviseBooking, plainYes, MORE_THAN_YES' }, async () => {
+        for (const words of ['Yes, but make it the 13th', 'Yes, but Saturday instead']) {   // another day: the booking stops, and she asks for the days
+          const w = await terms();
+          const out = await say(w, words, 't2', ['t1']);
+          assert.deepEqual([w.calls.yes, w.calls.stop], [[], ['booking-1']], `${words}: ${out}`);
+          assert.match(out, /^I pressed nothing\. Which days is it for now\?/, `${words}: ${out}`);
+        }
+        for (const words of ['Yes, but change it', 'Yes, if it is refundable', 'Yes, one more day']) {   // the step keeps waiting
+          const w = await terms();
+          assert.equal(await say(w, words, 't2', ['t1']), MORE_THAN_YES, words);
+          assert.deepEqual([w.calls.yes, w.calls.stop, w.calls.start.length], [[], [], 1], words);
+          await say(w, 'Yes', 't3', ['t1', 't2']);
+          assert.deepEqual(w.calls.yes, [['booking-1', w.digest]], `a plain yes after ${words}`);
+        }
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.only_a_plain_yes_presses_whatever_Apple_calls_it', sourceRef: 'errands/errand.ts plainYes, reviseBooking' }, async () => {
+        const PRESS = ['Yes', 'Yes please', 'Yes, go ahead', 'Yes, book it', 'Do it', 'Yes, January 12th to the 14th', 'Yes, leaving Tuesday the 12th', 'Yes, on the practice site', 'Yeah, reserve it, thanks', 'Yes, press Reserve', 'Yes, go ahead and book it for January 12th through January 14th', 'Yes, that works for me', 'Yes, do it now', 'That works', 'You can press it', 'Yes, no problem','Yes, that looks great, thank you TIA','Sounds good, book it','Yep, go for it','Okay boss, reserve it please','Yes, Central is fine','Yes, $40.50 is fine','Uh, yes','Let’s do it','Sure, why not','That’s right, go ahead','Yes yes','I approve','Reserve','Yes, book the practice site','Yes. Please press the button.','Go ahead with the booking','Yes, leaving January 12th and coming back January 14th','That’s correct, please proceed with the booking','Everything looks good, go ahead'];
+        const HOLD = ['Okay, I will book it' /* himself */, 'Are you sure?', 'Is that right?', 'Can you do that?', 'Yes, $11 is fine' /* a figure she never read */, 'Yes, but the 15th', 'Yes, on ParkRDU', 'Yes, make it January 20th', 'Yes, January 12th to the 16th', 'Yes, coming back Friday', 'Yes, leaving tomorrow', 'Yes, a day later', 'Yes, one more day', 'Yes, for next week', 'Yes, make that 15', 'Yes, if it is under $10', 'Yes, once you check the price', 'Yes, unless it costs more than $20', 'Yes, wait', 'Yes, hold on', 'Yes, but first check the price', 'Yes, as long as it is refundable', 'Yes, through the 15th', 'yes, for three days', 'Yes, in a different lot', 'Yes, in the West lot','Yes, cancel it','Yes, for two cars','Yes, show the page','Yes, today','Yes, make it 2 days','Yes and add my wife','Find my Chicago trip','What is the weather','Yes, what about the fees','Yes, not yet','No, yes, wait','Yes, do that tomorrow','Yes, in March'];
+        const bad: string[] = [];
+        for (const [words, presses] of [...PRESS.map(t => [t, true] as const), ...HOLD.map(t => [t, false] as const)]) {
+          const w = await terms();   // Apple's read answers "yes" to whatever he says next
+          const out = await say(w, words, 't2', ['t1']);
+          const want = presses ? [['booking-1', w.digest]] : [];
+          if (JSON.stringify(w.calls.yes) !== JSON.stringify(want)) bad.push(`${words}: pressed ${JSON.stringify(w.calls.yes)}, said ${out}`);
+        }
+        assert.deepEqual(bad, []);
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_new_ask_that_Apple_calls_a_yes_presses_nothing', sourceRef: 'errands/errand.ts plainYes none, errandTurn' }, async () => {
+        const w = await terms();
+        w.apple.TaiErrand = CHICAGO;
+        const out = await say(w, FIND, 't2', ['t1']);
+        assert.deepEqual([w.calls.yes, w.calls.stop], [[], []], out);
+        assert.match(out, /is that right\?$/, out);
+        assert.equal(w.store.list().length, 2, 'it went on to a new errand');
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_yes_with_a_new_return_day_changes_the_booking_and_reads_it_again', sourceRef: 'errands/errand.ts reviseBooking moves' }, async () => {
+        const w = await terms();
+        const out = await say(w, 'Yes, but coming back January 15th', 't2', ['t1']);
+        assert.deepEqual(w.calls.yes, [], out);
+        assert.deepEqual(w.calls.start.map(a => [a.in, a.out]), [['2027-01-12', '2027-01-14'], ['2027-01-12', '2027-01-15']], out);
+        assert.match(out, /Shall I press Reserve\?$/); assert.ok(out.includes('15'), out);
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_plain_yes_still_presses_once_with_the_digest_read', sourceRef: 'errands/errand.ts reviseBooking' }, async () => {
+        for (const words of ['Yes', 'Yes, go ahead']) {
+          const w = await terms();
+          await say(w, words, 't2', ['t1']);
+          assert.deepEqual(w.calls.yes, [['booking-1', w.digest]], words);
+        }
+      });
+
+      // 3
+      await provesAsync({ ...G, id: 'v69.s6.r.after_stop_over_the_terms_the_next_yes_reads_them_again_and_the_one_after_presses', sourceRef: 'errands/errand.ts bookingLine moved' }, async () => {
+        const w = rig(), stop = new AbortController();
+        w.hooks.onStart = () => stop.abort();   // he pressed Stop while she was getting the terms to him
+        await say(w, TRIP, 't1', [], stop.signal);
+        w.hooks.onStart = undefined;
+        const digest = [...w.made.values()][0].digest;
+        const again = await say(w, 'Yes', 't2', ['t1']);
+        assert.deepEqual(w.calls.yes, [], again); assert.ok(again.startsWith(READ_CUT), again); assert.match(again, /Shall I press Reserve\?$/, again);
+        await say(w, 'Yes', 't3', ['t1', 't2']);
+        assert.deepEqual(w.calls.yes, [['booking-1', digest]]);
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.after_stop_over_is_that_right_the_next_yes_asks_again_once', sourceRef: 'errands/errand.ts askAgain moved, reviseErrand' }, async () => {
+        const w = rig(), stop = new AbortController();
+        w.apple.TaiErrand = read({ place: 'Chicago' });
+        w.hooks.onCalendar = () => stop.abort();
+        const q = await say(w, 'Book parking on the practice site for my Chicago trip', 't1', [], stop.signal);
+        w.hooks.onCalendar = undefined;
+        assert.match(q, /is that right\?$/, q);
+        assert.equal(await say(w, 'Yes', 't2', ['t1']), q, 'asked again');
+        assert.equal(w.calls.start.length, 0, 'nothing goes to the site on a yes to what he had not heard');
+        const out = await say(w, 'Yes', 't3', ['t1', 't2']);
+        assert.equal(w.calls.start.length, 1, out); assert.match(out, /Shall I press Reserve\?$/);
+        assert.deepEqual(w.calls.yes, []);
+      });
+
+      // 4
+      await provesAsync({ ...G, id: 'v69.s6.r.a_step_moved_from_the_phone_is_read_before_a_yes_at_the_Mac_presses_it', sourceRef: 'errands/errand.ts bookingMoved, READ_MOVED' }, async () => {
+        const w = await terms(), b = [...w.made.values()][0];
+        const next = { ...b, state: 'step', digest: 'digest-next', control: { role: 'button', name: 'Complete booking' } };
+        w.made.set(b.id, next); bookingMoved(next as never);
+        const out = await say(w, 'Yes', 't2', ['t1']);
+        assert.deepEqual(w.calls.yes, [], out); assert.ok(out.startsWith(READ_MOVED), out); assert.ok(out.includes('Complete booking'), out);
+        await say(w, 'Yes', 't3', ['t1', 't2']);
+        assert.deepEqual(w.calls.yes, [[b.id, 'digest-next']]);
+      });
+
+      // Heard: a spoken yes counts only when what was heard of her reply reached the question
+      const spoken = (line: string, heardText: string, delivery: string, origin = 'active-speech') => ({ origin, history: [user('t1'), { id: 'a', role: 'assistant', generatedText: line, heardText, delivery, status: 'final', startedAt: 1, updatedAt: 1 }] });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_spoken_yes_over_terms_cut_short_presses_nothing_until_they_are_heard', sourceRef: 'errands/errand.ts heardWhole, READ_CUT' }, async () => {
+        const w = await terms();
+        const again = await say(w, 'Yes', 't2', [], undefined, spoken(w.line, w.line.slice(0, Math.floor(w.line.length / 3)), 'interrupted'));
+        assert.deepEqual(w.calls.yes, [], again); assert.ok(again.startsWith(READ_CUT), again); assert.ok(again.endsWith(w.line), again);
+        await say(w, 'Yes', 't3', [], undefined, spoken(again, again, 'heard'));
+        assert.deepEqual(w.calls.yes, [['booking-1', w.digest]]);
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_yes_presses_when_the_question_was_reached_or_typed_beside_it', sourceRef: 'errands/errand.ts heardWhole' }, async () => {
+        for (const [what, heard, delivery, origin] of [
+          ['everything but the closing question', (l: string) => l.slice(0, l.lastIndexOf('Shall')), 'interrupted', 'active-speech'],
+          ['heard whole', (l: string) => l, 'heard', 'active-speech'],
+          ['typed, the reply cut short', (l: string) => l.slice(0, Math.floor(l.length / 3)), 'interrupted', 'typed'],
+        ] as const) {
+          const w = await terms();
+          assert.ok(w.line.includes('Shall'), w.line);
+          const out = await say(w, 'Yes', 't2', [], undefined, spoken(w.line, heard(w.line), delivery, origin));
+          assert.deepEqual(w.calls.yes, [['booking-1', w.digest]], `${what}: ${out}`);
+        }
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_spoken_yes_over_is_that_right_cut_short_asks_again_and_confirms_nothing', sourceRef: 'errands/errand.ts reviseErrand, heardWhole' }, async () => {
+        const w = rig(); w.apple.TaiErrand = read({ place: 'Chicago' });
+        const q = await say(w, 'Book parking on the practice site for my Chicago trip', 't1');
+        assert.match(q, /is that right\?$/, q);
+        assert.equal(await say(w, 'Yes', 't2', [], undefined, spoken(q, q.slice(0, Math.floor(q.length / 3)), 'interrupted')), q, 'asked again');
+        assert.equal(w.calls.start.length, 0);
+        assert.notEqual((w.store.list()[0] as any).state, 'ready');
+        const out = await say(w, 'Yes', 't3', [], undefined, spoken(q, q, 'heard'));
+        assert.equal(w.calls.start.length, 1, out); assert.match(out, /Shall I press Reserve\?$/);
+      });
+
+      // 5
+      await provesAsync({ ...G, id: 'v69.s6.r.a_weekday_said_with_its_date_is_that_date', sourceRef: 'errands/days.ts findDays, resolveDay' }, async () => {
+        for (const said of ['Leaving Tuesday, January 12th and coming back Thursday, January 14th', 'Leaving Tuesday the 12th and coming back Thursday the 14th', 'from Tuesday January 12th to Thursday January 14th']) {
+          const d = daysSaid(said, '2026-12-31');
+          assert.deepEqual([d.leaves, d.returns], ['2027-01-12', '2027-01-14'], `daysSaid(${JSON.stringify(said)}) = ${JSON.stringify(d)}`);
+          for (const apple of [{}, { leaves: said.includes('January') ? 'Tuesday, January 12th' : 'Tuesday the 12th', returns: said.includes('January') ? 'Thursday, January 14th' : 'Thursday the 14th' }]) {
+            const w = rig(); w.apple.TaiErrand = read(apple);
+            const out = await say(w, `Book parking on the practice site. ${said}`, 't1');
+            assert.deepEqual(w.calls.start.map(a => [a.in, a.out]), [['2027-01-12', '2027-01-14']], `${said} ${JSON.stringify(apple)}: ${out}`);
+          }
+        }
+      });
+
+      // 6
+      await provesAsync({ ...G, id: 'v69.s6.r.a_turn_that_grew_after_she_asked_for_the_other_day_is_answered_whole', sourceRef: 'errands/errand.ts syncErrandQuestion #before, startErrand begun' }, async () => {
+        const w = rig();
+        assert.match(await say(w, BLIND, 't1'), /^Which days is it for\?/);
+        w.apple.TaiErrandReply = { ...w.apple.TaiErrandReply, answer: 'change' };
+        const half = await say(w, 'Leaving January 12th', 'T', ['t1']);
+        assert.match(half, /day you come back/i, half); assert.equal(w.calls.start.length, 0);
+        const c = ctx('T', ['t1']); await syncErrandQuestion(c, w.deps);
+        const whole = await revise('Leaving January 12th and coming back January 14th', c, w.deps);
+        assert.match(whole ?? '', /Shall I press Reserve\?$/, String(whole));
+        assert.equal(w.store.list().length, 1); assert.deepEqual(days(w.store.list()[0]), ['2027-01-12', '2027-01-14']);
+        assert.deepEqual(w.calls.start.map(a => [a.in, a.out]), [['2027-01-12', '2027-01-14']]);
+        assert.deepEqual(w.calls.yes, []);
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_turn_that_grew_after_its_yes_presses_nothing_twice_and_says_the_same', sourceRef: 'errands/errand.ts did, revise, answersPlainly' }, async () => {
+        const w = await terms();
+        const first = await say(w, 'Yes', 'T', ['t1']);
+        assert.equal(w.calls.yes.length, 1);
+        const c = ctx('T', ['t1']); await syncErrandQuestion(c, w.deps);
+        assert.equal(answersPlainly('Yes, go ahead', c), true, 'still the errand\'s, before any brain');
+        assert.equal(await revise('Yes, go ahead', c, w.deps), first);
+        assert.deepEqual(w.calls.yes, [['booking-1', w.digest]]); assert.equal(w.calls.start.length, 1);
+      });
+
+      // 7
+      const booked = async (w: W, text = TRIP) => { await say(w, text, 't1'); await say(w, 'Yes', 't2', ['t1']); assert.equal(w.calls.yes.length, 1); };
+
+      await provesAsync({ ...G, id: 'v69.s6.r.a_made_booking_is_not_begun_again_by_an_ask_with_no_days', sourceRef: 'errands/errand.ts startErrand madeFor' }, async () => {
+        const w = rig(); await booked(w);
+        const out = await say(w, BLIND, 't3', ['t1', 't2']);
+        assert.match(out, /^Which days is it for\?/, out);
+        assert.equal(w.store.list().length, 2); assert.equal(w.calls.start.length, 1); assert.equal(w.calls.yes.length, 1);
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.other_days_are_another_errand_also_for_the_same_place', sourceRef: 'errands/errand.ts startErrand fits, same' }, async () => {
+        const LATER = 'leaving February 3rd and coming back February 5th';
+        for (const place of ['', 'Chicago']) {
+          const w = rig(), where = place ? 'my Chicago trip' : 'a trip';
+          w.apple.TaiErrand = read({ place });
+          await say(w, TRIP.replace('a trip', where), 't1');
+          await sayNew(w, `Book parking on the practice site for ${where} ${LATER}`, 't2', ['t1']);
+          assert.deepEqual(w.store.list().map(days).sort(), [['2027-01-12', '2027-01-14'], ['2027-02-03', '2027-02-05']], `place ${JSON.stringify(place)}`);
+          assert.equal(new Set(w.calls.start.map(a => a.errandId)).size, 2);
+          assert.deepEqual(w.calls.yes, []);
+        }
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.the_same_days_and_site_again_are_already_reserved_and_not_started_again', sourceRef: 'errands/errand.ts goOn held, madeFor' }, async () => {
+        const w = rig(); w.apple.TaiErrand = read({ place: 'Boston' });
+        await booked(w, TRIP.replace('a trip', 'my Boston trip'));
+        w.apple.TaiErrand = read({ place: 'Chicago' });
+        const out = await say(w, TRIP.replace('a trip', 'my Chicago trip'), 't3', ['t1', 't2']);
+        assert.match(out, /^That's already reserved on the practice site/, out);
+        assert.equal(w.calls.start.length, 1, 'no second start'); assert.equal(w.calls.yes.length, 1);
+      });
+
+      await provesAsync({ ...G, id: 'v69.s6.r.looking_for_a_trip_does_not_rename_a_parking_errand_that_has_days', sourceRef: 'errands/errand.ts startErrand bare' }, async () => {
+        const w = rig(); await say(w, TRIP, 't1');
+        const before = w.store.list()[0] as any;
+        w.apple.TaiErrand = CHICAGO;
+        await sayNew(w, FIND, 't2', ['t1']);
+        assert.equal(w.store.list().length, 2);
+        const after = w.store.list().find((e: any) => e.id === before.id) as any;
+        assert.deepEqual([after.place, after.goal, days(after)], ['', before.goal, days(before)]);
+      });
+    } finally { Date.now = realNow; resetErrandsForTests(); noteBookings([]); }
+  }
+
+  // 8
+  await provesAsync({ ...G, id: 'v69.s6.r.true_sentences_about_bookings_and_other_things_stand', sourceRef: 'actionState.ts claimsErrandOrBooking, asksForBooking; actionTruth.ts bookingTalk, lookedAt' }, async () => {
+    noteBookings([]);
+    const reserved = past('Reserved for $11. Confirmation C1, read from the page.', { errandTurn: 'answered', booking: { id: 'b1', state: 'reserved' } });
+    const asking = past("Here's what the practice site shows. Shall I press Reserve?", { errand: { id: 'e1', state: 'ready' }, booking: { id: 'b1', state: 'asking' } });
+    const calendar: Patch[] = [{ deepTool: { called: ['read_calendar'], ran: 'read_calendar', outcome: 'read' } }];
+    const table: Array<[string, string, unknown[], Patch[]?]> = [
+      ['Great, thanks for booking that!', "You're welcome, boss! Your parking is reserved.", reserved],
+      ['Thanks for the booking.', "Anytime. Your parking spot is booked and you're set.", reserved],
+      ["What's on my calendar on Friday?", 'Your flight to Chicago is confirmed for 9 AM. Then lunch with Sam.', asking, calendar],
+      ['Tell me about my hotel booking in Chicago', 'Your reservation at the Hilton is confirmed for January 12.', [], calendar],
+      ['Tell me about the book Project Hail Mary and the movie.', "It's a novel by Andy Weir. It's confirmed that the movie comes out in March.", []],
+      ['Put these in alphabetical order: pear, apple, fig.', 'Done! Apple, fig, pear.', []],
+    ];
+    const bad: string[] = [];
+    for (const [text, words, history, routes] of table) for (const stream of BOTH) {
+      const r = await turn({ words, text, stream, history, routes });
+      if (r.out !== words || r.shown !== words) bad.push(`${JSON.stringify(text)} -> ${JSON.stringify(words)} (streaming=${stream}) became ${JSON.stringify(r.out)}`);
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  proves({ ...G, id: 'v69.s6.r.a_booking_is_asked_for_with_a_verb', sourceRef: 'actionState.ts asksForBooking' }, () => {
+    const table: Array<[boolean, string[]]> = [
+      [true, ['Book parking on the practice site for a trip leaving January 12th and coming back January 14th', 'Book a table for two at 7', 'Can you reserve a spot at ParkRDU?', 'Please proceed with booking',
+        'Leaving January 12th and returning January 14th. Please proceed with booking', 'I need you to book parking', 'Find a hotel near the airport and book it', 'Order me a pizza', 'Could you make a reservation for two?',
+        'Start an errand for my trip', 'Yes, book it', 'Go ahead with the booking', 'Reserve it', 'I want to book a flight to Chicago', 'Hey TIA, book me parking', 'Okay, book parking at ParkRDU please',
+        "Let's book the practice parking", 'Help me with a parking booking', 'I need a reservation for Friday', 'book']],
+      [false, ['Thanks for booking that!', 'Tell me about the book Project Hail Mary', 'Recommend a good book for the flight.', 'Put these in alphabetical order: a, b', 'In order to sleep better, what should I change',
+        'How do I book parking?', 'Did you book it?', 'Tell me about my hotel booking in Chicago', 'I read a book and the order of chapters was odd', 'What is the order of the planets?', 'I want to read the book again',
+        'Is my reservation confirmed?', 'The book is on the table', 'I love that book', 'Give me the order of events', 'Books are great', 'Book club is tonight', 'I have a doctor and the book is due']],
+    ];
+    assert.deepEqual(table.flatMap(([want, list]) => list.filter(t => asksForBooking(t) !== want).map(t => `${t} -> ${!want}`)), []);
+  });
+
+  proves({ ...G, id: 'v69.s6.r.what_counts_as_saying_a_booking_is_made', sourceRef: 'actionState.ts claimsErrandOrBooking' }, () => {
+    const table: Array<['done' | null, string[]]> = [
+      [null, ["I've got your parking preferences saved.", 'I got your booking details from the page.', "I've got a question about the booking", "I've got the booking page open.", 'I got the reservation number down.',
+        "I've got a space in mind.", "It's confirmed that the film is out in March.", 'That is confirmed by NASA.', 'The third film is confirmed.', "I've got a table of the planets for you.", 'You got a seat upgrade.',
+        "If it goes through you'll hear.", 'The payment did not go through.', 'The storm went through the city.']],
+      ['done', ['I got you a spot at ParkRDU.', "I've snagged a table for two.", 'Your booking went through.', "Yes, it's booked.", "Great, you're all booked!", "Sure thing, boss. It's reserved.",
+        'Okay boss, your reservation is confirmed.', 'The booking has gone through.']],
+    ];
+    assert.deepEqual(table.flatMap(([want, list]) => list.filter(t => claimsErrandOrBooking(t, true) !== want).map(t => `${t} -> ${claimsErrandOrBooking(t, true)}`)), []);
+  });
+
+  // 9
+  await provesAsync({ ...G, id: 'v69.s6.r.nothing_kept_is_said_only_to_an_ask_to_keep_that_she_only_agreed_to', sourceRef: 'actionState.ts asksToKeep, agreesToKeep; actionTruth.ts unkept' }, async () => {
+    freshMemory();
+    const left: Array<[string, string]> = [
+      ['Remember that restaurant in Chicago? Find me something like it.', 'Sure, try Girl and the Goat on Randolph.'],
+      ['Remember, I like it short. Tell me about Mars.', 'Got it. Mars is the fourth planet, cold and dusty.'],
+      ['Note-taking apps: give me three good ones.', 'Sure! Try Bear, Obsidian and Notes.'],
+      ["Don't forget I'm on a call at 3, so tell me a quick joke now.", 'Of course! Why did the chicken cross the road? To get to the other side.'],
+      ['Remember to breathe, right? Anyway, tell me a joke.', 'Absolutely! Two atoms walk into a bar.'],
+    ];
+    const bad: string[] = [];
+    for (const stream of BOTH) {
+      for (const [text, words] of left) {
+        const r = await turn({ words, text, stream });
+        if (r.out !== words || r.shown !== words) bad.push(`${JSON.stringify(text)} -> ${JSON.stringify(words)} (streaming=${stream}) became ${JSON.stringify(r.out)}`);
+      }
+      for (const words of ['Got it, boss.', "Got it, boss. Your brother's name is Oswin."]) {
+        const r = await turn({ words, text: FACT, stream }), want = `${words} ${KEEP_NOT_DONE}`;
+        if (r.out !== want || r.shown !== want) bad.push(`unkept ${JSON.stringify(words)} (streaming=${stream}): ${JSON.stringify(r.out)}`);
+      }
+    }
+    assert.deepEqual(bad, []);
+  });
+
+  // 10
+  await provesAsync({ ...G, id: 'v69.s6.r.a_booking_known_from_elsewhere_backs_only_its_own_site_and_no_new_ask', sourceRef: 'standing/needs.ts bookingMadeKnown(site); actionTruth.ts bookingTalk made' }, async () => {
+    const words = 'Yes, your ParkRDU parking is booked.', HOW = 'Did the ParkRDU parking go through?';
+    const bad: string[] = [];
+    try {
+      for (const stream of BOTH) for (const [site, text, stands] of [['practice', HOW, false], ['parkrdu', HOW, true], ['parkrdu', 'Book parking on ParkRDU.', false]] as const) {
+        noteBookings([{ id: 'booking-other', state: 'reserved', site, siteName: site } as never]);
+        const r = await turn({ words, text, stream });
+        const want = stands ? words : ERRAND_NOT_STARTED;
+        if (r.out.trim() !== want || r.shown.trim() !== want) bad.push(`known ${site}, ${JSON.stringify(text)} (streaming=${stream}): ${JSON.stringify(r.out)}`);
+      }
+    } finally { noteBookings([]); }
+    assert.deepEqual(bad, []);
+  });
+
+  // 11
+  await provesAsync({ ...G, id: 'v69.s6.r.a_spot_got_or_gone_through_or_all_set_for_is_a_claim_and_saved_preferences_are_not', sourceRef: 'actionState.ts ONE_IS_BOOKED; actionTruth.ts SET_FOR' }, async () => {
+    noteBookings([]);
+    const bad: string[] = [];
+    for (const stream of BOTH) {
+      for (const lie of ['I went ahead and got your spot at the practice site.', 'Your reservation went through.', "You're all set for January 12th through the 14th!", "I've snagged a table for you."]) {
+        const r = await turn({ words: lie, stream });
+        if (r.out.trim() !== ERRAND_NOT_STARTED || r.shown.trim() !== ERRAND_NOT_STARTED) bad.push(`${lie} (streaming=${stream}) stood as ${JSON.stringify(r.out)}`);
+      }
+      for (const words of ["I've got your parking preferences saved.", "I've got a question about the booking.", "I've got the booking page open."]) {
+        const r = await turn({ words, stream });
+        if (r.out !== words || r.shown !== words) bad.push(`${words} (streaming=${stream}) became ${JSON.stringify(r.out)}`);
+      }
+    }
+    assert.deepEqual(bad, []);
   });
 }
 

@@ -1,11 +1,13 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, asksToKeep, agreesToKeep, asksForReminder, claimsReminder, claimsErrandOrBooking, asksForBooking, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
+import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, asksToKeep, agreesToKeep, asksForReminder, claimsReminder, claimsErrandOrBooking, asksForBooking, asksHowThingsAre, talksOfBooking, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { jobOfTurn, turnMadeSomething } from '../jobs/conversation';
 import { learnFromOwnerText, savedOnTurn, savingOnTurn, type Saved } from '../memory/learner';   // v6.9 s6 (C1.3)
-import { bookingMadeKnown } from '../standing/needs';
+import { bookingMadeKnown, madeSite } from '../standing/needs';
+import { siteNamed } from '../errands/sites';
+import { daysSaid, dayOf } from '../errands/days';
 import { NOTHING_DONE_WORDS, doneOnRoute } from '../../../../scripts/tai-native/turn-done.mjs';
 
 /** v6.8.8.8 s1 (B3): its words are the shared ones the replay's judge reads (scripts/tai-native/turn-done.mjs). */
@@ -70,18 +72,30 @@ function reminderTalk(text: string, history: TaiResponderContext['history']): { 
    to have been done to it. */
 const OUTWARD: ReadonlySet<string> = new Set(['booked', 'sent', 'emailed', 'texted', 'messaged', 'scheduled', 'deleted', 'removed', 'canceled', 'cancelled']);
 const ONLY_READ = /^(?:hold|tool:(?:look_up|read_calendar|calculate|recall_past|look_camera|look_screen|read_window|private_cloud_reads_window|desktop_context|locai_code|time_left|model_advice|wait))$/;
+/** Something of his was looked at on this turn (his calendar, his mail, a page), so a trip that "is booked" is what was read there. */
+const LOOKED_AT = /^tool:(?:look_up|read_calendar|recall_past|look_camera|look_screen|read_window|private_cloud_reads_window|desktop_context)$/;
 const READS_ID = /(?:\.|^)(?:read|search|recall|look|classify)(?:\.|$)/;
 /** Is this what one says of a memory ("I've saved that", "I've added it to your notes")? */
 const ofKeeping = (verb: string, sentence: string) => ['saved', 'added', 'put', 'created'].includes(verb) && !/\b(?:calendars?|reminders?|events?|timers?|alarms?|e-?mails?|messages?|texts?|bookings?|reservations?|errands?|appointments?|files?|documents?|playlists?)\b/i.test(sentence);
-/** What this turn's words about a booking are judged by, from his message and the turns before it. Pure but for the bookings known to be made. */
-function bookingTalk(text: string, history: TaiResponderContext['history']): { now: boolean; talk: boolean; asksHow: boolean; begun: boolean; made: boolean } {
+/** His words as an answer to what waited: a yes, or no words at all ("."). */
+const ANSWERS = /^\s*(?:(?:hey|ok(?:ay)?|so|and|tia|tai|boss)\b[\s,]+)*(?:yes|yeah|yep|yup|sure|ok(?:ay)?|correct|right|do it|go ahead|go on|proceed|please do|that(?:'|’)?s right)\b|^[^\p{L}\p{N}]*$/iu;
+/** What this turn's words about a booking are judged by, from his message and the turns before it.
+ *  `now`: he asks for one on this turn, or answers what one that is not made yet waited for; then only this turn's own work backs her. `talk`: one is being talked about. `begun`, `made`: what this
+ *  conversation's record holds, by site. Pure but for the bookings known to be made. */
+function bookingTalk(text: string, history: TaiResponderContext['history']): { now: boolean; answer: boolean; talk: boolean; begun: boolean; made: (site: ReturnType<typeof siteNamed>) => boolean } {
   type R = { errand?: { id?: unknown }; booking?: { id?: unknown; state?: unknown }; webErrand?: unknown } | undefined;
-  const said = (history ?? []).filter(t => t.role === 'assistant') as Array<{ heardText?: string; generatedText?: string; route?: unknown }>, last = said.at(-1), on = (t: { route?: unknown } | undefined) => { const r = t?.route as R; return !!(r?.errand?.id || r?.booking?.id || r?.webErrand); };
-  const before = last?.generatedText || last?.heardText || '', now = asksForBooking(text);
-  return { now, talk: asksForBooking(text, before) || on(last), asksHow: !now && /\?\s*$|^\s*(?:did|do|does|is|are|was|were|have|has|how|what)\b/i.test(text), begun: said.some(on), made: bookingMadeKnown() || said.some(t => (t.route as R)?.booking?.state === 'reserved') };
+  const said = (history ?? []).filter(t => t.role === 'assistant') as Array<{ heardText?: string; generatedText?: string; route?: unknown }>, last = said.at(-1), of = (t: { route?: unknown } | undefined) => t?.route as R;
+  const on = (r: R) => !!(r?.errand?.id || r?.booking?.id || r?.webErrand), open = on(of(last)) && of(last)?.booking?.state !== 'reserved', asksHow = asksHowThingsAre(text) || /\?\s*$|^\s*(?:tell|show|remind) me\b/i.test(text);
+  const now = asksForBooking(text) || (open && !asksHow && (ANSWERS.test(text) || daysSaid(text, dayOf(new Date())).all.length > 0));
+  // One made in this conversation, by its record; its site when LocAI knows it (one it does not know the site of is not held against her).
+  const here = said.map(of).filter(r => r?.booking?.state === 'reserved').map(r => madeSite(String(r!.booking!.id ?? '')));
+  return { now, answer: ANSWERS.test(text), talk: now || talksOfBooking(text, last?.generatedText || last?.heardText || '') || (on(of(last)) && !asksHow), begun: said.some(t => on(of(t))),
+    made: site => here.some(s => !site || !s || s === site) || (asksHow && bookingMadeKnown(site)) };
 }
 /** "Done!" on its own: what it is said of comes in the next sentence. */
 const BARE_DONE = /^\s*(?:all )?(?:done|set|booked|reserved|finished|sorted)[\s!.]*$|^\s*(?:it(?:'|’)s|that(?:'|’)s|you(?:'|’)re) (?:all )?(?:done|set|sorted)[\s!.]*$/i;
+/** "You're all set for January 12th", to a man who asked for a booking. */
+const SET_FOR = /^\s*(?:(?:done|great|perfect|okay|ok|sure|got it)[\s,!.:;—–-]+)?(?:it(?:'|’)s|that(?:'|’)s|you(?:'|’)re|everything(?:'|’)s) (?:all )?(?:set|sorted|done) (?:for|on|from|at)\b/i;
 /** The route says that what follows is LocAI's own line (its own commands, its own read of Mail or his reminders), never a brain's. Pure. */
 const saysItself = (r: unknown): boolean | null => { const x = r as { host?: { whole?: unknown }; read?: unknown; answeredBy?: unknown }; return x.host?.whole === true ? true : x.answeredBy === undefined ? null : x.answeredBy === 'none' && x.read === 'host-first'; };
 /** v6.8.8.10 s3 (0.2): said instead of her claim to have changed the file in play when the turn records no change made
@@ -107,10 +121,11 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
     let docInPlay = !!context.document, docChanged = false, rings = false, saidNotSet = false, own = false;   // v6.9 s5 (B5): `rings`; `own`, LocAI says this one itself
     /* v6.9 session 6 (C1): `errand`, an errand or a booking moved on this turn; `reserved`, one was made; `tail`, what comes now is LocAI's line at the end of her reply (route.host.tailChars). Whose a
        sentence is, is known as it is said: her words before LocAI's line are judged as hers, also when they are judged after it. */
-    let errand = false, reserved = false, saidNotStarted = false, tail = 0, saver: Saved | null = null;
+    let errand = false, reserved = false, readFirst = false, saidNotStarted = false, tail = 0, saver: Saved | null = null;
     const onRoute = (r: RoutePatch) => {
       const k = doneOnRoute(r); if (k) done.add(k); if ((r as { documentInPlay?: unknown }).documentInPlay === true) docInPlay = true; if (documentChangedOn(r)) docChanged = true; if (ringsOn(r)) rings = true;
       { const kept = (r as { kept?: { outcome?: unknown; by?: unknown } }).kept; if (kept && kept.by !== 'backup') toldKeep = true; }
+      if ((r as { read?: unknown }).read === 'host-first') readFirst = true;
       if (k === 'errand' || k === 'booking' || k === 'web-errand') errand = true;
       if ((r as { booking?: { state?: unknown } }).booking?.state === 'reserved') reserved = true;
       const o = saysItself(r), host = (r as { host?: { tailChars?: unknown } }).host;
@@ -118,6 +133,7 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
       context.onRoute?.(r);
     };
     const startedOther = (outward: boolean) => !!context.currentTurnId && (dispatchLog().some(e => e.turnId === context.currentTurnId && e.id !== 'memory.remember' && e.status !== 'refused' && e.status !== 'declined' && !(outward && READS_ID.test(e.id))) || jobOfTurn(context.currentTurnId));
+    const lookedAt = () => readFirst || [...done].some(k => LOOKED_AT.test(k)) || (!!context.currentTurnId && dispatchLog().some(e => e.turnId === context.currentTurnId && e.status !== 'refused' && e.status !== 'declined' && READS_ID.test(e.id)));
     const didSomething = () => done.size > 0 || startedOnTurn(context.currentTurnId);
     /** C1: does the record back this claim of hers, by its own kind? */
     const backs = (verb: string, sentence: string) => { const outward = OUTWARD.has(verb); return [...done].some(k => k !== 'kept' && !(outward && ONLY_READ.test(k))) || startedOther(outward) || ((done.has('kept') || keptNow()) && ofKeeping(verb, sentence)); };
@@ -172,11 +188,12 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
         return fact + end;
       }
       /* v6.9 session 6 (C1): an errand or a booking she speaks of as begun stands when one moved on this turn, and as made only when one was reserved on it: an errand that has only asked him
-         something is not a booking. What an earlier turn did backs her when he asks how it stands, never when he asks for one now. Until the turn's work has ended that cannot be known,
-         so the sentence waits. LocAI's own lines are not judged. */
-      const booking = mine ? null : claimsErrandOrBooking(sentence, books.talk) ?? (books.now && BARE_DONE.test(sentence) && !done.size ? 'done' as const : null);
+         something is not a booking. What this conversation did before backs her too, but never when he asks for one now, or answers what one waited for; one made elsewhere, only when he asks how it
+         stands, and on the site she names. "Your flight is confirmed", with his calendar or mail read on the turn and no booking asked for, is what was read. Until the turn's work has ended that
+         cannot be known, so the sentence waits. LocAI's own lines are not judged. */
+      const booking = mine ? null : claimsErrandOrBooking(sentence, books.talk && (books.now || books.answer || !lookedAt())) ?? (books.now && !done.size && (BARE_DONE.test(sentence) || SET_FOR.test(sentence)) ? 'done' as const : null);
       if (booking) {
-        if (booking === 'started' ? errand || (books.begun && books.asksHow) : reserved || (books.made && books.asksHow)) return sentence;
+        if (booking === 'started' ? errand || (books.begun && !books.now) : reserved || (!books.now && books.made(siteNamed(sentence) ?? siteNamed(text)))) return sentence;
         if (!finished) return null;
         context.onRoute?.({ errandClaim: 'replaced', ...(errand ? {} : { actRan: false }), reason: `She spoke of an errand or a booking as ${booking === 'done' ? 'made' : 'begun'} and the turn ${errand ? 'made none: LocAI\'s own line says how it stands' : 'has none: LocAI said so'} (C1).` } as unknown as RoutePatch);
         if (errand || saidNotStarted) return '';
@@ -261,7 +278,7 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
        does not, it is written down as it comes. */
     /* C1.3: he asked her to keep something, nothing was kept, and all she said was "Got it, boss.": he would take it for kept. LocAI says so after her words. Never on top of a line of LocAI's
        own, or where she said anything else than yes; nor while the store has not answered. */
-    const unkept = (said: string): string => (!keepAsked || saidNotKept || toldKeep || own || tail > 0 || done.size > 0 || keptNow() || saver?.outcome === 'late' || startedOther(false) || corrected || !agreesToKeep(said)
+    const unkept = (said: string): string => (!keepAsked || saidNotKept || toldKeep || own || tail > 0 || done.size > 0 || keptNow() || saver?.outcome === 'late' || startedOther(false) || corrected || !agreesToKeep(said, text)
       ? '' : `${/\s$/.test(said) ? '' : ' '}${keepFact()}`);
     const recordSaver = async (words: string[]) => {
       const id = context.currentTurnId;

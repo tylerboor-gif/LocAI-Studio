@@ -11,7 +11,7 @@ import { mock } from 'node:test';
 import { COMMIT_WORDS, classifyStep, takesPayment, nativeRefusal } from '../../scripts/tai-native/commit-rules.mjs';
 import { createComputerUseDriver, stepWall, type BrowserOps, type ObservedElement } from '../../src/utils/tai/browser/computerUseDriver';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
-import { startErrand, reviseErrand, reviseBooking, followsBooking, errandHooks, errandQuestionKept, resetErrandsForTests, bookingMoved, PRESS_AT_THE_MAC, PRESS_WITH_FACE_ID, FACE_ID_OFF, type ErrandDeps } from '../../src/utils/tai/errands/errand';
+import { startErrand, reviseErrand, reviseBooking, followsBooking, errandHooks, errandQuestionKept, resetErrandsForTests, bookingMoved, PRESS_AT_THE_MAC, PRESS_WITH_FACE_ID, FACE_ID_OFF, READ_MOVED, type ErrandDeps } from '../../src/utils/tai/errands/errand';
 import { outcomeLine } from '../../src/utils/tai/errands/booking';
 import type { Booking } from '../../src/utils/tai/standing/client';
 import { bindTurnOrigin, bindSignalToTurn, resetTurnOriginsForTests, type TurnOrigin } from '../../src/utils/tai/origin/turnOrigin';
@@ -208,11 +208,17 @@ await provesAsync({ ...C, id: 'v69.s5.a2.a_yes_for_a_step_that_has_reached_payme
   assert.equal(await reviseBooking('yes', turn('r7'), w.say('yes')), line);
   assert.deepEqual([w.calls.yes, w.calls.stop], [[], []]);
 });
+// v6.9 s6 review item 4: a step that moved on the phone is read at the Mac before a yes there presses it.
 await provesAsync({ ...C, id: 'v69.s5.a2.after_a_step_done_on_the_phone_the_mac_answers_the_booking_as_it_stands', sourceRef: 'errands/errand.ts bookingMoved' }, async () => {
-  const moved = await reading();
+  const moved = await reading(), next = book({ digest: 'digest-bbbb2222' });
+  moved.deps.booking!.get = (async () => ({ booking: next })) as never;
   bookingMoved(book({ id: 'booking-other', digest: 'digest-cccc3333' }));
-  bookingMoved(book({ digest: 'digest-bbbb2222' }));
-  await macYes(moved, 'digest-bbbb2222');
+  bookingMoved(next);
+  const first = await reviseBooking('yes', turn('t4'), moved.say('yes'));
+  assert.ok(first?.startsWith(READ_MOVED), String(first));
+  assert.deepEqual(moved.calls.yes, [], 'not read to him yet: nothing is pressed');
+  await reviseBooking('yes', turn('t5'), moved.say('yes'));
+  assert.deepEqual(moved.calls.yes, [['booking-demo01', 'digest-bbbb2222']], 'the yes after it presses once');
   const done = await reading();
   bookingMoved(book({ state: 'reserved', confirmation: 'PR-1' }));
   assert.equal(followsBooking(turn('t4'), NOW), false, 'nothing waits');

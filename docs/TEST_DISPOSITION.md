@@ -2173,3 +2173,29 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v69-s5-pocket-face-id.tsx` | Keep (new), consent | The phone's side in a real browser with real touches: the setup row, the hold and the lift, the button under it, a cancel, sliding off, the next step, a phone without a passkey; sizes and contrast in both skies. |
 | `tests/mounted-ui/v68813-s4-link-panel.tsx` | Extended | The Mac's question about a phone's passkey: Allow it, No, Turn Face ID off, and that the answer names the question. |
 | `tests/mounted-ui/v68814-s1-pocket-ui.tsx` | Rewrite (one list), rule 19 | The phone page has one more source file, `src/pocket/passkey.ts`. |
+
+## v6.9 session 6
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `tests/live-session/v69-s6-substrate-errands-voice-truth.ts` | Keep (new), money, consent, privacy, action truth | Gate 0: a button that shows one thing and is labeled another is named and judged by both, and the Face ID test runs alone. Gate A: one errand tool; days given with the request are used and nothing is searched for them; what she asked outlives a reload and a new conversation; a yes there presses nothing. Gate B: his saved calibration reaches LocAI Voice as it starts; a sentence he goes on with is one turn; "." is never a turn or small talk. Gate C: an errand, a booking or a keep is said to be done only when the record holds it, and the backup saver's result comes first. Review: its 11 findings, among them what was pressed without a fresh yes, what a turn does again, and true sentences that stand. |
+| `scripts/remote/phone-goes-on.test.mjs` | Keep (new), privacy | A real link, Remote access and a phone's key on a real socket: what he goes on to say takes the first message's place while her answer is not heard, is a new message after that, and a breath is never a message. |
+| `scripts/remote/phone-voice.test.mjs` | Rewrite (two tests), rule 19 | LocAI Voice alone says when a sentence is over, and a sentence he goes on with is sent again whole, not as its tail; the guard is longer than LocAI Voice's own 4 s. |
+| `tests/live-session/v69-s5-safety-and-daily-use.ts` | Rewrite (one test) and extended, rule 19, money, consent | A step done on the iPhone is read at the Mac before a yes there presses it (review item 4). The question kept with the errand is not counted among the booking's routes. |
+| `tests/live-session/v6886-s5a-gate-f.ts` | Rewrite (the schema, a date case, the messages), rule 19 | The errand's read has `leaves` and `returns`; a day Apple reads counts only when it is in his words; a correction across the new year is the nearest such day. |
+| `tests/live-session/v6886-s5b-gate-g-errand.ts` | Extended (the schema, one order of calls) | What she asked is saved after the errand, as the launcher's `errand/question`. |
+| `tests/live-session/v6887-s1-turn-tools.ts` | Rewrite, rule 19 | `answer_errand` is never offered and the list keeps its length while a question waits; its act stays for old records. |
+| `tests/live-session/v6887-s2-deep-tools.ts` | Rewrite (two expectations), rule 19 | The errand reads his whole message, the brain's `request` is only a hint, and LocAI's line is said after her words. |
+| `tests/live-session/v6887-s5-errand-waits.ts` | Rewrite, rule 19 | The deep seat is told of a waiting question in `start_errand`'s description, and only while one waits. |
+| `tests/live-session/v6888-s1-calculate.ts` | Rewrite (the lists), rule 19 | The deep seats' list is the same six with or without a waiting errand. |
+| `tests/live-session/v6888-s1-errand-carry.ts` | Rewrite, rule 19 | The question is in the errand tool only in the conversation it was asked in. |
+| `tests/live-session/v6888-s2-short-list.ts` | Rewrite (one test), rule 19 | Neither the full nor the short list gains a tool while an errand waits. |
+| `tests/live-session/v6888-s3-gate-a.ts` | Rewrite (one correction), rule 19, action truth | "It ran, but LocAI hasn't confirmed the result" is never said of a keep: where the store has not answered, that is what is said. |
+| `tests/live-session/v6889-s2-gate-c.ts` | Rewrite (one expectation), rule 19 | A keep's state that says nothing of its outcome is answered with "I do not know yet". |
+| `tests/live-session/v6889-s3-gate-a.ts` | Extended (one name) | `start_errand`'s wording changed with the one errand tool. |
+| `tests/live-session/v6889-s3-gate-d3.ts` | Extended (one name) | The same. |
+| `tests/support/v6889-s6-bodies-compare.ts` | Extended, rule 19 | `start_errand` may differ from the old bodies in its descriptions alone. |
+| `tests/live-session/v68811-s3-gate-a-look.ts` | Rewrite (one list), rule 19 | A waiting errand adds no tool; `start_errand` is in the list. |
+| `tests/live-session/v68811-s4-gate-c-recall-past.ts` | Rewrite (one list), rule 19 | The same. |
+| `tests/live-session/session-contract.ts` | Extended (one import) | The session controller may import `has-words.mjs`, which imports nothing. |
+| `scripts/quick-lane.mjs` `SERIAL_TESTS` | Extended (one file) | `v69-s5-pocket-face-id.tsx` runs alone: beside the lane's other files it starved an older timing test. |

@@ -1,6 +1,6 @@
 # v6.9.0 "First Light": close
 
-**NOT RELEASED. Candidate.** Built in five sessions on `claude/loving-wright-aojtfz`, from `main` at `992bd7eb` (v6.8.8.14 merged). CI: green, [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203`; every commit after it changes papers only. Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`. Ty does the final check in [RESUME](../../../RESUME.md), dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does any of the three.
+**NOT RELEASED. Candidate.** Built in six sessions on `claude/loving-wright-aojtfz`, from `main` at `992bd7eb` (v6.8.8.14 merged). CI: it has not run on this session's code yet; every commit after it changes papers only. Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`. Ty does the final check in [RESUME](../../../RESUME.md), dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does any of the three.
 
 No provider was called by the builder in any session; $0. Built and checked on Linux in Chromium and, by CI, on the sandbox Mac. **Nothing in this build has been seen by the builder on Ty's Mac or on a real iPhone.** Plan: [PLAN](PLAN.md).
 
@@ -13,13 +13,14 @@ No provider was called by the builder in any session; $0. Built and checked on L
 | 3 | Test Bench's views in the page header, light-theme contrast, a CI bar that goes by how long runs of its size took | [GATE_S3](GATE_S3.md) | [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c` |
 | 4 | First Light on the Mac and the iPhone; TIA's stage is the front door; Cmd+K; Apple cloud's switch holds against a phone | [GATE_S4](GATE_S4.md) | [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7` |
 | 5 and Gate Z | Safety before a real errand; a booking's step approved on the iPhone with Face ID (Ty's addition during the session); five honesty fixes; 6.9.0 and these papers | [GATE_S5](GATE_S5.md) | [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203` |
+| 6 | What went wrong on December 30 and 31: one errand tool that takes the days he gives; what she asked is kept; his voice calibration and his breath; "booked" only when the record holds it; a button read by what is written on it and by its label (with Ty's two additions during the session) | [GATE_S6](GATE_S6.md) | not run yet |
 
 ## Which Mac apps change
 
 | App | Session | Why |
 |---|---|---|
 | LocAI Voice, LocAI Senses | 1 | Their Swift |
-| LocAI Browser | 5 | Its rule file, `commit-rules.mjs`; its Swift is as it was |
+| LocAI Browser | 5, 6 | Its rule file, `commit-rules.mjs`, and how it reads a page, `Browser/page/observe.js`; its Swift is as it was |
 | LocAI Shape, LocAI Vault | none | |
 
 If sessions 1's apps are built on your Mac already, only LocAI Browser is rebuilt.
@@ -30,19 +31,22 @@ If sessions 1's apps are built on your Mac already, only LocAI Browser is rebuil
 
 ## Reviewed before CI
 
-Session 5 was read three times by reviewers that had not written it. Everything it found is fixed but one gap, which needs a file this session was told not to touch: [GATE_S5](GATE_S5.md), "What it cannot prove" and "One gap is open".
+Session 5 was read three times by reviewers that had not written it. Everything it found was fixed but one gap, a button's name read from its label alone ([GATE_S5](GATE_S5.md), "One gap is open"). Session 6 closed it.
+
+Session 6 was read by a reviewer that had not written it. It found 11 defects, and testing the fixes found three more; all are fixed with tests. Seven of them could have pressed a booking's button without a fresh, plain yes ([GATE_S6](GATE_S6.md), "An independent review, before CI").
 
 ## What each session left, and where it stands
 
 | Session | Left as "not done and not claimed" | Now |
 |---|---|---|
 | 1 | Late words and barge-in by ear; Chrome with several windows; `mdfind` on real files; HEIC on iOS | Yours, in [GATE_S1](GATE_S1.md)'s 8-minute check, if you have not done it |
-| 2 | A real provider's answer, so also how good a distilled plan is; Safari and Tailscale on the phone | One real Roundtable is step 7 of the final check; the rest is [GATE_S2](GATE_S2.md)'s 10-minute check |
+| 2 | A real provider's answer, so also how good a distilled plan is; Safari and Tailscale on the phone | One real Roundtable is step 8 of the final check; the rest is [GATE_S2](GATE_S2.md)'s 10-minute check |
 | 3 | The CI page against the real GitHub through your launcher | Open Test Bench › GitHub Actions while the milestone grid runs: it should say "Typical 29–39 min" |
 | 3 | Mini-TIA can lie on Test Bench's run list when the page is full | Left. She can be moved or closed |
-| 4 | How the film, the piano and her live line sound and run on your Mac and iPhone | Step 2 of the final check |
-| 5 | Face ID in the Home Screen app, above all whether iOS shows it as the finger lifts; a real booking site; the paid web errand; the Mac notification; Mail's real counts | Steps 3 to 6 of the final check |
-| All | The milestone grid; the merge | Step 8 |
+| 4 | How the film, the piano and her live line sound and run on your Mac and iPhone | Step 3 of the final check |
+| 5 | Face ID in the Home Screen app, above all whether iOS shows it as the finger lifts; a real booking site; the paid web errand; the Mac notification; Mail's real counts | Steps 4 to 7 of the final check |
+| 6 | His breath on the iPhone by ear; the calibration on the real LocAI Voice | Step 2 of the final check |
+| All | The milestone grid; the merge | Step 9 |
 
 ## Deferred on purpose, by Ty's calls of 12-29
 
@@ -60,7 +64,7 @@ Session 5 was read three times by reviewers that had not written it. Everything 
 
 | | New test files | Changed | Deleted |
 |---|---|---|---|
-| Sessions 1 to 5 | 14 | 48 | 0 |
+| Sessions 1 to 6 | 16 | 62 | 0 |
 
 Counted from git against `992bd7eb`, `tests/` and `*.test.mjs` under `scripts/`, without the helpers in `tests/support/`. Each is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with its reason.
 
@@ -71,10 +75,17 @@ Session 5, run here on Node 24:
 - `scripts/remote/*.test.mjs` with the booking, commit-rule and practice-site files: 342 of 342.
 - The 30 files under `tests/` that touch the booking, the rules or Remote access: all pass, the phone's own pages in Chromium with real touches among them.
 
+Session 6, run here on Node 24:
+
+- `npx tsc -b` clean; `npm run check:design` passes with no new allowlist entry; `check-no-artifacts` and `scripts/preflight.mjs --runs-ci` pass.
+- `scripts/boot-check.mjs`: passes, 0 failed.
+- `scripts/remote/*.test.mjs`: 235 of 235. With the other launcher and Mac-app test files that touch what changed: 1163 of 1163.
+- The new test file, and about 270 files under `tests/` that load what changed: all pass, but for the ones that need Apple's Swift compiler. Those cannot run on Linux; CI's Mac runs them.
+
 ## The milestone grid
 
-`src/utils/bench/suites.ts`, `package.json` and `package-lock.json` changed (E1), so CI's lane is not the last word: the grid is. It has not run for this build. In CI's run one older test, `tests/mounted-ui/v6882-ui-notes.tsx`, failed while others ran beside it and passed alone. The new Face ID test, a minute of Chromium, is the likely load; the next build that touches `scripts/quick-lane.mjs` should put it in `SERIAL_TESTS`.
+`src/utils/bench/suites.ts`, `package.json` and `package-lock.json` changed (E1), so CI's lane is not the last word: the grid is. It has not run for this build. In session 5's CI run one older test, `tests/mounted-ui/v6882-ui-notes.tsx`, failed while others ran beside it and passed alone. The new Face ID test, a minute of Chromium, was the likely load; session 6 put it in `SERIAL_TESTS`.
 
 ## The archive (house rule 16)
 
-Made at the next build's start from the merged `main`, before any trim, as v6.8.8.14's was: `archive/build-contracts-to-v6.9`. This folder holds its plan, five kickoffs, five reports and this page, 170 KB of the 400 allowed.
+Made at the next build's start from the merged `main`, before any trim, as v6.8.8.14's was: `archive/build-contracts-to-v6.9`. This folder holds its plan, six kickoffs, six reports and this page, 200 KB of the 400 allowed.

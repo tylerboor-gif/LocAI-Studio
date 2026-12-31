@@ -84,6 +84,12 @@ export function resolveDay(said: string, o: { near?: string | null; today: strin
     const d = slash[3] ? inMonth(Number(slash[3]) + (slash[3].length === 2 ? 2000 : 0), mi, n) : meant(some([base - 1, base, base + 1].map(y => inMonth(y, mi, n))), today, near);
     return d ? dayOf(d) : null;
   }
+  // "the 12th": that day in the month of the day it corrects or a month beside it (or this month, else next). "Tuesday the 12th" is that day, whatever weekday he took it for.
+  const nth = /\b(?:the\s+)?(\d{1,2})(st|nd|rd|th)\b/.exec(t);
+  if (nth) {
+    const base = near ?? today, d = meant(some((near ? [-1, 0, 1] : [0, 1]).map(k => { const m = new Date(base.getFullYear(), base.getMonth() + k, 1, 12); return inMonth(m.getFullYear(), m.getMonth(), Number(nth[1])); })), today, near);
+    return d ? dayOf(d) : null;
+  }
   // A weekday: the one nearest the day it corrects (within three days), else the next one from today.
   // A short form ("sat", "thurs") counts only in a short answer: in a sentence "sat" or "sun" is usually not a day.
   const wi = WEEKDAYS.findIndex(w => words.some(x => x === w || x === `${w}s` || (words.length <= 3 && x.length >= 3 && w.startsWith(x))));
@@ -92,12 +98,6 @@ export function resolveDay(said: string, o: { near?: string | null; today: strin
       for (const k of [0, 1, -1, 2, -2, 3, -3]) { const d = addDays(near, k); if (d.getDay() === wi) return dayOf(d); }
     }
     for (let k = 0; k < 7; k++) { const d = addDays(today, k); if (d.getDay() === wi) return dayOf(d); }
-  }
-  // "the 12th": that day in the month of the day it corrects or a month beside it (or this month, else next).
-  const nth = /\b(?:the\s+)?(\d{1,2})(st|nd|rd|th)\b/.exec(t);
-  if (nth) {
-    const base = near ?? today, d = meant(some((near ? [-1, 0, 1] : [0, 1]).map(k => { const m = new Date(base.getFullYear(), base.getMonth() + k, 1, 12); return inMonth(m.getFullYear(), m.getMonth(), Number(nth[1])); })), today, near);
-    return d ? dayOf(d) : null;
   }
   return null;
 }
@@ -108,7 +108,7 @@ export function resolveDay(said: string, o: { near?: string | null; today: strin
    read leaves out and against what it makes up. Calendar words and the words beside them only. Pure. */
 export interface SaidDays { leaves?: string; returns?: string; /** every day named, in his order, each once */ all: string[] }
 const DAY_IN = new RegExp(`\\b(?:\\d{4}-\\d{2}-\\d{2}|${MONTH} \\d{1,2}(?:st|nd|rd|th)?(?: 20\\d\\d)?(?![\\d:/])|\\d{1,2}(?:st|nd|rd|th)? ${MONTH}(?: 20\\d\\d)?|\\d{1,2}/\\d{1,2}(?:/\\d{2,4})?)\\b`, 'g');
-const LOOSE_IN = new RegExp(`\\b(?:tomorrow|${WEEKDAYS.join('|')}|the \\d{1,2}(?:st|nd|rd|th))\\b`, 'g');
+const LOOSE_IN = new RegExp(`\\b(?:today|tomorrow|${WEEKDAYS.join('|')}|(?:the )?\\d{1,2}(?:st|nd|rd|th))\\b`, 'g'), A_WEEKDAY = new RegExp(`^(?:${WEEKDAYS.join('|')})$`);
 /** "… to the 14th", "… through 14": the end of a span begun by a whole day. */
 const SPAN_END = /^ (?:to|through|thru|until|till|and) (?:the )?(\d{1,2})(?:st|nd|rd|th)?\b(?! ?(?:[:/]|am\b|pm\b|a m\b|p m\b|days?\b|nights?\b|cars?\b|people\b))/;
 const BACK = /\b(?:return\w*|com(?:e|es|ing) (?:back|home)|(?:get|gets|getting|be|am|i'?m|we'?re|are) (?:back|home)|back|pick\w*(?: \w+){0,3} up|pick\w*|ends?|ending)\b/g, AWAY = /\b(?:leav\w*|depart\w*|go(?:ing|es)?|head\w*|drop\w*|starts?|starting|begins?|beginning|from|fly\w*)\b/g;
@@ -124,8 +124,10 @@ export function resolveReturn(said: string, o: { leaves?: string | null; today: 
   const next = new Date(at.getFullYear() + 1, at.getMonth(), at.getDate(), 12);
   return next.getTime() - l.getTime() <= 60 * 86_400_000 ? dayOf(next) : d;
 }
-export function daysSaid(text: string, today: string): SaidDays {
-  const t = plainDays(text), found: Array<{ said: string; from: number; to: number; way: 'leaves' | 'returns' | null }> = [];
+type Found = { said: string; from: number; to: number; way: 'leaves' | 'returns' | null };
+/** Every day his words name, in his order. `all`: also a weekday, "tomorrow" or "the 13th" with no word that says which day it is. */
+function findDays(text: string, all: boolean): Found[] {
+  const t = plainDays(text), found: Found[] = [];
   const note = (said: string, from: number, to: number) => {
     const before = t.slice(found.at(-1)?.to ?? 0, from), back = lastOf(BACK, before), away = lastOf(AWAY, before);
     found.push({ said, from, to, way: found.length && / (?:to|through|thru|until|till)(?: the)? $/.test(before) ? 'returns' : back < 0 && away < 0 ? null : back > away ? 'returns' : 'leaves' });
@@ -137,10 +139,18 @@ export function daysSaid(text: string, today: string): SaidDays {
   }
   // Weekdays, "tomorrow" and "the 12th" alone count only beside a word that says which day it is: in a sentence they are often about something else.
   for (const m of t.matchAll(LOOSE_IN)) if (!found.some(f => m.index < f.to && m.index + m[0].length > f.from)) {
+    // "Tuesday, January 12th" and "Tuesday the 12th" are one day, and its number says which.
+    if (A_WEEKDAY.test(m[0]) && (/^ (?:the |on )?\d{1,2}(?:st|nd|rd|th)\b/.test(t.slice(m.index + m[0].length)) || found.some(f => /^ (?:the |on )?$/.test(t.slice(m.index + m[0].length, f.from)) || (f.to <= m.index && /^ (?:on )?(?:a )?$/.test(t.slice(f.to, m.index)))))) continue;
     const prev = found.filter(f => f.to <= m.index).at(-1), before = t.slice(prev?.to ?? 0, m.index).slice(-40), back = lastOf(BACK, before), away = lastOf(AWAY, before);
     const way = prev && / (?:to|through|thru|until|till) $/.test(before) ? 'returns' as const : back < 0 && away < 0 ? null : back > away ? 'returns' as const : 'leaves' as const;
-    if (way) { found.push({ said: m[0], from: m.index, to: m.index + m[0].length, way }); found.sort((a, b) => a.from - b.from); }
+    if (way || (all && m[0] !== 'today')) { found.push({ said: m[0], from: m.index, to: m.index + m[0].length, way }); found.sort((a, b) => a.from - b.from); }
   }
+  return found;
+}
+/** Every day his words name, near the days there are: for telling whether a yes names another day than the one it is a yes to. Pure. */
+export const daysNamed = (text: string, o: { near?: string | null; today: string }): string[] => [...new Set(findDays(text, true).map(f => resolveDay(f.said, o)).filter((d): d is string => !!d))];
+export function daysSaid(text: string, today: string): SaidDays {
+  const found = findDays(text, false);
   let l = found.find(f => f.way === 'leaves'), r = found.find(f => f.way === 'returns' && f !== l);
   const free = found.filter(f => f !== l && f !== r && !f.way);
   if (!l && (r || free.length > 1)) l = free.shift();

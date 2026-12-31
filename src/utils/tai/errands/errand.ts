@@ -29,9 +29,11 @@ import { shelfStatus, searchShelfDetailed, verifyPassages } from '../../knowing/
 import { errandsList, errandSave, errandClose, errandAsk, type ErrandQuestion, type Errand, type ErrandEvidence, type ErrandTried, type ErrandFieldValue, type ErrandField } from '../standing/client';
 import type { TaiResponderContext } from '../responder';
 import { PERSONA_RECORD } from '../personaRecord';
-import { dayOf, sayDay, sayDays, resolveDay, resolveReturn, daysSaid, clockOf } from './days';
+import { dayOf, sayDay, sayDays, resolveDay, resolveReturn, daysSaid, daysNamed, clockOf } from './days';
+import { siteNamed } from './sites';
+export { siteNamed };
 import { newTripErrand, withFindings, withAnswer, withDays, termsLine, fieldSaid, missingOf, gaveDays, FIELD_WORD, TRIP_FIELDS } from './record';
-import { bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, bookingOnPhone, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
+import { bookingsList, bookingStart, bookingYes, bookingStop, bookingGet, bookingProvide, bookingGoOn, bookingPaid, bookingEmail, bookingOnPhone, type Booking, type BookingNeed, type BookingSite } from '../standing/client';
 import { alreadyLine, outcomeLine, termsSentence, NEED_WORD } from './booking';
 import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (A1, B4)
 import { resolveOrigin } from '../origin/turnOrigin';   // v6.9 s5 (A2)
@@ -224,8 +226,6 @@ export function readyLine(e: Errand, now?: number): string { return `Got it: ${t
 /** v6.8.8.6 session 6: the booking wish on an errand, with what he said this time (site, lot, times, plate) over what it had. */
 const SITES: readonly BookingSite[] = ['parkrdu', 'practice'];
 const lotOf = (said: unknown): string | null => { const l = String(said ?? '').replace(/\s+/g, ' ').trim().replace(/\s+(lot|parking)$/i, '').slice(0, 40); return /^[\p{L}\p{N}][\p{L}\p{N} '&-]{0,39}$/u.test(l) ? l : null; };
-/** v6.9 s6 (A2): the site he names, by the names of the sites she can book on, whatever Apple's read made of it. */
-export const siteNamed = (text: string): BookingSite | null => (/\bpark[\s-]?r[\s.]?d[\s.]?u\b/i.test(text) ? 'parkrdu' : /\bpractice (?:site|page|booking|parking)\b/i.test(text) ? 'practice' : null);
 function bookingOf(had: Errand['booking'] | undefined, o: { wanted?: boolean; plate?: string | null; v: Record<string, unknown> }): NonNullable<Errand['booking']> {
   const site = SITES.includes(o.v.site as BookingSite) ? o.v.site as BookingSite : had?.site, lot = lotOf(o.v.lot) ?? had?.lot;
   const inTime = clockOf(o.v.in_time) ?? had?.inTime, outTime = clockOf(o.v.out_time) ?? had?.outTime, vehicle = o.plate ?? had?.vehicle;
@@ -235,7 +235,7 @@ function bookingOf(had: Errand['booking'] | undefined, o: { wanted?: boolean; pl
 /* ── the conversation's side ── */
 export interface ErrandDeps extends ReadDeps { decide?: Decide; /** v6.9 s6 (A3): keeps what she asked with the errand */ ask?: typeof errandAsk; /** s4 (A1, B4) */ webErrand?: (req: { goal: string; url?: string }, ctx: { signal?: AbortSignal; sessionId?: string; conversation?: string }) => Promise<WebErrandRun>; browserOn?: () => boolean; list?: typeof errandsList; save?: typeof errandSave; close?: typeof errandClose;
   /** v6.8.8.6 session 5B (G1): the launcher's booking routes (tests stub them). */
-  booking?: { start: typeof bookingStart; yes: typeof bookingYes; stop: typeof bookingStop; get: typeof bookingGet; provide?: typeof bookingProvide; goOn?: typeof bookingGoOn; paid?: typeof bookingPaid; /** v6.9 s5 */ onPhone?: typeof bookingOnPhone } }
+  booking?: { start: typeof bookingStart; yes: typeof bookingYes; stop: typeof bookingStop; get: typeof bookingGet; provide?: typeof bookingProvide; goOn?: typeof bookingGoOn; paid?: typeof bookingPaid; /** v6.9 s5 */ onPhone?: typeof bookingOnPhone; /** v6.9 s6 */ list?: typeof bookingsList } }
 /* v6.8.8.7 s5 (F4): the question an errand waits on belongs to the conversation she asked it in, and waits there (up to
    ERRAND_FOLLOW_MS) until a turn's own reading says it answers it: the deep brain's one errand tool (turn/tools.ts errandTool)
    or the turn facts' `answers_errand` field (router/router.ts errandAnswerField). Any other turn goes on as usual and the
@@ -245,10 +245,10 @@ export interface ErrandDeps extends ReadDeps { decide?: Decide; /** v6.9 s6 (A3)
    now (standing/client.ts errandAsk) and read back at a turn's start (`syncErrandQuestion`). In another conversation it is told to the errand tool as one that waits,
    and takes no turn by itself (memory/thread.ts: "Who is my brother?" is never an errand's). */
 /** The question she last asked about an errand. */
-type Asked = { errandId: string; turnId: string; at: number; line: string; sessionId: string | null; kept?: boolean };
+type Asked = { errandId: string; turnId: string; at: number; line: string; sessionId: string | null; kept?: boolean; /** he stopped her before she had said it */ unheard?: true };
 let asked: Asked | null = null;
 /** G2: the terms she last read aloud: his spoken yes is for these (this digest) only. */
-type Read = { bookingId: string; errandId: string; digest: string; turnId: string; at: number; kind: ReadKind; needs: BookingNeed[]; line: string; sessionId: string | null; kept?: boolean; /** it has moved on since she read it to him: not read yet as it stands */ moved?: true };
+type Read = { bookingId: string; errandId: string; digest: string; turnId: string; at: number; kind: ReadKind; needs: BookingNeed[]; line: string; sessionId: string | null; kept?: boolean; /** it has moved on since she read it to him: not read yet as it stands */ moved?: true; /** he stopped her before she had said it */ unheard?: true };
 let read: Read | null = null;
 /** What is asked goes to the launcher in the order it was asked, beside the turn: a launcher that is not there keeps nothing and breaks nothing. */
 let keeping: Promise<unknown> = Promise.resolve();
@@ -257,9 +257,19 @@ function keep(errandId: string | undefined, q: Asked | Read | null, d: Pick<Erra
   const body: ErrandQuestion | null = q && { kind: 'kind' in q ? q.kind : 'errand', line: q.line, at: q.at, turnId: q.turnId, sessionId: q.sessionId!, needs: 'needs' in q ? [...q.needs] : [], ...('bookingId' in q ? { bookingId: q.bookingId, digest: q.digest } : {}) };
   keeping = keeping.then(() => (d.ask ?? errandAsk)(errandId, body)).then(() => { if (q) q.kept = true; }, () => undefined);
 }
-const setAsked = (q: Asked | null, d?: ErrandDeps) => { const was = asked; asked = q; if (was && was.errandId !== q?.errandId) keep(was.errandId, null, d); if (q) keep(q.errandId, q, d); };
-const setRead = (q: Read | null, d?: ErrandDeps) => { const was = read; read = q; if (was && was.errandId !== q?.errandId) keep(was.errandId, null, d); if (q) keep(q.errandId, q, d); };
-const askAgain = (ctx: TaiResponderContext, errandId: string, line: string, at: number, d?: ErrandDeps) => setAsked(ctx.currentTurnId ? { errandId, turnId: ctx.currentTurnId, at, line, sessionId: ctx.sessionId ?? null } : null, d);
+/* v6.9 s6: one question waits, the newest. Cause: both were kept, and the terms she had read went before anything she asked later: his yes to "Leaving February 1 and back February 3: is that
+   right?" pressed the button of the booking before it. */
+function wait(a: Asked | null, r: Read | null, d?: ErrandDeps): void {
+  const were = [asked, read], q = r ?? a;
+  asked = a; read = r;
+  for (const id of new Set(were.flatMap(x => (x && x.errandId !== q?.errandId ? [x.errandId] : [])))) keep(id, null, d);
+  if (q) keep(q.errandId, q, d); else for (const x of were) if (x) { keep(x.errandId, null, d); break; }
+}
+const setAsked = (q: Asked | null, d?: ErrandDeps) => { if (q) wait(q, null, d); else if (asked) wait(null, read, d); };
+const setRead = (q: Read | null, d?: ErrandDeps) => { if (q) wait(null, q, d); else if (read) wait(asked, null, d); };
+const askAgain = (ctx: TaiResponderContext, errandId: string, line: string, at: number, d?: ErrandDeps) => setAsked(ctx.currentTurnId ? { errandId, turnId: ctx.currentTurnId, at, line, sessionId: ctx.sessionId ?? null, ...(ctx.signal?.aborted ? { unheard: true as const } : {}) } : null, d);
+/** v6.9 s6: what a yes of his did, by its turn: the same turn answered again (he went on speaking) hears it, and nothing is done twice. */
+let did: { turnId: string; line: string } | null = null;
 /* v6.8.8.8 s1 (D1): a question waits only in the conversation it was asked in: a turn with no conversation, or a question
    asked with none, never matches (before, null matched null, so a sessionless turn was offered any sessionless question). */
 const unanswered = (q: { turnId: string; at: number; sessionId: string | null } | null, ctx: TaiResponderContext, now: number) =>
@@ -280,6 +290,9 @@ export function errandElsewhere(ctx: TaiResponderContext, now = Date.now()): str
 export async function syncErrandQuestion(ctx: TaiResponderContext, deps: ErrandDeps = {}, waitMs = 500): Promise<void> {
   if (replayRunning() || !ctx.sessionId) return;
   const now = (deps.now ?? Date.now)();
+  /* He went on speaking, so his turn is answered again, longer (sessionController.ts sendLonger): a detail she asked for the first time round waits for these words. Terms she read then do
+     not: a yes that grew is no yes to the step after it. */
+  if (asked && asked.turnId === ctx.currentTurnId) asked = { ...asked, turnId: `${asked.turnId}#before` };
   let timer: ReturnType<typeof setTimeout> | undefined;
   const late = new Promise<null>(r => { timer = setTimeout(() => r(null), waitMs); });
   try {
@@ -301,7 +314,7 @@ export async function syncErrandQuestion(ctx: TaiResponderContext, deps: ErrandD
 }
 /** F4: nothing waits any more (a replay's own errands are withdrawn; telemetry/replay.ts). */
 export function clearErrandQuestions(): void { setAsked(null); setRead(null); }
-export function resetErrandsForTests(): void { asked = null; read = null; }
+export function resetErrandsForTests(): void { asked = null; read = null; did = null; }
 /** v6.9 s6: what she asked is kept (tests and a page that closes wait for it). */
 export const errandQuestionKept = (): Promise<unknown> => keeping;
 const PLATE_CHARS = /[^A-Z0-9 -]/g;
@@ -404,11 +417,15 @@ export async function startErrand(text: string, ctx: TaiResponderContext, deps: 
   const his = said === text, site = siteFor(v, said), wants = wantsBooking(v, said), plate = plateOf(v!.plate), place = placeOf(v!.place, said);
   const given = daysGiven(v, said, today), wrong = wrongDays(given.leaves, given.returns, today, now, wants);
   const list = (await (deps.list ?? errandsList)().catch(() => ({ errands: [] as Errand[] }))).errands.filter(e => e.state !== 'closed' && e.kind === 'trip');
-  /* An open trip errand for the same place is this one again (never a second errand), and so is one that this very turn began before he went on speaking. With no place named,
-     the one with these days, or the one just spoken of that has none. v6.9 s6: before, any open errand was, so days he gave for one trip went onto another. */
-  const begun = [asked, read].find(q => q && q.turnId === ctx.currentTurnId)?.errandId, recent = (e: Errand) => (!!ctx.sessionId && e.sessionId === ctx.sessionId) || now - e.updatedAt <= ERRAND_FOLLOW_MS;
-  const had = list.find(e => e.id === begun) ?? (place ? list.find(e => e.place.toLowerCase() === place.toLowerCase()) ?? list.find(e => !e.place && recent(e))
-    : given.leaves || given.returns ? list.find(e => e.fields.leaves?.day === given.leaves && e.fields.returns?.day === given.returns) ?? list.find(e => !e.fields.leaves?.day && recent(e) && !e.place) : list.find(recent));
+  /* An open trip errand for the same place is this one again (never a second errand), and so is one that this very turn began before he went on speaking. v6.9 s6: before, any open errand was
+     when he named no place, so the days of one trip went onto another, and an errand whose booking is made was begun again. One with other days than he gives now is another trip; one whose
+     booking is made is only itself when he names its place or its very days; a place joins an errand only while that has neither place nor days. */
+  const begun = [asked, read].find(q => q && q.turnId.replace(/#before$/, '') === ctx.currentTurnId)?.errandId, recent = (e: Errand) => (!!ctx.sessionId && e.sessionId === ctx.sessionId) || now - e.updatedAt <= ERRAND_FOLLOW_MS;
+  const bare = (e: Errand) => !e.place && !e.fields.leaves?.day && !e.fields.returns?.day && recent(e), fits = (e: Errand) => (!given.leaves || !e.fields.leaves?.day || e.fields.leaves.day === given.leaves) && (!given.returns || !e.fields.returns?.day || e.fields.returns.day === given.returns);
+  const same = list.filter(e => place && e.place.toLowerCase() === place.toLowerCase() && fits(e));
+  let had: Errand | undefined = list.find(e => e.id === begun) ?? same[0] ?? (place ? list.find(bare)
+    : given.leaves || given.returns ? list.find(e => !!e.fields.leaves?.day && !!e.fields.returns?.day && e.fields.leaves.day === given.leaves && e.fields.returns.day === given.returns) ?? list.find(e => !e.place && recent(e) && fits(e) && !(e.fields.leaves?.day && e.fields.returns?.day)) : undefined);
+  if (!had && !place && !given.leaves && !given.returns) { const over = await madeFor(deps); had = list.find(e => recent(e) && !over.some(b => b.errandId === e.id)); }
   const goal = squash(v!.goal, 120) || (place ? `${place} trip` : wants ? 'Book parking' : 'Find a trip');
   let base = had ?? newTripErrand({ goal, place, now, sessionId: ctx.sessionId });
   if (had && place && !had.place) base = { ...base, place, fields: { ...base.fields, destination: { value: place, from: 'ty', confirmed: true, at: now } } };
@@ -435,6 +452,7 @@ export async function errandTurn(text: string, ctx: TaiResponderContext, deps: E
 }
 /** His words read against what waits for his answer; null when nothing does, or they are about something else. */
 export async function revise(text: string, ctx: TaiResponderContext, deps: ErrandDeps = {}): Promise<string | null> {
+  if (did && did.turnId === ctx.currentTurnId) { ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'He went on speaking after his answer to the booking; it was done already, and she says again how it stands.', host: { kind: 'status', whole: true } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]); return did.line; }
   const now = (deps.now ?? Date.now)(), here = waitsHere(read, ctx, now) || waitsHere(asked, ctx, now);
   if (here ? waitsHere(read, ctx, now) : waitsElsewhere(read, ctx, now)) return reviseBooking(text, ctx, deps);
   return (here ? waitsHere(asked, ctx, now) : waitsElsewhere(asked, ctx, now)) ? reviseErrand(text, ctx, deps) : null;
@@ -451,6 +469,7 @@ const PLAIN = /^(?:(?:yes|yeah|yep|yup|sure|ok(?:ay)?|correct|right|that['’]?s
  *  as his very next words, with nothing between. Apple's read of the errand still decides what they say, and whether they are about it at all. For another
  *  conversation's question: the days it asks for, or a bare yes or no before anything else was said in this one. */
 export function answersPlainly(text: string, ctx: TaiResponderContext, now = Date.now()): boolean {
+  if (did && did.turnId === ctx.currentTurnId) return true;
   const q = [read, asked].find(x => waitsHere(x, ctx, now)) ?? [read, asked].find(x => waitsElsewhere(x, ctx, now));
   if (!q || /\?\s*$/.test(text)) return false;
   const own = (ctx.history ?? []).filter(t => t.id !== ctx.currentTurnId && !t.id.startsWith('carried')), last = own.filter(t => t.role === 'user').at(-1), here = q.sessionId === ctx.sessionId;
@@ -504,6 +523,7 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
     return line;
   }
   const how = Object.keys(changes).length ? 'change' as const : 'confirm' as const;
+  if (how === 'confirm' && !heardWhole(q, ctx)) { askAgain(ctx, e.id, q.line, now, deps); routeOf(ctx, e, 'His yes came before he had heard what she asked; she asked again.', 'answered'); return q.line; }
   let next = withAnswer(e, { answer: how, changes, now });
   // A return before the departure is not saved: she asks which day he meant (the model may have put it on the wrong field).
   const wrong = wrongDays(next.fields.leaves?.day, next.fields.returns?.day, today, now, gave && e.booking?.wanted === true);
@@ -528,6 +548,8 @@ export async function reviseErrand(text: string, ctx: TaiResponderContext, deps:
 /* ── v6.8.8.6 session 5B (G1, G2), session 6 (H1–H8): a ready errand that asked for a booking goes on to the site ── */
 const bookingRoutes = (d: ErrandDeps) => d.booking ?? { start: bookingStart, yes: bookingYes, stop: bookingStop, get: bookingGet, provide: bookingProvide, goOn: bookingGoOn, paid: bookingPaid, onPhone: bookingOnPhone };
 const SITE_SAID: Record<BookingSite, string> = { parkrdu: 'ParkRDU', practice: 'the practice site' };
+/** The bookings whose button was pressed for good: made, or not yet known to be. */
+async function madeFor(d: ErrandDeps): Promise<Booking[]> { const l = d.booking ? d.booking.list : bookingsList; return ((await l?.().catch(() => null))?.bookings ?? []).filter(b => b.state === 'reserved' || b.state === 'uncertain' || !!b.finalPressAt); }
 /** Ready: the ready line, or (he asked for a booking) where to book, or the site's first stop read aloud. Values the site
  *  asks for later (the plate, times, his details) she asks for when a page needs them. */
 export async function afterReady(e: Errand, ctx: TaiResponderContext, deps: ErrandDeps = {}, now = Date.now()): Promise<string> {
@@ -544,6 +566,9 @@ export async function afterReady(e: Errand, ctx: TaiResponderContext, deps: Erra
 export async function goOn(e: Errand, ctx: TaiResponderContext, deps: ErrandDeps = {}, now = Date.now()): Promise<string> {
   const leaves = e.fields.leaves?.day, returns = e.fields.returns?.day, k = e.booking;
   if (!leaves || !returns || !k?.site) return readyLine(e, now);
+  // v6.9 s6: another errand of his holds a booking on this site for these very days: said as that, never made a second time.
+  const held = (await madeFor(deps)).find(x => x.errandId !== e.id && (x.site ?? 'practice') === k.site && x.values?.in === leaves && x.values?.out === returns), live = held ? (await (deps.list ?? errandsList)().catch(() => null))?.errands?.some(x => x.id === held.errandId && x.state !== 'closed') : false;
+  if (held && live) { setRead(null, deps); routeOf(ctx, e, `Another errand already holds a booking on ${SITE_SAID[k.site]} for these days (${held.state}); nothing was pressed.`); return alreadyLine(held); }
   let b: Booking, already = false;
   try { ({ booking: b, already = false } = await bookingRoutes(deps).start({ errandId: e.id, site: k.site, in: leaves, out: returns, goal: e.goal, ...(k.vehicle ? { plate: k.vehicle } : {}), ...(k.lot ? { lot: k.lot } : {}), ...(k.inTime ? { inTime: k.inTime } : {}), ...(k.outTime ? { outTime: k.outTime } : {}) })); }
   catch (err) { routeOf(ctx, e, `The booking could not start on ${SITE_SAID[k.site]} (${String((err as { code?: string })?.code ?? 'error')}).`); return `${readyLine(e, now)} I couldn't open ${SITE_SAID[k.site]}, so nothing was booked.`; }
@@ -557,7 +582,7 @@ type ReadKind = 'yes' | 'values' | 'signed-in' | 'paid';
 const readKindOf = (b: Booking): ReadKind | null => (['asking', 'changed', 'step'].includes(b.state) ? 'yes' : b.state === 'needs' ? 'values' : b.state === 'sign-in' ? 'signed-in' : b.state === 'payment' ? 'paid' : null);
 function bookingLine(b: Booking, ctx: TaiResponderContext, reason: string, e: Errand | null, now: number, deps: ErrandDeps = {}, lead = ''): string {
   const line = `${lead}${outcomeLine(b)}`, kind = readKindOf(b);
-  setRead(kind && ctx.currentTurnId ? { bookingId: b.id, errandId: b.errandId, digest: b.digest, turnId: ctx.currentTurnId, at: now, kind, needs: b.needs ?? [], line, sessionId: ctx.sessionId ?? null } : null, deps);
+  setRead(kind && ctx.currentTurnId ? { bookingId: b.id, errandId: b.errandId, digest: b.digest, turnId: ctx.currentTurnId, at: now, kind, needs: b.needs ?? [], line, sessionId: ctx.sessionId ?? null, ...(ctx.signal?.aborted ? { unheard: true as const } : {}) } : null, deps);
   ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason, host: { kind: 'status', whole: true }, ...(e ? { errand: { id: e.id, state: e.state } } : {}), booking: { id: b.id, state: b.state } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
   return line;
 }
@@ -585,11 +610,40 @@ const originOf = (ctx: TaiResponderContext) => resolveOrigin({ ...(ctx.currentTu
 export function bookingMoved(b: Booking | null | undefined): void {
   if (!b || read?.bookingId !== b.id || (read.digest === b.digest && readKindOf(b) === read.kind)) return;
   const kind = readKindOf(b);
-  setRead(kind ? { ...read, digest: b.digest, kind, needs: b.needs ?? [], line: outcomeLine(b), at: Date.now(), kept: false } : null);
+  setRead(kind ? { ...read, digest: b.digest, kind, needs: b.needs ?? [], line: outcomeLine(b), at: Date.now(), kept: false, moved: true } : null);   // not read to him in this conversation yet
 }
 /** v6.9 session 6 (A3; Ty's rule of 12-31): a yes counts only in the conversation the exact step was read in. */
 export const READ_AGAIN = 'We were on this in another conversation, so I’ll read it to you again before I press anything. ';
 export const READ_MOVED = 'That step has moved on since I read it to you, so here it is as it stands now. ';
+export const READ_CUT = 'You had not heard it all when I stopped, so here it is again before I press anything. ';
+/** v6.9 s6: had he heard what she asked, up to the question at its end, when he answered it aloud? A reply that was cut short holds what was heard of it (sessionProtocol.ts `heardText`); a yes
+ *  he typed was typed beside the words on his screen. */
+function heardWhole(q: { line: string; unheard?: true }, ctx: TaiResponderContext): boolean {
+  if (q.unheard) return false;
+  if (ctx.origin === 'typed') return true;
+  const said = (ctx.history ?? []).filter(t => t.role === 'assistant').at(-1) as { generatedText?: string; heardText?: string; delivery?: string } | undefined, whole = said?.generatedText ?? '', at = whole.indexOf(q.line);
+  if (!said || at < 0 || (said.delivery !== 'interrupted' && said.delivery !== 'cancelled')) return true;
+  const question = /[^.!?]*[.!?]?\s*$/.exec(q.line)?.[0].length ?? 0;
+  return (said.heardText ?? '').trimEnd().length >= at + q.line.length - question - 15;   // what was heard is an estimate, a word or two short
+}
+/* v6.9 session 6, after its review: a button is pressed only for a plain yes. Cause: Apple's read calls "Yes, one more day", "Yes, if it is refundable" and once "Find my Chicago trip" a yes,
+   and no list of buts holds every way to say more than yes. So it is the other way round: each word must be one a yes is made of, a name or a number she had just read to him, or this
+   booking's own days. With no word of yes in it, it is no answer; with one and something more, nothing is pressed and he is asked. */
+const YES_WORD = new Set('yes yeah yep yup yea ya aye sure ok okay correct right exactly absolutely definitely certainly affirmative indeed confirm confirmed approve approved agreed accept proceed go do book reserve press perfect great good fine alright works happy'.split(' '));
+const YES_FILL = new Set(('please it this that the a an my our for to with on in at now then just so and all is are looks look sounds sound work me us i you we it\'s that\'s let\'s i\'m i\'d like want would will can could ahead forward thanks thank tia tai boss '
+  + 'ma\'am wonderful lovely nice awesome excellent cool everything booking reservation parking spot space order one button step complete finish submit click tap hit select going get uh um oh ah well hmm of course').split(' '));
+const DAY_WORD = /^(?:\d{1,2}(?:st|nd|rd|th)?|20\d\d|jan\w*|feb\w*|mar(?:ch)?|apr\w*|may|june?|july?|aug\w*|sep\w*|oct\w*|nov\w*|dec\w*|\w+day|tomorrow|leaving|returning|coming|back|from|through|until|till|of|leave|return|and)$/;
+const SITE_WORD = /^(?:park|rdu|parkrdu|practice|site|page)$/;
+const NO_ANSWER = /\?\s*$|^\s*(?:is|are|was|were|does|did|what|which|how|why|when|where|who)\b|\bi (?:will|can|could)\b/i;   // or he will do it himself
+const TAKES_BACK = /^(?:cancel|stop|wait|hold|no|not|never|don't|change|edit)$/;
+const tokens = (t: string): string[] => t.replace(/’/g, "'").replace(/\b(?:no (?:problem|worries)|why not)\b/gi, ' ').match(/[\p{L}\p{N}]+(?:'\p{L}+)*/gu) ?? [];
+/** What a reply Apple's read calls a yes is by its words: `yes` alone, `more` than a yes, or `none` at all. `own`: it names this booking's own days, or its own site, and no other. Pure. */
+export function plainYes(text: string, line: string, own: { days?: boolean; site?: boolean } = {}): 'yes' | 'more' | 'none' {
+  const read = new Set(tokens(line).filter(w => /^\p{Lu}/u.test(w) || /^\d{2,}$/.test(w)).map(w => w.toLowerCase()).filter(w => !TAKES_BACK.test(w))), words = tokens(text).map(w => w.toLowerCase());
+  if (!words.some(w => YES_WORD.has(w))) return 'none';
+  return !NO_ANSWER.test(text) && words.every(w => YES_WORD.has(w) || YES_FILL.has(w) || read.has(w) || (own.days === true && DAY_WORD.test(w)) || (own.site === true && SITE_WORD.test(w))) ? 'yes' : 'more';
+}
+export const MORE_THAN_YES = 'I pressed nothing, because I heard more than a yes. Say just “yes” and I go ahead, or tell me what to change.';
 export async function reviseBooking(text: string, ctx: TaiResponderContext, deps: ErrandDeps = {}): Promise<string | null> {
   const r = read;
   if (!r) return null;
@@ -616,29 +670,45 @@ export async function reviseBooking(text: string, ctx: TaiResponderContext, deps
   /* v6.9 session 6 (A1): a day or a site in his answer that is not this booking's is a change, whatever the answer was called: "Yes, but make it the 13th" is no yes to what she
      read. The errand takes it and she goes to the site again with it. Cause: a change was only ever stopped at, "Tell me what to change." waited for nothing, and
      what he said next was a turn like any other. */
-  const today = dayOf(new Date(now)), site = siteNamed(text), names = !!site || daysSaid(text, today).all.length > 0;
+  const today = dayOf(new Date(now)), site = siteNamed(text), days = daysNamed(text, { today }).length > 0, names = !!site || days;
   const e = v.answer === 'change' || names ? (await (deps.list ?? errandsList)().catch(() => null))?.errands?.find(x => x.id === r.errandId && x.state !== 'closed') ?? null : null;
-  const given = daysGiven(null, text, today, e?.fields);
-  const moves = !!e && ((!!given.leaves && given.leaves !== e.fields.leaves?.day) || (!!given.returns && given.returns !== e.fields.returns?.day) || (!!site && site !== e.booking?.site));
+  const given = daysGiven(null, text, today, e?.fields), its = [e?.fields.leaves?.day, e?.fields.returns?.day];
+  const moves = !!e && ((!!given.leaves && given.leaves !== its[0]) || (!!given.returns && given.returns !== its[1]) || (!!site && site !== e.booking?.site));
   if (v.answer !== 'no' && e && moves) {
     setRead(null, deps); answered(ctx);
     await routes.stop(r.bookingId).catch(() => null);
-    const leaves = given.leaves ?? e.fields.leaves?.day, returns = given.returns ?? e.fields.returns?.day, wrong = wrongDays(leaves, returns, today, now, true);
+    const leaves = given.leaves ?? its[0], returns = given.returns ?? its[1], wrong = wrongDays(leaves, returns, today, now, true);
     if (wrong) { askAgain(ctx, e.id, wrong, now, deps); routeOf(ctx, e, 'Ty changed a day of the booking, but it cannot stand; she stopped before pressing anything and asked.', 'answered'); return wrong; }
     const change = (x: Errand): Errand => ({ ...withDays(x, given, now), ...(x.booking && site ? { booking: { ...x.booking, site } } : {}) });
     const saved = await store(change(e), e.rev, deps, change);
     routeOf(ctx, saved, 'Ty changed the booking: she stopped before pressing anything and goes to the site again with it.', 'answered');
     return afterReady(saved, ctx, deps, now);
   }
+  /* A yes with another day in it than this booking's ("Yes, but make it the 13th"), when it does not say which of the two he means, or the errand could not be read to compare: she asks. */
+  const other = daysNamed(text, { near: its[0] ?? null, today }).some(d => !its.includes(d));
+  if (v.answer === 'yes' && names && (other || !e)) {
+    setRead(null, deps); answered(ctx);
+    const line = 'I pressed nothing. Which days is it for now? Tell me the day you leave and the day you come back.';
+    askAgain(ctx, r.errandId, line, now, deps);
+    return stopped('His yes named another day: nothing was pressed, and she asked which days it is for.', line);
+  }
+  const plain = r.kind === 'yes' && v.answer === 'yes' ? plainYes(text, r.line, { days, site: !!site }) : 'yes';
+  if (plain === 'none') return null;   // no word of yes in it: it is about something else, and the terms keep waiting
   /* v6.9 session 6 (A3): the step was read in another conversation. What he gives still counts there (a day, a detail, a no); a yes does not: she reads the
      step as it stands now, and only a yes to that, here, goes on. */
-  if (v.answer === 'yes' && (r.sessionId !== ctx.sessionId || r.moved)) {
+  const heard = heardWhole(r, ctx);
+  if (v.answer === 'yes' && (r.sessionId !== ctx.sessionId || r.moved || !heard)) {
     const far = r.sessionId !== ctx.sessionId;
     const b = (await routes.get(r.bookingId).catch(() => null))?.booking;
     answered(ctx);
-    if (b) return bookingLine(b, ctx, `His yes ${far ? 'came in another conversation than the one the step was read in' : 'was for a step that has moved on since it was read'}: nothing was pressed; she read it again and asked.`, null, now, deps, !readKindOf(b) ? '' : far ? READ_AGAIN : READ_MOVED);
+    if (b) return bookingLine(b, ctx, `His yes ${far ? 'came in another conversation than the one the step was read in' : r.moved ? 'was for a step that has moved on since it was read' : 'came before he had heard the step whole'}: nothing was pressed; she read it again and asked.`, null, now, deps, !readKindOf(b) ? '' : far ? READ_AGAIN : r.moved ? READ_MOVED : READ_CUT);
     setRead(null, deps);
     return STEP_CLOSED;
+  }
+  if (plain === 'more') {   // the step keeps waiting, for a plain yes or what he wants changed
+    setRead({ ...r, turnId: ctx.currentTurnId ?? r.turnId, at: now, kept: false }, deps);
+    ctx.onRoute?.({ answeredBy: 'none', tier: 'rules', reason: 'His yes said more than yes: nothing was pressed, and she asked.', host: { kind: 'status', whole: true }, booking: { id: r.bookingId, state: 'asking' } } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
+    return MORE_THAN_YES;
   }
   const from = originOf(ctx);
   if (r.kind === 'yes' && v.answer === 'yes' && from.kind !== 'local') {   // A2: the step keeps waiting, on its card and for his yes at the Mac
@@ -655,10 +725,11 @@ export async function reviseBooking(text: string, ctx: TaiResponderContext, deps
     return stopped(`Ty said ${v.answer} at the booking's stop; nothing more was pressed.`, line);
   }
   try {
-    if (r.kind === 'signed-in') { const b = (await routes.goOn!(r.bookingId)).booking; return bookingLine(b, ctx, `Ty signed in himself; she went on: ${b.state}.`, null, now, deps); }
-    if (r.kind === 'paid') { const b = (await routes.paid!(r.bookingId)).booking; return bookingLine(b, ctx, `Ty paid himself; she read the page: ${b.state}.`, null, now, deps); }
+    const said = (line: string) => { did = ctx.currentTurnId ? { turnId: ctx.currentTurnId, line } : null; return line; };
+    if (r.kind === 'signed-in') { const b = (await routes.goOn!(r.bookingId)).booking; return said(bookingLine(b, ctx, `Ty signed in himself; she went on: ${b.state}.`, null, now, deps)); }
+    if (r.kind === 'paid') { const b = (await routes.paid!(r.bookingId)).booking; return said(bookingLine(b, ctx, `Ty paid himself; she read the page: ${b.state}.`, null, now, deps)); }
     const b = (await routes.yes(r.bookingId, r.digest)).booking;
-    return bookingLine(b, ctx, `Ty said yes to the step she read (digest ${r.digest.slice(0, 8)}): ${b.state}.`, null, now, deps);
+    return said(bookingLine(b, ctx, `Ty said yes to the step she read (digest ${r.digest.slice(0, 8)}): ${b.state}.`, null, now, deps));
   } catch (err) {
     // The step on the card is not the one she read (the page or the card moved on): she reads what is there now.
     const now2 = (await routes.get(r.bookingId).catch(() => null))?.booking;

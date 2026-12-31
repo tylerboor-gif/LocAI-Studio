@@ -75,10 +75,18 @@ const KEEP_CLAIM = /\b(?:i(?:'|’)?ve|i have|i just|i(?:'|’)?ll|i will|i(?:'|
 export function claimsKeep(reply: string): boolean { return KEEP_CLAIM.test(reply); }
 /* v6.9 session 6 (C1.3): said to a message that asks her to keep something, a reply that only agrees ("Got it, boss.") says the same in other words. */
 const AGREES = /^\s*(?:(?:okay|ok|alright|all right|sure|yes)[\s,!.—–-]+)?(?:got it|noted|understood|will do|done|saved|remembered|you got it|consider it (?:done|noted|remembered)|sure(?: thing)?|okay|ok|of course|absolutely)\b/i, NOT_SO = /\b(?:not|never|cannot|unable)\b|n(?:'|’)t\b/i;
-/** Would he take this reply to "Remember that …" for a yes? Never one with a no in it, nor a question. Pure. */
-export const agreesToKeep = (reply: string): boolean => AGREES.test(reply) && !NOT_SO.test(reply) && !/\?["'”’)\]\s]*$/.test(reply);
-/** Does this message ask her to keep something for later ("Remember that …", "Don't forget …")? "Remember when we …" recalls. Pure. */
-export const asksToKeep = (text: string): boolean => !/\?\s*$/.test(text) && /^\s*(?:(?:hey|ok(?:ay)?|so|and|also|please|tia|tai)\b[\s,]+)*(?:remember(?!\s+(?:when|what|how|who|where|why|the time|me\b))|don['’]?t forget|do not forget|keep in mind|make a note|note)\b/i.test(text);
+const OFFERS_MORE = /(?:^|\s)(?:is there )?(?:anything|what)(?: else|(?:'|’)s next| now)\b[^.!?]*\?["'”’)\]\s]*$/i, SMALL = /^(?:boss|sure|that|this|thanks|thank|okay|noted|down|done|will|anytime|always|right|away|both|notes?|about|memory|saved|kept|stored|with|have|from|your)$/;
+/** Would he take this reply to "Remember that …" (`asked`) for a yes? One that only agrees, or agrees and says his own words back ("Got it, boss. Your brother's name is Oswin."). Never one with a
+ *  no in it, a question, or an answer to something else he said ("Got it. Mars is the fourth planet."). Pure. */
+export function agreesToKeep(reply: string, asked = ''): boolean {
+  const said = reply.replace(OFFERS_MORE, ''), m = AGREES.exec(said);
+  if (!m || NOT_SO.test(said) || /\?["'”’)\]\s]*$/.test(said)) return false;
+  const words = (t: string) => t.toLowerCase().match(/[\p{L}\p{N}]{4,}/gu) ?? [], his = new Set(words(asked)), rest = words(said.slice(m[0].length)).filter(w => !SMALL.test(w));
+  return !rest.length || rest.filter(w => his.has(w)).length * 2 >= rest.length;
+}
+/** Does this message ask her to keep something for later ("Remember that …", "Don't forget …")? "Remember when we …" and "Remember that restaurant?" recall, "Remember to …" reminds, and
+ *  "Note-taking apps" is about notes. Pure. */
+export const asksToKeep = (text: string): boolean => !/\?\s*$/.test(/^[\s\S]*?[.!?](?=\s|$)/.exec(text)?.[0] ?? text) && /^\s*(?:(?:hey|ok(?:ay)?|so|and|also|please|tia|tai|boss|(?:can|could|will|would) you)\b[\s,]+)*(?:remember(?!\s+(?:when|what|how|who|where|why|to|the time|me)\b)|don['’]?t forget|do not forget|keep in mind|(?:make|take) a note|note(?= (?:that|this|down)\b|\s*:))/i.test(text);
 /* v6.9 session 5 (Gate B5, house rule 4). Cause (Ty's 12-28 trace): "I'll remind you to stretch.", "Got it, a 30-minute reminder to
    stretch." and "I've set a reminder" went out as she wrote them on turns where no reminder and no timer was made. CLAIM above holds
    no "set", and a promise was only recorded (jobs/conversation.ts `promiseUnbacked`; Ty, 11-24). A reminder is a thing he then
@@ -112,7 +120,9 @@ export function claimsReminder(sentence: string, asked = true): boolean {
    Parking at the practice site is booked…" (Apple, asked nothing but ".") were said to him as done. CLAIM above holds "started" and "booked" only right after "I've", and
    nothing that says a booking is made without saying who made it. Two kinds: `started`, that one is under way, and `done`, that a place is booked. In her own name either is a
    claim whatever he said; without it ("Your parking is booked") only where he asked for one or one was being talked about (`asked`), because a trip of his can be booked,
-   and a hotel full, with nothing of hers in it. A question, an offer, a promise and a no are none. Her words, never his; checked by the caller against the turn's own record. */
+   and a hotel full, with nothing of hers in it. A question, an offer, a promise and a no are none. Her words, never his; checked by the caller against the turn's own record.
+   After the session's review: "it", "that" and "you" count only where the sentence opens with them ("It's booked"; never "It's confirmed that the film comes out in March"), and a booking she
+   "got" him, or that "went through", is one too. */
 const BOOKABLE = '(?:errands?|bookings?|reservations?|parking|parking (?:spot|space)s?|spots?|spaces?|tables?|rooms?|tickets?|rentals?|flights?|hotels?|cars?|trips?|appointments?|orders?)';
 /** What of these is begun: a car or a trip that is started is no errand. */
 const UNDER_WAY = '(?:errands?|bookings?|reservations?|parking|orders?|rentals?)';
@@ -123,8 +133,12 @@ const SHE_STARTED: readonly RegExp[] = [
   new RegExp(`${HERS}(?:got |have |had )?(?:the|your|that|this|an?) (?:[\\w'’-]+ ){0,4}?${UNDER_WAY} (?:is |now )?(?:started|under ?way|going|moving|in progress|open|in motion)\\b`, 'i'),
   new RegExp(`\\b(?:the|your|that|this) (?:[\\w'’-]+ ){0,4}?(?:errand|booking|reservation) (?:is|has been|(?:'|’)s) (?:now |already )?(?:started|under ?way|in progress|in motion|being (?:made|processed|handled))\\b`, 'i'),
 ];
+const HOW_IT_IS = '(?:now\\s+|all\\s+|already\\s+|officially\\s+|successfully\\s+)*', LEAD = '^\\s*(?:(?:yes|yep|done|all set|great|perfect|okay|ok|sure(?: thing)?|got it)[\\s,!.:;—–-]+)?(?:boss[\\s,!.:;—–-]+)?';
 const ONE_IS_BOOKED: readonly RegExp[] = [
-  new RegExp(`\\b(?:${BOOKABLE}|you|it|that|this|everything|all)\\b[^.!?]{0,60}?(?:\\b(?:is|are|has been|have been|was)|(?:'|’)(?:s|re))\\s+(?:now\\s+|all\\s+|already\\s+|officially\\s+|successfully\\s+)*(?:booked|reserved|confirmed|secured)\\b`, 'i'),
+  new RegExp(`\\b${BOOKABLE}\\b[^.!?]{0,60}?(?:\\b(?:is|are|has been|have been|was)|(?:'|’)(?:s|re))\\s+${HOW_IT_IS}(?:booked|reserved|confirmed|secured)\\b`, 'i'),
+  new RegExp(`${LEAD}(?:you|it|that|this|everything)(?:(?:'|’)(?:s|re)|\\s+(?:is|are|has been|have been))\\s+${HOW_IT_IS}(?:booked|reserved|secured)\\b`, 'i'),
+  new RegExp(`\\b(?:bookings?|reservations?|orders?|it)\\s+(?:just |has |have |(?:'|’)s )*(?:went|gone) through\\b`, 'i'),
+  new RegExp(`${HERS}(?:got|gotten|grabbed|snagged|locked in|nailed down) (?:you |us )?(?:your|the|that|an?) (?:(?!(?:questions?|about|of|on|for|with|to|in|at)\\b)[\\w'’-]+ ){0,3}?(?:spot|space|table|room|seat|reservation|booking|ticket)s?\\b(?!(?:'|’)|\\s+(?:of|preference|detail|info|information|page|question|number|request|site|form|step|option|in mind|down|noted|ready|open|started|under|going|moving))`, 'i'),
   new RegExp(`^\\s*(?:(?:done|all set|great|perfect|okay|ok|sure|got it)[\\s,!.:;—–-]+)?(?:(?:your|the) )?(?:[\\w'’-]+ ){0,4}?${BOOKABLE} (?:booked|reserved|confirmed|secured)\\b`, 'i'),
   /^\s*(?:all )?(?:booked|reserved)\b/i,
 ];
@@ -139,12 +153,22 @@ export function claimsErrandOrBooking(sentence: string, asked = true): 'started'
   if (stands(SHE_BOOKED) || (asked && ONE_IS_BOOKED.some(stands))) return 'done';
   return SHE_STARTED.some(stands) ? 'started' : null;
 }
-const BOOKS = /\b(?:book|reserve|order|errand)\b|\b(?:booking|reservation)\b/i;
-/** Did he ask for a booking or an errand on this turn, or is this his answer to words of hers about one (`before`)? Asking how one stands asks for none. Pure. */
-export function asksForBooking(text: string, before = ''): boolean {
-  if (/^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how|why|where)\b/i.test(text)) return false;
-  return BOOKS.test(text) || BOOKS.test(before);
-}
+const BOOKS = /\b(?:book|reserve|errand)\b|\b(?:booking|reservation)\b/i, ABOUT_ONE = /\b(?:book(?:ed|ings?)|reserv\w+|errands?|parking|go(?:ne)? through|went through)\b/i;
+/** His words open as a question about how things are (or were), not as a request. Pure. */
+export const asksHowThingsAre = (text: string): boolean => /^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how|why|where)\b/i.test(text);
+/* A booking is asked for with a verb: "book parking", "can you find one and reserve it", "proceed with booking". "The book Project Hail Mary", "in alphabetical order", "thanks for booking that"
+   and "tell me about my hotel booking" ask for none. */
+const POLITE = `(?:(?:hey|ok(?:ay)?|so|and|yes|yeah|sure|please|tia|tai|boss|then|now|actually|(?:can|could|will|would) you|go ahead(?: and)?|let(?:'|’)?s|help me|i (?:need|want) (?:you )?to|i(?:'|’)?d like (?:you )?to)\\b[\\s,.!]*)*`;
+const WANTS_ONE: readonly RegExp[] = [
+  new RegExp(`(?:^|[.!?;]\\s+)\\s*${POLITE}(?:book|reserve|order)\\b(?!\\s+(?:of|by|about|club|report|is|was|for the flight)\\b)`, 'i'),
+  /\b(?:and|to|you|please|then|just)\s+(?:book|reserve|order)\s+(?:me|us|it|that|this|one|an?|the|my|our|some|parking|[\w'’-]+\s+(?:parking|tables?|tickets?|rooms?|spots?|flights?))\b/i,
+  /\b(?:proceed|go ahead|continue|carry on|help(?: me)?|go on)\s+with\s+(?:(?:the|my|that|this|a)\s+)?(?:[\w'’-]+\s+){0,2}?(?:booking|reservation|order|errand)\b/i,
+  /\b(?:make|place|start|open|run|do|get|need|want)\s+(?:me\s+)?(?:an?|the|that|this|my|another|one more)\s+(?:[\w'’-]+\s+){0,3}?(?:booking|reservation|errand)\b/i,
+];
+/** Does he ask for a booking or an errand on this turn? Asking how one stands, or speaking of one, asks for none. Pure. */
+export const asksForBooking = (text: string): boolean => !asksHowThingsAre(text) && WANTS_ONE.some(r => r.test(text));
+/** Is a booking what is being talked about: he asks for one, asks about one, or says something that is no question of its own to words of hers about one (`before`)? Pure. */
+export const talksOfBooking = (text: string, before = ''): boolean => asksForBooking(text) || (asksHowThingsAre(text) ? ABOUT_ONE.test(text) : BOOKS.test(before));
 const RINGS_WORD = /\b(?:reminder|timer|alarm)s?\b/i;
 /** Did he ask for a reminder or a timer on this turn, or say yes to her question about one (`before`: her last words)? A question about one
  *  there is ("Is it set?", "Did you set a timer?") asks for none. Pure. */
