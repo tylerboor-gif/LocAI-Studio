@@ -94,7 +94,7 @@ git rev-parse HEAD | pbcopy
 ## Status and links
 
 - Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). This session: [GATE_S6](docs/build-contract/v6.9/GATE_S6.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- CI: [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7` waits for the sandbox Mac to be on. Every commit after it changes papers only.
+- CI: green, [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7`. Every commit after it changes papers only. The run: 722 test files, all passed, no reruns, with the five Swift simulations and LocAI Browser's 32 steps on the Mac. The lane's verdict is ESCALATED (UNCOVERED), as `docs/TESTING.md` has it for a change no lane test reaches by import: `src/utils/tai/home/homeMind.ts`, whose own tests (`scripts/tai-home/home.test.mjs`, 12 of 12) load it as a packed file. The grid answers it, and runs the 8 files of the milestone tier the lane leaves to it (all 8 pass in the container).
 - Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`.
 - Smaller checks you may not have done yet stand in [GATE_S1](docs/build-contract/v6.9/GATE_S1.md), [GATE_S2](docs/build-contract/v6.9/GATE_S2.md) and the close report's list for sessions 3 and 4.
 
