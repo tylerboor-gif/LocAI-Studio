@@ -29,13 +29,15 @@ If sessions 1's apps are built on your Mac already, only LocAI Browser is rebuil
 
 ## 6.9.0 in five places
 
-`package.json`; `package-lock.json` (both); `src/types.ts` `APP_VERSION`; `src/utils/bench/suites.ts` `DEVELOPMENT_RELEASE` and its manifest; `src/pages/Releases.tsx`. `scripts/check-version.mjs` and `scripts/preflight.mjs` pass. `contracts/tia-link/` holds no version. It gained a booking's approval, its answer and the passkey, with one new recorded session (`fixtures/booking-approval.json`).
+`package.json`; `package-lock.json` (both); `src/types.ts` `APP_VERSION`; `src/utils/bench/suites.ts` `DEVELOPMENT_RELEASE` and its manifest; `src/pages/Releases.tsx`. `scripts/check-version.mjs` and `scripts/preflight.mjs` pass. `contracts/tia-link/` holds no version. It gained a booking's approval, its answer and the passkey, with one new recorded session (`fixtures/booking-approval.json`). Session 7 added a booking's waiting detail, its answer and what she is working on, with `fixtures/booking-details.json`.
 
 ## Reviewed before CI
 
 Session 5 was read three times by reviewers that had not written it. Everything it found was fixed but one gap, a button's name read from its label alone ([GATE_S5](GATE_S5.md), "One gap is open"). Session 6 closed it.
 
 Session 6 was read twice by reviewers that had not written it: once whole, and once for the fixes. Each found 11 defects, and all are fixed with tests. Several could have pressed a booking's button without a fresh, plain yes ([GATE_S6](GATE_S6.md), the two reviews).
+
+Session 7 was read by two reviewers that had not written it, one for the booking talk and the phone link, one for the screens; they found 18 defects. A third read the fixes of the booking talk. All is fixed with tests ([GATE_S7](GATE_S7.md), the reviews).
 
 ## What each session left, and where it stands
 

@@ -6,7 +6,7 @@ import { browser, exe, pause } from '../pocket-app/browser.mjs';
 export { exe };
 const WAIT = 8000;
 const KEYS = { Escape: ['Escape', 27], Enter: ['Enter', 13, '\r'], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40] };
-const MODS = { Control: 2, Meta: 4 };
+const MODS = { Control: 2, Meta: 4, Shift: 8 };
 /* In the page: the matches of a selector, narrowed as Playwright's hasText does (a string: anywhere, any case). */
 const FIND = `(sel, has) => [...document.querySelectorAll(sel)].filter(e => { if (!has) return true; const t = e.textContent.replace(/\\s+/g, ' ').trim(); return has.re ? new RegExp(has.re, has.flags).test(t) : t.toLowerCase().includes(has.text.toLowerCase()); })`;
 const hasOf = h => h === undefined ? null : h instanceof RegExp ? { re: h.source, flags: h.flags } : { text: h };

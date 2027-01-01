@@ -27,7 +27,7 @@ const decide = async (prompt, _instructions, schema) => {
 const posts = (site) => site.hits.filter((h) => h.startsWith('POST'));
 
 /** The practice site, a twin browser per booking, and the service. `intercept(op, args, seen)` may answer a call itself. */
-async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs = 150, siteOverride = null, reader = decide } = {}) {
+async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs = 150, siteOverride = null, reader = decide, now = undefined } = {}) {
   const site = siteOverride ?? await startPracticeServer({ slowMs });
   const sups = [], log = [];
   const browser = async () => {
@@ -42,7 +42,7 @@ async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs =
     };
     return { call, close: async () => { await sup.shutdown().catch(() => {}); } };
   };
-  const mk = () => createBookingService({ dir, site: async () => site, browser, decide: reader, pressWaitMs });
+  const mk = () => createBookingService({ dir, site: async () => site, browser, decide: reader, pressWaitMs, ...(now ? { now } : {}) });
   const svc = mk();
   return { site, svc, dir, log, mk, sups, close: async () => { await svc.shutdown(); for (const s of sups) await s.shutdown().catch(() => {}); if (!siteOverride) await site.close(); } };
 }
@@ -168,6 +168,19 @@ test('book: a start needs no plate (she asks for it); an unreadable one is asked
   } finally { await r.close(); }
 });
 
+test('v6.9 s7 book: a detail that cannot be read twice running is asked anew each time, by a newer askedAt', async () => {
+  let clock = 5_000; const r = await rig({ now: () => clock });
+  try {
+    const s = await r.svc.start({ errandId: 'errand-nnnn0002', in: TRIP.in, out: TRIP.out });
+    assert.equal(s.booking.state, 'needs', JSON.stringify(s.booking)); const asked = [s.booking.askedAt];
+    for (let i = 0; i < 2; i++) {
+      clock += 1_000; const bad = await r.svc.provide({ id: s.booking.id, values: { plate: '***' } });
+      assert.equal(bad.booking.code, 'unreadable:plate'); asked.push(bad.booking.askedAt);
+    }
+    assert.deepEqual(asked, [5_000, 6_000, 7_000]);
+    assert.equal(r.svc.get(s.booking.id).askedAt, 7_000, 'and it is what is stored');
+  } finally { await r.close(); }
+});
 test('book: the final press is written to the store BEFORE it happens (a crash after the press cannot press twice)', async () => {
   let atPress = null;
   const r = await rig({ intercept: (op, args, seen) => {

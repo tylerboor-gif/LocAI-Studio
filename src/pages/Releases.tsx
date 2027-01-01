@@ -42,8 +42,11 @@ const RELEASES: Release[] = [
     {type:'🐛',text:'“Good morning, TIA” opens your morning brief, as “Good morning” did. A card that waits for your yes shows one Mac notification while you are in another app, and it goes once you answer.'},
     {type:'🐛',text:'Words of yours that take up to three and a half seconds to be recognised still stop her. With Apple’s private cloud off at your Mac, no phone can turn it on again.'},
     {type:'🐛',text:'On the iPhone, sliding your finger off a “Hold to say yes” button now means no yes, as it always said.'},
+    {type:'🐛',text:'She books on the site you name and no other, with the days you give her, and takes your plate as you say it. “No, wait” after a yes still stops her until the button is pressed, and she no longer promises a booking she has not begun.'},
+    {type:'✨',text:'On the iPhone you see what she is working on, and hear a short word from her when it takes a moment. A detail that a booking waits for, such as your plate, can be given there.'},
+    {type:'🎨',text:'A booking’s card can be hidden: a pill says that it still waits. In a smaller window her words stand under her, never on her. Her readout sits in the header row, and the top bar says v6.9.'},
     {type:'🐛',text:'“What page do I have open?” looks past LocAI’s own tab, through Chrome’s other windows. Buttons and red notices are easier to read in the light theme.'},
-    {type:'⚠️',text:'LocAI Voice and LocAI Senses changed in this build’s first session, LocAI Browser in its last. Run npm run tai:native-check once after pulling.'},
+    {type:'⚠️',text:'LocAI Voice and LocAI Senses changed in this build’s first session, LocAI Browser in two later ones. Run npm run tai:native-check once after pulling.'},
     {type:'⚠️',text:'A desktop app of its own for LocAI, and Gallery outside the top bar, come after this build.'},
   ]},
   {version:'v6.8.8.14',date:'Dec 25, 2026',label:'TIA in your pocket · the close · Owner smoke: exceptions recorded (sessions 1 and 2 and all five phone checks passed on your iPhone; this session’s part is still yours to check) · Qualification in progress (the milestone grid has not run) · Candidate, not released',changes:[
