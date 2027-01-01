@@ -19,6 +19,7 @@ export interface Pocket {
   view: PocketView; link: PocketLink; talk: Talk; talking: TalkState; device: PocketDevice;
   screen: Screen; go: (s: Screen, about?: string) => void; back: () => void; /** where `back` leads, in words */ backTo: string; /** what the `yes` or the `review` screen shows */ about: string | null;
   prefs: PocketPrefs; /** daylight, by iOS or by him */ day: boolean; setPrefs: (p: Partial<PocketPrefs>) => void; body: TiaBody | null; say: (line: string) => void;
+  /** v6.9 s7 (0.2): details he put away for now, by `detailKey` */ away: readonly string[]; putAway: (key: string) => void;
   /** why he was sent to the keyboard */ dictate: string | null; setDictate: (why: string | null) => void;
   makeSound: () => Sound; /** the microphone check hears the voice's events while it runs */ borrowVoice: (f: Talk['voice'] | null) => void;
   /** v6.9 s4 (Gate B2): First Light has the screen and she says her line: it stands in the place of Now's own. */ welcome: FilmView['line'];

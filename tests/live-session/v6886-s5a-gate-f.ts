@@ -122,7 +122,7 @@ proves({ ...C, id: 'v6886.s5a.f2_an_answer_confirms_or_changes_and_keeps_the_rev
   const changed = withAnswer(asking, { answer: 'change', changes: { leaves: { value: '2026-12-12', day: '2026-12-12' } }, now: NOW + 2 });
   assert.equal(changed.fields.leaves!.day, '2026-12-12'); assert.equal(changed.fields.leaves!.from, 'ty', 'a day he gave is his own'); assert.ok(changed.fields.leaves!.confirmed);
   assert.ok(changed.fields.returns!.confirmed, 'he corrected one thing and let the other stand'); assert.equal(changed.state, 'ready');
-  assert.equal(changed.revisions.length, 1); assert.deepEqual({ field: changed.revisions[0]!.field, from: changed.revisions[0]!.from, to: changed.revisions[0]!.to }, { field: 'leaves', from: sayDay('2026-12-11'), to: sayDay('2026-12-12') });
+  assert.equal(changed.revisions.length, 1); assert.deepEqual({ field: changed.revisions[0]!.field, from: changed.revisions[0]!.from, to: changed.revisions[0]!.to }, { field: 'leaves', from: sayDay('2026-12-11', NOW), to: sayDay('2026-12-12', NOW) });
   assert.equal(asking.fields.leaves!.day, '2026-12-11', 'the input record is not mutated');
   const both = withAnswer(asking, { answer: 'change', changes: { leaves: { value: '2026-12-12', day: '2026-12-12' }, returns: { value: '2026-12-14', day: '2026-12-14' } }, now: NOW });
   assert.deepEqual(both.revisions.map(r => r.field), ['leaves', 'returns']);

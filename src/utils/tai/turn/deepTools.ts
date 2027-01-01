@@ -50,6 +50,7 @@ import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 import { groundCheck } from '../router/commandRead';   // v6.8.8.9 s9 (0.3)
 import { repeatsEvery, timerRepeats } from '../senses/reminderDraft';   // v6.9 s5 (B1)
+import { noteTurnDoing, type TurnDoing } from '../floor/turnFloor';   // v6.9 s7 (B2)
 import { runGovernorAdvice, GOVERNOR_ADVICE_TOOL_NAME, GOVERNOR_OFF_NOTE } from '../capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
 
 /** v6.9 s6 (A1): told to her when her errand tool was called and LocAI read no errand in his message. */
@@ -151,6 +152,10 @@ export const NO_WORDS_LINE = "I don't have an answer for that. Say it another wa
 /** The call LocAI runs: the first one that is one of the five. Pure. */
 export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | null => calls.find(c => Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name)) ?? null;
 
+/** v6.9 session 7 (B2): what she is doing while a tool of hers runs, for whoever is waiting. A search, an errand and a document say it themselves, step by step. */
+const TOOL_DOING: Readonly<Record<string, readonly [TurnDoing, string?]>> = Object.freeze({ read_calendar: ['calendar'], look_camera: ['looking'], look_screen: ['looking', 'Looking at your screen…'], read_window: ['looking', 'Reading your screen…'], private_cloud_reads_window: ['looking', 'Reading your screen…'],
+  [RECALL_PAST_TOOL_NAME]: ['working', 'Looking back at what we said…'], [DESKTOP_CONTEXT_TOOL_NAME]: ['working', 'Looking at what you have open…'], [LOCAI_CODE_TOOL_NAME]: ['working', 'Reading LocAI’s code…'] });
+
 /**
  * Run the deep brain's tool call for this turn and return the reply. `words` is what the model already said in the same
  * turn (already shown and spoken); `seat` is the private cloud's own responder, asked again only when the result has to be
@@ -209,6 +214,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     return line;
   };
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  { const doing = TOOL_DOING[call.name]; if (doing) noteTurnDoing(context.currentTurnId, ...doing); }   // v6.9 s7 (B2): told until her answer begins
   /* v6.8.8.9 s3 (D3): her document tool. LocAI applies what she asked to the document in play (never a path she names)
      through the launcher's document service.
      v6.8.8.9 s4 (D1). Cause (Ty's first try of 12-14: a refused write became "Let me shorten it."): every result went back

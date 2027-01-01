@@ -1,7 +1,7 @@
 // Model action claims are evidence-gated before they reach speech/text. The deterministic calendar host rule keeps
 // its exact reviewed result. Model sentences claiming a protected action are replaced with canonical dispatcher facts.
 import type { TaiResponder, TaiResponderContext } from '../responder';
-import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, asksToKeep, agreesToKeep, asksForReminder, claimsReminder, claimsErrandOrBooking, asksForBooking, asksHowThingsAre, talksOfBooking, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
+import { actionStatesFor, claimsAction, claimsDocumentEdit, claimsKeep, asksToKeep, agreesToKeep, asksForReminder, claimsReminder, claimsErrandOrBooking, promisesErrandOrBooking, asksForBooking, asksHowThingsAre, talksOfBooking, promisesAction, actionSentence, claimsLook, lookOnTurn, LOOK_NOT_DONE } from './actionState';
 import { dispatchLog } from './dispatch';
 import { jobOfTurn, turnMadeSomething } from '../jobs/conversation';
 import { learnFromOwnerText, savedOnTurn, savingOnTurn, type Saved } from '../memory/learner';   // v6.9 s6 (C1.3)
@@ -85,8 +85,8 @@ const ANSWERS = /^\s*(?:(?:hey|ok(?:ay)?|so|and|tia|tai|boss)\b[\s,]+)*(?:yes|ye
 function bookingTalk(text: string, history: TaiResponderContext['history']): { now: boolean; answer: boolean; talk: boolean; begun: boolean; made: (site: ReturnType<typeof siteNamed>) => boolean } {
   type R = { errand?: { id?: unknown }; booking?: { id?: unknown; state?: unknown }; webErrand?: unknown } | undefined;
   const said = (history ?? []).filter(t => t.role === 'assistant') as Array<{ heardText?: string; generatedText?: string; route?: unknown }>, last = said.at(-1), of = (t: { route?: unknown } | undefined) => t?.route as R;
-  const on = (r: R) => !!(r?.errand?.id || r?.booking?.id || r?.webErrand), open = on(of(last)) && of(last)?.booking?.state !== 'reserved', asksHow = asksHowThingsAre(text) || /\?\s*$|^\s*(?:tell|show|remind) me\b/i.test(text);
-  const now = asksForBooking(text) || (open && !asksHow && (ANSWERS.test(text) || daysSaid(text, dayOf(new Date())).all.length > 0));
+  const on = (r: R) => !!(r?.errand?.id || r?.booking?.id || r?.webErrand), open = on(of(last)) && of(last)?.booking?.state !== 'reserved', needs = of(last)?.booking?.state === 'needs', asksHow = asksHowThingsAre(text) || /\?\s*$|^\s*(?:tell|show|remind) me\b/i.test(text);
+  const now = asksForBooking(text) || (open && !asksHow && (needs || ANSWERS.test(text) || daysSaid(text, dayOf(new Date())).all.length > 0));   // v6.9 s7 (0.4): `needs`, she had asked him for a detail of it: whatever he says next answers that
   // One made in this conversation, by its record; its site when LocAI knows it (one it does not know the site of is not held against her).
   const here = said.map(of).filter(r => r?.booking?.state === 'reserved').map(r => madeSite(String(r!.booking!.id ?? '')));
   return { now, answer: ANSWERS.test(text), talk: now || talksOfBooking(text, last?.generatedText || last?.heardText || '', on(of(last))), begun: said.some(t => on(of(t))),
@@ -197,6 +197,17 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
         if (!finished) return null;
         context.onRoute?.({ errandClaim: 'replaced', ...(errand ? {} : { actRan: false }), reason: `She spoke of an errand or a booking as ${booking === 'done' ? 'made' : 'begun'} and the turn ${errand ? 'made none: LocAI\'s own line says how it stands' : 'has none: LocAI said so'} (C1).` } as unknown as RoutePatch);
         if (errand || saidNotStarted) return '';
+        saidNotStarted = true;
+        return ERRAND_NOT_STARTED + end;
+      }
+      /* v6.9 session 7 (0.4): on a turn that asks for a booking, or answers what one waited for, her promise of it is judged as her claim is: it stands when an errand or a booking moved. Anywhere
+         else a promise of hers stands, as before. */
+      const promised = !mine && books.now && !errand ? promisesErrandOrBooking(sentence) : null;
+      if (promised) {
+        if (!finished) return null;
+        if (promised === 'looks' && didSomething()) return sentence;   // she looked
+        context.onRoute?.({ errandClaim: 'replaced', actRan: false, reason: 'She promised an errand or a booking on a turn that asked for one, and none moved: LocAI said so (0.4).' } as unknown as RoutePatch);
+        if (saidNotStarted) return '';
         saidNotStarted = true;
         return ERRAND_NOT_STARTED + end;
       }

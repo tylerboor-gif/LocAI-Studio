@@ -203,4 +203,6 @@ export const bookingOnPhone = (id: string, device: string) => call<{ ok: boolean
 export const bookingLook = (id: string) => changed(bookingGet(id));
 export const bookingCheck = (id: string) => changed(noted(call<BookingAnswer>('booking/check', { id })));
 export const bookingStop = (id: string) => changed(noted(call<BookingAnswer>('booking/stop', { id })));
+/** v6.9 s7 (0.3): the booking being opened for this errand on this site, which has told nobody its name yet. */
+export const bookingStopFor = (errandId: string, site: BookingSite) => changed(noted(call<BookingAnswer>('booking/stop', { errandId, site })));
 export const bookingShow = (id: string) => call<BookingAnswer>('booking/show', { id });

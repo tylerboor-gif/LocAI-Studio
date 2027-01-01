@@ -62,7 +62,7 @@ const newShowing = (asked: boolean): Showing => { const welcome = chooseWelcome(
 const isDue = (standalone: boolean, calm: boolean): boolean => standalone && !calm && !location.hash && document.visibilityState !== 'hidden' && !playedToday() && globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches !== true;
 /** A paired phone, on the line. `opens`: First Light is due. */
 function Home({ device, body, prefs, day, opens, setPrefs, onGone }: { device: PocketDevice; body: TiaBody | null; prefs: PocketPrefs; day: boolean; opens: boolean; setPrefs: Pocket['setPrefs']; onGone: (note: string) => void }) {
-  const [screen, setScreen] = useState<Screen>('now'), [about, setAbout] = useState<string | null>(null), [toast, setToast] = useState<string | null>(null), [dictate, setDictate] = useState<string | null>(null), [, again] = useState(0);
+  const [screen, setScreen] = useState<Screen>('now'), [about, setAbout] = useState<string | null>(null), [toast, setToast] = useState<string | null>(null), [dictate, setDictate] = useState<string | null>(null), [away, setAway] = useState<readonly string[]>([]), putAway = useCallback((k: string) => setAway(x => [...x, k].slice(-30)), []), [, again] = useState(0);
   const [{ link, talk, lend }] = useState(() => createSession(device, () => again(n => n + 1)));
   const view = useSyncExternalStore(link.subscribe, link.view), talking = talk.state(), ready = view.line.state === 'ready';
   useEffect(() => { link.start(); return () => { void talk.end(); link.stop(); }; }, [link, talk]);
@@ -115,7 +115,7 @@ function Home({ device, body, prefs, day, opens, setPrefs, onGone }: { device: P
   // Her place, her state and how loud she is.
   const waiting = waitingFor(view).count > 0, phase = talking.phase;
   useEffect(() => { body?.sit(SITS[screen]); }, [body, screen]);
-  useEffect(() => { body?.look((screen === 'talk' && phase === 'speaking' ? 'speaking' : screen === 'talk' && phase === 'thinking' ? 'processing' : screen === 'talk' && talking.open ? 'listening' : screen === 'yes' && waiting ? 'needs' : lookOf(view, ready ? 'ready' : 'none', waiting)) as never); body?.hot(talking.open); }, [body, screen, phase, talking.open, view, ready, waiting]);
+  useEffect(() => { body?.look((screen === 'talk' && phase === 'speaking' ? 'speaking' : screen === 'talk' && phase === 'thinking' ? (view.working ? 'working' : 'processing') : screen === 'talk' && talking.open ? 'listening' : screen === 'yes' && waiting ? 'needs' : lookOf(view, ready ? 'ready' : 'none', waiting)) as never); body?.hot(talking.open); }, [body, screen, phase, talking.open, view, ready, waiting]);
   useEffect(() => { body?.level(screen === 'talk' ? Math.min(1, talking.level * (phase === 'speaking' ? 1 : 5)) : 0); }, [body, screen, phase, talking.level]);
   const unpair = useCallback(async () => {
     void talk.end();
@@ -125,7 +125,7 @@ function Home({ device, body, prefs, day, opens, setPrefs, onGone }: { device: P
     resetComposers(); forgetWall(); wipePrefs(); await wipeClips(); try { const r = await navigator.serviceWorker?.getRegistration('/remote/'); await (await r?.pushManager?.getSubscription())?.unsubscribe(); } catch { /* there was none */ }
     onGone(problem ? `This phone’s key could not be deleted: ${problem}` : told ? 'This phone’s key is deleted, and your Mac has removed it.' : 'This phone’s key is deleted. Your Mac could not be told: remove this phone there too, in System & Remote.');
   }, [device.id, link, onGone, talk]);
-  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, backTo, about, prefs, day, setPrefs, body, say, dictate, setDictate, makeSound: createSound, borrowVoice: lend, welcome: film1?.line ?? null, replay, unpair }, Here = SCREENS[screen];
+  const pocket: Pocket = { view, link, talk, talking, device, screen, go, back, backTo, about, prefs, day, setPrefs, body, say, away, putAway, dictate, setDictate, makeSound: createSound, borrowVoice: lend, welcome: film1?.line ?? null, replay, unpair }, Here = SCREENS[screen];
   return <PocketContext.Provider value={pocket}><Here key={screen === 'review' ? `review ${about}` : screen} />{playing ? <div className="fl" ref={stage} /> : null}{newer && screen === 'now' && !playing ? <button type="button" className="pill newer" onClick={() => location.reload()}><Icon name="redo" />App updated. Tap to refresh</button> : null}{toast ? <p className="toast" role="status">{toast}</p> : null}</PocketContext.Provider>;
 }
 

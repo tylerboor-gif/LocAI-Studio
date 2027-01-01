@@ -37,9 +37,9 @@ export const replyInProgress=(s:TaiSessionV1)=>!['idle','stopped','error'].inclu
 /** v6.8.7.4 D1.8: what TIA is doing while she thinks, in the composer's line. Read from the turn's floor
  *  (floor/turnFloor.ts), which the turn pipeline already keeps; the line adds no work and starts nothing. */
 // Keyed by floor/turnFloor.ts `TurnDoing`; this file stays a pure view of state (it imports no turn machinery).
-export const DOING_COPY:Readonly<Record<string,string>>={thinking:'Thinking',looking:'Looking at the desk',calendar:'Checking your calendar','looking-up':'Looking that up','private-cloud':'Asking Apple’s private cloud'};
+export const DOING_COPY:Readonly<Record<string,string>>={thinking:'Thinking',looking:'Looking at the desk',calendar:'Checking your calendar','looking-up':'Looking that up','private-cloud':'Asking Apple’s private cloud',opening:'Opening the page',working:'Working on it'};
 /** The composer's line: "Listening", "Speaking", or while she thinks, what she is doing for this turn. Anything more
  *  specific the session already says (permission pending, the private cloud's own elapsed time, "Waiting") wins. */
-export function composerLine(status:Pick<TaiComposerStatus,'posture'|'label'>,floor:{doing:string}|null):string{
- return status.posture==='thinking'&&status.label===COPY.thinking&&floor?DOING_COPY[floor.doing]??status.label:status.label;
+export function composerLine(status:Pick<TaiComposerStatus,'posture'|'label'>,floor:{doing:string;step?:string|null}|null):string{
+ return status.posture==='thinking'&&status.label===COPY.thinking&&floor?floor.step?.replace(/…$/,'')??DOING_COPY[floor.doing]??status.label:status.label;
 }

@@ -215,11 +215,11 @@ function world(o: { request?: Reply; start?: (a: Parameters<typeof bookingStart>
       get: (async (id: string) => { calls.get.push(id); return { booking: (o.get ?? (() => null))(id) }; }) as never,
     },
   };
-  return { store, deps, calls };
+  return { store, deps, calls, /** v6.9 s7 (0.1): a site counts only when his own words name it */ names: ({ parkrdu: ' on ParkRDU', practice: ' on the practice site' } as Record<string, string>)[String(o.request?.site ?? '')] ?? '' };
 }
 const stored = (w: ReturnType<typeof world>) => w.store.list()[0] as Errand;
 /** The trip found and asked about (days found, not confirmed): Ty's request turn t1. */
-async function asked(w: ReturnType<typeof world>, routes: Array<Record<string, any>> = []) { resetErrandsForTests(); return startErrand('Find my Chicago trip and park there', turnCtx('t1', [], routes), w.deps); }
+async function asked(w: ReturnType<typeof world>, routes: Array<Record<string, any>> = []) { resetErrandsForTests(); return startErrand(`Find my Chicago trip and park there${w.names}`, turnCtx('t1', [], routes), w.deps); }
 const CONFIRM: Reply = { about_errand: true, answer: 'confirm', destination: '', leaves: '', returns: '', plate: '' };
 
 await provesAsync({ ...C, id: 'v6886.s5b.g_startErrand_keeps_the_booking_wish_and_plate_on_the_errand', sourceRef: 'errands/errand.ts startErrand (wants_booking, plate), plateOf' }, async () => {
@@ -242,7 +242,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_startErrand_keeps_the_booking_wish_an
   });
   assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'leaves', 'returns', 'place', 'wants_booking', 'plate', 'site', 'lot', 'in_time', 'out_time']);
   assert.deepEqual(REVISE_SCHEMA.fields.map(f => f.name), ['about_errand', 'answer', 'destination', 'leaves', 'returns', 'plate', 'site', 'lot']);
-  assert.deepEqual((ERRAND_SCHEMA.fields.find(f => f.name === 'site') as { choices: string[] }).choices, ['parkrdu', 'practice', 'none']);
+  assert.deepEqual((ERRAND_SCHEMA.fields.find(f => f.name === 'site') as { choices: string[] }).choices, ['none', 'parkrdu', 'practice'], 'none first (v6.9 s7, 0.1)');
   assert.deepEqual(BOOKING_REPLY_SCHEMA.fields.map(f => f.name), ['about_booking', 'answer']); assert.deepEqual((BOOKING_REPLY_SCHEMA.fields[1] as { choices: string[] }).choices, ['yes', 'no', 'change', 'none']);
 });
 
@@ -250,7 +250,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_a_ready_errand_with_no_wish_says_read
   const w = world({ request: { goal: 'Find my Chicago trip', needs_trip: true, place: 'Chicago', wants_booking: false, plate: '' }, replies: { TaiErrandReply: [CONFIRM] } });
   await asked(w);
   const line = await reviseErrand('Yes that is right', turnCtx('t2', [user('t1')]), w.deps);
-  assert.equal(stored(w).state, 'ready'); assert.equal(line, readyLine(stored(w)), 'no wish: the ready line as in 5A');
+  assert.equal(stored(w).state, 'ready'); assert.equal(line, readyLine(stored(w), NOW), 'no wish: the ready line as in 5A');
   assert.deepEqual([w.calls.start.length, w.calls.yes.length, w.calls.stop.length], [0, 0, 0], 'the booking routes were never touched');
   assert.equal(followsBooking(turnCtx('t3', [user('t2')])), false, 'nothing was read aloud, so no terms to answer');
 });
@@ -284,7 +284,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_a_site_given_up_front_goes_straight_t
   assert.equal(followsBooking(turnCtx('t3', [user('t2')])), false, 'no terms were read, so no yes can be taken');
   // goOn without days or a site is the ready line (nothing opened)
   const g = world(); const e0 = { ...stored(await (async () => { await asked(g); return g; })()), booking: { wanted: true } } as Errand;
-  assert.equal(await goOn(e0, turnCtx('t5'), g.deps), readyLine(e0), 'no site: nothing opened'); assert.equal(g.calls.start.length, 0);
+  assert.equal(await goOn(e0, turnCtx('t5'), g.deps), readyLine(e0, NOW), 'no site: nothing opened'); assert.equal(g.calls.start.length, 0);
 });
 
 /** Terms read aloud on t2 (digest as given); the stubs for what yes/stop/get do. */
@@ -376,7 +376,7 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_the_hooks_route_a_booking_reply_befor
   // the site question is an errand question; with it open the hook follows through followsErrand
   const p = world(); await asked(p); await reviseErrand('Yes', turnCtx('t2', [user('t1')]), say(p, CONFIRM));
   assert.equal(followsBooking(turn4()), false); assert.equal(followsErrand(turn4()), true); assert.equal(errandHooks.follows(turn4()), true, 'a site question is followed too');
-  assert.equal(await afterReady({ ...stored(p), booking: { wanted: false } }, turnCtx('t5'), p.deps), readyLine({ ...stored(p), booking: { wanted: false } }), 'afterReady with no wish is the ready line');
+  assert.equal(await afterReady({ ...stored(p), booking: { wanted: false } }, turnCtx('t5'), p.deps), readyLine({ ...stored(p), booking: { wanted: false } }, NOW), 'afterReady with no wish is the ready line');
 });
 
 /* ── v6.8.8.6 session 6 (Gate H): the site, lot and times on the record; values, sign-in and payment replies; the confirmation email ── */

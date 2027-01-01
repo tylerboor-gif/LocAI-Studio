@@ -167,7 +167,8 @@ import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createTypedRouter } from '../../src/utils/tai/router/router';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
-import { turnToolsFor, START_ERRAND_WEB, DOCUMENT_TOOL, desktopContextTool, LOOK_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL } from '../../src/utils/tai/turn/tools';
+import { turnToolsFor, START_ERRAND_WEB, DOCUMENT_TOOL, desktopContextTool, LOOK_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, errandWaitsNote, toolRuleFor } from '../../src/utils/tai/turn/tools';
+import { sentBody } from '../support/sentBody';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
 import { bindTurnOrigin, resetTurnOriginsForTests } from '../../src/utils/tai/origin/turnOrigin';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -544,17 +545,18 @@ import { replayStarted, replayEnded } from '../../src/utils/tai/telemetry/replay
     });
 
     // i. The tool lists
-    proves({ ...P, id: 'v69.s6.a.a_waiting_errand_adds_no_tool_and_the_paid_brain_gets_the_web_wording', sourceRef: 'turn/tools.ts turnToolsFor, errandTool' }, () => {
+    await provesAsync({ ...P, id: 'v69.s6.a.a_waiting_errand_changes_no_tool_and_the_paid_brain_gets_the_web_wording', sourceRef: 'turn/tools.ts turnToolsFor, errandTool, errandWaitsNote; qwenResponder.ts qwenTurnNote' }, async () => {
       const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-up scene number ${i}`, approval: 'ask' as const }));
       const extra = [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...LOOK_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, ...governorAdviceTools(true)];
-      const list = (q?: string) => turnToolsFor('full', { shortcuts: twenty, screen: true, extra, errandQuestion: q });
-      const names = (l: ReturnType<typeof list>) => l.map(t => t.function.name);
-      assert.deepEqual(names(list('Which days is it for?')), names(list()), 'the same tools with and without a waiting question');
-      assert.ok(!names(list('q')).includes('answer_errand'));
-      assert.equal(list('Which days is it for?').length, 25, 'it was 26 while an errand waited, with answer_errand');
-      const web = (q?: string) => turnToolsFor('full', { webErrands: true, errandQuestion: q }).find(t => t.function.name === 'start_errand')!;
-      assert.equal(web(), START_ERRAND_WEB);
-      assert.ok(web('Which days is it for?').function.description.startsWith(START_ERRAND_WEB.function.description)); assert.ok(web('Which days is it for?').function.description.includes('Which days is it for?'));
+      const list = turnToolsFor('full', { shortcuts: twenty, screen: true, extra }), names = list.map(t => t.function.name);
+      assert.ok(!names.includes('answer_errand'));
+      assert.equal(list.length, 25, 'it was 26 while an errand waited, with answer_errand');
+      const q = 'Which days is it for?', sent = (c: Record<string, unknown>) => sentBody({ turnTools: { tools: list, rule: toolRuleFor('W0', list), onCall: () => {} }, ...c });
+      const waits = await sent({ errandQuestion: q }), idle = await sent({});
+      assert.deepEqual(waits.tools, idle.tools, 'the same tools with and without a waiting question');
+      assert.ok(String(waits.messages.at(-1)!.content).includes(errandWaitsNote({ question: q })), 'the question is in the note');
+      assert.ok(!JSON.stringify([waits.tools, waits.messages.slice(0, -1)]).includes(q), 'and nowhere before it');
+      assert.equal(turnToolsFor('full', { webErrands: true }).find(t => t.function.name === 'start_errand'), START_ERRAND_WEB);
       assert.notEqual(turnToolsFor('full').find(t => t.function.name === 'start_errand'), START_ERRAND_WEB);
     });
   } finally { Date.now = realNow; fresh(); setArrangementForRun(null); }

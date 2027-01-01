@@ -2200,3 +2200,21 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/live-session/v68811-s4-gate-c-recall-past.ts` | Rewrite (one list), rule 19 | The same. |
 | `tests/live-session/session-contract.ts` | Extended (one import) | The session controller may import `has-words.mjs`, which imports nothing. |
 | `scripts/quick-lane.mjs` `SERIAL_TESTS` | Extended (one file) | `v69-s5-pocket-face-id.tsx` runs alone: beside the lane's other files it starved an older timing test. |
+
+## v6.9 session 7
+
+| Test file | Disposition | What it holds |
+|---|---|---|
+| `tests/live-session/v69-s7-errands-needs-cache-and-working.ts` | Keep (new), money, action truth | A site is only his own word for it; a detail she asked for ("123 DMO.") goes to the booking with no brain and no model; a message grown while the browser opens joins it, changes it or calls it off, and a cut-off one waits again; a booking only promised is not left standing; the question a waiting errand asks rides in the turn's note, so the tools and what was read ahead do not change; no command read while one waits; what she is doing is said to a screen that cannot see it while her reply has no words, and her line is in no conversation. |
+| `tests/support/sentBody.ts` | Keep (new), support | The request body the real Qwen responder sends for one private-cloud turn, for the four rewritten tests below. |
+| `scripts/tai-standing/booking.test.mjs` | Extended (one test) | A stop by errand and site ends a start that is still driving, before its next step, and stores it stopped. |
+| `tests/live-session/v6887-s5-errand-waits.ts` | Rewrite (one test), rule 19 | The deep seat's tool list is the same whether a question waits or not; the question is in the turn's note and nowhere before it. |
+| `tests/live-session/v6888-s1-errand-carry.ts` | Rewrite (one test), rule 19 | The question is in the turn's note only in the conversation it was asked in. |
+| `tests/live-session/v6888-s2-short-list.ts` | Rewrite (two tests), rule 19 | Neither tool list takes the question; it rides in the turn's note. |
+| `tests/live-session/v69-s6-substrate-errands-voice-truth.ts` | Rewrite (one test), rule 19 | A waiting errand changes no tool; its question is in the note. |
+| `tests/live-session/v6886-s5a-gate-f.ts`, `v6886-s5b-gate-g-errand.ts`, `v69-s5-safety-and-daily-use.ts` | Rewrite (expectations), rule 19 | A site counts only when his words name it, and `none` is first in the schemas; days are said against the fixed clock. |
+| `scripts/remote/phone-cue.test.mjs` | Keep (new) | Her word for his iPhone while she works: said once after the wait, in her own voice, never after her answer has begun, for a typed message, or in one of Apple's voices; it counts for nothing of her answer. |
+| `scripts/remote/tia-link.test.mjs` | Extended, consent, money, privacy | A booking that waits for a detail is told to his phones by the page's host alone; a detail given there needs no Face ID and presses nothing, and what does not fit is refused with nothing called; his stop; what she is doing is passed on without her line or voice and ends with the window or TIA Home that said it. The stand-in booking desk now lists and takes details through the real `checkValue`. |
+| `contracts/tia-link/fixtures/booking-details.json` | Keep (new) | A recorded session: a booking waits for his plate, the phone gives it, the exact step comes up. |
+| `contracts/tia-link/fixtures/booking-approval.json` | Rewrite (one field), rule 19 | A phone's picture holds `details`. |
+| `tests/live-session/v6874-floor.ts` | Rewrite (one list), rule 19 | Two rows of lines were added (opening, working); every line is within what the helper takes. |

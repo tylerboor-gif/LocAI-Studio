@@ -24,6 +24,7 @@ const from = (k: keyof typeof STATE_PROFILES, tint: RGB, energy: number): Look =
 export const LOOKS = {
   rest: from('rest', [0.42, 0.62, 1], 0.08), listening: from('listening', [1, 0.16, 0.2], 0.22), processing: from('processing', [0.75, 0.4, 1], 0.7), deliberating: from('deliberating', [0.28, 0.66, 1], 0.6),
   speaking: from('speaking', [1, 0.72, 0.2], 0.45), interrupted: from('interrupted', [1, 0.48, 0.15], 0.3), dreaming: from('dreaming', [0.58, 0.5, 1], 0.12),
+  /** v6.9 s7 (B2): something is being done for him, and nothing of it is to be heard yet: her brightest, with lights running round her (`orbit`) */ working: { ...from('processing', [0.66, 0.5, 1], 0.95), width: 2, beam: 1.1 },
   needs: { tint: [1, 0.72, 0.2], energy: 0.16, beam: 0.4, width: 1.2, osc: 0.05, breath: 4200 }, alone: { tint: [0.52, 0.57, 0.68], energy: 0.02, beam: 0.04, width: 0.7, osc: 0.03, breath: 7400 },
 } as const satisfies Record<string, Look>;
 export type BodyLook = keyof typeof LOOKS;
@@ -36,7 +37,7 @@ export const ALTITUDE: Record<Altitude, (w: number, h: number) => readonly [numb
   world: (w, h) => [w / 2, h + w * 1.02 - Math.max(60, Math.min(90, h * 0.092)), w * 1.02], show: (w, h) => [w / 2, h * 0.36, Math.min(w * 0.4, h * 0.21)],
 };
 
-const RADIUS = 130, SHELL_TO_RING = 1.22, CAMERA = 420, NODES = 240, DUST = 160, PULSES = 60, ARCS = 8, /** what a film may draw beside her */ FILM_LINES = 720, FILM_POINTS = 240;
+const RADIUS = 130, SHELL_TO_RING = 1.22, CAMERA = 420, NODES = 240, DUST = 160, PULSES = 60, ARCS = 8, /** what a film may draw beside her */ FILM_LINES = 720, FILM_POINTS = 240, /** at work: lights round her, each with its tail */ RUNNERS = 3, TAIL = 22;
 /** Where one of her points is on the screen, how deep, how much nearer it looks, and (in a film) how much of it is seen. */
 type P3 = [number, number, number, number, number?];
 
@@ -183,7 +184,7 @@ export function createTiaBody(host: HTMLElement, o: BodyOptions = {}) {
   const still = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)'), reduced = o.reduced ?? (() => still?.matches === true), hidden = o.hidden ?? (() => document.visibilityState === 'hidden');
   const raf = o.raf ?? (f => requestAnimationFrame(f)), caf = o.caf ?? (n => cancelAnimationFrame(n));
   const G = buildTaiGraph(NODES, RADIUS), pairs: Array<[number, number]> = []; for (let i = 0; i < G.edges.length; i += 2) pairs.push([G.edges[i]!, G.edges[i + 1]!]);
-  const outer = icosahedron(40, true), inner = icosahedron(22, false), maxLines = pairs.length + outer.e.length + inner.e.length + ARCS * 10 + FILM_LINES, maxPoints = NODES + PULSES + DUST + 1 + FILM_POINTS;
+  const outer = icosahedron(40, true), inner = icosahedron(22, false), maxLines = pairs.length + outer.e.length + inner.e.length + ARCS * 10 + FILM_LINES, maxPoints = NODES + PULSES + DUST + 1 + FILM_POINTS + RUNNERS * TAIL;
   const dustRand = seededRandom(77), dust = Array.from({ length: DUST }, () => { const a = dustRand() * 6.283, y = dustRand() * 2 - 1, r = 175 + dustRand() * 260, s = Math.sqrt(1 - y * y); return [Math.cos(a) * s * r, y * r * .8, Math.sin(a) * s * r, .5 + dustRand() * 1.3, .10 + dustRand() * .22] as const; });
   let painter: Painter | null = null, kind: 'webgl2' | 'flat' | 'none' = 'none';
   const pickPainter = () => {
@@ -196,7 +197,7 @@ export function createTiaBody(host: HTMLElement, o: BodyOptions = {}) {
   const lines = new Float32Array(maxLines * 8), points = new Float32Array(maxPoints * 7), flash = new Float32Array(NODES), /** a colour a wave of the film leaves in a point while it is lit */ dye = new Float32Array(NODES * 4);
   const pulses: Array<{ a: number; b: number; t: number; s: number; hops: number }> = [], ripples: Array<{ d: Int16Array; t: number; c?: RGB }> = [], arcs: Array<{ a: number; b: number; t: number; l: number; s: number }> = [];
   const at = { x: 0, y: 0, r: 100 }, speed = { x: 0, y: 0, r: 0 }, to = { x: 0, y: 0, r: 100 };
-  let W = 1, H = 1, dpr = 1, t = 0, last = 0, yaw = .4, running = 0, on = false, beat = 0, frames = 0, drawn = 0, placed = false, calm = false, day = 0, dayTo = 0, hot = 0, hotTo = 0, level = 0, levelTo = 0, look: BodyLook = 'alone', where: Altitude = 'pair', F: FilmFrame | null = null;
+  let W = 1, H = 1, dpr = 1, t = 0, last = 0, yaw = .4, running = 0, on = false, beat = 0, frames = 0, drawn = 0, placed = false, calm = false, day = 0, dayTo = 0, hot = 0, hotTo = 0, level = 0, levelTo = 0, atWork = 0, orbit = 0, look: BodyLook = 'alone', where: Altitude = 'pair', F: FilmFrame | null = null;
   const cur = { tint: [...LOOKS.rest.tint] as [number, number, number], energy: LOOKS.rest.energy as number, beam: LOOKS.rest.beam as number, width: LOOKS.rest.width as number, osc: LOOKS.rest.osc as number, breath: LOOKS.rest.breath as number };
   const ownMix = (l: BodyLook) => (l === 'rest' ? .30 : .74), nearer = (z: number) => CAMERA / (CAMERA - Math.min(z, 250));
   const ease = (a: number, b: number, k: number) => a + (b - a) * k, pick = (n: number) => Math.random() * n | 0;
@@ -211,10 +212,11 @@ export function createTiaBody(host: HTMLElement, o: BodyOptions = {}) {
     const q = quietly ? 1 : 1 - Math.exp(-dt * 4.5), L = LOOKS[look];
     for (const k of ['energy', 'beam', 'width', 'osc', 'breath'] as const) cur[k] = ease(cur[k], L[k], q); cur.tint = cur.tint.map((v, i) => ease(v, L.tint[i]!, q)) as [number, number, number];
     day = quietly ? dayTo : ease(day, dayTo, 1 - Math.exp(-dt * 6)); hot = quietly ? hotTo : ease(hot, hotTo, 1 - Math.exp(-dt * 8)); level = quietly ? 0 : ease(level, levelTo, 1 - Math.exp(-dt * 14));
+    atWork = F ? 0 : quietly ? 0 : ease(atWork, look === 'working' ? 1 : 0, 1 - Math.exp(-dt * 5));
     if (F) { Object.assign(cur, F.look); cur.tint = [...F.look.tint]; level = F.level; hot = F.hot; yaw = F.yaw; }
     const breath = .5 + .5 * Math.cos(t * 6.283 / (cur.breath / 1000)), e = cur.energy + level * .8, tint = cur.tint;
     if (!quietly) {
-      const alive = !F || F.life; if (!F) yaw += dt * (.10 + .10 * e); if (alive) beat += dt; const every = .22 / (1 + e * 4);
+      const alive = !F || F.life; if (!F) yaw += dt * (.10 + .10 * e + (calm ? .06 : .34) * atWork); orbit += dt * (calm ? .5 : 1.9 + .9 * Math.sin(t * 1.3)) * atWork; if (alive) beat += dt; const every = .22 / (1 + e * 4);
       while (beat > every) { beat -= every; if (pulses.length < PULSES) { const a = pick(NODES), n = G.adj[a]!; if (n.length) pulses.push({ a, b: n[pick(n.length)]!, t: 0, s: 1 + Math.random() * .9 + e, hops: 5 }); } }
       if (alive && !calm && Math.random() < dt * (.15 + 5 * Math.max(0, e - .3)) && arcs.length < ARCS) { const a = pick(NODES); let b = a; for (let i = 0; i < 4; i++) { const n = G.adj[b]!; if (n.length) b = n[pick(n.length)]!; } if (a !== b) { arcs.push({ a, b, t: 0, l: .1 + Math.random() * .22, s: Math.random() * 99 }); flash[a] = flash[b] = 1; } }
       for (let i = ripples.length; i--;) { const r = ripples[i]!; r.t += dt; const f = r.t * 11; for (let n = 0; n < NODES; n++) { const g = Math.abs(r.d[n]! - f); if (r.d[n]! >= 0 && g < 1.4) { flash[n] = Math.max(flash[n]!, (1 - g / 1.4) * (r.c ? 1.25 : .9)); if (r.c) { dye.set(r.c as unknown as number[], n * 4); dye[n * 4 + 3] = 1; } } } if (r.t > 1.8) ripples.splice(i, 1); }
@@ -252,6 +254,11 @@ export function createTiaBody(host: HTMLElement, o: BodyOptions = {}) {
     if (deep > 0) for (const [I, a, al] of [[outer, yaw * 1.7, .34], [inner, -yaw * 2.6, .5]] as const) { const c = Math.cos(a), s = Math.sin(a), v = I.v.map(p => project(p[0]! * spin, p[1]! * spin, p[2]! * spin, c, s, Math.cos(.4), Math.sin(.4))); for (const [p, r] of I.e) line(v[p]!, v[r]!, [.189 + tint[0] * .55, .2835 + tint[1] * .55, .45 + tint[2] * .55], al * deep); }
     dot(at.x, at.y, 46 * big * (.8 + .5 * e), tint, deep * (.30 + .35 * level + .10 * breath));
     const dark = F ? Math.max(1 - day, F.night) : 1 - day; if (dark > .3) for (const d of dust) { const p = project(d[0], d[1], d[2], Math.cos(yaw * .35), Math.sin(yaw * .35)); if (Math.hypot(p[0] - at.x, p[1] - at.y) > at.r * 1.03) dot(p[0], p[1], d[3] * 1.7 * big, [.75, .83, 1], d[4] * dark * (F ? F.dust : 1)); }
+    /* v6.9 session 7 (B2). At work: lights run round her just outside her ring, quickening and easing as they go. Where she is a planet under the screen's edge they cross the rim he sees. With Reduce
+       Motion there are none, only her ring at its brightest; Calm has one, slowly. */
+    if (atWork > .01) { const under = at.r > 200, span = at.r > W * .9 ? 1.5 : 2.8, n = calm ? 1 : RUNNERS, reach = (under ? .010 : .05) * (calm ? .6 : 1);
+      for (let s = 0; s < n; s++) for (let j = 0; j < TAIL; j++) { const turn = orbit * (1 + s * .11) + s * 6.283 / n - j * reach * 1.4, u = ((turn / 6.283) % 1 + 1) % 1, a = under ? -1.5708 + (u - .5) * span : turn, R = at.r * (1.03 + (under ? .004 : .018) * Math.sin(orbit * 1.7 + s * 2)), f = 1 - j / TAIL;
+        dot(at.x + Math.cos(a) * R, at.y + Math.sin(a) * R, (4 + 8 * f) * Math.min(1.7, big), tint.map(v => v * (1 - f * .55) + f * .55), atWork * f ** 1.7 * (under ? 1 - Math.abs(u - .5) * 1.6 : 1)); } }
     F?.extra?.(dot, line, at, big);
     return { w: W, h: H, dpr, lines, ln, points, pn, lineWidth: Math.max(.7, .8 * Math.min(1.35, big)) * (F ? F.wide : 1), x: at.x, y: at.y, r: at.r, dark, t, breath, tint, beam: cur.beam, width: cur.width, osc: quietly ? 0 : cur.osc * (calm ? .35 : 1), energy: e, level, hot, rim: F ? F.rim : 1, body: F ? F.body : 1, eye: F ? F.eye : 0, hole: F && F.hole > .004 ? F : null };
   }

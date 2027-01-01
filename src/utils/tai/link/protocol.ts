@@ -18,6 +18,9 @@ type Fields = Record<string, unknown>;
 
 export interface LinkTurn { id: string; role: 'user' | 'assistant'; text: string; at: number; where: Where; sessionId?: string | null; responseId?: string; from?: string; done?: boolean; cancelled?: boolean; label?: string; spentUsd?: number | null }
 export interface LinkApproval { requestId: string; capabilityId: string; arguments: Fields; terms?: Fields | null; page?: Fields | null; control?: Fields | null; shown: string; /** v6.9 s5: the phone it was asked for on */ device?: string; tier: 'ordinary' | 'send' | 'delete' | 'spend' | 'unknown' | /** v6.9 s5: a booking's step, answered with Face ID */ 'booking'; macOnly: boolean; at: number; expiresAt: number; from?: string; needId?: string }
+/** v6.9 s7 (0.2): what a booking of hers waits for, from the launcher's own record: which details, by LocAI's words for them, on which site and page. Never a page's or a model's words. */
+export type BookingDetailKey = 'inTime' | 'outTime' | 'lot' | 'plate' | 'name' | 'email' | 'phone';
+export interface LinkBookingDetail { bookingId: string; site: string; /** what it is for, as the errand is called */ for?: string; /** the page's host */ page?: string; /** when she asked */ at: number; /** what he gave last could not be read */ unread?: boolean; needs: Array<{ key: BookingDetailKey; label: string }> }
 export interface ChromeStatus { awake: boolean; capabilities: TabCapability[]; at?: number; why?: string }
 export interface Floor { holder: 'mac' | 'phone'; device?: string }
 export interface LinkNotice { id: string; text: string; at: number; kind?: string; needId?: string }
@@ -38,8 +41,11 @@ export interface EventBodies {
   challenge: { nonce: string; expiresAt: number };
   welcome: { protocol: number; home: { version: string; epoch: string }; features: string[]; resume: 'delta' | 'snapshot'; device?: string; pingEveryMs?: number; pongWithinMs?: number; /** v6.8.8.14 s2: what became of the makes and asks this phone named in its hello */ works?: Array<{ id: string; state: 'running' | 'ended' | 'unknown'; type?: 'make.done' | 'ask.done'; body?: Fields }> };
   upgrade: { who: 'client' | 'home'; losing: string[]; min?: number; max?: number };
-  snapshot: { turns: LinkTurn[]; needs: Need[]; approvals: LinkApproval[]; notices?: LinkNotice[]; chrome: ChromeStatus; floor: Floor; composer?: string | null; state: Fields };
+  snapshot: { turns: LinkTurn[]; needs: Need[]; approvals: LinkApproval[]; notices?: LinkNotice[]; /** v6.9 s7 (0.2), to a phone */ details?: LinkBookingDetail[]; chrome: ChromeStatus; floor: Floor; composer?: string | null; state: Fields };
   visual: { state: string; activity?: string | null };
+  /** v6.9 s7 (B2): what she is doing for the turn she has not begun to answer, in LocAI's words; null: nothing, or her words have begun. `voice` and `cue` are for the launcher alone: a line of hers
+   *  for a phone that hears nothing yet (remote/link-speech.mjs). */
+  'mind.working': { label: string | null; doing?: string; turnId?: string; responseId?: string; asked?: string; voice?: string; cue?: string };
   'turn.user': { turnId: string; sessionId?: string | null; text: string; source?: string; from?: string; /** v6.8.8.14 s1: the phone's message this turn is (its `say` answer's `turn`, or `voice.heard`'s) */ asked?: string; where: Where; startedAt?: number };
   /** v6.8.8.14 s1, to the phone that asked: its message got no answer, and why. */
   'turn.failed': { asked: string; reason: string; cancelled?: boolean };
@@ -56,6 +62,8 @@ export interface EventBodies {
   'approval.settled': { requestId: string; outcome: 'approved' | 'declined' | 'expired' | 'gone'; by?: string };
   /** v6.9 s5: how a booking's step went after his yes, in her words, from the booking's record. */
   'approval.result': { requestId: string; state: string; line: string };
+  /** v6.9 s7 (0.2): every booking that waits for a detail of his now, whole each time. */
+  'booking.details': { details: LinkBookingDetail[] };
   today: LinkToday;
   errand: { errands: Array<{ id: string; line: string; state?: string }> };
   memory: { count: number; changedAt?: number | null };
@@ -78,7 +86,7 @@ export interface EventBodies {
   /** v6.8.8.14 s1: his words as her ears on the Mac have them. `final`: they became the message `turn`, or `why` they did not. */
   'voice.heard': { text: string; final: boolean; turn?: string; /** v6.9 s6 (B2): he went on speaking: this message, whole, takes the place of that one */ instead?: string; code?: string; why?: string };
   /** v6.8.8.14 s1: her own voice for the phone he spoke to, a piece at a time (16-bit, one channel). `over`: nothing more of this reply; `why`: it is not said aloud. */
-  'voice.said': { responseId: string; index: number; part?: number; sampleRate?: number; pcm?: string; last?: boolean; over?: boolean; why?: string };
+  'voice.said': { responseId: string; index: number; part?: number; sampleRate?: number; pcm?: string; last?: boolean; over?: boolean; /** v6.9 s7 (B2): a word of hers while she works, no part of a reply */ cue?: boolean; why?: string };
   'voice.ack': { seq: number };
   'chrome.status': ChromeStatus;
   ack: { id: string; ok: boolean; code?: AckCode | string; reason?: string; result?: Fields; again?: boolean };
@@ -112,6 +120,9 @@ export interface IntentBodies {
   'memory.remove': { memoryId: string };
   'sleep.undo': { changeId: string };
   'errand.close': { errandId: string };
+  /** v6.9 s7 (0.2): the details a booking asked for. Nothing is pressed for them: a step that commits still takes Face ID. */
+  'booking.provide': { bookingId: string; values: Partial<Record<BookingDetailKey, string>> };
+  'booking.stop': { bookingId: string };
   'voice.token': { provider: string };
   'voice.tool': { name: string; arguments: Fields };
   /** `take`: he was told that the Mac is listening, and wants to talk here. `aloud`: say her replies on this phone. `check`: a test, nothing heard becomes a message. */

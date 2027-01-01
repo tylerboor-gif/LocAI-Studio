@@ -160,6 +160,28 @@ export function claimsErrandOrBooking(sentence: string, asked = true): 'started'
   if (stands(SHE_BOOKED) || SHE_DID_TOO.some(stands) || (asked && ONE_IS_BOOKED.some(stands))) return 'done';
   return SHE_STARTED.some(stands) ? 'started' : null;
 }
+/* v6.9 session 7 (0.4). Cause (Ty's iPhone, 1 January, twice on Qwen): he had asked for a booking, no errand was called, and "Got it, 123 DMO. I'll book the parking for you from January 12th to 14th."
+   stood, because a promise is no claim of a thing done (Ty's rule of 24 November: her promises are not rewritten). Where he asks for a booking on this turn, or has just answered what one
+   waited for, and nothing of it moved, that promise is what he would rely on: it says that the thing is in hand. So there it counts as one. A question, an offer and one with a condition
+   ("once you tell me the days") do not, nor does a no. Her words, never his; the caller asks only on such a turn. */
+const SHE_WILL = `\\b(?:i(?:(?:'|’)ll| will| shall)|i(?:(?:'|’)m| am) (?:going to|gonna|about to)|let me|we(?:(?:'|’)ll| will))\\s+(?:(?:just|now|also|then|quickly|go ahead and|go on and|be sure to|make sure to|happily|gladly|get right on it and)\\s+)*`;
+const ITS_NOUN = `(?:the|your|that|this|a|an|my)?\\s*(?:[\\w'’-]+\\s+){0,4}?(?:${BOOKABLE}|practice site|park\\s?rdu)`;
+const SHE_PROMISES: readonly RegExp[] = [
+  new RegExp(`${SHE_WILL}(?:book|reserve|secure|order)\\b(?!\\s+(?:of|club)\\b)`, 'i'),
+  new RegExp(`${SHE_WILL}(?:get|have|go|see to|take care of|handle|arrange|sort out|set up|start|open|begin|make|place|finish|complete|finali[sz]e|confirm|submit|process|continue|proceed|carry on|move forward|work on|go on)\\b[^.!?;]{0,24}?\\b${ITS_NOUN}\\b`, 'i'),
+  new RegExp(`${SHE_WILL}(?:get|have) (?:that|it|this|everything|all of that|you) (?:all )?(?:booked|reserved|done|sorted|set up|started|going|moving|taken care of|handled|arranged|secured|squared away)\\b`, 'i'),
+  new RegExp(`${SHE_WILL}(?:make sure|ensure|see)(?: that)? (?:the|your|that|this) (?:[\\w'’-]+ ){0,3}?${BOOKABLE} (?:is|gets?|are) ${IT_STANDS}\\b`, 'i'),
+  new RegExp(`${SHE_WILL}(?:take care of|handle|see to|get (?:right )?(?:on|to)|get started on|proceed with|go ahead with|continue with|work on|do) (?:that|it|this)\\b`, 'i'),
+];
+/** That she looks how one stands: true of something she did look at on the turn. */
+const SHE_LOOKS = new RegExp(`${SHE_WILL}(?:check|look|see|pull up|find out|read)\\b[^.!?;]{0,24}?\\b(?:status|${ITS_NOUN})\\b`, 'i');
+/** What this sentence of hers promises of an errand or a booking: that she does it (`does`) or looks at it (`looks`). Only for a turn on which he asked for one (or answered one) and none moved. Pure. */
+export function promisesErrandOrBooking(sentence: string): 'does' | 'looks' | null {
+  const reply = sentence.replace(/“[^”]*”|"[^"]*"/g, '“”');
+  if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply) || /\b(?:if|unless|until|once|when|whenever|as soon as|after) (?:you|that|i have|i know|we|it)\b/i.test(reply)) return null;
+  const stands = (r: RegExp) => { const m = r.exec(reply), before = m ? reply.slice(0, m.index) : ''; return !!m && !DENIED.test(before) && !/\b(?:not|never|no longer|n(?:'|’)t)\b/i.test(m[0]); };
+  return SHE_PROMISES.some(stands) ? 'does' : stands(SHE_LOOKS) ? 'looks' : null;
+}
 const BOOKS = /\b(?:book|reserve|errand)\b|\b(?:booking|reservation)\b/i;
 /** His words open as a question about how things are (or were), not as a request. Pure. */
 export const asksHowThingsAre = (text: string): boolean => /^\s*(?:(?:hey|ok(?:ay)?|so|and|wait|tia|tai)\b[\s,]+)*(?:did|do|does|is|are|was|were|when|what|which|have|has|how|why|where)\b/i.test(text);

@@ -8,12 +8,14 @@
 //   offer(id, device)   the step of that booking comes up on his phones, for ten minutes, under a name that is never used again
 //   his yes             is taken at once (Home waits ten seconds for an answer), and then the step is done; how it went follows
 //   his no              stops the booking, as at the Mac
+//   details(), provide  a booking that waits for a detail of his (a licence plate, a time) says so on his phones, and takes it there (v6.9 session 7, 0.2). Giving one presses nothing,
+//                       so it takes no Face ID: it is checked by its kind as at the Mac, and she goes on to the next step, which comes up as above
 //   cancel(device)      that phone may not answer any more: what is up for it is over, and a yes already taken stops before its next touch of the page
 // A payment raises nothing: it is his, at the Mac. A step done, stopped or changed anywhere else is no longer asked about.
 import { randomBytes } from 'node:crypto';
 import { takesPayment } from '../tai-native/commit-rules.mjs';
 import { NOT_SHOWN, TERM_KEYS } from '../tai-native/terms-reader.mjs';
-import { needWord } from '../tai-standing/booking.mjs';
+import { checkValue, needWord } from '../tai-standing/booking.mjs';
 import { BOOKING_ACTION, TYPES_FIRST } from './link-rules.mjs';
 import { canonicalJson } from './tia-link-protocol.mjs';
 
@@ -29,6 +31,12 @@ export function bookingCard(b) {
     arguments: { site: b.siteName, ...(b.goal ? { for: b.goal } : {}), ...(fills.length ? { [TYPES_FIRST]: fills.map((f) => `${f.value} into ${f.label}`).join('; ') } : {}) },
     terms: TERM_KEYS.some((k) => shown(b.terms?.[k])) ? Object.fromEntries(TERM_KEYS.map((k) => [TERM_WORD[k], b.terms[k] ?? NOT_SHOWN])) : { 'on this page': 'none that I could read' },
     page: { address: b.page }, control: c ? { button: c.name, ...(c.context ? { beside: c.context } : {}) } : null };
+}
+/** v6.9 s7 (0.2): what a booking waits for, for his phone: the details by LocAI's words for them, the site by its name and the page by its host alone. Null: it waits for none. Pure. */
+export function bookingDetail(b) {
+  if (!b || b.state !== 'needs' || !b.needs?.length) return null;
+  let page; try { page = new URL(b.page).host; } catch { page = undefined; }
+  return { bookingId: b.id, site: b.siteName ?? 'the site', ...(b.goal ? { for: b.goal } : {}), ...(page ? { page } : {}), at: b.askedAt ?? b.updatedAt ?? 0, ...(String(b.code ?? '').startsWith('unreadable') ? { unread: true } : {}), needs: b.needs.map((key) => ({ key, label: needWord(key) })) };
 }
 /** What was done on the page between two records of a booking: the buttons by the names the page gave them, and whether anything was typed. Pure. */
 function doneSince(was, b) {
@@ -59,10 +67,21 @@ export function howItWent(was, out) {
   }
 }
 
+/** How it went after he gave a detail from his phone. `here`: the next step has come up on that phone. Never more than the record says. Pure. */
+export function whatCameNext(was, out, here) {
+  const b = out?.booking;
+  if (out?.broke) return howItWent(was, out);
+  if (!out?.ok || !b) return 'She did not need that any more, so nothing was done with it.';
+  if (ASKS.has(b.state)) return here ? 'Got it. The exact step is up here now, for your yes.' : 'Got it. The exact step waits for your yes, at your Mac.';
+  if (b.state === 'needs') return String(b.code ?? '').startsWith('unreadable') ? `I couldn’t read that. I still need ${b.needs.map(needWord).join(' and ')}.` : `Got it. I still need ${(b.needs ?? []).map(needWord).join(' and ') || 'something more'}.`;
+  if (b.state === 'payment') return 'Got it. The next step takes payment, so that one is yours, at your Mac.';
+  return howItWent(was, out);
+}
+
 /** `bookings`: the launcher's booking service. `approvals`: Home's (link-approvals.mjs). `may(device)`: that phone may still answer now, and has a
  *  passkey he said yes to. `told({ requestId, bookingId, state, line, did })`: how one went; `did`: something was typed or pressed. `moved(bookingId)`: his
  *  no stopped it. `raised(requestId)`: a phone that is put away is told. */
-export function createBookingApprovals({ bookings, approvals, may, told, moved = () => {}, raised = () => {}, now = () => Date.now(), random = randomBytes, log = () => {} }) {
+export function createBookingApprovals({ bookings, approvals, may, told, moved = () => {}, raised = () => {}, waiting = () => {}, given = () => {}, now = () => Date.now(), random = randomBytes, log = () => {} }) {
   const up = new Map();   // booking id → { requestId, digest, asked, card, device, until, pressing }
   const byRequest = (requestId) => [...up.entries()].find(([, r]) => r.requestId === requestId) ?? [null, null];
   /** The step he is asked about, while it is still that asking of it, word for word as it came up. */
@@ -96,13 +115,41 @@ export function createBookingApprovals({ bookings, approvals, may, told, moved =
     up.set(b.id, { requestId, digest: b.digest, asked: b.askedAt, card: canonicalJson(card), device, until: expiresAt ?? now(), pressing: false }); raised(requestId);
     return { ok: true, requestId };
   }
+  /* v6.9 session 7 (0.2). Cause (Ty's iPhone, 1 January): only a step to say yes to came up on his phone. A booking that waited for a licence plate waited on the Mac's card alone, with him away
+     from it. What waits is the launcher's record as it stands: said whole whenever it changes, so one answered anywhere, by his voice, here or at the Mac, is gone from every screen at once. */
+  const giving = new Set(); let said = '[]';
+  const details = () => bookings.list().filter((b) => !giving.has(b.id) && bookings.isOpen(b.id)).map(bookingDetail).filter(Boolean).slice(0, 30);
+  const tellDetails = () => { const now = details(), text = canonicalJson(now); if (text === said) return; said = text; waiting(now); };
+  /** His details, for this booking as it waits now. Taken at once (the page can take longer than Home waits), and then she goes on. */
+  function provide({ bookingId, values }, device) {
+    const b = bookings.get(String(bookingId ?? '')), its = Object.entries(values ?? {}).map(([k, v]) => [k, String(v ?? '').trim()]).filter(([, v]) => v);
+    if (!b || b.state !== 'needs' || giving.has(b.id)) return { ok: false, code: 'gone', reason: giving.has(b?.id) ? 'She has that already, and is going on with it.' : 'She does not need that any more.' };
+    if (!bookings.isOpen(b.id)) return { ok: false, code: 'gone', reason: 'Her window with that booking has closed. Ask her to book it again.' };
+    if (!its.length) return { ok: false, code: 'invalid', reason: `She needs ${b.needs.map(needWord).join(' and ')}.` };
+    if (its.some(([k]) => !b.needs.includes(k))) return { ok: false, code: 'stale', reason: 'She needs something else now. Look again.' };
+    const bad = its.filter(([k, v]) => !checkValue(k, v)).map(([k]) => needWord(k)); if (bad.length) return { ok: false, code: 'invalid', reason: `That does not read as ${bad.join(' or ')}. Check it.` };
+    giving.add(b.id); tellDetails();
+    setImmediate(async () => {
+      let out; try { out = await bookings.provide({ id: b.id, values: Object.fromEntries(its) }); } catch (e) { log(`[link] a booking's detail was not taken: ${e?.message ?? e}`); out = { ok: false, broke: true, booking: bookings.get(b.id) }; }
+      giving.delete(b.id);
+      const here = !!out?.ok && ASKS.has(out.booking?.state) && offer(b.id, device).ok, done = doneSince(b, out?.booking);
+      given({ bookingId: b.id, device, state: out?.booking?.state ?? 'failed', line: whatCameNext(b, out, here), did: done.typed || done.pressed.length > 0 || !!out?.broke, site: b.siteName }); tellDetails();
+    });
+    return { ok: true, result: { bookingId: b.id } };
+  }
+  /** He stops it from his phone: as his no does, and at once. */
+  async function stop(bookingId) {
+    const b = bookings.get(String(bookingId ?? '')); if (!b || !['needs', 'asking', 'step', 'changed', 'sign-in'].includes(b.state)) return { ok: false, code: 'gone', reason: 'That booking is not waiting any more.' };
+    const out = await bookings.stop({ id: b.id }); if (out?.ok) moved(b.id); return out?.ok ? { ok: true, result: { bookingId: b.id, state: out.booking.state } } : { ok: false, code: 'failed', reason: 'Your Mac could not stop that.' };
+  }
   /** `device`: one phone, or null for all of them. */
   function cancel(device = null) { for (const [id, r] of [...up]) if (device === null || r.device === device) { up.delete(id); approvals.settled(r.requestId, 'gone', null); } }
   /* It was answered, stopped or moved on at the Mac: what a phone still shows is over. */
   bookings.onChange((b) => {
+    tellDetails();
     const r = up.get(b.id); if (!r || r.pressing || same(r, b)) return;
     up.delete(b.id); const outcome = b.state === 'stopped' ? 'declined' : b.approvedDigest === r.digest ? 'approved' : 'gone';
     approvals.settled(r.requestId, outcome, outcome === 'gone' ? null : 'you, at your Mac');
   });
-  return { offer, cancel };
+  return { offer, cancel, details, provide, stop };
 }

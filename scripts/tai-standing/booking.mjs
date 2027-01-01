@@ -465,7 +465,8 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
   /** stop {id}: she stops here (nothing more is typed or pressed). A booking with a press that may have reserved is never called stopped: it is kept as
    *  it is, or, where she was asking about a step after that press (v6.9 s5), as one nobody can tell yet. */
   const stop = (args = {}) => {
-    const id = String(args.id ?? ''); halted.add(id);
+    /* v6.9 s7: by its errand and site too (`errandId`, `site`): one that is being opened has told nobody its name, and it has to end before he is asked anything else. */
+    const site = BOOKING_SITES[args.site] ? args.site : 'practice', id = String(args.id ?? (args.errandId ? store.forErrand(String(args.errandId), site)?.id ?? bookingIdFor(args.errandId, site) : '')); halted.add(id);
     return serial(async () => {
       halted.delete(id);
       const b = store.get(id);

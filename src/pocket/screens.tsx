@@ -1,7 +1,8 @@
 // ── pocket/screens.tsx (v6.8.8.14 session 1, Gate B1) — Now, Thread, Talk, Today and one yes ──
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { usePocket, lineWords, part, type Pocket } from './app';
-import { answerTo, fromWords, liveReply, type PocketTurn } from './state';
+import { answerTo, fromWords, liveReply, workWords, type PocketTurn } from './state';
+import { DetailCard, WaitingDetail } from './detail';
 import { clock, Hers, HoldToConfirm, Icon, Row, Sure, Top, when, type IconName } from './parts';
 import type { LinkApproval } from '../utils/tai/link/protocol';
 import { askFace, noPasskeys, passkeyState, type FaceReady, type PasskeyState } from './passkey';
@@ -17,11 +18,16 @@ const resultOf = (v: Pocket['view'], d: Decision | undefined) => (d?.needs.some(
 const titleOf = (a: LinkApproval) => a.shown.split('\n')[0] || 'Something of hers';
 const TIER: Record<string, IconName> = { spend: 'cash', send: 'share', delete: 'warn' };
 
+/** v6.9 s7 (0.2): the booking this decision is about waits for a detail he can give here. */
+const detailOf = (v: Pocket['view'], d: Decision | undefined) => d?.needs.map(n => v.details.find(x => n.id === `booking:${x.bookingId}`)).find(Boolean) ?? null;
+/** v6.9 s7 (B2): what she is doing, where he would look for it. */
+function Work({ className = '' }: { className?: string }) { const w = workWords(usePocket().view); return w ? <p className={`work ${className}`} role="status"><i aria-hidden="true" /><b>{w.head}</b>{w.line ? <span>{w.line}</span> : null}</p> : null; }
+
 const COUNT = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine'];
 
 /* ── Now ── */
 export function Now() {
-  const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], made = resultOf(v, other), drag = useRef<{ x: number; y: number } | null>(null), main = useRef<HTMLDivElement>(null), [tall, setTall] = useState(false);
+  const p = usePocket(), { view: v, go } = p, l = lineWords(v), w = waitingFor(v), ready = v.line.state === 'ready', hello = part(), first = w.cards[0], other = w.elsewhere[0], made = resultOf(v, other), asksDetail = detailOf(v, other), drag = useRef<{ x: number; y: number } | null>(null), main = useRef<HTMLDivElement>(null), [tall, setTall] = useState(false);
   // With large text the words can be more than the room above her: then they scroll, and a swipe there is a scroll.
   useLayoutEffect(() => { const e = main.current; if (!e) return; const look = () => setTall(e.scrollHeight > e.clientHeight + 1); look(); if (typeof ResizeObserver === 'undefined') return; const r = new ResizeObserver(look); r.observe(e); for (const c of e.children) r.observe(c); return () => r.disconnect(); });
   const next = v.today.find(x => x.kind !== 'idea' && x.kind !== 'suggestion'), busyMac = ready && v.floor.holder === 'mac' && ['listening', 'transcribing'].includes(v.visual);
@@ -30,9 +36,10 @@ export function Now() {
     <div className="bar"><button type="button" className="pill" onClick={() => go('today')}>Today{w.count ? <span className="n" aria-label={`${w.count} ${w.count === 1 ? 'needs' : 'need'} your decision`}>{w.count}</span> : null}</button>
       <button type="button" className={`pill line ${l.tone}`} onClick={() => go('brains')} aria-label={`${l.pill}. Brains and settings`}><i className="dot" aria-hidden="true" /><span>{l.pill}</span></button></div>
     <h1 className="sr">TIA</h1><div className={`now-main ${tall ? 'tall' : ''}`} ref={main}><Hers className="hello">{p.welcome ? p.welcome.words.map((x, i) => <span key={i} className={i < p.welcome!.said ? 'in' : ''}>{x}</span>) : line}</Hers>
+    {ready && !p.welcome ? <Work /> : null}
     {l.why ? <p className="why" role="status">{l.why}{l.removed ? <button type="button" className="pill" onClick={() => go('phone')}>This iPhone</button> : null}</p> : null}
     {ready && first ? <button type="button" className="need" onClick={() => go('yes', first.requestId)}><b>{titleOf(first)}</b><span>{first.macOnly ? 'Look at it here, answer it on your Mac' : 'Look, then say yes or no'}</span><Icon name="go" /></button>
-      : ready && other ? <button type="button" className="need" onClick={() => { if (made) go('review', cardKey(made)); else go('today'); }}><b>{other.line}</b><span>{made ? 'Look at it here' : 'Open it on your Mac'}</span><Icon name="go" /></button> : null}
+      : ready && other ? <button type="button" className="need" onClick={() => { if (made) go('review', cardKey(made)); else go('today'); }}><b>{other.line}</b><span>{made ? 'Look at it here' : asksDetail ? 'Give it to her here' : 'Open it on your Mac'}</span><Icon name="go" /></button> : null}
     {ready ? <p className="after">{next ? `${next.kind === 'yours' ? 'On your list' : next.kind === 'hers' ? 'On mine' : 'Noted'}: ${next.line}` : busyMac ? 'Your Mac is listening to you now.' : v.errands.length ? `I’m on: ${v.errands[0]!.line}` : ''}</p> : null}</div>
     <button type="button" className="side l" onClick={() => go('generate')}><i aria-hidden="true" />Generate</button><button type="button" className="side r" onClick={() => go('interact')}>Interact<i aria-hidden="true" /></button>
     <div className="limb">
@@ -71,6 +78,7 @@ export function Thread() {
     <p className="sr" role="status">{live ? '' : last?.role === 'assistant' && last.done ? `TIA: ${last.text}` : ''}</p>
     {p.dictate ? <p className="dictate" role="alert"><Icon name="mic" /><span>{p.dictate} You can dictate instead: tap the microphone on the keyboard.</span></p> : null}
     {!ready && l.why ? <p className="dictate"><Icon name="warn" /><span>{l.why}</span></p> : null}
+    <WaitingDetail /><Work className="by" />
     <form className="compose" onSubmit={e => { e.preventDefault(); send(); }}>
       <textarea ref={box} rows={1} value={text} maxLength={4000} placeholder={ready ? 'Message TIA' : 'Not connected'} aria-label="Message TIA" enterKeyHint="send" onChange={e => setText(e.target.value)} onKeyDown={e => { if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); send(); } }} />
       {stopping && !text.trim() ? <button type="button" className="send stop" onClick={() => void stopIt()} aria-label="Stop this reply"><Icon name="stop" /></button> : <button type="submit" className="send" disabled={!text.trim() || !ready} aria-label="Send"><Icon name="up" /></button>}
@@ -83,11 +91,11 @@ export function TalkScreen() {
   const p = usePocket(), { talking: t, view: v } = p, i = v.turns.findIndex(x => x.asked && x.asked === t.asked), reply = answerTo(v.turns, i), cap = useRef<HTMLDivElement>(null);
   const asked = t.asked ? (v.turns[i]?.text ?? v.sending.find(m => m.asked === t.asked)?.text ?? '') : '', lastReply = !t.asked ? [...v.turns].reverse().find(x => x.role === 'assistant' && x.done && v.turns[v.turns.indexOf(x) - 1]?.asked) : undefined;
   useLayoutEffect(() => { const e = cap.current; if (e) e.scrollTop = e.scrollHeight; }, [reply?.text, t.hearing]);
-  const [state, sub] = t.muted ? ['Muted', 'the microphone is shut'] : { off: ['Not listening', 'tap to talk'], asking: ['Asking your Mac', 'the microphone is still shut'], busy: ['Your Mac is listening', 'the microphone here is shut'], listening: ['Listening', `${v.device ?? 'this iPhone'} is her ears`], thinking: ['Thinking', reply?.label ?? 'on your Mac'], speaking: ['Speaking', 'her own voice, from your Mac'], ending: ['Ending', ''], blocked: ['Not listening', 'the microphone is shut'], lost: ['Not listening', 'the microphone is shut'] }[t.phase];
+  const work = workWords(v), [state, sub] = t.muted && !(work && t.phase === 'thinking') ? ['Muted', 'the microphone is shut'] : { off: ['Not listening', 'tap to talk'], asking: ['Asking your Mac', 'the microphone is still shut'], busy: ['Your Mac is listening', 'the microphone here is shut'], listening: ['Listening', `${v.device ?? 'this iPhone'} is her ears`], thinking: work?.line ? [work.head, work.line] : ['Thinking', reply?.label ?? 'on your Mac'], speaking: ['Speaking', 'her own voice, from your Mac'], ending: ['Ending', ''], blocked: ['Not listening', 'the microphone is shut'], lost: ['Not listening', 'the microphone is shut'] }[t.phase];
   const idle = ['off', 'blocked', 'lost', 'busy'].includes(t.phase);
   const end = () => { void p.talk.end(); p.go('now'); };
   return <section className="view talk" data-view="talk" data-phase={t.phase}>
-    <div className="bar"><button type="button" className="pill" onClick={end} aria-label="Back, and stop listening"><Icon name="down" />TIA</button><div className="mid" role="status"><b>{state}</b><span>{sub}</span></div><button type="button" className="pill" onClick={() => { void p.talk.end(); p.go('thread'); }} aria-label="Type instead"><Icon name="keys" /></button></div>
+    <div className="bar"><button type="button" className="pill" onClick={end} aria-label="Back, and stop listening"><Icon name="down" />TIA</button><div className={`mid ${work && t.phase === 'thinking' ? 'busy' : ''}`} role="status"><b>{state}</b><span>{sub}</span></div><button type="button" className="pill" onClick={() => { void p.talk.end(); p.go('thread'); }} aria-label="Type instead"><Icon name="keys" /></button></div>
     <h1 className="sr">Talk to TIA</h1>
     {t.phase === 'speaking' || t.phase === 'thinking' ? <button type="button" className="herself" onClick={() => p.talk.cut()} aria-label="Stop her and speak"><span>{t.phase === 'speaking' ? 'Tap her to cut in' : ''}</span></button> : null}
     <div className="cap" ref={cap}>
@@ -96,6 +104,7 @@ export function TalkScreen() {
       {asked ? <p className="you">{asked}</p> : null}{t.hearing ? <p className="you now-hearing">{t.hearing}</p> : null}
       {reply?.text ? <Hers>{reply.text}</Hers> : !asked && !t.hearing && t.phase === 'listening' ? <p className="you">{lastReply ? 'Go on.' : 'I’m listening.'}</p> : null}
       {t.silent ? <p className="fine left">{t.silent}</p> : null}
+      <WaitingDetail />
     </div>
     <div className="ctl">
       {idle ? null : <div className="lab"><button type="button" className={`round ${t.muted ? 'sel' : ''}`} aria-pressed={t.muted} aria-label={t.muted ? 'Unmute: open the microphone' : 'Mute: shut the microphone'} onClick={() => void p.talk.mute(!t.muted)}><Icon name={t.muted ? 'micOff' : 'mic'} /></button><span aria-hidden="true">{t.muted ? 'Unmute' : 'Mute'}</span></div>}
@@ -117,7 +126,7 @@ export function Today() {
   const waits = v.reviews.filter(waitsForHim).length, s = v.sleep, notices = [...v.notices].reverse().slice(0, 6);
   return <section className="view list" data-view="today"><Top title="Today" back={p.back} /><div className="scroll">
     {!ready ? <p className="why">{v.home ? 'This is how it stood when the line broke.' : 'Your day is on your Mac. It’s here when the line is.'}</p> : null}
-    {w.count ? <><h2>{BUCKET_HEAD.decisions}</h2>{w.cards.map(a => <Row key={a.requestId} icon={TIER[a.tier] ?? 'shield'} tone="warn" title={titleOf(a)} sub={a.macOnly ? 'Answered on your Mac' : 'You can say yes here'} end={<Icon name="go" />} onClick={() => p.go('yes', a.requestId)} />)}{w.elsewhere.map(n => { const c = resultOf(v, n), e = v.errands.find(x => `errand:${x.id}` === n.id); return e ? errand(e) : <Row key={n.id} icon={c ? 'check' : NEED_ICON[n.kind] ?? 'note'} tone="warn" title={n.line} sub={`${c ? 'Look at it here' : 'Open it on your Mac'} · since ${when(n.at)}`} end={c ? <Icon name="go" /> : null} onClick={c ? () => p.go('review', cardKey(c)) : undefined} />; })}</> : null}
+    {w.count || v.details.length ? <><h2>{BUCKET_HEAD.decisions}</h2>{ready ? v.details.map(d => <DetailCard key={`${d.bookingId}|${d.at}`} d={d} />) : null}{w.cards.map(a => <Row key={a.requestId} icon={TIER[a.tier] ?? 'shield'} tone="warn" title={titleOf(a)} sub={a.macOnly ? 'Answered on your Mac' : 'You can say yes here'} end={<Icon name="go" />} onClick={() => p.go('yes', a.requestId)} />)}{w.elsewhere.filter(n => !ready || !detailOf(v, n)).map(n => { const c = resultOf(v, n), e = v.errands.find(x => `errand:${x.id}` === n.id); return e ? errand(e) : <Row key={n.id} icon={c ? 'check' : NEED_ICON[n.kind] ?? 'note'} tone="warn" title={n.line} sub={`${c ? 'Look at it here' : 'Open it on your Mac'} · since ${when(n.at)}`} end={c ? <Icon name="go" /> : null} onClick={c ? () => p.go('review', cardKey(c)) : undefined} />; })}</> : null}
     <h2>On your Mac</h2><Row icon="note" title="Files" sub="What is on your Shelf, to read here" end={<Icon name="go" />} onClick={() => p.go('files')} /><Row icon="check" title="Results" sub={waits ? `${waits} for you to judge` : 'What the Hub made'} end={<Icon name="go" />} onClick={() => p.go('reviews')} />
     <h2>What I’m doing</h2>{hers.length ? hers.map(errand) : <p className="none">Nothing on the go.</p>}
     {PARTS.map(([kind, bucket, icon]) => { const of = v.today.filter(x => x.kind === kind), all = Math.max(of.length, v.counts?.[bucket] ?? 0); return kind === 'suggestion' && !all ? null : <Fragment key={kind}><h2>{BUCKET_HEAD[bucket]}{all ? ` · ${all}` : ''}</h2>{of.map(x => <Row key={x.id} icon={icon} title={x.line} sub={x.at ? `Since ${when(x.at)}` : undefined} />)}{all > of.length ? <p className="none">{`And ${all - of.length} more on your Mac.`}</p> : !all ? <p className="none">Nothing open.</p> : null}</Fragment>; })}

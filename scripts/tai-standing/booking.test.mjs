@@ -302,6 +302,20 @@ test('yes: a wrong digest is 409 and presses nothing; an unknown id is 404; a st
   } finally { await r.close(); }
 });
 
+test('v6.9 s7: stop by errand and site stops a start that is still driving, before its next step, and stores stopped', async () => {
+  let r, stopping = null;
+  r = await rig({ intercept: (op) => { if (op === 'observe' && !stopping) stopping = r.svc.stop({ errandId: 'errand-abab0001', site: 'practice' }); return null; } });
+  try {
+    const first = await begin(r, 'errand-abab0001');
+    assert.ok(stopping, 'the stop came while she was on her way');
+    assert.equal(first.booking.state, 'stopped', JSON.stringify(first.booking));
+    const st = await stopping;
+    assert.equal(st.ok, true); assert.equal(st.booking.state, 'stopped'); assert.equal(st.booking.id, first.booking.id);
+    assert.equal(acts(r), 0, 'nothing typed, chosen or pressed'); assert.equal(posts(r.site).length, 0);
+    assert.deepEqual(Object.values(fileOf(r.dir)).map((b) => b.state), ['stopped']);
+  } finally { await r.close(); }
+});
+
 test('two yes at once press once (the service runs one thing at a time)', async () => {
   const r = await rig();
   try {

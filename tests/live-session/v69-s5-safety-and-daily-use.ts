@@ -122,7 +122,7 @@ async function reading() {
       get: (async () => ({ booking: null })) as never,
     },
   };
-  await startErrand('Find my Chicago trip and park there', ctxOf({ turnIndex: 1, sessionId: 'g', currentTurnId: 't1', history: [] }), deps);
+  await startErrand('Find my Chicago trip and park there on the practice site', ctxOf({ turnIndex: 1, sessionId: 'g', currentTurnId: 't1', history: [] }), deps);
   const line = await reviseErrand('Yes', ctxOf({ turnIndex: 2, sessionId: 'g', currentTurnId: 't2', history: [user('t1')] }), deps);
   assert.ok(line?.endsWith('Shall I press Reserve?'), `premise: terms read (${line})`);
   return { deps, calls, say: (a: string) => { answer = a; return deps; } };

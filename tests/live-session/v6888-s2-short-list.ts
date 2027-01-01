@@ -7,9 +7,9 @@
 // Rewritten in v6.8.8.8 s3 (A0, rule 19): the private cloud went live on the short list and deep brain first, the third pill became
 // "On-device decision first", and "As she is" is the live settings; each proof below keeps its purpose and pins the new truth.
 // Proves: P1 the live setting is short for the private cloud and full for the paid model, `turnToolsNow()` is the full list, the short list's seven names in order,
-// shortcuts and the errand's answer ride on both, deepToolList follows the run and returns to live, the deep seat asks its tool list
+// shortcuts ride on both (a waiting errand changes neither list: its question rides in the turn's note, v6.9 s7), deepToolList follows the run and returns to live, the deep seat asks its tool list
 // with 'pcc' on a private-cloud turn and 'paid' on a paid turn, both lists fit the private cloud's bound with 20 shortcuts and an
-// errand question. P2 on_this_mac's kinds read as the six's own commands, an unknown or missing kind reads as none, no command
+// errand question in the note. P2 on_this_mac's kinds read as the six's own commands, an unknown or missing kind reads as none, no command
 // behaves differently by which list named it (same commands, same line, same route but the tool names), an unreadable call is
 // answered as any turn, doneOnRoute and TOOL_ACT treat it as a command. P3 the pills offered per seat, the arrangement a run truly
 // uses, its settings, line and row; a run holds its list while it runs and clears it after. P5 the allowance's counts, the
@@ -17,7 +17,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
-import { DEEP_TOOL_LISTS, turnToolsFor, turnToolsNow, TOOL_ACT, ON_THIS_MAC_TOOL, ON_THIS_MAC_KINDS } from '../../src/utils/tai/turn/tools';
+import { DEEP_TOOL_LISTS, turnToolsFor, turnToolsNow, TOOL_ACT, ON_THIS_MAC_TOOL, ON_THIS_MAC_KINDS, TURN_TOOLS, errandWaitsNote, toolRuleFor } from '../../src/utils/tai/turn/tools';
+import { sentBody } from '../support/sentBody';
 import { LIVE_DEEP_TOOL_LIST, deepToolList, setArrangementForRun, LIVE_TURN_ARRANGEMENT, LIVE_DEEP_TOOLS } from '../../src/utils/tai/router/intents';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { macCommandOf, runDeepTool, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
@@ -40,32 +41,36 @@ proves({ ...C, id: 'v6888.s2.p1.the_live_list_is_short_for_the_private_cloud_ful
   assert.deepEqual(LIVE_DEEP_TOOL_LIST, { pcc: 'short', paid: 'full', local: 'short' }, 'v6.8.8.9 s1 (rule 19): plus the local seat; v6.8.8.8 s3 (A0): the private cloud is handed the short list live, the paid model keeps the full one');
   assert.deepEqual([...DEEP_TOOL_LISTS], ['full', 'short']);
   assert.deepEqual(turnToolsNow(), turnToolsFor('full')); assert.deepEqual(names(turnToolsFor('full')), FULL); assert.equal(turnToolsFor('full').length, 17, 'v6.8.8.8 s3 Gate C: 14 (was 11); s9 Gates H1, H2: 16 with read_window and type_in_app; s10 H1: 17 with press_in_app');
-  const o = { shortcuts: [{ name: 'Morning', approval: 'free' as const }], errandQuestion: 'Which day?' };
+  const o = { shortcuts: [{ name: 'Morning', approval: 'free' as const }] };
   assert.deepEqual(turnToolsNow(o), turnToolsFor('full', o), 'with inputs too');
   assert.deepEqual(deepToolList('pcc'), 'short'); assert.equal(deepToolList('paid'), 'full');
 });
 
-proves({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this_mac_and_shortcuts_ride_on_both_and_a_waiting_errand_adds_no_tool', sourceRef: 'turn/tools.ts turnToolsFor' }, () => {
+await provesAsync({ ...C, id: 'v6888.s2.p1.the_short_list_is_the_five_calculate_and_on_this_mac_and_shortcuts_ride_on_both_and_a_waiting_errand_adds_no_tool', sourceRef: 'turn/tools.ts turnToolsFor, errandWaitsNote; qwenResponder.ts qwenTurnNote' }, async () => {
   assert.deepEqual(names(turnToolsFor('short')), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'on_this_mac']); assert.equal(turnToolsFor('short').length, 7);
   assert.equal(turnToolsFor('short')[6], ON_THIS_MAC_TOOL);
   for (const list of DEEP_TOOL_LISTS) {
     const core = names(turnToolsFor(list));
     assert.deepEqual(names(turnToolsFor(list, { shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] })), [...core, 'run_shortcut'], `${list}: his shortcut after the core`);
-    // v6.9 s6 (A1): one errand tool. While one waits the list is the same names; start_errand's description carries the question.
-    assert.deepEqual(names(turnToolsFor(list, { errandQuestion: 'Which day do you leave?' })), core, `${list}: no second errand tool while one waits`);
-    assert.ok(turnToolsFor(list, { errandQuestion: 'Which day do you leave?' }).find(t => t.function.name === 'start_errand')!.function.description.includes('Which day do you leave?'), `${list}: the question is in it`);
-    assert.deepEqual(names(turnToolsFor(list, { shortcuts: [{ name: 'Morning Mode', approval: 'free' }], errandQuestion: 'Which day?' })), [...core, 'run_shortcut'], `${list}: both`);
-    assert.deepEqual(names(turnToolsFor(list, { shortcuts: [], errandQuestion: '   ' })), core, `${list}: none of either`);
+    // v6.9 s7 (A1): one errand tool, the same object whatever waits; the question rides in the turn's note, never in the list.
+    const tools = turnToolsFor(list), question = 'Which day do you leave?';
+    assert.equal(tools.find(t => t.function.name === 'start_errand'), TURN_TOOLS.find(t => t.function.name === 'start_errand'), `${list}: the list's own tool`);
+    const sent = (c: Record<string, unknown>) => sentBody({ turnTools: { tools, rule: toolRuleFor('W0', tools), onCall: () => {} }, ...c });
+    const waits = await sent({ errandQuestion: question }), idle = await sent({});
+    assert.deepEqual(waits.tools, idle.tools, `${list}: the same tools whether one waits or not`); assert.deepEqual(waits.tools, tools);
+    assert.ok(String(waits.messages.at(-1)!.content).includes(errandWaitsNote({ question })), `${list}: the question is in the turn's note`);
+    assert.ok(!JSON.stringify([waits.tools, waits.messages.slice(0, -1)]).includes(question), `${list}: and nowhere before it`);
+    assert.deepEqual(names(turnToolsFor(list, { shortcuts: [] })), core, `${list}: none`);
   }
   assert.deepEqual(names(turnToolsFor('nope' as never)), FULL, 'a list that does not exist is the full list');
   assert.equal(ON_THIS_MAC_TOOL.function.name, 'on_this_mac'); assert.deepEqual([...ON_THIS_MAC_KINDS], ['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder']);
   assert.deepEqual(Object.keys(ON_THIS_MAC_TOOL.function.parameters.properties), ['kind', 'name', 'app', 'text', 'control', 'action', 'what', 'what_is', 'amount', 'unit', 'target', 'browser', 'engine', 'label', 'title', 'day', 'time'], 'v6.8.8.9 s6 E1: the event or reminder fields (title, day, time); v6.8.8.8 s3 Gate C: an amount and a unit (no minutes), what to play and what it is (H7), the browser fields; s10 H1: control, for press');
 });
 
-proves({ ...C, id: 'v6888.s2.p1.both_lists_fit_the_private_clouds_bound_with_twenty_shortcuts_and_an_errand_question', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {
+proves({ ...C, id: 'v6888.s2.p1.both_lists_fit_the_private_clouds_bound_with_twenty_shortcuts', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {
   const shortcuts = Array.from({ length: 20 }, (_, i) => ({ name: `Made Up Shortcut Number ${i + 1}`, approval: (i % 2 ? 'ask' : 'free') as 'ask' | 'free' }));
   for (const list of DEEP_TOOL_LISTS) {
-    const tools = turnToolsFor(list, { shortcuts, errandQuestion: 'Which day do you leave for the made-up cabin?' });
+    const tools = turnToolsFor(list, { shortcuts });
     assert.ok(tools.length <= MAX_TOOLS, `${list}: ${tools.length} tools of at most ${MAX_TOOLS}`);
     assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS, `${list}: ${JSON.stringify(tools).length} characters of at most ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);
   }

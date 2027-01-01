@@ -13,6 +13,8 @@ import { newJob } from '../../src/utils/hub';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
 globalThis.fetch = async () => { throw new Error('no network'); };
+/* The rates and freshness asserted here are those of one day (3.8 Flash's rate changes on 2027-01-01): this file's own clock. */
+Date.now = () => Date.UTC(2026, 11, 31, 12);
 type N = TestRenderer.ReactTestInstance; type R = TestRenderer.ReactTestRenderer;
 const textOf = (n: N | string): string => typeof n === 'string' ? n : n.children.map(textOf).join('');
 const settle = () => act(async () => { await new Promise(res => setTimeout(res, 30)); });

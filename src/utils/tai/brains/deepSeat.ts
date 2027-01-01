@@ -60,8 +60,8 @@ import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandTool, wordedTools, t
 import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (B4)
 /** s4 (B4): the paid brain, with his Browser computer use switch on, is offered the errand tool for a task on a site as well. */
 export const webErrandsFor = (brain?: DeepSeatBrain): boolean => brain === 'paid' && browserUseAllowed();
-/** The five and calculate (v6.8.8.8 s1 D3: offered to every deep brain), the errand tool as it stands (v6.9 s6 A1); host.ts gives the whole list. */
-const defaultTools = (c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => { const errand = errandTool({ question: c?.errandQuestion, earlier: c?.errandEarlier, web: webErrandsFor(brain) });
+/** The five and calculate (v6.8.8.8 s1 D3: offered to every deep brain), the one errand tool (v6.9 s6 A1; the same object whatever waits, s7 A1); host.ts gives the whole list. */
+const defaultTools = (_c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => { const errand = errandTool({ web: webErrandsFor(brain) });
   return [...TURN_TOOLS.map(t => t.function.name === 'start_errand' ? errand as typeof t : t), CALCULATE_TOOL]; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';

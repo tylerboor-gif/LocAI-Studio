@@ -30,7 +30,7 @@ import { createAlerts } from './link-push.mjs';
 const CLOSE = LINK.close, WHY = LINK.closeReasons;
 const PUBLISHED = new Set(LINK.published), STATE = new Set(LINK.state), LOCAL_ONLY = new Set(LINK.localOnly.intents);
 /** What a client loses when its version cannot be spoken any more (the `upgrade` answer). */
-const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files', 'gallery-add', 'table', 'booking-approval']);
+const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files', 'gallery-add', 'table', 'booking-approval', 'booking-details', 'working']);
 /** In the contract for v6.8.8.14's phone and answered honestly until then: nothing is started for them. */
 export const NOT_YET = Object.freeze(['voice.token', 'voice.tool', 'handover']);
 /** v6.9 session 6 (B2): how long her answer may have sounded, and how long ago it may have ended, for his next words to belong to the message before. The Mac's own two numbers
@@ -149,6 +149,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       if (!who.primary()) return null;   // several windows: the one he looks at says how things stand
       if (type === 'needs') { needsOf[who.id === 'home' ? 'home' : 'window'] = b.needs; tellNeeds(); return null; }
       if (type === 'controls') { tellControls(b, who.conn); return null; }
+      if (type === 'mind.working') { const { voice: _voice, cue: _cue, ...shown } = b; speech.event(type, b); if (canonicalJson(state.get(type) ?? { label: null }) !== canonicalJson(shown)) { state.set(type, shown); emit(type, shown, who.conn); } return null; }   // v6.9 s7 (B2): her line for a phone is Home's alone
       if (type === 'composer') { const { contract, ...rest } = b; if (sha256(canonicalJson(rest)) !== contract) return 'the composer contract is not what its hash says'; }
       if (state.has(type) && canonicalJson(state.get(type)) === canonicalJson(b)) return null;
       state.set(type, b); emit(type, b, who.conn); return null;
@@ -171,7 +172,9 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   }
   /** v6.9 s5: a booking's step is in the picture of the one phone that can answer it. An app from before it cannot read one, and would read nothing else of the picture either. */
   const pendingFor = (c) => approvals.pending().filter((a) => a.tier !== 'booking' || (isRemote(c) && a.device === c.deviceId));
-  const snapshot = (c) => ({ turns: [...turns.values()], needs, approvals: pendingFor(c), notices: notices.slice(-20), chrome, floor, composer: state.get('composer')?.contract ?? null, state: Object.fromEntries([...state].filter(([k]) => k !== 'composer')) });
+  /** v6.9 s7 (B2): the mind that said what she is doing is gone: nobody will say that it is over. */
+  const notWorking = () => { if (state.get('mind.working')?.label) { state.set('mind.working', { label: null }); emit('mind.working', { label: null }); } };
+  const snapshot = (c) => ({ ...(isRemote(c) && booked ? { details: booked.details() } : {}), turns: [...turns.values()], needs, approvals: pendingFor(c), notices: notices.slice(-20), chrome, floor, composer: state.get('composer')?.contract ?? null, state: Object.fromEntries([...state].filter(([k]) => k !== 'composer')) });
 
   /* ── her mind: the window he looks at, else TIA Home ── */
   const windows = () => [...conns].filter((c) => c.local && c.ready && c.window && !c.asleep);
@@ -238,7 +241,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     for (const w of [...waitingFor.values()]) if (w.c === c) w.done(w.begun ? no('failed', 'LocAI’s window closed before it said how that ended.') : no('tab-not-awake', TAB_ASLEEP));
     // A line that only broke is back in a moment, with the same window at its end, which went on meanwhile (`welcome` gives it its works back).
     for (const [id, w] of [...work]) if (w.conn === c) { w.conn = null; const t = setTimeout(() => { if (!w.conn) workLost(id, 'LocAI’s window on your Mac closed before this was finished. What was made may still be billed; look in the Gallery there.'); }, T.windowBack); t.unref?.(); }
-    if (c.local && c.window) { if (c.window.mind) approvals.dropMind(c.key); chromeIs(); if (mindWindow()) askNextToSay(); else tellNeeds(); }
+    if (c.local && c.window) { if (c.window.mind) { approvals.dropMind(c.key); if (c.ready === false || !mindWindow()) notWorking(); } chromeIs(); if (mindWindow()) askNextToSay(); else tellNeeds(); }
     if (isRemote(c)) { if (c.wasReady) { if (![...conns].some((o) => isRemote(o) && o.ready && o.deviceId === c.deviceId)) alerts.lost(c.deviceId); tellPhones(); } approvals.dropDevice(c.deviceId); for (const [k, f] of files) if (f.deviceId === c.deviceId) files.delete(k); }
   }
   /** v6.8.8.14 s3 (0.2): the windows know whether a phone is there: what a phone alone began at the Mac settles once it has gone (remote/phoneSettle.ts). */
@@ -378,6 +381,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'approval.challenge': return d ? approvals.challenge(d, body.requestId) : no('refused', 'Answer her card in LocAI.');
       case 'approve': return d ? approvals.approve(d, body) : no('refused', 'Answer her card in LocAI.');
       case 'decline': return approvals.decline(d ?? { name: 'your Mac' }, body.requestId);
+      case 'booking.provide': return d ? booked?.provide(body, d.id) ?? no('not-found', 'Bookings run on a Mac launcher only.') : no('refused', 'Give it on its card in LocAI.');   // v6.9 s7 (0.2)
+      case 'booking.stop': return d ? await booked?.stop(body.bookingId) ?? no('not-found', 'Bookings run on a Mac launcher only.') : no('refused', 'Stop it on its card in LocAI.');
       case 'passkey': return d ? remote.passkey.ask(d, body, c.origin) : no('refused', 'A passkey is a phone’s.');   // v6.9 s5
       case 'control.set': return control(c, body);
       case 'brain.pick': return d ? pickForPhone(c, d, body) : askMind('brain.pick', { ...body, remote: false });
@@ -569,6 +574,13 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       const note = { id: `${requestId}:done`, text: line, at: now() }; notices.push(note); if (notices.length > 50) notices.shift(); emit('notice', note);   // for a phone that was put away meanwhile
       if (did) void Promise.resolve(activity({ kind: 'booking', name: [button, site].filter(Boolean).join(' · '), device: remote?.device(device)?.name ?? 'phone', reason: line })).catch((e) => log(`[link] the Activity row was not written: ${e?.message ?? e}`));
       bookingMoved(bookingId);
+    },
+    /* v6.9 s7 (0.2): what waits for a detail of his, to everyone who is looking; and what came of one he gave from his phone. */
+    waiting: (details) => emit('booking.details', { details }),
+    given: ({ bookingId, device, line, did, site }) => {
+      const note = { id: `detail-${random(9).toString('hex')}`, text: line, at: now() }; notices.push(note); if (notices.length > 50) notices.shift(); emit('notice', note);
+      if (did) void Promise.resolve(activity({ kind: 'booking', name: site ?? 'booking', device: remote?.device(device)?.name ?? 'phone', reason: line })).catch((e) => log(`[link] the Activity row was not written: ${e?.message ?? e}`));
+      bookingMoved(bookingId);
     } }));
   /** Her card and her next question follow. */
   const bookingMoved = (id) => { if (mindReady()) void askMind('booking.moved', { id }, 10_000); };
@@ -577,7 +589,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     attachBookings, attachRemote(r) { remote = r; }, handleLocalUpgrade, handleRemoteUpgrade, handleLocal, view, enforceRemote, mindReady, paidNow, askMind, epoch, pickCounts: (pick) => pickApplies(state.get('brains'), pick),
     /** What TIA Home says happened; and that it ended. */
     fromHome(type, body) { const wrong = published(homeMind, type, body); if (wrong) log(`[link] not passed on from TIA Home: ${wrong}`); },
-    homeEnded() { approvals.dropMind('home'); needsOf.home = []; tellNeeds(); },
+    homeEnded() { approvals.dropMind('home'); if (!mindWindow()) notWorking(); needsOf.home = []; tellNeeds(); },
     /** One event of LocAI Voice. True: it was a phone's, and the window is not told (link-ears.mjs). */
     voiceEvent: (e) => ears.event(e),
     /** A phone's message got no answer: its lines are told, or it would wait for ever. */

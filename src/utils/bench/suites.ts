@@ -1164,6 +1164,8 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/mounted-ui/v69-s5-pocket-face-id.tsx',
   // v6.9 s6 (money, consent, memory, action truth): a control is judged by what is written on it and by its label; one errand tool, his days on the first turn, what waits for his answer kept by the launcher, a yes from another conversation presses nothing; LocAI Voice gets his calibration each time it starts, what he goes on to say into his iPhone is one message, a breath is none; no errand, booking or keep is said to be done that is not on the turn's record
   'tests/live-session/v69-s6-substrate-errands-voice-truth.ts',
+  // v6.9 s7 (money, action truth): a site is only his own word for it; a detail she asked for goes to the booking; a message grown while the browser opens joins, changes or stops it; a booking only promised is not left standing; what an errand waits on rides in the turn's note
+  'tests/live-session/v69-s7-errands-needs-cache-and-working.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

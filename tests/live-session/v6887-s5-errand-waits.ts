@@ -25,7 +25,8 @@ import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
-import { turnToolsNow, TURN_TOOLS, errandTool } from '../../src/utils/tai/turn/tools';
+import { turnToolsNow, TURN_TOOLS, errandTool, errandWaitsNote, toolRuleFor } from '../../src/utils/tai/turn/tools';
+import { sentBody } from '../support/sentBody';
 import { runConversationReplay } from '../../src/utils/tai/telemetry/replay';
 import { REPLAY_SCRIPT } from '../../src/utils/tai/telemetry/speedScript';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -124,7 +125,7 @@ await provesAsync({ ...C, id: 'v6887.s5.f4.a_reading_that_cannot_use_the_turn_le
   assert.equal(errandQuestion(ctx('conv-B', 'b-3'), NOW), null, 'and only in this conversation');
 });
 
-await provesAsync({ ...C, id: 'v6887.s5.f4.under_deep_brain_first_the_question_is_given_in_the_errand_tool_only_while_one_waits', sourceRef: 'brains/hybridBrain.ts deep-first (context.errandQuestion), brains/deepSeat.ts defaultTools, turn/tools.ts errandTool, turnToolsNow' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s5.f4.under_deep_brain_first_the_question_is_given_in_the_turns_note_only_while_one_waits', sourceRef: 'brains/hybridBrain.ts deep-first (context.errandQuestion), brains/deepSeat.ts defaultTools, turn/tools.ts errandTool, errandWaitsNote; qwenResponder.ts qwenTurnNote' }, async () => {
   try {
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
     const w = world(() => CONFIRM); await waiting(w);
@@ -142,17 +143,20 @@ await provesAsync({ ...C, id: 'v6887.s5.f4.under_deep_brain_first_the_question_i
       return seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal, ...c } as unknown as TaiResponderContext).then(() => got[0]!);
     };
     const FIVE = [...TURN_TOOLS.map(t => t.function.name), 'calculate'];   // v6.8.8.8 s1 D3: the five and calculate
-    // v6.9 s6 (A1): one errand tool. The list keeps its length and names while one waits; the question is in start_errand's description.
+    // v6.9 s7 (A1): the tool list is the very same whether one waits or not; the question rides only in the turn's note.
     const Q = 'Which day do you leave?';
-    const names = (l: ReturnType<typeof turnToolsNow>) => l.map(t => t.function.name), errandOf = (l: ReturnType<typeof turnToolsNow>) => l.find(t => t.function.name === 'start_errand')!.function.description;
+    const names = (l: ReturnType<typeof turnToolsNow>) => l.map(t => t.function.name);
     const idle = await seatTools({}), busy = await seatTools({ errandQuestion: Q });
-    assert.deepEqual(names(idle), FIVE, 'no question: the five'); assert.deepEqual(names(busy), FIVE, 'a question waits: the same five, no second errand tool');
-    assert.ok(busy.length === idle.length && errandOf(busy).includes(Q) && !errandOf(idle).includes(Q), 'only start_errand says what waits');
-    const host = (c?: TaiResponderContext) => turnToolsNow({ errandQuestion: c?.errandQuestion });
-    const hostBusy = await seatTools({ errandQuestion: Q }, host), hostIdle = await seatTools({}, host);
-    assert.ok(errandOf(hostBusy).includes(Q)); assert.ok(!errandOf(hostIdle).includes(Q)); assert.ok(!names(hostBusy).includes('answer_errand')); assert.equal(hostBusy.length, hostIdle.length);
-    const tool = errandTool({ question: Q }); assert.equal(tool.function.name, 'start_errand'); assert.ok(tool.function.description.includes(Q), 'the question is in it as data'); assert.deepEqual([...tool.function.parameters.required], ['request']);
-    const plain = TURN_TOOLS.find(t => t.function.name === 'start_errand'); assert.equal(errandTool({ question: null }), plain); assert.equal(errandTool({ question: '  ' }), plain);
+    assert.deepEqual(names(idle), FIVE, 'no question: the five'); assert.deepEqual(busy, idle, 'a question waits: the same list, byte for byte');
+    const host = () => turnToolsNow();
+    assert.deepEqual(await seatTools({ errandQuestion: Q }, host), await seatTools({}, host));
+    const rule = toolRuleFor('W0', idle), sent = (c: Record<string, unknown>) => sentBody({ turnTools: { tools: idle, rule, onCall: () => {} }, ...c });
+    const with_ = await sent({ errandQuestion: Q }), without = await sent({});
+    assert.deepEqual(with_.tools, without.tools, 'the request offers the same tools');
+    assert.ok(String(with_.messages.at(-1)!.content).includes(errandWaitsNote({ question: Q })), 'the question is in the turn\'s note');
+    assert.ok(!JSON.stringify([with_.tools, with_.messages.slice(0, -1)]).includes(Q), 'and nowhere before it');
+    assert.ok(!JSON.stringify(without).includes(Q)); assert.ok(!names(busy).includes('answer_errand'));
+    const plain = TURN_TOOLS.find(t => t.function.name === 'start_errand'); assert.equal(errandTool(), plain); assert.equal(busy.find(t => t.function.name === 'start_errand'), plain);
   } finally { setArrangementForRun(SPLIT); }
 });
 

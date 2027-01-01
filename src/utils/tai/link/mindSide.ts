@@ -28,6 +28,9 @@ import { personaVoice } from '../personaRecord';
 import { loadVoicePrefs } from '../voicePrefs';
 import { fetchPocketRoster, resolveEffectiveVoice, type PocketRoster } from '../effectiveVoice';
 import { bookingMoved } from '../errands/errand';
+import { DOING_WORDS, subscribeTurnFloor, turnFloor } from '../floor/turnFloor';   // v6.9 s7 (B2)
+import { chooseAckLine } from '../floor/acknowledgment';
+import { foregroundWork, subscribeExecution } from '../hands/events';
 import { bookingLook, bookingsList, errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
 import { cardsNow, needsNow, proposalsNow, subscribeToday, suggestionsNow } from '../standing/todayNow';   // v6.9 S1 (Gate B)
 import { tiaLoops, todayTruth } from '../standing/today';
@@ -99,13 +102,19 @@ export async function sleepNow(): Promise<EventBodies['sleep']> {
 }
 async function memoryNow(): Promise<EventBodies['memory']> { const m = await memoryStatus(); return { count: Math.max(0, Math.round(m.memories) || 0) }; }
 
+/** v6.9 session 7 (B2): what she is doing for this turn, in LocAI's words: the step it is at, else the job she is on (a document being written), else what the turn waits on. The line she would
+ *  say comes from the Mac's own table, so she never says one thing in two places (floor/acknowledgment.ts). */
+function workingNow(turnId: string): { doing: string; label: string; cue: () => string } {
+  const f = turnFloor(turnId), at = f?.doing ?? 'thinking', job = at === 'thinking' && !f?.step ? foregroundWork() : null, doing = job ? 'working' as const : at;
+  return { doing, label: f?.step ?? (job ? `${job.caption.replace(/[….]+$/, '')}…` : DOING_WORDS[doing]), cue: () => chooseAckLine(doing).text };
+}
 export function createLinkMind(d: LinkMindDeps) {
   const runner = createRemoteRunner({ submit: d.submit, session: d.session, stop: d.stop, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
 let roster: PocketRoster | null = null, asking = false;
   const readRoster = () => { if (roster || asking) return; asking = true; void fetchPocketRoster(d.fetchImpl).then(r => { roster = r; }, () => undefined).finally(() => { asking = false; }); };
   const speaker = createTurnSpeaker(d.publish, d.where, { askedOf: id => { const o = resolveOrigin({ turnId: id }).origin; return o.kind === 'remote' && o.via === 'link' ? o.item : undefined; },
     // The voice his local conversations use; one of the paid Live voices is not hers to lend (it is that provider's).
-    voice: () => { readRoster(); return personaVoice() ?? resolveEffectiveVoice({ saved: loadVoicePrefs()['qwen-apple'], roster }); } }), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
+    voice: () => { readRoster(); return personaVoice() ?? resolveEffectiveVoice({ saved: loadVoicePrefs()['qwen-apple'], roster }); }, working: workingNow }), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
   let on = false;
   const soon = (key: string, ms: number, f: () => void) => { if (!on || timers.has(key)) return; const t = setTimeout(() => { timers.delete(key); if (on) f(); }, ms); (t as { unref?: () => void }).unref?.(); timers.set(key, t); };
   const state = <T extends 'needs' | 'brains' | 'controls' | 'today' | 'errand' | 'composer' | 'sleep' | 'memory'>(type: T, body: EventBodies[T] | null, again = false) => { if (!body) return; const now = canonicalJson(body); if (!again && told.get(type) === now) return; told.set(type, now); d.publish(type, body as never); };
@@ -221,7 +230,8 @@ let roster: PocketRoster | null = null, asking = false;
     start(): void {
       if (on) return; on = true;
       readRoster();
-      offs.push(d.subscribe(() => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); })), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
+      const turns = () => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); });
+      offs.push(d.subscribe(turns), subscribeTurnFloor(turns), subscribeExecution(turns), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
         onApprovalSettled((id, o) => { if (up.delete(id)) d.publish('approval.settled', { requestId: id, outcome: o.approved ? 'approved' : 'declined', by: o.by ?? 'owner on this Mac' }); }),
         subscribeControls(() => soon('controls', STATE_SOON_MS, controls)), subscribePaidChoice(() => soon('brains', STATE_SOON_MS, brains)), subscribePaidSight(() => soon('brains', STATE_SOON_MS, brains)), subscribeCloudPrefs(() => soon('brains', STATE_SOON_MS, brains)), subscribeDeepBrain(() => soon('brains', STATE_SOON_MS, brains)),
         subscribeErrands(() => soon('today', STATE_SOON_MS, today)), subscribeToday(() => soon('today', STATE_SOON_MS, today)));

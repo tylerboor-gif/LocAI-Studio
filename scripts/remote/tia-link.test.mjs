@@ -29,7 +29,7 @@ import { createShelf } from '../tai-store/shelf.mjs';
 import { askHttp, OWNER, PHONE_HOST, helloBody, makeDevice, makePasskey, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 import { newPasskey, passkeyAnswer } from './link-passkey.mjs';
 import { bookingCard, howItWent } from './link-bookings.mjs';
-import { createBookingService } from '../tai-standing/booking.mjs';
+import { checkValue, createBookingService, needWord } from '../tai-standing/booking.mjs';
 import { createNativeSupervisor } from '../tai-native/supervisor.mjs';
 import { startPracticeServer } from '../tai-native/practice-site.mjs';
 
@@ -1585,11 +1585,22 @@ test('booking: a payment raises nothing, at the stop or after a step that reache
 /** A desk that only holds records: for what the practice site cannot show. `yes` is noted. `is`: what it says of her window and a yes under way. */
 function paperDesk(records, is = {}) {
   const watchers = new Set(), calls = [];
-  const svc = { get: (id) => records[id] ?? null, onChange: (f) => watchers.add(f), isOpen: () => is.open ?? true, underWay: () => is.underWay ?? false,
+  const svc = { get: (id) => records[id] ?? null, list: () => Object.values(records), onChange: (f) => watchers.add(f), isOpen: () => is.open ?? true, underWay: () => is.underWay ?? false,
+    // The real service's gate (booking.mjs provide): only a booking that waits, and each value checked by its own kind.
+    provide: async ({ id, values }) => {
+      await is.hold;
+      const b = records[id]; if (!b) return { ok: false, code: 404, error: 'No such booking.' };
+      if (b.state !== 'needs') return { ok: false, code: 409, error: `The booking is ${b.state}.`, booking: b };
+      const good = {}, bad = [];
+      for (const k of b.needs) { if (values?.[k] == null || values[k] === '') continue; const v = checkValue(k, values[k]); if (v) good[k] = v; else bad.push(k); }
+      const still = b.needs.filter((k) => !good[k]); calls.push({ provide: { id, values } });
+      return { ok: true, booking: move(id, still.length || bad.length ? { needs: [...new Set([...still, ...bad])], code: bad.length ? `unreadable:${bad.join(',')}` : null }
+        : { state: 'asking', needs: [], code: null, digest: 'e'.repeat(32), control: { role: 'button', name: 'Reserve' }, terms: { ...b.terms, vehicle: good.plate ?? b.terms.vehicle } }) };
+    },
     yes: async (a) => { calls.push(a); records[a.id] = { ...records[a.id], state: 'reserved', confirmation: 'MADE-UP-1', approvedDigest: a.digest, trail: [{ action: 'press', label: 'Reserve' }] }; return { ok: true, booking: records[a.id] }; },
-    stop: async ({ id }) => { records[id] = { ...records[id], state: 'stopped' }; return { ok: true, booking: records[id] }; } };
+    stop: async ({ id }) => ({ ok: true, booking: move(id, { state: 'stopped' }) }) };
   /** The record moved on at the Mac. */
-  const move = (id, more) => { records[id] = { ...records[id], ...more }; for (const f of watchers) f(records[id]); };
+  function move(id, more) { records[id] = { ...records[id], ...more }; for (const f of watchers) f(records[id]); return records[id]; }
   return { svc, calls, move };
 }
 const paper = (more = {}) => ({ id: 'booking-made-up', state: 'asking', digest: 'd'.repeat(32), siteName: 'the made-up lot', goal: 'park for the made-up trip', page: 'https://parking.example/terms', control: { role: 'button', name: 'Reserve' }, fills: [], trail: [], terms: { lot: 'Central', in: 'Fri', out: 'Sun', vehicle: 'DEMO-123', price: '$36.00', fees: '$4.50', total: '$40.50', cancelling: 'Free' }, ...more });
@@ -1728,6 +1739,126 @@ test('booking: her words for how it went name the button from the record and cla
   for (const [what, line] of Object.entries(lines)) assert.ok(!line.includes('undefined'), `${what}: ${line}`);
 });
 
+/* ── v6.9 s7 (0.2): a detail she waits for, said on his phones and given there; (B2) what she is doing ── */
+const detailsOf = (line) => line.of('booking.details').map((m) => m.body.details);
+const detailed = async (line, count) => { await line.until(() => line.of('booking.details').length >= count, `booking.details number ${count}`); return detailsOf(line)[count - 1]; };
+const needing = (more = {}) => ({ state: 'needs', needs: ['plate'], control: null, askedAt: 5, ...more });
+test('details: a booking that waits for a detail is told to every phone, by the page’s host alone, and is emptied when it moves on in any way', async () => {
+  const is = {}, desk = paperDesk({ 'booking-made-up': paper({ state: 'step', page: 'https://parking.example:8443/account/terms?email=pixel%40example.com#part', personal: { name: 'Pixel Person', plate: 'SECRET-1' }, values: { in: '2031-01-10' } }) }, is);
+  const { R, line } = await faceRig({ desk }), plain = await phone(R, await pair(R, 'Plain'));
+  desk.move('booking-made-up', needing({ needs: ['plate', 'lot'], code: 'unreadable:plate' }));
+  const want = [{ bookingId: 'booking-made-up', site: 'the made-up lot', for: 'park for the made-up trip', page: 'parking.example:8443', at: 5, unread: true, needs: [{ key: 'plate', label: needWord('plate') }, { key: 'lot', label: needWord('lot') }] }];
+  for (const l of [line, plain]) { assert.deepEqual(await detailed(l, 1), want); assert.doesNotMatch(JSON.stringify(l.of('booking.details')), /pixel|SECRET|Pixel Person|account|2031-01-10/i); }
+  const late = await phone(R, await pair(R, 'Late'));
+  assert.deepEqual((await late.until((m) => m.type === 'snapshot', 'snapshot')).body.details, want);
+  // answered at the Mac, by his voice
+  assert.equal((await desk.svc.provide({ id: 'booking-made-up', values: { plate: 'ABC 12', lot: 'Central' } })).booking.state, 'asking');
+  assert.deepEqual(await detailed(line, 2), []);
+  desk.move('booking-made-up', needing()); assert.equal((await detailed(line, 3)).length, 1);
+  await desk.svc.stop({ id: 'booking-made-up' }); assert.deepEqual(await detailed(line, 4), []);
+  desk.move('booking-made-up', needing()); assert.equal((await detailed(line, 5)).length, 1);
+  is.open = false; desk.move('booking-made-up', {}); assert.deepEqual(await detailed(line, 6), [], 'her window closed');
+  const later = await phone(R, await pair(R, 'Later'));
+  assert.deepEqual((await later.until((m) => m.type === 'snapshot', 'snapshot')).body.details, []);
+});
+test('details: his plate from his phone is taken at once, given once, and the step comes up; no Face ID for the detail and nothing is pressed', async () => {
+  const desk = await bookingDesk(), acts = [];
+  desk.before = (op, args) => { if (op === 'act') acts.push(args.kind); };
+  const { d, w, line, key } = await faceRig({ desk });
+  const given = [], provide = desk.svc.provide; desk.svc.provide = (a) => { given.push(a); return provide(a); };
+  const b = (await desk.svc.start({ errandId: 'errand-plate001', in: TRIP.in, out: TRIP.out })).booking;
+  acts.length = 0;   // what it pressed to get as far as the plate is not in question
+  assert.deepEqual([b.state, b.needs], ['needs', ['plate']], JSON.stringify(b));
+  const [detail] = await detailed(line, 1);
+  assert.equal(detail.page, new URL(b.page).host); assert.doesNotMatch(detail.page, /[/?]/);
+  const ack = await line.ask('booking.provide', { bookingId: b.id, values: { plate: ' demo-123 ' } });
+  assert.deepEqual([ack.ok, ack.result], [true, { bookingId: b.id }]);
+  assert.deepEqual(detailsOf(line).at(-1), [], 'emptied before the answer came');
+  const up = await heard(line);
+  assert.deepEqual([up.tier, up.control.button], ['booking', 'Continue']);
+  const note = await line.until((m) => m.type === 'notice', 'a notice');
+  assert.equal(note.body.text, 'Got it. The exact step is up here now, for your yes.');
+  assert.deepEqual(given, [{ id: b.id, values: { plate: 'demo-123' } }]);
+  assert.deepEqual([desk.svc.get(b.id).state, desk.posts()], ['step', 0]); assert.ok(!acts.includes('press'), `a detail presses nothing: ${acts}`);
+  assert.equal(line.of('approval.asked').length, 1);
+  await until(() => w.asked('booking.moved').length === 1, 'her mind to be asked');
+  assert.equal((await line.ask('approve', await yesOf(line, d, key, up.requestId))).ok, true, 'the step still takes both keys');
+  assert.equal((await resultOf(line, up.requestId)).state, 'asking'); assert.equal(desk.posts(), 0);
+});
+test('details: a phone with no passkey is told the step waits at the Mac', async () => {
+  const desk = paperDesk({ 'booking-made-up': paper(needing()) }), { R } = await faceRig({ desk }), plain = await phone(R, await pair(R, 'Plain'));
+  assert.equal((await plain.ask('booking.provide', { bookingId: 'booking-made-up', values: { plate: 'DEMO-123' } })).ok, true);
+  const note = await plain.until((m) => m.type === 'notice', 'a notice');
+  assert.equal(note.body.text, 'Got it. The exact step waits for your yes, at your Mac.'); assert.equal(plain.of('approval.asked').length, 0);
+});
+test('details: what is refused calls nothing', async () => {
+  const is = {}, desk = paperDesk({ 'booking-made-up': paper(needing()) }, is), { w, line } = await faceRig({ desk });
+  const give = (values, bookingId = 'booking-made-up', from = line) => from.ask('booking.provide', { bookingId, values });
+  for (const [what, values, code] of [['a key she does not need', { lot: 'Central' }, 'stale'], ['an unreadable value', { plate: '***' }, 'invalid'], ['nothing', {}, 'invalid'], ['only blanks', { plate: '  ' }, 'invalid']]) {
+    const r = await give(values); assert.deepEqual([r.ok, r.code], [false, code], what);
+  }
+  assert.equal((await give({ plate: 'DEMO-123' }, 'booking-none')).code, 'gone');
+  assert.equal((await give({ plate: 'DEMO-123' }, 'booking-made-up', w)).code, 'refused', 'a window uses its own card');
+  assert.equal((await w.ask('booking.stop', { bookingId: 'booking-made-up' })).code, 'refused');
+  is.open = false; assert.equal((await give({ plate: 'DEMO-123' })).code, 'gone', 'her window closed'); is.open = true;
+  desk.move('booking-made-up', { state: 'asking', needs: [] });
+  assert.equal((await give({ plate: 'DEMO-123' })).code, 'gone', 'it moved on');
+  assert.deepEqual(desk.calls, []);
+});
+test('details: given twice at the same moment, it is given once', async () => {
+  let release; const is = { hold: new Promise((r) => { release = r; }) }, desk = paperDesk({ 'booking-made-up': paper(needing()) }, is), { line } = await faceRig({ desk });
+  const say = { bookingId: 'booking-made-up', values: { plate: 'DEMO-123' } };
+  const [one, two] = await Promise.all([line.ask('booking.provide', say), line.ask('booking.provide', say)]);
+  assert.deepEqual([one.ok, two.ok, two.code], [true, false, 'gone']);
+  release(); await line.until((m) => m.type === 'notice', 'a notice');
+  assert.equal(desk.calls.length, 1);
+});
+test('details: his stop from the phone stops it and moves her conversation on', async () => {
+  const desk = paperDesk({ 'booking-made-up': paper(needing()) }), { w, line } = await faceRig({ desk });
+  const r = await line.ask('booking.stop', { bookingId: 'booking-made-up' });
+  assert.deepEqual([r.ok, r.result], [true, { bookingId: 'booking-made-up', state: 'stopped' }]);
+  assert.equal(desk.svc.get('booking-made-up').state, 'stopped');
+  await until(() => w.asked('booking.moved').length === 1, 'her mind to be asked');
+  assert.deepEqual(w.asked('booking.moved')[0].body, { id: 'booking-made-up' });
+  assert.equal((await line.ask('booking.stop', { bookingId: 'booking-made-up' })).code, 'gone');
+  assert.equal((await line.ask('booking.stop', { bookingId: 'booking-none' })).code, 'gone');
+});
+const WORKING = { label: 'Opening ParkRDU…', doing: 'opening', turnId: 'turn-1', responseId: 'reply-1' };
+const workingHeard = (line) => line.of('mind.working').map((m) => m.body);
+test('working: what she is doing is passed on without her line or voice, once, to a late phone too, and ends with the window that said it', async () => {
+  const R = await rig(), w = await windowLine(R), line = await phone(R, await pair(R));
+  const told = { ...WORKING, voice: 'pocket:paul', cue: 'On it, boss.' };
+  for (const more of [{}, {}, { cue: 'Opening it now.' }]) await w.publish('mind.working', { ...told, ...more });
+  await line.until((m) => m.type === 'mind.working', 'mind.working'); await sync(line);
+  assert.deepEqual(workingHeard(line), [WORKING]);
+  const late = await phone(R, await pair(R, 'Late'));
+  assert.deepEqual((await late.until((m) => m.type === 'snapshot', 'snapshot')).body.state['mind.working'], WORKING);
+  w.cut();
+  await line.until(() => workingHeard(line).length === 2, 'that it is over');
+  assert.deepEqual(workingHeard(line).at(-1), { label: null });
+  const later = await phone(R, await pair(R, 'Later'));
+  assert.deepEqual((await later.until((m) => m.type === 'snapshot', 'snapshot')).body.state['mind.working'], { label: null });
+});
+test('working: it ends when TIA Home ends', async () => {
+  const R = await rig(), line = await phone(R, await pair(R));
+  R.link.fromHome('mind.working', WORKING);
+  await line.until((m) => m.type === 'mind.working', 'mind.working');
+  R.link.homeEnded(); R.link.homeEnded();
+  await line.until(() => workingHeard(line).length === 2, 'that it is over'); await sync(line);
+  assert.deepEqual(workingHeard(line), [WORKING, { label: null }]);
+});
+test('working: it ends when the window that said it goes away, with another window still open', async () => {
+  const R = await rig(), w = await windowLine(R), line = await phone(R, await pair(R));
+  // The window that speaks for her next is asked how things stand, and says so, as link/mindSide.ts `everything` does.
+  const next = await windowLine(R, { id: 'window-0002', answers: { state: () => { next.send('tab.publish', { type: 'mind.working', body: { label: null } }); return { ok: true }; } } });
+  w.send('tab.visible', { visible: true }); await sync(w);   // he looks at the first again: it is the one that says how things stand
+  await w.publish('mind.working', WORKING);
+  await line.until((m) => m.type === 'mind.working', 'mind.working');
+  w.cut();
+  await until(() => workingHeard(line).length === 2, 'that it is over');
+  assert.deepEqual(workingHeard(line).at(-1), { label: null });
+});
+
 /* ── fixtures: recorded sessions, replayed against the real server ── */
 const counter = () => { let n = 0; return (size) => { const out = []; for (let have = 0; have < size; have += 32) out.push(createHash('sha256').update(`fixture-${++n}`).digest()); return Buffer.concat(out).subarray(0, size); }; };
 const plain = (m) => JSON.parse(JSON.stringify(m).replace(/rt-[0-9a-f]{12}/g, 'rt-000000000000').replace(/"until":\d+/g, `"until":${START}`));
@@ -1737,7 +1868,7 @@ async function fixtureRig(device) {
   writeFileSync(join(dir, 'state.json'), JSON.stringify({ schema: 'locai-remote/1', enabled: true, ownerLogin: OWNER, devices: [{ id: device.id, name: 'iPhone', publicKey: device.publicKey, consentKey: null, tokenHash: '', pairedAt: START, lastSeenAt: START, revokedAt: null, ...(device.passkey ? { passkey: device.passkey } : {}) }] }));
   const R = await rig({ dir, setup: false, random: counter(), times: { pingEvery: 600_000, egressLook: 600_000, tabAck: 30_000 } });
   // A booking made of paper: the practice site's address has a port of its own each run, and a recording has to replay.
-  if (device.passkey) R.offer = R.link.attachBookings(paperDesk({ 'booking-made-up': paper() }).svc).offer;
+  if (device.passkey) { R.desk = paperDesk({ 'booking-made-up': paper(device.id === 'dev-fixture-booking-details' ? { state: 'step' } : {}) }); R.offer = R.link.attachBookings(R.desk.svc).offer; }
   const lines = {}, read = {};
   R.on = async (name) => {
     if (lines[name]) return lines[name];
@@ -1785,6 +1916,14 @@ const SESSIONS = {
     const { requestId } = s.last('window').body;
     s.client('window', 'tab.ack', { requestId }); s.client('window', 'tab.result', { requestId, ok: true }); s.client('window', 'ping', {}); await s.home('window', 1);
   } },
+  'booking-details': { about: 'A booking waits for his plate: the phone is told, gives it, and the exact step comes up.', passkey: true, run: async (s) => {
+    await s.window(); await s.phone('phone');
+    s.move('booking-made-up', { state: 'needs', needs: ['plate'], control: null }); await s.home('phone', 1); await s.home('window', 1);
+    s.client('phone', 'booking.provide', { bookingId: 'booking-made-up', values: { plate: 'DEMO-123' } });
+    await s.home('phone', 4); await s.home('window', 4);   // details empty, the answer, the step, the notice · and her mind is asked to look
+    const { requestId } = s.last('window').body;
+    s.client('window', 'tab.ack', { requestId }); s.client('window', 'tab.result', { requestId, ok: true }); s.client('window', 'ping', {}); await s.home('window', 1);
+  } },
   'zero-egress': { about: 'A phone turns Zero-egress on: it is answered, then shut with 4003.', run: async (s) => {
     await s.window(); await s.phone('phone');
     s.client('phone', 'control.set', { control: 'zero-egress', value: true }); await s.home('phone', 1); await s.home('window', 2);
@@ -1800,6 +1939,7 @@ async function record(name, { about, run, passkey }) {
   let n = 0;
   const s = {
     device, passkey: key,
+    move(bookingId, to) { messages.push({ from: 'mac', move: bookingId, to }); pending = pending.then(() => { R.desk.move(bookingId, to); }); },
     offer(bookingId) { messages.push({ from: 'mac', offer: bookingId }); pending = pending.then(() => { assert.ok(R.offer(bookingId, device.id).ok); }); },
     client(line, type, body) { const message = { v: 1, id: `${name}-${String(++n).padStart(4, '0')}-client`, type, at: START, tz: 'UTC', body }; messages.push({ from: 'client', line, message }); pending = pending.then(async () => (await R.on(line)).raw(JSON.stringify(message))); },
     async home(line, count) { await pending; for (let i = 0; i < count; i++) { const message = await R.next(line); got[line] = message; messages.push({ from: 'home', line, message: plain(message) }); } },
@@ -1815,7 +1955,8 @@ async function record(name, { about, run, passkey }) {
   await run(s); await pending;
   writeFileSync(join(FIXTURES, `${name}.json`), `${JSON.stringify({ about, device: who, messages }, null, 1)}\n`);
 }
-if (process.env.LINK_FIXTURES === 'record') test('record the fixtures', async () => { for (const [name, s] of Object.entries(SESSIONS)) await record(name, s); });
+/** `record` writes them all; a session's name writes that one. */
+if (process.env.LINK_FIXTURES) test('record the fixtures', async () => { for (const [name, s] of Object.entries(SESSIONS)) if (['record', name].includes(process.env.LINK_FIXTURES)) await record(name, s); });
 
 const fixtureFiles = () => readdirSync(FIXTURES).filter((f) => f.endsWith('.json'));
 test('the recorded sessions are small, hold no private key, and every message fits the contract', () => {
@@ -1840,7 +1981,7 @@ for (const name of Object.keys(SESSIONS)) {
     const fx = JSON.parse(readFileSync(join(FIXTURES, `${name}.json`), 'utf8')), R = await fixtureRig(fx.device);
     for (const [i, m] of fx.messages.entries()) {
       if (m.drop) await (await R.on(m.line)).cut();
-      else if (m.from === 'mac') assert.ok(R.offer(m.offer, fx.device.id).ok);
+      else if (m.from === 'mac') { if (m.move) R.desk.move(m.move, m.to); else assert.ok(R.offer(m.offer, fx.device.id).ok); }
       else if (m.from === 'client') (await R.on(m.line)).raw(JSON.stringify(m.message));
       else assert.deepEqual(plain(await R.next(m.line)), m.message, `message ${i} on ${m.line}`);
     }

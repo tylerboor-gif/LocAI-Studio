@@ -21,7 +21,8 @@ import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
-import { turnToolsNow, errandTool, TURN_TOOLS } from '../../src/utils/tai/turn/tools';
+import { turnToolsNow, errandTool, TURN_TOOLS, toolRuleFor } from '../../src/utils/tai/turn/tools';
+import { sentBody } from '../support/sentBody';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -143,21 +144,21 @@ function world(): ErrandDeps {
   };
 }
 
-await provesAsync({ ...C, id: 'v6888.s1.d1.an_errands_question_is_offered_only_in_its_own_conversation_and_not_to_a_sessionless_turn', sourceRef: 'errands/errand.ts waitsHere, errandQuestion; turn/tools.ts turnToolsNow' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s1.d1.an_errands_question_is_offered_only_in_its_own_conversation_and_not_to_a_sessionless_turn', sourceRef: 'errands/errand.ts waitsHere, errandQuestion; qwenResponder.ts qwenTurnNote; turn/tools.ts turnToolsNow' }, async () => {
   resetErrandsForTests(); const deps = world();
   await startErrand('Find my Chicago trip', ctx('conv-A', 'a-1'), deps);
   assert.match(errandQuestion(ctx('conv-A', 'a-2'), NOW)!, /Chicago/, 'its own conversation is offered the question');
   assert.equal(errandQuestion(ctx('conv-B', 'b-1'), NOW), null, 'a different conversation is not');
   assert.equal(errandQuestion(ctx(undefined, 'n-1'), NOW), null, 'a turn with no conversation is not');
   assert.equal(errandQuestion(ctx('conv-A', 'a-1'), NOW), null, 'nor the turn that asked it');
-  // v6.9 s6 (A1): one errand tool; its description says what waits, and only in the conversation it was asked in.
-  const listOf = (c: TaiResponderContext) => turnToolsNow({ errandQuestion: errandQuestion(c, NOW) });
-  const says = (c: TaiResponderContext) => listOf(c).find(t => t.function.name === 'start_errand')!.function.description.includes('Chicago');
-  assert.ok(says(ctx('conv-A', 'a-2')), 'its own conversation: the errand tool is told of the question');
-  assert.equal(says(ctx('conv-B', 'b-1')), false, 'a new conversation: not told'); assert.equal(says(ctx(undefined, 'n-1')), false);
-  for (const c of [ctx('conv-A', 'a-2'), ctx('conv-B', 'b-1')]) assert.equal(listOf(c).some(t => t.function.name === 'answer_errand'), false);
-  assert.equal(listOf(ctx('conv-A', 'a-2')).length, listOf(ctx('conv-B', 'b-1')).length, 'the list keeps its length while one waits');
-  assert.equal(errandTool({ question: errandQuestion(ctx('conv-B', 'b-1'), NOW) }), TURN_TOOLS.find(t => t.function.name === 'start_errand'));
+  // v6.9 s7 (A1): one errand tool, the same whatever waits; the turn's note says what waits, and only in the conversation it was asked in.
+  const list = turnToolsNow();
+  const sent = (c: TaiResponderContext) => sentBody({ errandQuestion: errandQuestion(c, NOW) ?? undefined, turnTools: { tools: list, rule: toolRuleFor('W0', list), onCall: () => {} } });
+  const noted = async (c: TaiResponderContext) => { const b = await sent(c); assert.deepEqual(b.tools, list, 'the same tools'); assert.ok(!JSON.stringify(b.messages.slice(0, -1)).includes('Chicago'), 'nothing before the turn\'s message'); return String(b.messages.at(-1)!.content).includes('Chicago'); };
+  assert.equal(await noted(ctx('conv-A', 'a-2')), true, 'its own conversation: the note is told of the question');
+  assert.equal(await noted(ctx('conv-B', 'b-1')), false, 'a new conversation: not told'); assert.equal(await noted(ctx(undefined, 'n-1')), false);
+  assert.equal(list.some(t => t.function.name === 'answer_errand'), false);
+  assert.equal(errandTool(), TURN_TOOLS.find(t => t.function.name === 'start_errand'));
   // a question asked with no conversation never matches a sessionless turn either (null no longer matches null)
   resetErrandsForTests(); await startErrand('Find my Chicago trip', ctx(undefined, 'a-1'), world());
   assert.equal(errandQuestion(ctx(undefined, 'n-2'), NOW), null, 'asked with no conversation: nobody is offered it'); assert.equal(errandQuestion(ctx('conv-A', 'a-2'), NOW), null);

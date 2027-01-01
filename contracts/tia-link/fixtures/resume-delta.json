@@ -76,7 +76,9 @@
       "review-files",
       "gallery-add",
       "table",
-      "booking-approval"
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -237,7 +239,9 @@
       "review-files",
       "gallery-add",
       "table",
-      "booking-approval"
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -497,7 +501,9 @@
       "review-files",
       "gallery-add",
       "table",
-      "booking-approval"
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "delta",
      "device": "iPhone",

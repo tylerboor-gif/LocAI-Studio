@@ -143,7 +143,7 @@ export interface TaiResponderContext {
   /** v6.8.8.7 s2 (Gate T3): the turn went straight to the deep seat (`deep-first`): no on-device decision was asked. */
   deepFirst?: true;
   /** v6.8.8.7 s5 (F4): under deep brain first, the question an errand waits on in this conversation: the deep brain is
-   *  told of it by its errand tool (turn/tools.ts errandTool). v6.9 s6 (A3): `errandEarlier`: it was asked in another conversation. */
+   *  told of it by the turn's note (turn/tools.ts errandWaitsNote). v6.9 s6 (A3): `errandEarlier`: it was asked in another conversation. */
   errandQuestion?: string; errandEarlier?: true;
   /** v6.8.8.7 s2 (Gate D2): he pressed a pill after she asked who should answer (deepChoice.ts): Ask Qwen, or Try again. */
   deepPick?: 'retry' | 'qwen' | /** v6.8.8.7 s3 (L1.3) */ 'paid' | /** v6.8.8.8 s9 (P1): he pressed Ask Cloud Pro before this message */ 'cloud-pro';

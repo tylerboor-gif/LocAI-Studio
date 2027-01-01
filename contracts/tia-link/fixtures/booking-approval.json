@@ -84,7 +84,9 @@
       "review-files",
       "gallery-add",
       "table",
-      "booking-approval"
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -245,7 +247,9 @@
       "review-files",
       "gallery-add",
       "table",
-      "booking-approval"
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -264,6 +268,7 @@
     "type": "snapshot",
     "at": 1925380800000,
     "body": {
+     "details": [],
      "turns": [],
      "needs": [],
      "approvals": [],

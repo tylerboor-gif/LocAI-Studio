@@ -278,6 +278,7 @@ async function lookUpTaskInner(responder: TaiResponder, asked: string, rawQuery:
       : code === 'consent' ? BROWSER_CONSENT_OFF : 'I couldn’t get search results just now, so I won’t guess.';
     return { answered: true, text: said, reason: `web.search found nothing usable (${code}; ${(s?.attempts ?? []).map(a => `${a.engine}:${a.code}`).join(', ') || 'no attempt'}); no model.`, outcome: code === 'consent' ? 'off' : 'nothing-found' };
   }
+  noteTurnDoing(context.currentTurnId, 'looking-up', s.results.length > 1 ? 'Reading the pages…' : 'Reading the page…');   // v6.9 s7 (B2)
   publishExecution({ taskId, step: 2, caption: `Reading ${Math.min(3, s.results.length)} pages`, state: 'working' });
   const top: WebResult[] = s.results.slice(0, 3);
   const fetched = await dispatchCapability<{ docs: Array<WebDoc | { url: string; code: string }>; ms: number }>({ id: 'web.fetch', args: { urls: top.map(r => r.url), taskId }, requestedBy: 'owner-intent', why: `Read the top results for: ${query}`, ...ids });
