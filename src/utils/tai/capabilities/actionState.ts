@@ -169,18 +169,24 @@ const ITS_NOUN = `(?:the|your|that|this|a|an|my)?\\s*(?:[\\w'’-]+\\s+){0,4}?(?
 const SHE_PROMISES: readonly RegExp[] = [
   new RegExp(`${SHE_WILL}(?:book|reserve|secure|order)\\b(?!\\s+(?:of|club)\\b)`, 'i'),
   new RegExp(`${SHE_WILL}(?:get|have|go|see to|take care of|handle|arrange|sort out|set up|start|open|begin|make|place|finish|complete|finali[sz]e|confirm|submit|process|continue|proceed|carry on|move forward|work on|go on)\\b[^.!?;]{0,24}?\\b${ITS_NOUN}\\b`, 'i'),
-  new RegExp(`${SHE_WILL}(?:get|have) (?:that|it|this|everything|all of that|you) (?:all )?(?:booked|reserved|done|sorted|set up|started|going|moving|taken care of|handled|arranged|secured|squared away)\\b`, 'i'),
+  new RegExp(`${SHE_WILL}(?:get|have) (?:that|it|this|everything|all of that|you) (?:all )?(?:booked|reserved|secured)\\b`, 'i'),
   new RegExp(`${SHE_WILL}(?:make sure|ensure|see)(?: that)? (?:the|your|that|this) (?:[\\w'’-]+ ){0,3}?${BOOKABLE} (?:is|gets?|are) ${IT_STANDS}\\b`, 'i'),
-  new RegExp(`${SHE_WILL}(?:take care of|handle|see to|get (?:right )?(?:on|to)|get started on|proceed with|go ahead with|continue with|work on|do) (?:that|it|this)\\b`, 'i'),
+  new RegExp(`${SHE_WILL}(?:use|add|submit|put|enter|attach|include|send|type|fill in)\\b(?![^.!?;]*\\b(?:calendar|reminders?|list|notes?)\\b)[^.!?;]{0,40}?\\b(?:plate|${BOOKABLE})\\b`, 'i'),
+  new RegExp(`\\b(?:it|that|(?:the|your|this) (?:[\\w'’-]+ ){0,3}?${BOOKABLE})(?:(?:'|’)ll| will| is going to| is about to) (?:[a-z]+ )?(?:be|get) (?:all )?(?:${IT_STANDS}|booked|reserved|done|taken care of)\\b`, 'i'),
+  /\bconsider (?:it|that) (?:booked|reserved|done|handled)\b/i,
+  // with no "I'm" before it: "Booking it now.", "Booking your parking for the 12th now."; "Booking parking there takes a plate" says how it is
+  new RegExp(`^\\s*(?:(?:ok(?:ay)?|got it|sure(?: thing)?|alright|all right|right|great|perfect|boss|ty)\\b[\\s,.!-]*)*(?:booking|reserving) (?:(?:it|that|this)|(?:your|the) (?:[\\w'’-]+ ){0,3}?${BOOKABLE}|(?:parking|a spot))(?: (?:for|on|at|from|with) [^.!?]{1,60}?)?(?: (?:right )?(?:now|away|up))*[\\s.!…]*$`, 'i'),
 ];
+/** The same, with nothing named: it can be said of anything she did on the turn. */
+const SHE_WILL_THAT = new RegExp(`${SHE_WILL}(?:(?:take care of|handle|see to|get (?:right )?(?:on|to)|get started on|proceed with|go ahead with|continue with|work on|do) (?:that|it|this)|(?:get|have) (?:that|it|this|everything|all of that|you) (?:all )?(?:done|sorted|set up|started|going|moving|taken care of|handled|arranged|squared away))\\b`, 'i');
 /** That she looks how one stands: true of something she did look at on the turn. */
 const SHE_LOOKS = new RegExp(`${SHE_WILL}(?:check|look|see|pull up|find out|read)\\b[^.!?;]{0,24}?\\b(?:status|${ITS_NOUN})\\b`, 'i');
-/** What this sentence of hers promises of an errand or a booking: that she does it (`does`) or looks at it (`looks`). Only for a turn on which he asked for one (or answered one) and none moved. Pure. */
-export function promisesErrandOrBooking(sentence: string): 'does' | 'looks' | null {
+/** What this sentence of hers promises of an errand or a booking: that she does it (`does`; `that`, when nothing is named) or looks at it (`looks`). Only for a turn on which he asked for one (or answered one) and none moved. Pure. */
+export function promisesErrandOrBooking(sentence: string): 'does' | 'that' | 'looks' | null {
   const reply = sentence.replace(/“[^”]*”|"[^"]*"/g, '“”');
   if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply) || /\b(?:if|unless|until|once|when|whenever|as soon as|after) (?:you|that|i have|i know|we|it)\b/i.test(reply)) return null;
   const stands = (r: RegExp) => { const m = r.exec(reply), before = m ? reply.slice(0, m.index) : ''; return !!m && !DENIED.test(before) && !/\b(?:not|never|no longer|n(?:'|’)t)\b/i.test(m[0]); };
-  return SHE_PROMISES.some(stands) ? 'does' : stands(SHE_LOOKS) ? 'looks' : null;
+  return SHE_PROMISES.some(stands) ? 'does' : stands(SHE_WILL_THAT) ? 'that' : stands(SHE_LOOKS) ? 'looks' : null;
 }
 const BOOKS = /\b(?:book|reserve|errand)\b|\b(?:booking|reservation)\b/i;
 /** His words open as a question about how things are (or were), not as a request. Pure. */

@@ -4,7 +4,11 @@
 // the graphics panel out as a floating drawer anchored to the readout, pinned, never moving the orb or the stage. Unpinned,
 // moving the mouse off the readout and the drawer closes it; Escape closes it.] The drawer is a fixed layer placed on the
 // app shell (a glass surface's backdrop filter would trap it), measured from the readout and kept beside it on resize.
+// v6.9 session 7 (B4; Ty): the readout sits in the page's header row (`seat`, TestLabShell), the same figures, handle and
+// drawer; without a header row (standalone) it stays over the stage. The handle hangs under the readout, so the row keeps
+// its height; with no figures to show (she is docked or asleep) the handle itself is what sits there.
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { onShell } from '../ui';
 
 /** How long the mouse may be off the readout and the drawer before an unpinned drawer closes (the Welcome shootout's grace). */
@@ -17,7 +21,7 @@ export function drawerPlace(readout: { top: number; bottom: number; right: numbe
   return { top, right, maxH: Math.max(200, Math.round(n(view.height, 0) - top - 12)) };
 }
 
-export function StageReadoutDrawer({ hud, children, title = 'Visuals' }: { hud: ReactNode; children: ReactNode; title?: string }) {
+export function StageReadoutDrawer({ hud, children, title = 'Visuals', seat = null }: { hud: ReactNode; children: ReactNode; title?: string; seat?: HTMLElement | null }) {
   const [open, setOpen] = useState(false), [pinned, setPinned] = useState(true), [place, setPlace] = useState<Place | null>(null);
   const dock = useRef<HTMLDivElement | null>(null), drawer = useRef<HTMLDivElement | null>(null), handle = useRef<HTMLButtonElement | null>(null);
   const leaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
@@ -36,14 +40,14 @@ export function StageReadoutDrawer({ hud, children, title = 'Visuals' }: { hud: 
   }, [open, close]);
   useLayoutEffect(() => {
     if (!open) { setPlace(null); return; }
-    const measure = () => { const r = dock.current?.getBoundingClientRect(); if (!r) return; const next = drawerPlace(r, { width: window.innerWidth, height: window.innerHeight });
+    const measure = () => { const r = dock.current?.getBoundingClientRect(), h = handle.current?.getBoundingClientRect(); if (!r) return; const next = drawerPlace({ top: r.top, right: r.right, bottom: Math.max(r.bottom, h?.bottom ?? r.bottom) }, { width: window.innerWidth, height: window.innerHeight });
       setPlace(p => (p && p.top === next.top && p.right === next.right && p.maxH === next.maxH ? p : next)); };
     measure();
     const ro = typeof ResizeObserver !== 'undefined' && dock.current ? new ResizeObserver(measure) : null;
     if (ro && dock.current) ro.observe(dock.current);
     window.addEventListener('resize', measure); window.addEventListener('scroll', measure, true);
     return () => { ro?.disconnect(); window.removeEventListener('resize', measure); window.removeEventListener('scroll', measure, true); };
-  }, [open]);
+  }, [open, seat]);
   const layer = open ? (
     <div ref={drawer} className="taui-drawer" role="dialog" aria-modal="false" aria-label={`${title} drawer`} data-taui-drawer={pinned ? 'pinned' : 'unpinned'}
       style={place ? { top: place.top, right: place.right, maxHeight: place.maxH } : { visibility: 'hidden' }} onMouseEnter={cancelLeave} onMouseLeave={onLeave}>
@@ -55,11 +59,13 @@ export function StageReadoutDrawer({ hud, children, title = 'Visuals' }: { hud: 
       <div className="taui-drawer-body">{children}</div>
     </div>
   ) : null;
-  return (
-    <div ref={dock} className="taui-readout-dock" data-taui-readout-dock={open ? 'open' : 'closed'} onMouseEnter={cancelLeave} onMouseLeave={onLeave}>
+  const readout = (
+    <div ref={dock} className="taui-readout-dock" data-taui-readout-dock={open ? 'open' : 'closed'} data-figures={hud ? 'on' : 'off'} onMouseEnter={cancelLeave} onMouseLeave={onLeave}>
       {hud}
       <button ref={handle} type="button" className="taui-drawer-handle" aria-haspopup="dialog" aria-expanded={open} data-taui-drawer-handle onClick={toggle}>{title} <span aria-hidden="true">{open ? '▴' : '▾'}</span></button>
       {layer && onShell(layer)}
     </div>
   );
+  const slot = <div className="taui-hud-slot" data-taui-hud={seat ? 'header' : 'stage'}>{readout}</div>;
+  return seat ? createPortal(slot, seat) : slot;
 }

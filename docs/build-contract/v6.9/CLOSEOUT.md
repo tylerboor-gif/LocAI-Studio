@@ -1,6 +1,6 @@
 # v6.9.0 "First Light": close
 
-**NOT RELEASED. Candidate.** Built in six sessions on `claude/loving-wright-aojtfz`, from `main` at `992bd7eb` (v6.8.8.14 merged). CI: green, [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7`; every commit after it changes papers only. Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`. Ty does the final check in [RESUME](../../../RESUME.md), dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does any of the three.
+**NOT RELEASED. Candidate.** Built in seven sessions on `claude/loving-wright-aojtfz`, from `main` at `992bd7eb` (v6.8.8.14 merged). CI: PENDING_RUN_URL on PENDING_SHA. Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`. Ty does the final check in [RESUME](../../../RESUME.md), dispatches `milestone-full-grid.yml` once on the candidate and merges; nobody else does any of the three.
 
 No provider was called by the builder in any session; $0. Built and checked on Linux in Chromium and, by CI, on the sandbox Mac. **Nothing in this build has been seen by the builder on Ty's Mac or on a real iPhone.** Plan: [PLAN](PLAN.md).
 
@@ -14,6 +14,7 @@ No provider was called by the builder in any session; $0. Built and checked on L
 | 4 | First Light on the Mac and the iPhone; TIA's stage is the front door; Cmd+K; Apple cloud's switch holds against a phone | [GATE_S4](GATE_S4.md) | [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7` |
 | 5 and Gate Z | Safety before a real errand; a booking's step approved on the iPhone with Face ID (Ty's addition during the session); five honesty fixes; 6.9.0 and these papers | [GATE_S5](GATE_S5.md) | [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203` |
 | 6 | What went wrong on December 30 and 31: one errand tool that takes the days he gives; what she asked is kept; his voice calibration and his breath; "booked" only when the record holds it; a button read by what is written on it and by its label (with Ty's two additions during the session) | [GATE_S6](GATE_S6.md) | [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7` |
+| 7 | What Ty saw on January 1: the site is his own word for it; a detail she asks for goes to the booking, from the iPhone too; a message that grows while her browser opens joins it; a booking only promised is corrected; the warm start is kept; the iPhone shows her working; the stage, the booking's card and the version badge | [GATE_S7](GATE_S7.md) | PENDING_RUN_URL on PENDING_SHA |
 
 ## Which Mac apps change
 
@@ -22,6 +23,7 @@ No provider was called by the builder in any session; $0. Built and checked on L
 | LocAI Voice, LocAI Senses | 1 | Their Swift |
 | LocAI Browser | 5, 6 | Its rule file, `commit-rules.mjs`, and how it reads a page, `Browser/page/observe.js`; its Swift is as it was |
 | LocAI Shape, LocAI Vault | none | |
+| none | 7 | Zero Swift changed; no Mac app is rebuilt |
 
 If sessions 1's apps are built on your Mac already, only LocAI Browser is rebuilt.
 
@@ -46,6 +48,7 @@ Session 6 was read twice by reviewers that had not written it: once whole, and o
 | 4 | How the film, the piano and her live line sound and run on your Mac and iPhone | Step 3 of the final check |
 | 5 | Face ID in the Home Screen app, above all whether iOS shows it as the finger lifts; a real booking site; the paid web errand; the Mac notification; Mail's real counts | Steps 4 to 7 of the final check |
 | 6 | His breath on the iPhone by ear; the calibration on the real LocAI Voice | Step 2 of the final check |
+| 7 | A real practice-site booking by voice on the iPhone; the spoken word while she works, by ear; the badge's shimmer and the stage on your screen | Steps 2 and 3 of the final check |
 | All | The milestone grid; the merge | Step 9 |
 
 ## Deferred on purpose, by Ty's calls of 12-29
@@ -64,7 +67,7 @@ Session 6 was read twice by reviewers that had not written it: once whole, and o
 
 | | New test files | Changed | Deleted |
 |---|---|---|---|
-| Sessions 1 to 6 | 16 | 63 | 0 |
+| Sessions 1 to 7 | 19 | 69 | 0 |
 
 Counted from git against `992bd7eb`, `tests/` and `*.test.mjs` under `scripts/`, without the helpers in `tests/support/`. Each is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with its reason.
 
@@ -83,10 +86,14 @@ Session 6, run here on Node 24:
 - The new test file, and the 391 files under `tests/` that load what changed: all pass, but for the ten that need Apple's Swift compiler. Those cannot run on Linux; CI's Mac ran them, and they pass.
 - Session 6's CI run, 53049155526: 722 test files, all passed, no reruns, with the five Swift simulations and LocAI Browser's 32 steps on the Mac.
 
+Session 7, run here on Node 24:
+
+- PENDING_CHECKS
+
 ## The milestone grid
 
 `src/utils/bench/suites.ts`, `package.json` and `package-lock.json` changed (E1), so CI's lane is not the last word: the grid is. It has not run for this build. In session 6 the lane's verdict is ESCALATED (UNCOVERED) for `src/utils/tai/home/homeMind.ts`: no lane test imports it, because its own tests (`scripts/tai-home/home.test.mjs`, 12 of 12) load it as a packed file. The lane left 8 files of the milestone tier to the grid; all 8 pass in the container. In session 5's CI run one older test, `tests/mounted-ui/v6882-ui-notes.tsx`, failed while others ran beside it and passed alone. The new Face ID test, a minute of Chromium, was the likely load; session 6 put it in `SERIAL_TESTS`.
 
 ## The archive (house rule 16)
 
-Made at the next build's start from the merged `main`, before any trim, as v6.8.8.14's was: `archive/build-contracts-to-v6.9`. This folder holds its plan, six kickoffs, six reports and this page, 200 KB of the 400 allowed.
+Made at the next build's start from the merged `main`, before any trim, as v6.8.8.14's was: `archive/build-contracts-to-v6.9`. This folder holds its plan, seven kickoffs, seven reports and this page, about 240 KB of the 400 allowed.

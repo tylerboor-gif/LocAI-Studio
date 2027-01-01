@@ -24,6 +24,7 @@ function makeDesk() {
     page: `https://parking.example/reserve/${id}?step=${n}`, fills: [], trail: [], askedAt: Date.now() });
   return { all, calls, save, step, next: new Map(),
     get: id => all.get(id) ?? null,
+    list: () => [...all.values()],   // v6.9 s7: the link reads what waits for a detail
     onChange: f => { subs.add(f); return () => subs.delete(f); },
     isOpen: () => true, underWay: () => false,
     stop: async ({ id }) => { calls.stop.push(id); const b = all.get(id); if (!b) return { ok: false }; return { ok: true, booking: save({ ...b, state: 'stopped' }) }; },

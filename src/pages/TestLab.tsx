@@ -61,17 +61,17 @@ export function TestLab({
 
   /* v6.8.5.3 Gate A — tell the persistent host where TIA is presented. */
   const host = useSyncExternalStore(hostFacts.subscribe, hostFacts.get, hostFacts.get);
-  const [stageEl, setStageEl] = useState<HTMLElement | null>(null), [tuningEl, setTuningEl] = useState<HTMLElement | null>(null);
+  const [stageEl, setStageEl] = useState<HTMLElement | null>(null), [tuningEl, setTuningEl] = useState<HTMLElement | null>(null), [stageHeaderEl, setStageHeaderEl] = useState<HTMLElement | null>(null);
   const facts = useMemo<TaiTestLabFacts>(() => ({
     active, selected: companion, tuningView, settingsArea, stageMode: companion, taiMounted: true,
-    stageEl, tuningEl, settingsRailEl: settingsRailEl ?? null, usageRailEl: usageRailEl ?? null, requestView: select,
-  }), [active, companion, tuningView, settingsArea, stageEl, tuningEl, settingsRailEl, usageRailEl, select]);
+    stageEl, tuningEl, stageHeaderEl, settingsRailEl: settingsRailEl ?? null, usageRailEl: usageRailEl ?? null, requestView: select,
+  }), [active, companion, tuningView, settingsArea, stageEl, tuningEl, stageHeaderEl, settingsRailEl, usageRailEl, select]);
   useLayoutEffect(() => { if (hostedTai) testLabFacts.set(facts); }, [hostedTai, facts]);
   useLayoutEffect(() => () => { if (hostedTai) testLabFacts.set({ ...TEST_LAB_DEFAULTS }); }, [hostedTai]);
 
   // v6.8.8.10 s5 (Gate A): the stage has no left pane, so the Companion's context lines are gone with it.
   return (
-    <TestLabShell active={active} view={selected} name={VIEWS.find(v => v.id === selected)?.name ?? COMPANION.name} companion={companion}>
+    <TestLabShell active={active} view={selected} name={VIEWS.find(v => v.id === selected)?.name ?? COMPANION.name} companion={companion} readoutSeat={setStageHeaderEl}>
       {host.error && <div role="alert" className="tl-error">{host.error}</div>}
       {/* One TIA for all of LocAI (v6.8.5.3 Gate A): the app-shell host renders the stage into the first slot and the
           selected settings page into the next; standalone, the same host mounts here inline. The stage slot keeps its

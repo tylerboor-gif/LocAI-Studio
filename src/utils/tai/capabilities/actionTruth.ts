@@ -205,7 +205,7 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
       const promised = !mine && books.now && !errand ? promisesErrandOrBooking(sentence) : null;
       if (promised) {
         if (!finished) return null;
-        if (promised === 'looks' && didSomething()) return sentence;   // she looked
+        if (promised !== 'does' && didSomething()) return sentence;   // she looked; or "I'll take care of that", said of the timer she set
         context.onRoute?.({ errandClaim: 'replaced', actRan: false, reason: 'She promised an errand or a booking on a turn that asked for one, and none moved: LocAI said so (0.4).' } as unknown as RoutePatch);
         if (saidNotStarted) return '';
         saidNotStarted = true;

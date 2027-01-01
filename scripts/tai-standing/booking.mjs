@@ -399,7 +399,7 @@ export function createBookingService({ dir, site, browser, decide = null, keepSi
     }
     const next = { ...b, values, personal };
     const still = (b.needs ?? []).filter((k) => !(PERSONAL_KEYS.includes(k) ? personal[k] : values[k]));
-    if (still.length || bad.length) return { ok: true, booking: save({ ...next, needs: [...new Set([...still, ...bad])], code: bad.length ? `unreadable:${bad.join(',')}` : null }) };
+    if (still.length || bad.length) return { ok: true, booking: save({ ...next, needs: [...new Set([...still, ...bad])], askedAt: now(), code: bad.length ? `unreadable:${bad.join(',')}` : null }) };
     const h = open.get(b.id);
     if (!h) return { ok: true, booking: save({ ...next, state: 'failed', code: 'page-closed' }) };
     return { ok: true, booking: await drive(h, { ...next, needs: [], code: null }) };

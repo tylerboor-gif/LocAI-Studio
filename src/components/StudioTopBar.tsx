@@ -1,3 +1,4 @@
+import { VersionBadge } from './VersionBadge';
 import React, { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { SPACE_TINT } from '../spaces';
 import { PROVIDER_CONNECTIONS } from '../utils/providerConnections';
@@ -92,7 +93,7 @@ export function StudioTopBar({
         aria-current={atHome ? 'page' : undefined}
         title="Home: TIA"
       >{mark}</button>
-      <span className="studio-version" onClick={onOpenReleases} title="Release notes">v{version}</span>
+      <VersionBadge version={version} onOpen={onOpenReleases} />
       <div className="studio-dests" role="tablist" aria-label="Destinations">
 
         {GLOBAL_DESTINATIONS.map(cfg => {

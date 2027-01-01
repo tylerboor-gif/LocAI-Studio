@@ -1166,6 +1166,7 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v69-s6-substrate-errands-voice-truth.ts',
   // v6.9 s7 (money, action truth): a site is only his own word for it; a detail she asked for goes to the booking; a message grown while the browser opens joins, changes or stops it; a booking only promised is not left standing; what an errand waits on rides in the turn's note
   'tests/live-session/v69-s7-errands-needs-cache-and-working.ts',
+  'tests/mounted-ui/v69-s7-stage-cards-hud-and-badge.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

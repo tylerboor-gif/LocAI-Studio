@@ -23,15 +23,15 @@ const SPOT = `async (find, sel, has) => { const e = find(sel, has)[0]; if (!e) r
 /** One browser on its own empty profile. `errors` takes what any of its pages throws. */
 export async function chrome(profile, errors) {
   const b = await browser(profile);
-  async function newPage(browserContextId, { reducedMotion = 'no-preference' }, init) {
+  async function newPage(browserContextId, { reducedMotion = 'no-preference', width = 1440, height = 900, colorScheme = 'light' }, init) {
     const { targetId } = await b.send('Target.createTarget', { url: 'about:blank', browserContextId, newWindow: true });
     const { sessionId } = await b.send('Target.attachToTarget', { targetId, flatten: true });
     const cdp = (m, p) => b.send(m, p, sessionId);
     b.sessions.set(sessionId, errors);
     await cdp('Page.enable'); await cdp('Runtime.enable');
     await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });   // several pages hold focus at once
-    await cdp('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
-    await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'light' }, { name: 'prefers-reduced-motion', value: reducedMotion }] });
+    await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+    await cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: colorScheme }, { name: 'prefers-reduced-motion', value: reducedMotion }] });
     await cdp('Page.addScriptToEvaluateOnNewDocument', { source: init });
     const run = async expression => {
       const r = await cdp('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });

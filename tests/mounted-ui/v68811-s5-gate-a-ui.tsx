@@ -29,6 +29,8 @@ Object.defineProperties(elementProto, { clientWidth: { configurable: true, get: 
 elementProto.getBoundingClientRect = () => ({ left: 0, top: 0, right: 640, bottom: 400, width: 640, height: 400 });
 const win = window as unknown as { innerWidth?: number; innerHeight?: number };
 if (!Number.isFinite(win.innerWidth)) win.innerWidth = 1280; if (!Number.isFinite(win.innerHeight)) win.innerHeight = 800;
+// v6.9 s7: the stage plan reads the stage's padding once a line is said; linkedom has no getComputedStyle.
+(globalThis as { getComputedStyle?: unknown }).getComputedStyle ??= () => ({ paddingBottom: '0px', position: 'static', getPropertyValue: () => '' });
 let foreign = 0;
 globalThis.fetch = (async () => { foreign++; throw new Error('no network in this proof'); }) as typeof fetch;
 const copied: string[] = [];

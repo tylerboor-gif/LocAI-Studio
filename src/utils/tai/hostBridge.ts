@@ -96,6 +96,8 @@ export interface TaiTestLabFacts {
   /** The TAI experiment exists and is not archived; null while Test Lab's records load. */
   taiMounted: boolean | null;
   stageEl: HTMLElement | null; tuningEl: HTMLElement | null;
+  /** v6.9 s7 (B4): the seat for her readout in the Companion's header row; null where there is no header (the readout stays on the stage). */
+  stageHeaderEl: HTMLElement | null;
   settingsRailEl: HTMLElement | null; usageRailEl: HTMLElement | null;
   /** Switch Test Lab to a view (the rail's "Open diagnostics", a turn chip opening TAI Activity). */
   requestView: ((id: TaiSettingsViewId | 'tai-tuning' | 'tai-allowed') => void) | null;
@@ -109,7 +111,7 @@ export interface TaiHostFacts {
 
 export const TEST_LAB_DEFAULTS: Readonly<TaiTestLabFacts> = Object.freeze({
   active: false, selected: false, tuningView: false, settingsArea: null, stageMode: false, taiMounted: null,
-  stageEl: null, tuningEl: null, settingsRailEl: null, usageRailEl: null, requestView: null,
+  stageEl: null, tuningEl: null, stageHeaderEl: null, settingsRailEl: null, usageRailEl: null, requestView: null,
 });
 const HOST_DEFAULTS: Readonly<TaiHostFacts> = Object.freeze({ error: '', contextEl: null, lifecycleEl: null, refreshComposer: null });
 

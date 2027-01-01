@@ -117,7 +117,7 @@ export function createBookingApprovals({ bookings, approvals, may, told, moved =
   }
   /* v6.9 session 7 (0.2). Cause (Ty's iPhone, 1 January): only a step to say yes to came up on his phone. A booking that waited for a licence plate waited on the Mac's card alone, with him away
      from it. What waits is the launcher's record as it stands: said whole whenever it changes, so one answered anywhere, by his voice, here or at the Mac, is gone from every screen at once. */
-  const giving = new Set(); let said = '[]';
+  const giving = new Set(); let said = null;   // what his phones were last told; nothing yet: a phone's picture (`details`) may hold one that waited before this began
   const details = () => bookings.list().filter((b) => !giving.has(b.id) && bookings.isOpen(b.id)).map(bookingDetail).filter(Boolean).slice(0, 30);
   const tellDetails = () => { const now = details(), text = canonicalJson(now); if (text === said) return; said = text; waiting(now); };
   /** His details, for this booking as it waits now. Taken at once (the page can take longer than Home waits), and then she goes on. */

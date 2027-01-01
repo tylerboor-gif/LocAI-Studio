@@ -13,5 +13,7 @@ const oneOf = (text: string, parkrdu: RegExp, practice: RegExp): BookingSite | n
 export const siteNamed = (text: string): BookingSite | null => oneOf(text, PARKRDU, PRACTICE);
 /** v6.9 session 7 (0.1): his answer to "ParkRDU, or the practice site on this Mac?", by what he calls either of the two she has just named. Cause (Ty, 1 January): his words named no site,
  *  Apple's read had to fill its `site` and gave the first of its choices, and his booking on the practice site became one on ParkRDU. So a site is only ever his own word for it: one of the two
- *  names anywhere, and a short name for one right after she asked which. Pure. */
-export const siteAnswered = (text: string): BookingSite | null => siteNamed(text) ?? oneOf(text, /\b(?:rdu|airport|raleigh|first(?: one)?|former)\b/i, /\b(?:practice|test(?: (?:one|site))?|this mac|second(?: one)?|latter)\b/i);
+ *  names anywhere, and a short name for one right after she asked which, when it is his whole answer. "Give me a second" opened the practice site, and "leaving on February first" ParkRDU
+ *  (found by a review). Pure. */
+const CHOSEN = /^(?:(?:um+|uh+|oh|well|ok(?:ay)?|yes|yeah|sure|boss|tia|please|let(?:'|’)?s (?:do|use|go with|take)|use|try|go with|pick|book it on|i(?:'|’)?ll (?:take|use|go with|do)|i(?:'|’)?d like|i (?:want|prefer|choose|pick|meant?)|it(?:'|’)?s|on|the)\b[\s,.!]*)*(rdu|raleigh|airport|first|former|practice|test|this mac|second|latter)(?:\s+(?:one|site|page|option|choice))?(?:[\s,.!]+(?:please|boss|tia|thanks|thank you))*[\s.!]*$/i;
+export const siteAnswered = (text: string): BookingSite | null => { const named = siteNamed(text), its = named ? null : CHOSEN.exec(text.trim())?.[1]?.toLowerCase(); return named ?? (!its ? null : /^(?:rdu|raleigh|airport|first|former)$/.test(its) ? 'parkrdu' : 'practice'); };

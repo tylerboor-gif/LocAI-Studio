@@ -4,7 +4,8 @@
 //   · it plays by itself once a day, on the first fresh open; a reload in the same tab goes back to where he was;
 //   · with Reduce Motion or her Calm motion on, it does not play by itself; Replay plays it whenever he asks;
 //   · as he enters, her voice, LocAI Senses and her model start warming (TaiAppHost.tsx, the one warm walk);
-//   · while it plays, nothing else of hers speaks by itself (standing/live.ts; a timer still chimes), and her stage under it rests.
+//   · while it plays, nothing else of hers speaks by itself (standing/live.ts; a timer still chimes), and her stage under it rests;
+//   · as it gives way to her stage, LocAI's version in the top bar shimmers once (VersionBadge.tsx; v6.9 s7).
 import { localDateKey } from './welcomeLines';
 import type { Soundtrack } from './firstLightScore';
 
@@ -13,8 +14,8 @@ const SCORE_KEY = 'locai:first-light:score:v1', CALM_KEY = 'locai:first-light:ca
 
 /** `gate`: the black page with Enter LocAI. `film`: playing. `landed`: dissolved onto her stage; the last chord and her line. */
 export type FirstLightPhase = 'off' | 'gate' | 'film' | 'landed';
-export interface FirstLightState { phase: FirstLightPhase; /** He pressed Replay. */ manual: boolean; /** The film hides her stage. */ covers: boolean; /** Counts plays, so a replay starts afresh. */ run: number }
-let state: FirstLightState = { phase: 'off', manual: false, covers: false, run: 0 };
+export interface FirstLightState { phase: FirstLightPhase; /** He pressed Replay. */ manual: boolean; /** The film hides her stage. */ covers: boolean; /** Counts plays, so a replay starts afresh. */ run: number; /** Counts films that gave way to her stage (a black page passed without one is none). */ settled: number }
+let state: FirstLightState = { phase: 'off', manual: false, covers: false, run: 0, settled: 0 };
 const listeners = new Set<() => void>();
 const set = (p: Partial<FirstLightState>) => { state = { ...state, ...p }; for (const f of [...listeners]) f(); };
 export const firstLight = (): FirstLightState => state;
@@ -27,6 +28,8 @@ const write = (k: string, v: string) => { try { globalThis.localStorage?.setItem
 export const loadSoundtrack = (): Soundtrack => (read(SCORE_KEY) === 'organ' ? 'organ' : 'flutter');
 export const saveSoundtrack = (s: Soundtrack) => write(SCORE_KEY, s);
 
+/** He wants little motion: Reduce Motion, or her Calm motion as last known. */
+export const littleMotion = (): boolean => reducedMotion() || read(CALM_KEY) === '1';
 const reducedMotion = () => { try { return globalThis.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches === true; } catch { return false; } };
 /** Her Calm motion setting is kept with her look in the launcher, which answers after the page is up; the last known value is kept here. */
 export function noteCalmMotion(calm: boolean): void {
@@ -35,7 +38,7 @@ export function noteCalmMotion(calm: boolean): void {
 }
 /** Whether it plays by itself now: a fresh open, not played today, and motion wanted. */
 export const firstLightDue = (o: { fresh: boolean; now?: Date }): boolean =>
-  o.fresh && read(FIRST_LIGHT_DAY_KEY) !== localDateKey(o.now ?? new Date()) && !reducedMotion() && read(CALM_KEY) !== '1';
+  o.fresh && read(FIRST_LIGHT_DAY_KEY) !== localDateKey(o.now ?? new Date()) && !littleMotion();
 
 /** Show it: the day's own, at the black page; or a replay, which starts at once (his click is what lets the sound start). */
 export function openFirstLight(manual: boolean): void { set({ phase: manual ? 'film' : 'gate', manual, covers: true, run: state.run + 1 }); if (manual) entered(); }
@@ -43,12 +46,12 @@ export function openFirstLight(manual: boolean): void { set({ phase: manual ? 'f
 export function enterFirstLight(now = new Date()): void { write(FIRST_LIGHT_DAY_KEY, localDateKey(now)); set({ phase: 'film' }); entered(); }
 /** The film is about to end: her stage under it draws again, ready to be seen. */
 export const uncoverFirstLight = (): void => { if (state.covers) set({ covers: false }); };
-export const landFirstLight = (): void => { if (state.phase === 'film') set({ phase: 'landed', covers: false }); };
+export const landFirstLight = (): void => { if (state.phase === 'film') set({ phase: 'landed', covers: false, settled: state.settled + 1 }); };
 /** Over, skipped, or it cannot be drawn here. At the black page that counts as today's too. */
 export function endFirstLight(now = new Date()): void {
   if (state.phase === 'off') return;
   if (state.phase === 'gate') write(FIRST_LIGHT_DAY_KEY, localDateKey(now));
-  set({ phase: 'off', manual: false, covers: false }); paused = false; letGo();
+  set({ phase: 'off', manual: false, covers: false, settled: state.settled + (state.phase === 'film' ? 1 : 0) }); paused = false; letGo();
 }
 
 /* ── who waits ── */
@@ -92,4 +95,4 @@ let voice: FirstLightVoice | null = null;
 export const setFirstLightVoice = (v: FirstLightVoice | null): void => { voice = v; };
 export const firstLightVoice = (): FirstLightVoice | null => voice;
 
-export function resetFirstLightForTests(): void { state = { phase: 'off', manual: false, covers: false, run: 0 }; hasEntered = false; paused = false; onEnter.clear(); waiting.length = 0; voice = null; }
+export function resetFirstLightForTests(): void { state = { phase: 'off', manual: false, covers: false, run: 0, settled: 0 }; hasEntered = false; paused = false; onEnter.clear(); waiting.length = 0; voice = null; }

@@ -5,7 +5,7 @@ import { attachDocument, attachedDocument, clearAttachedDocument, DOCUMENT_ATTAC
 import type { TaiDocumentAttach } from './tai/TaiImageDrop';
 /** v6.8.8.9 s3 (D4.1): the composer's document attach, handed to TIA's image drop (components/tai calls no launcher). */
 const TAI_DOCUMENT_ATTACH: TaiDocumentAttach = { types: DOCUMENT_ATTACH_TYPES, isDocument: isDocumentFile, attach: f => attachDocument(f), attached: attachedDocument, subscribe: subscribeAttachedDocument, clear: clearAttachedDocument };   // v6.8.8.9 s3 (D4.2)
-import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
+import { TaiTermsCards, TaiTermsPills, useBookings, useTermsHidden, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
 import { DeepChoicePills } from './TaiDeepChoice';
 import { registerDeepChoiceHost } from '../utils/tai/brains/deepChoice';
@@ -850,8 +850,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { bookings, reload: reloadBookings } = useBookings(0);
   // v6.8.8.6 session 6 (H9): the card is a popover beside the stage (TaiDelivery) or, in Mini, where he is talking. It no
   // longer sits in the stage's approvals slot, so it never shifts the stage or the composer.
-  const termsBookings = useTermsShown(bookings, replyInProgress(session));
-  const termsCard = termsBookings.length ? <TaiTermsCards bookings={termsBookings} onChanged={() => void reloadBookings()} /> : null;
+  const termsBookings = useTermsShown(bookings, replyInProgress(session)), terms = useTermsHidden(termsBookings);   // v6.9 s7 (B1): he can hide a card; news about the booking shows it again
+  const termsCard = terms.cards.length ? <TaiTermsCards bookings={terms.cards} onChanged={() => void reloadBookings()} onHide={terms.hide} /> : null;
+  const termsPill = terms.hidden.length ? <TaiTermsPills bookings={terms.hidden} onShow={terms.show} /> : null, termsAsleep = termsBookings.length ? <TaiTermsPills bookings={termsBookings} onShow={terms.show} /> : null;
   /* v6.8.8.11 s2 (Gate B): why a cloud voice preview may not play now: its sound would go into his minutes, or into a conversation
      that is listening. Waiting for "Hey TIA" is not a conversation (LocAI Voice drops what is not said to her). */
   const previewBlocked = ['starting', 'scribing', 'stopping'].includes(scribe.phase) ? 'TIA is taking minutes, so voice previews wait.'
@@ -945,6 +946,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         active
         routeKey={`${space ?? ''}:${route ?? ''}`}
         stageHost={embedded ? undefined : facts.stageEl}
+        readoutSeat={facts.stageHeaderEl}
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
@@ -993,7 +995,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           // v6.8.8 Gate C: Listening & minutes left this rail for What TAI can do › Discover capabilities (below).
-          approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, termsCard, tools: <LabComposerHelp m={composer} />,
+          approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, termsCard, termsPill, termsAsleep, tools: <LabComposerHelp m={composer} />,
           vision: <TaiVisionEvidence session={session} onAsk={text => { noteReplacingCause('replaced'); return controller.say(text); }} onStartLocal={() => startSession('qwen-local')} />,
           onSay: text => { noteReplacingCause('replaced'); void controller.say(text); },
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),

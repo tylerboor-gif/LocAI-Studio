@@ -4,27 +4,23 @@
 
 ## The final v6.9 check, in this order
 
-### 1. Pull and rebuild LocAI Browser
+### 1. Pull, restart, reload
 
-1. Pull `claude/loving-wright-aojtfz` in GitHub Desktop and **stop LocAI's launcher.**
-2. In LocAI's folder:
+1. Pull `claude/loving-wright-aojtfz` in GitHub Desktop, then **stop LocAI's launcher and start it again.**
+2. **Close LocAI's tab in Chrome and open a new one.** On the iPhone tap "App updated".
 
-```bash
-npm run tai:native-check
-```
+**Zero Swift changed in this session, and no Mac app needs a rebuild.** `npm run tai:native-check` should say all five are up to date. (If you have not rebuilt LocAI Browser since session 6, that command builds it once.)
 
-Only **LocAI Browser** is rebuilt, now for how it reads a button and for its press rules. Voice, Senses, Shape and Vault say "up to date" (the fix to LocAI Voice's calibration is in the launcher). (If you have not rebuilt since before session 1, Voice and Senses are rebuilt once too.)
+### 2. What went wrong on December 30 to January 1, tried again ($0)
 
-3. Start the launcher, **close LocAI's tab in Chrome and open a new one.** On the iPhone tap "App updated" if it is offered.
-
-### 2. What went wrong on December 30 and 31, tried again ($0)
+For **b**, Face ID must be set up: if it is not, do the first two rows of step 5 first. Do **c** right after **d**.
 
 | Do | Expect |
 |---|---|
 | **a.** Right after the restart, start TIA's voice once (or speak to her from the iPhone). Then open TIA › Settings › Voice, and **Export calibration report** | The line under the calibration buttons says "LocAI Voice uses revision 1" or higher, not 0. The report shows `appliedRevision` 1 or more, and under `voiceUses` your saved values: `finalTurnDelayMs` 1400, `partialTurnDelayMs` 2200 |
-| **b.** iPhone, by voice, with a real breath in the middle: "Book parking on the practice site for a trip leaving January 12th … and coming back January 14th" | **One** message with the whole sentence, both days used, and she reads the practice site's terms (she may want a licence plate first). No "which days", and no second message "January 14th" |
-| **c.** Before you approve anything on the iPhone, and within ten minutes: in TIA on the Mac, in a **new** conversation, say "yes" | She reads the terms again and presses nothing. Stop there: say "no" |
-| **d.** A new conversation: "Book parking on the practice site", with no days. Then: "Leaving January 19th and returning January 21st. Please proceed with booking" | She asks for the days. Then she goes on to the terms, and does not ask again. (If you reserved the days of **b**, use other ones: the same days again are answered with "already reserved") |
+| **b.** iPhone, by voice, one sentence: "Book parking on the practice site for a trip leaving January 12th and coming back January 14th". When she asks for the licence plate, **say "123 DMO" or type it in the card on the iPhone** | Both days used, then the practice site's real terms. Say yes, **hold** the button and lift, and Face ID. **Nothing is reserved without it.** While she works the iPhone says "Working · Opening practice site…". If her answer takes more than about two seconds, one short word from her, such as "On it, boss" |
+| **c.** While the booking of **d** waits, within ten minutes: in TIA on the Mac, in a **new** conversation, say "yes" | She reads the terms again and presses nothing. Stop there: say "no" |
+| **d.** A new conversation: first "Book parking on the practice site", with no dates. She asks. Then "Leaving January 19th and returning January 21st." and, after a breath, "Please proceed with booking." | Her browser opens **the practice site, never ParkRDU**, and she never stalls. Then the terms. (Other future dates are fine. Days already reserved are answered with "already reserved") |
 | **e.** Type "." to her | She does not say that anything is booked |
 | **f.** "Remember that my brother's name is Oswin" | She never says "it ran, but LocAI hasn't confirmed the result". It is kept, or she says that it was not, or that she does not know yet |
 
@@ -38,6 +34,10 @@ Only **LocAI Browser** is rebuilt, now for how it reads a button and for its pre
 | **⌘K**, `ledg`, Enter | Hub › Global Ledger, with everything round it |
 | iPhone: close TIA in the app switcher, open it, tap once | Black hole, her points, then Now, with sound |
 | iPhone: Brains › This iPhone › **Welcome voice clips**: add one clip with its words, then Replay First Light | It takes turns with her other line |
+| Mac: after the film, watch the badge at the top left | It shimmers once and says **v6.9**. About LocAI still says 6.9.0 |
+| Mac: look beside **Focus stage**, and put the mouse on the figures there | QUALITY, FRAME RATE, ENERGY, FOCUS and BLOOM sit in the header row. The mouse shows **Visuals** |
+| Laptop-size window, both sidebars open, say something to her | Her words never lie on her |
+| While a booking waits: press the small button on its card to hide it, on the stage and beside Mini TIA on Activity | A pill, "Booking waiting · Practice site", opens it again. Nothing is stopped |
 
 ### 4. The five daily fixes ($0)
 
@@ -93,11 +93,11 @@ git rev-parse HEAD | pbcopy
 
 ## Status and links
 
-- Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). This session: [GATE_S6](docs/build-contract/v6.9/GATE_S6.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- CI: green, [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7`. Every commit after it changes papers only. The run: 722 test files, all passed, no reruns, with the five Swift simulations and LocAI Browser's 32 steps on the Mac. The lane's verdict is ESCALATED (UNCOVERED), as `docs/TESTING.md` has it for a change no lane test reaches by import: `src/utils/tai/home/homeMind.ts`, whose own tests (`scripts/tai-home/home.test.mjs`, 12 of 12) load it as a packed file. The grid answers it, and runs the 8 files of the milestone tier the lane leaves to it (all 8 pass in the container).
+- Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). This session: [GATE_S7](docs/build-contract/v6.9/GATE_S7.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
+- CI: PENDING_RUN_URL on PENDING_SHA
 - Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`.
 - Smaller checks you may not have done yet stand in [GATE_S1](docs/build-contract/v6.9/GATE_S1.md), [GATE_S2](docs/build-contract/v6.9/GATE_S2.md) and the close report's list for sessions 3 and 4.
 
 ## Questions for Ty
 
-None. The question of session 5 about a button's name is settled: both what it shows and its label are read now.
+None.

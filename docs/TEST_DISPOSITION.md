@@ -2218,3 +2218,12 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `contracts/tia-link/fixtures/booking-details.json` | Keep (new) | A recorded session: a booking waits for his plate, the phone gives it, the exact step comes up. |
 | `contracts/tia-link/fixtures/booking-approval.json` | Rewrite (one field), rule 19 | A phone's picture holds `details`. |
 | `tests/live-session/v6874-floor.ts` | Rewrite (one list), rule 19 | Two rows of lines were added (opening, working); every line is within what the helper takes. |
+| `tests/mounted-ui/v69-s7-stage-cards-hud-and-badge.tsx` | Keep (new), money | Five proofs in the whole app and on TIA's iPhone: a booking's card hides to a pill, comes back, and covers neither the readout nor Mini TIA; her words and her orb never share a pixel; the readout sits still in the header row and opens its drawer; the badge says two numbers and shimmers once after the film; on the iPhone a wanted detail is given there and what she is doing is named. |
+| `tests/mounted-ui/v6886-s4b-stage-transcript.tsx` | Rewrite (one expectation), rule 19 | Two observers now watch the stage and the composer column: the clearance and the stage plan. It has a stand-in for `getComputedStyle`. |
+| `tests/mounted-ui/v68811-s5-gate-a-ui.tsx` | Extended | The same stand-in for `getComputedStyle`. |
+| `tests/mounted-ui/v68814-s1-pocket-ui.tsx` | Extended (one name) | `src/pocket/detail.tsx` is listed as driven, by the new mounted test. |
+| `tests/support/front-door/page.mjs`, `tests/support/pocket-app/face.mjs` | Extended, support | A page's size and colour scheme can be chosen; the stand-in booking desk lists its bookings. |
+| `tests/pricing/gemini-pricing.tsx`, `published-pricing.tsx` | Rewrite (their clock), rule 19 | 3.6 to 3.8 Flash's price changed on 2027-01-01, so each check sets its own day. |
+| `tests/surface-parity/gemini-surfaces-transport.ts` | Rewrite (one expectation), rule 19 | The two models differ in price by input or output. |
+| `contracts/tia-link/fixtures/resume-delta.json`, `say-and-answer.json`, `zero-egress.json`, `approval.json` | Rewrite (recorded), rule 19 | A phone now names `booking-details` and `working`, and its picture holds `details`. |
+| `scripts/quick-lane.mjs` `SERIAL_TESTS` | Extended (one file) | `v69-s7-stage-cards-hud-and-badge.tsx` runs alone: it drives the whole desktop app and two phones. |

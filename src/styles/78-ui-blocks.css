@@ -950,6 +950,18 @@ body:has(.tai-dock[data-tai-whisper-open="true"]) .tai-open-node[data-anchor="mi
 .ui-terms-headline { margin: 0; font-size: 1.25rem; font-weight: 700; line-height: 1.25; }
 .ui-terms-total { font-size: 1.2rem; font-weight: 700; }
 .ui-terms-card [data-tai-term-changed] { background: color-mix(in srgb, var(--ui-warn, #e0b25a) 18%, transparent); border-radius: 10px; padding-left: 8px; padding-right: 8px; }
+/* v6.9 s7 (B1): Hide, in the head of a card that floats (TaiTermsCard.tsx; its pill is in 103-v69-stage.css). */
+.ui-terms-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px; }
+.ui-terms-head:has(.ui-terms-hide) { flex-wrap: nowrap; }
+.ui-terms-head:has(.ui-terms-hide) > .ui-badge { flex: none; }
+.ui-terms-hide { margin-left: auto; flex: none; }
+/* A card that floats is small: each term on one line, and its buttons always in sight. (On Today it keeps the mock-up's tall rows.) */
+:is(.tai-whisper, .tai-terms-popover) .ui-terms-card { gap: 8px; }
+:is(.tai-whisper, .tai-terms-popover) .ui-terms-card :is([data-tai-terms], [data-tai-step]) > .ui-list-row--stacked { display: grid; grid-template-columns: 5.6rem minmax(0, 1fr); align-items: baseline; gap: 2px 10px; padding-block: 6px; }
+:is(.tai-whisper, .tai-terms-popover) .ui-terms-card .ui-terms-total { font-size: 1.05rem; }
+:is(.tai-whisper, .tai-terms-popover) .ui-terms-card > .ui-button-row { position: sticky; bottom: 0; padding-block: 8px; margin-bottom: -8px; background: var(--bg-panel-strong); }
+/* over a page's own rows: what is under the card must not read through it */
+:is(.tai-whisper, .tai-terms-popover) .ui-terms-card { background: color-mix(in srgb, var(--bg-panel-strong) 97%, transparent); box-shadow: var(--ui-glass-shadow, 0 10px 30px rgb(0 0 0 / 22%)); }
 /* v6.8.8.7 s4 (M1): each check that costs private-cloud calls is one row: its button, "Run it anyway" beside it, the cost
    line under it. M5: Ty's trial switch is a row of its own. */
 .sk-check-row { display: grid; gap: 4px; padding: 8px 0; border-top: 1px solid var(--border); min-width: 0; }

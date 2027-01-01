@@ -1,3 +1,15 @@
+# v6.9.0 "First Light": session 7 (what Ty saw on January 1, fixed; NOT RELEASED; candidate on `claude/loving-wright-aojtfz`, from session 6's `48bcebf9`)
+
+Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S7](docs/build-contract/v6.9/GATE_S7.md). Kickoff: [SESSION_7](docs/build-contract/v6.9/SESSION_7.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.9.0. No provider was called; $0. CI: PENDING_RUN_URL on PENDING_SHA.
+
+| Gate | State |
+|---|---|
+| Gates 0 and A, and the launcher half of Gate B: a booking's site is his own word for it; a detail she asks for goes straight to the booking, from his iPhone too; a message that grows while her browser opens joins it; a booking only promised is corrected; what an errand waits for rides in the turn's note, so the warm start is kept. The kickoff is saved with them | `9103a9c5` (skip marker) |
+| Gate B: the iPhone shows her working and says a short word when it takes long; the booking's card hides to a pill; her words stay clear of her; her readout stands in the header row; `v6.9` shimmers after First Light | `PENDING_SHA` |
+| Gate C: the tests and the papers | `PENDING_SHA` |
+
+Not done and not claimed: anything on Ty's Mac or a real iPhone, a real practice-site booking by voice, the spoken word by ear and the shimmer and stage on his screen first of all; a real booking site; the paid web errand; the milestone grid; the merge.
+
 # v6.9.0 "First Light": session 6 (what went wrong on December 30 and 31, fixed; NOT RELEASED; candidate on `claude/loving-wright-aojtfz`, from session 5's `4b493dab`)
 
 Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S6](docs/build-contract/v6.9/GATE_S6.md). Kickoff: [SESSION_6](docs/build-contract/v6.9/SESSION_6.md). **Zero Swift changed; one Mac app is rebuilt, LocAI Browser, for how it reads a page and for its press rules.** `package.json` stays 6.9.0. No provider was called; $0. CI: green, [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7`.
