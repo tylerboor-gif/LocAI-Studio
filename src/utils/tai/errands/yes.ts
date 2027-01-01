@@ -15,16 +15,18 @@ const SITE = /^(?:park|rdu|parkrdu|practice|site|page)$/;
 /** Never let through because she happened to say it. */
 const TAKES_BACK = /^(?:cancel|stop|wait|hold|no|not|never|don't|change|edit|show|free|look|yes)$/;
 /** A question, what he will do or see to himself, or the "yeah, right" that means no. */
-const NO_ANSWER = new RegExp("\\?\\s*$|^\\s*(?:(?:ok|okay|so|and|well|wait|tia|tai)\\b[\\s,]*)*(?:is|are|am|was|were|does|did|do (?:i|you|we|they)|should|shall|may|might|would|will|can|could|have|has|what|which|how|why|when|where|who)\\b|^\\s*(?:yeah|yea|sure|ok|okay)[\\s,]+right[\\s.!]*$|\\bi(?:'ll| will| can| could|'m going| am going|'m gonna)\\b", 'i');
+const NO_ANSWER = new RegExp("\\?\\s*$|(?:^|[.!,]\\s*)\\s*(?:(?:ok|okay|so|and|well|wait|tia|tai|yes|yeah|yea|yep|yup|sure|right|correct|please|thanks)\\b[\\s,.!]*)*(?:is|are|am|was|were|does|did|do (?:i|you|we|they)|should|shall|may|might|would|will|can|could|have|has|what|which|how|why|when|where|who)\\b|^\\s*(?:yeah|yea|sure|ok|okay)[\\s,]+right[\\s.!]*$|\\bi(?:'ll| will| can| could|'m going| am going|'m gonna)\\b", 'i');
 
-const plain = (t: string): string => t.replace(/’/g, "'").replace(/\bi'm (?:happy|good|fine|okay|ok) with (?:it|that|this|everything)\b/gi, ' yes ').replace(/\bi'm sure\b|\bmake (?:the|this|that|my) (?:booking|reservation)\b/gi, ' yes ').replace(/\byou (?:can|may|could)\b/gi, 'you').replace(/\b(?:of course|by all means|sure thing|you got it|why not|no (?:problem|worries))\b/gi, m => (/^(?:no|why)/i.test(m) ? ' ' : ' yes '));
+/** Thanks, praise and "no rush" beside a yes take nothing back and add nothing to it. */
+const KIND = /\b(?:you're|you are) (?:the best|amazing|awesome|great|wonderful|a (?:star|lifesaver|legend|gem)|so (?:good|helpful|kind))\b|\b(?:no (?:rush|hurry)|take your time|let me know (?:when|once) (?:it's|it is|that's|you're|you are) (?:done|finished|through|ready)|just do it|(?:i )?(?:really )?appreciate (?:it|that|you)|love it|much appreciated)\b/gi;
+const plain = (t: string): string => t.replace(/’/g, "'").replace(KIND, m => (/do it/i.test(m) ? ' do it ' : ' ')).replace(/\bi'm (?:happy|good|fine|okay|ok) with (?:it|that|this|everything)\b/gi, ' yes ').replace(/\bi'm sure\b|\bmake (?:the|this|that|my) (?:booking|reservation)\b/gi, ' yes ').replace(/\byou (?:can|may|could)\b/gi, 'you').replace(/\b(?:of course|by all means|sure thing|you got it|why not|no (?:problem|worries))\b/gi, m => (/^(?:no|why)/i.test(m) ? ' ' : ' yes '));
 const tokens = (t: string): string[] => t.match(/[\p{L}\p{N}]+(?:'\p{L}+)*/gu) ?? [];
 
 /** What a reply that Apple's read calls a yes is by its words: `yes` alone, `more` than a yes, or `none` at all. `line`: what she read to him.
  *  `own`: his words name this booking's own days, each as what it is, or its own site. */
 export function plainYes(text: string, line: string, own: { days?: boolean; site?: boolean } = {}): 'yes' | 'more' | 'none' {
   // The price counts as she read it ("$42 is fine"); any other number is something he adds.
-  const said = plain(text).replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, m => (line.replace(/\s/g, '').includes(m.replace(/\s/g, '')) ? ' ' : ' other ')), low = said.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, ' ').trim();
+  const said = plain(text).replace(/\$\s?\d[\d,]*(?:\.\d+)?/g, m => (line.replace(/\s/g, '').includes(m.replace(/\s/g, '')) ? ' it ' : ' other ')).replace(/(?<![\d$.])\d[\d,]*\.\d\d(?!\d)(?: dollars)?/g, m => (line.replace(/\s/g, '').includes(`$${m.replace(/ dollars$/, '')}`) ? ' it ' : ' other ')), low = said.toLowerCase().replace(/[^\p{L}\p{N}']+/gu, ' ').trim();
   const names = new Set(tokens(line).filter(w => /^\p{Lu}\p{L}*$/u.test(w)).map(w => w.toLowerCase()).filter(w => !TAKES_BACK.test(w) && !DAY.test(w))), words = tokens(low);
   if (!words.some(w => AGREES.has(w)) && !ACTS.test(low) && !ONE_ACT.test(low)) return 'none';
   return !NO_ANSWER.test(said) && words.every(w => AGREES.has(w) || FILLER.has(w) || names.has(w) || (own.days === true && DAY.test(w)) || (own.site === true && SITE.test(w))) ? 'yes' : 'more';

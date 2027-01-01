@@ -46,9 +46,9 @@ Everything here comes from what Ty saw on January 1, on his Mac and his iPhone.
 | A hairline crossed the stage at her frame's edges | Her frame is lifted by whole pixels |
 | With too little room in the header row the five figures ran over Focus stage | There the Visuals handle stands alone, and the figures are in its drawer |
 
-## Two independent reviews
+## Three independent reviews
 
-Two reviewers that had not written the code read it and ran it, one the booking talk and the phone link, one the screens. They found 18 defects. All are fixed, each with a test.
+Two reviewers that had not written the code read it and ran it, one the booking talk and the phone link, one the screens. They found 18 defects. A third read the fixes of the booking talk and found ten more. All are fixed, each with a test.
 
 **The booking talk. The first three could have booked against his word.**
 
@@ -60,6 +60,19 @@ Two reviewers that had not written the code read it and ran it, one the booking 
 6. "I'll take care of that", said of a timer she had set, was corrected.
 7. "Booking it now." and six more promises with nothing behind them stood.
 8. "Nothing was pressed" was said after an earlier step had been; and a plate given on the card and by voice at once ended in an error. She reads how it stands.
+
+**The fixes of the booking talk, read again.** Lists of words had been the fix, and each list had a hole. There are two rules now, by what is at stake (`src/utils/tai/errands/underWay.ts`).
+
+1. **"Never mind." and "Wait, is it refundable?", said as a new message while his yes was carried out, were passed over, and the button was pressed.** While a press is pending any no, wait, stop or don't holds her back, and whatever else he says is read for whether it takes the yes back.
+2. **"Yes is that the total price", with no question mark, was a plain yes.** It is a question now, as speech writes it.
+3. His "No, wait" that came too late was answered with "Reserved" alone. She says first that it had gone through before she could stop it, and for which days. After an earlier step, his "no" was answered with the old terms; it stops the booking now.
+4. "Nothing was pressed" was said when an earlier button had been, because the record keeps that one apart.
+5. "I'll drop the car off at 6", "Can I cancel it later?", "My wife gets back Friday" stopped a booking that was only being opened. Where nothing can be pressed yet, only a clause that says nothing but stop does.
+6. "Yes. You're the best." threw the booking away. Thanks and praise add nothing to a yes. What he gives on the way, such as his plate, is kept.
+7. A plate was cut at sixteen signs or taken half said ("7 ABC", then "1 2 3"). The page and the launcher read a plate by one rule (`scripts/tai-standing/plate.mjs`): "one two three D M O" is 123 DMO, and none is ever cut.
+8. "Just the practice one." and "At RDU." were no answer to which site. They are.
+9. "Tell me the days and I'll book the parking." was corrected. It is a condition.
+10. "I'll get the lights on in the living room" was corrected while a plate was waited for.
 
 **The screens.**
 

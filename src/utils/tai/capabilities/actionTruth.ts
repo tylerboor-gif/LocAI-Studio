@@ -92,6 +92,8 @@ function bookingTalk(text: string, history: TaiResponderContext['history']): { n
   return { now, answer: ANSWERS.test(text), talk: now || talksOfBooking(text, last?.generatedText || last?.heardText || '', on(of(last))), begun: said.some(t => on(of(t))),
     made: site => here.some(s => !site || !s || s === site) || (asksHow && bookingMadeKnown(site)) };
 }
+/** A sentence that speaks of a booking in so many words; a room, a table or a car can be anything's. */
+const OF_A_BOOKING = /\b(?:book(?:s|ed|ing|ings)?|reserv\w+|parking|errands?|practice site|park\s?rdu|plate)\b/i;
 /** "Done!" on its own: what it is said of comes in the next sentence. */
 const BARE_DONE = /^\s*(?:all )?(?:done|set|booked|reserved|finished|sorted)[\s!.]*$|^\s*(?:it(?:'|’)s|that(?:'|’)s|you(?:'|’)re) (?:all )?(?:done|set|sorted)[\s!.]*$/i;
 /** "You're all set for January 12th", to a man who asked for a booking. */
@@ -205,7 +207,7 @@ export function withActionTruth<T extends TaiResponder>(responder: T): T {
       const promised = !mine && books.now && !errand ? promisesErrandOrBooking(sentence) : null;
       if (promised) {
         if (!finished) return null;
-        if (promised !== 'does' && didSomething()) return sentence;   // she looked; or "I'll take care of that", said of the timer she set
+        if ((promised !== 'does' || !OF_A_BOOKING.test(sentence)) && didSomething()) return sentence;   // she looked; or "I'll take care of that" and "I'll get the lights on in the living room", said of what she did
         context.onRoute?.({ errandClaim: 'replaced', actRan: false, reason: 'She promised an errand or a booking on a turn that asked for one, and none moved: LocAI said so (0.4).' } as unknown as RoutePatch);
         if (saidNotStarted) return '';
         saidNotStarted = true;

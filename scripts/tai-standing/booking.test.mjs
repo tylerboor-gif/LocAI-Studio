@@ -103,6 +103,8 @@ test('the store: written whole, mode 0600, newest first, and bounded to 30 recor
 
 test('checkValue: each value he gives is checked by its kind before it is kept (plate, name, email, phone, times, lot)', () => {
   assert.equal(checkValue('plate', ' demo-123 '), 'DEMO-123'); assert.equal(checkValue('plate', '***'), null); assert.equal(checkValue('plate', ''), null);
+  assert.equal(checkValue('plate', 'one two three D M O'), '1 2 3 D M O'); assert.equal(checkValue('plate', '123 DMO North Carolina'), '123 DMO');
+  assert.equal(checkValue('plate', 'ABCDEFGHI'), null, 'more than eight signs is no plate'); assert.equal(checkValue('plate', '123 456 789'), null, 'and none is ever cut');
   assert.equal(checkValue('name', 'Test Person'), 'Test Person'); assert.equal(checkValue('name', '<script>'), null);
   assert.equal(checkValue('email', 'test@example.com'), 'test@example.com'); assert.equal(checkValue('email', 'test@'), null); assert.equal(checkValue('email', 'a b@example.com'), null);
   assert.equal(checkValue('phone', '555-0100'), '555-0100'); assert.equal(checkValue('phone', 'call me'), null); assert.equal(checkValue('phone', '12'), null);

@@ -4,9 +4,9 @@ Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: 
 
 | Gate | State |
 |---|---|
-| Gates 0 and A, and the launcher half of Gate B: a booking's site is his own word for it; a detail she asks for goes straight to the booking, from his iPhone too; a message that grows while her browser opens joins it; a booking only promised is corrected; what an errand waits for rides in the turn's note, so the warm start is kept. The kickoff is saved with them | `9103a9c5` (skip marker) |
-| Gate B: the iPhone shows her working and says a short word when it takes long; the booking's card hides to a pill; her words stay clear of her; her readout stands in the header row; `v6.9` shimmers after First Light | `PENDING_SHA` |
-| Gate C: the tests and the papers | `PENDING_SHA` |
+| Gates 0 and A, and the launcher half of Gate B: a booking's site is his own word for it; a detail she asks for goes straight to the booking, from his iPhone too; a message that grows while her browser opens joins it; a booking only promised is corrected; what an errand waits for rides in the turn's note, so the warm start is kept. The kickoff is saved with them | `9103a9c6` (skip marker) |
+| Gate B: the iPhone shows her working and says a short word when it takes long; the booking's card hides to a pill; her words stay clear of her; her readout stands in the header row; `v6.9` shimmers after First Light | `99f2733b`, `f50fbea2` (skip marker) |
+| What a third review found in the fixes of the booking talk, fixed, with the tests; Gate C: the local checks and the papers | `PENDING_SHA` |
 
 Not done and not claimed: anything on Ty's Mac or a real iPhone, a real practice-site booking by voice, the spoken word by ear and the shimmer and stage on his screen first of all; a real booking site; the paid web errand; the milestone grid; the merge.
 

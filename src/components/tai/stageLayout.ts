@@ -117,7 +117,7 @@ export function miniStackPlace(o: { dock: { left: number; top: number; right: nu
 /** Where the dock stands, or is going: while she glides to another spot her box on screen is still on the way, and what opens beside her belongs at the end of it. */
 export function dockStands(dock: HTMLElement): { left: number; top: number; right: number; bottom: number } {
   const left = dock.offsetLeft, top = dock.offsetTop, w = dock.offsetWidth, h = dock.offsetHeight;
-  return w > 0 && h > 0 && getComputedStyle(dock).position === 'fixed' ? { left, top, right: left + w, bottom: top + h } : dock.getBoundingClientRect();
+  return w > 0 && h > 0 && dock.offsetParent === null ? { left, top, right: left + w, bottom: top + h } : dock.getBoundingClientRect();
 }
 
 /** Follows the newest line of a scroll box while he is at its bottom. `key` changes whenever a line is added or grows.

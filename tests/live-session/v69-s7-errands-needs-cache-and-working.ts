@@ -15,6 +15,9 @@ import { join } from 'node:path';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
 import { startErrand, revise, errandTurn, errandQuestion, errandElsewhere, followsBooking, followsErrand, answersPlainly, syncErrandQuestion, errandQuestionKept, resetErrandsForTests, valueInWords, plateOf, ERRAND_SCHEMA, REVISE_SCHEMA, ERRAND_FOLLOW_MS, READ_MOVED, type ErrandDeps } from '../../src/utils/tai/errands/errand';
 import { siteNamed, siteAnswered } from '../../src/utils/tai/errands/sites';
+import { takesBack, ofTheTrip, speaksOfIt } from '../../src/utils/tai/errands/underWay';
+import { plainYes } from '../../src/utils/tai/errands/yes';
+import { promisesErrandOrBooking } from '../../src/utils/tai/capabilities/actionState';
 import { outcomeLine } from '../../src/utils/tai/errands/booking';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
@@ -516,7 +519,8 @@ try {
     for (const said of ['Yes. No, wait.', 'Yes. Make sure it is covered.']) {
       const x = await pressing(); x.w.all.set(x.w.booking().id, { ...x.w.booking(), state: 'reserved', confirmation: 'PR-0001' });   // the button was pressed; only the answer is still on its way
       const line = await thenSays(x, said, true);
-      assert.equal(x.w.booking().state, 'reserved'); assert.equal(line, outcomeLine(x.w.booking()), `${said}: ${line}`); assert.match(line, /reserved/i);
+      assert.equal(x.w.booking().state, 'reserved');
+      assert.equal(line, `That had gone through before I could stop it, for Tuesday, January 19, 2027 to Thursday, January 21, 2027. ${outcomeLine(x.w.booking())}`, said); assert.match(line, /Reserved for/);
     }
   });
 
@@ -712,6 +716,166 @@ try {
     assert.ok(followsBooking(ctx('A', 'a3', ['a1', 'a2'])), 'a yes still waits');
     await revise('Yes', ctx('A', 'a3', ['a1', 'a2']), w.deps);
     assert.deepEqual(w.calls.yes, [[w.booking().id, 'digest-card']]);
+  });
+
+  /* ───────────────────────── second review: pure tables ───────────────────────── */
+  const READ_TERMS = 'Exact Park Two, covered, from Tuesday, January 19 to Thursday, January 21, comes to $40.50. Shall I press Reserve?';
+  const table = (id: string, sourceRef: string, want: unknown, f: (x: string) => unknown, xs: readonly string[]) =>
+    proves({ ...C, id: `v69.s7.r2.${id}`, sourceRef }, () => { assert.deepEqual(xs.filter(x => f(x) !== want).map(x => `${x} -> ${JSON.stringify(f(x))}`), []); });
+  table('a_yes_with_kindness_beside_it_is_still_a_plain_yes', 'errands/yes.ts plainYes (KIND, price)', 'yes', x => plainYes(x, READ_TERMS),
+    ['Yes.', 'Yes. Please go ahead.', 'Yes. Thank you.', "Yes. You're the best.", 'Yes. Just do it.', 'Yes. No rush.', 'Yes. 40.50 is fine.', "Yes. Let me know when it's done.", 'Yes, do it', 'Yes, go ahead and press it', 'Sure, sounds good']);
+  table('a_question_or_a_change_beside_a_yes_is_no_plain_yes', 'errands/yes.ts plainYes (NO_ANSWER)', true, x => plainYes(x, READ_TERMS) !== 'yes',
+    ['yes is that the total price', 'yes should i', 'sure is that the price', 'Yes. Is that right', 'Yes. No, wait.', 'Yes. Make sure it is covered.', 'Yes. My plate is 123 DMO.', 'yes but 39.50', "Yes. What's the weather"]);
+  table('while_a_press_is_pending_any_no_or_wait_takes_it_back', 'errands/underWay.ts takesBack (pressing)', true, x => takesBack(x, true),
+    ['Never mind.', 'Forget it.', "Don't press it.", 'Stop, I changed my mind.', "No, that's the wrong day.", 'Wait, is it refundable?', 'hold on how much is it', 'Okay wait', 'Cancel the reservation', 'ok no', "Don't", 'Do not do that']);
+  table('while_a_press_is_pending_harmless_talk_takes_nothing_back', 'errands/underWay.ts takesBack (HARMLESS)', false, x => takesBack(x, true),
+    ['Make it a day longer.', 'No rush.', "I'll wait.", "Don't worry.", "It's Friday!", 'Thanks', "I can't wait"]);
+  table('with_nothing_pending_a_clause_that_only_says_stop_takes_it_back', 'errands/underWay.ts takesBack (clauses)', true, x => takesBack(x, false),
+    ['Stop, cancel that.', 'No, wait.', 'Cancel the booking please.', 'never mind', 'Okay stop', 'No.', 'hold on', 'Actually, cancel it.', 'No, I changed my mind', 'and stop']);
+  table('with_nothing_pending_other_talk_with_such_a_word_takes_nothing_back', 'errands/underWay.ts takesBack (clauses)', false, x => takesBack(x, false),
+    ["I'll drop the car off at 6 am.", 'Can I cancel it later?', 'No preference on the lot.', 'Just one car, no trailer.', "I'll just wait.", "And don't forget my plate is 123 DMO.", 'Please proceed with booking.', 'Stop by the store']);
+  table('a_day_of_something_else_is_no_day_of_the_trip', 'errands/underWay.ts ofTheTrip', '', x => ofTheTrip(x),
+    ['Remind me tomorrow to pack.', 'My wife gets back Friday.', "It's Friday!", 'See you Monday.', 'What do I have on my calendar on Friday']);
+  table('a_day_of_the_trip_speaks_of_it', 'errands/underWay.ts speaksOfIt, ofTheTrip', true, x => speaksOfIt(x, false),
+    ['Actually make it January 23rd.', 'January 23rd.', 'returning January 23rd', 'And coming back the 23rd', 'the 23rd instead']);
+  proves({ ...C, id: 'v69.s7.r2.a_plate_is_read_whole_or_not_at_all', sourceRef: 'errands/errand.ts valueInWords; scripts/tai-standing/plate.mjs plateOf' }, () => {
+    const rows: Array<[string, string | null, string | null]> = [   // said, at any time, right after her question
+      ['123 DMO.', '123 DMO', '123 DMO'], ['one two three D M O', '1 2 3 D M O', '1 2 3 D M O'], ['1 2 3 DMO', '1 2 3 DMO', '1 2 3 DMO'], ['123-DMO', '123-DMO', '123-DMO'], ["My plate's 123 DMO", '123 DMO', '123 DMO'],
+      ["it's 7 ABC 1 2 3", '7 ABC 1 2 3', '7 ABC 1 2 3'], ['123 DMO North Carolina', '123 DMO', '123 DMO'], ['7 ABC 1 2 3', '7 ABC 1 2 3', '7 ABC 1 2 3'], ['1, 2, 3, D, M, O', '1 2 3 D M O', '1 2 3 D M O'], ['is uh 123 DMO', null, null],
+      ['My plate is 123 DMO North Carolina', '123 DMO', '123 DMO'], ['123 dmo', null, '123 DMO'], ['seven two', null, null], ['Volume 50.', null, null], ['June 14.', null, null], ['Play U2.', null, null], ['Timer 10.', null, null],
+      ['Room 12.', null, null], ['NBA.', null, 'NBA'], ['2 people', null, null], ['one second', null, null],
+    ];
+    assert.deepEqual(rows.map(([x]) => [x, valueInWords('plate', x), valueInWords('plate', x, true)]), rows);
+  });
+  proves({ ...C, id: 'v69.s7.r2.which_site_a_short_answer_names', sourceRef: 'errands/sites.ts siteAnswered (inShort, CHOSEN)' }, () => {
+    const rows: Array<[string, Site | null]> = [
+      ['Just the practice one.', 'practice'], ['The one on this Mac.', 'practice'], ['At RDU.', 'parkrdu'], ['Airport parking.', 'parkrdu'], ['No, the practice one.', 'practice'], ['The practice website.', 'practice'], ['The practice one, not RDU.', 'practice'],
+      ['The second one.', 'practice'], ['practice', 'practice'], ['First.', 'parkrdu'], ['Give me a second.', null], ['Actually, leaving on February first and returning February third.', null], ["I'm at the airport, hang on.", null],
+      ['Let me test the microphone.', null], ['I have practice tonight', null], ['I need to practice first', null], ['Not RDU.', null],
+    ];
+    assert.deepEqual(rows.map(([x]) => [x, siteAnswered(x)]), rows);
+  });
+  table('a_promise_of_the_booking_is_read_as_one', 'capabilities/actionState.ts promisesErrandOrBooking (A_MOMENT)', 'does', x => promisesErrandOrBooking(x),
+    ['Booking your parking for January 12th now.', "Let me get that booked and I'll tell you.", "I'll book the parking for you.", "Give me a moment and I'll book it."]);
+  table('what_she_needs_first_and_how_it_is_are_no_promise', 'capabilities/actionState.ts promisesErrandOrBooking (WHEN_HE_HAS)', null, x => promisesErrandOrBooking(x),
+    ["Tell me the days and I'll book the parking.", "I need your plate first, then I'll book it.", 'Booking parking at RDU costs about $15 a day.']);
+
+  /* ───────────────────────── second review: through the talk ───────────────────────── */
+  /** A new message while his yes is carried out. */
+  async function meanwhile(said: string, reply?: Reply) {
+    const x = await pressing(); if (reply !== undefined) x.w.apple.TaiBookingReply = reply;
+    const asked = x.w.calls.decide.length, plain = answersPlainly(said, ctx('A', 'a3', ['a1', 'a2']));
+    const two = revise(said, ctx('A', 'a3', ['a1', 'a2']), x.w.deps);
+    for (let i = 0; i < 20; i++) await tick();
+    const before = [...x.w.calls.events]; x.p.finish?.();
+    return { x, plain, before, asked: x.w.calls.decide.length - asked, line: await two, first: await x.one };
+  }
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.a_new_no_while_the_press_is_pending_stops_without_asking_apple', sourceRef: 'errands/errand.ts joined (back); underWay.ts takesBack' }, async () => {
+    for (const said of ['Never mind.', "Don't press it.", "No, that's the wrong day.", 'Wait, is it refundable?', 'hold on how much is it', 'Okay wait', 'Cancel the reservation']) {
+      const r = await meanwhile(said);
+      assert.equal(r.plain, true, said); assert.match(r.before[0] ?? '', /^stop /, `${said}: stopped while still pending`); assert.equal(r.asked, 0, `${said}: Apple not asked`);
+      assert.ok(!/reserved/i.test(r.line ?? ''), `${said}: ${r.line}`); assert.equal(r.first, ''); assert.equal(r.x.w.calls.yes.length, 1);
+    }
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.other_talk_while_the_press_is_pending_is_apples_to_read', sourceRef: 'errands/errand.ts joined (change), answersPlainly (pressing)' }, async () => {
+    const longer = await meanwhile('Make it a day longer.', { about_booking: true, answer: 'change' });
+    assert.equal(longer.plain, true); assert.match(longer.before[0] ?? '', /^stop /); assert.equal(longer.asked, 1); assert.ok(!/reserved/i.test(longer.line!), longer.line!);
+    const other = await meanwhile('Make it a day longer.', { about_booking: false });
+    assert.equal(other.line, null); assert.equal(other.x.w.calls.stop.length, 0); assert.equal(other.first, outcomeLine(other.x.w.booking()), 'and the press is still told');
+    for (const said of ["It's Friday!", 'Thanks']) { const r = await meanwhile(said); assert.equal(r.x.w.calls.stop.length, 0, said); assert.equal(r.x.w.booking().state, 'reserved', said); }
+    for (const said of ['Tell me a joke', "What's the weather?"]) { const x = await pressing(); assert.equal(answersPlainly(said, ctx('A', 'a3', ['a1', 'a2'])), true, said); x.p.finish?.(); await x.one; }
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.a_yes_that_asks_about_the_price_presses_nothing', sourceRef: 'errands/errand.ts reviseBooking; yes.ts plainYes' }, async () => {
+    for (const said of ['yes is that the total price', 'sure is that the price']) {
+      const w = launcher(); await stoppedAt(w, 'asking');
+      await revise(said, ctx('A', 'a2', ['a1']), w.deps);
+      assert.equal(w.calls.yes.length, 0, said);
+    }
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.no_cancel_added_after_an_earlier_step_finished_stops_and_repeats_no_old_terms', sourceRef: 'errands/errand.ts revise (grew), joined' }, async () => {
+    const w = launcher(); await stoppedAt(w, 'asking');
+    w.deps.booking!.yes = (async (id: string, digest: string) => { w.calls.yes.push([id, digest]); const b = { ...w.all.get(id), state: 'step', digest: 'digest-next', presses: [{ at: NOW, control: 'Continue' }] }; w.all.set(id, b); return { ok: true, booking: b }; }) as never;
+    const ac = new AbortController(), first = await revise('Yes.', ctx('A', 'a2', ['a1'], [], ac.signal), w.deps);
+    assert.equal(first, outcomeLine(w.booking())); ac.abort();
+    const line = await revise('Yes. No, cancel it.', ctx('A', 'a2', ['a1']), w.deps);
+    assert.deepEqual(w.calls.stop, [w.booking().id]); assert.equal(w.booking().state, 'stopped');
+    assert.equal(line, 'Okay, I stopped there. Nothing more was pressed.'); assert.equal(w.calls.yes.length, 1);
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.a_press_in_the_trail_alone_means_nothing_more_was_pressed', sourceRef: 'errands/errand.ts joined (pressedBefore)' }, async () => {
+    const w = launcher(); await stoppedAt(w, 'needs'); const p = pendingBooking(w);
+    w.all.set(w.booking().id, { ...w.booking(), trail: [{ action: 'press' }] });
+    const one = revise('123 DMO.', ctx('A', 'a2', ['a1']), w.deps);
+    await until(() => p.waiting());
+    const two = revise('Stop.', ctx('A', 'a3', ['a1', 'a2']), w.deps);
+    for (let i = 0; i < 20; i++) await tick(); p.finish?.();
+    assert.equal(await two, 'Okay, I stopped there. Nothing more was pressed.'); await one;
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.harmless_words_added_while_her_browser_opens_stop_nothing', sourceRef: 'errands/errand.ts joined; underWay.ts takesBack, ofTheTrip' }, async () => {
+    for (const rest of ["I'll drop the car off at 6 am.", 'Can I cancel it later?', 'No preference on the lot.', 'Just one car, no trailer.', "I'll just wait.", 'Remind me tomorrow to pack.', 'My wife gets back Friday.']) {
+      const { w, one, two } = await grown(`${DAYS} ${rest}`);
+      w.release();
+      const line = (await two)!; assert.equal(await one, '');
+      assert.ok(line.startsWith(outcomeLine(w.booking())), `${rest}: ${line}`); assert.equal(w.calls.stop.length + w.calls.stopFor.length, 0, rest); assert.equal(w.calls.start.length, 1, rest);
+    }
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.a_new_message_of_another_day_is_not_the_errands', sourceRef: 'errands/underWay.ts speaksOfIt' }, async () => {
+    for (const said of ["It's Friday!", 'See you Monday.']) {
+      const w = launcher(); await askedDays(w); w.o.hold = true;
+      const one = errandTurn(DAYS, ctx('A', 'a2', ['a1']), w.deps);
+      await until(() => w.pending()); w.apple.TaiErrandReply = NOT_ABOUT;
+      assert.equal(answersPlainly(said, ctx('A', 'a3', ['a1', 'a2'])), false, said);
+      assert.equal(await revise(said, ctx('A', 'a3', ['a1', 'a2']), w.deps), null, said);
+      assert.equal(w.calls.stop.length + w.calls.stopFor.length, 0, said);
+      w.release(); await one;
+    }
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.kind_words_grown_onto_his_yes_let_it_go_on', sourceRef: 'errands/errand.ts joined (beyond); yes.ts KIND' }, async () => {
+    for (const said of ["Yes. You're the best.", 'Yes. Just do it.', 'Yes. No rush.', 'Yes. 40.50 is fine.', "Yes. Let me know when it's done."]) {
+      const x = await pressing(), line = await thenSays(x, said, true);
+      assert.equal(x.w.calls.stop.length, 0, said); assert.equal(line, outcomeLine(x.w.booking()), said); assert.equal(x.w.booking().state, 'reserved', said);
+    }
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.a_plate_grown_onto_his_yes_stops_asks_and_is_carried_to_the_next_start', sourceRef: 'errands/errand.ts joined (beyond, plateIn), withChange' }, async () => {
+    const x = await pressing(), line = await thenSays(x, 'Yes. My plate is 123 DMO.', true);
+    assert.match(x.w.calls.events[0] ?? '', /^stop /); assert.match(line, /Shall I go to the practice site with it again\?$/);
+    await errandQuestionKept();
+    await revise('Yes', ctx('A', 'a3', ['a1', 'a2']), x.w.deps);
+    assert.equal(x.w.calls.start.length, 2); assert.equal(x.w.calls.start[1].plate, '123 DMO'); assert.equal(x.w.calls.yes.length, 1);
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.a_plate_grown_or_put_right_while_it_is_typed_begins_again_with_the_right_one', sourceRef: 'errands/errand.ts joined (replated), plateAgain' }, async () => {
+    for (const [first, next, same, plate] of [['7 ABC', '7 ABC 1 2 3', true, '7 ABC 1 2 3'], ['123 DMO.', '123 DMO. Sorry, 124 DMO.', true, '124 DMO'], ['123 DMO.', 'No, 124 DMO.', false, '124 DMO']] as const) {
+      const w = launcher(); await stoppedAt(w, 'needs'); const p = pendingBooking(w), ac = new AbortController();
+      const one = revise(first, ctx('A', 'a2', ['a1'], [], ac.signal), w.deps);
+      await until(() => p.waiting()); if (same) ac.abort(); w.calls.events.length = 0;
+      const c = same ? ctx('A', 'a2', ['a1']) : ctx('A', 'a3', ['a1', 'a2']);
+      assert.equal(answersPlainly(next, c), true, next);
+      const two = revise(next, c, w.deps);
+      for (let i = 0; i < 20; i++) await tick(); p.finish?.();
+      await two; assert.equal(await one, '', next);
+      assert.match(w.calls.events[0] ?? '', /^stop /, `${next}: ${w.calls.events.join(' | ')}`);
+      assert.equal(w.calls.start.length, 2, next); assert.equal(w.calls.start[1].plate, plate, next); assert.equal(w.calls.yes.length, 0);
+    }
+  });
+
+  await provesAsync({ ...C, id: 'v69.s7.r2.a_promise_about_the_lights_stands_for_what_she_did_and_one_of_parking_does_not', sourceRef: 'capabilities/actionTruth.ts (OF_A_BOOKING)' }, async () => {
+    noteBookings([]);
+    const made = { macCommand: { outcome: 'done', steps: [] } };
+    for (const stream of [true, false]) {
+      const lights = await said({ words: "I'll get the lights on in the living room.", text: 'Turn on the lights in the living room.', history: NEEDS_HISTORY, routes: [made], stream });
+      assert.equal(lights.out, "I'll get the lights on in the living room.", `streamed=${stream}: ${lights.out}`);
+      const parking = await said({ words: "I'll book the parking for you.", text: '123 DMO.', history: NEEDS_HISTORY, routes: [made], stream });
+      assert.equal(parking.out, ERRAND_NOT_STARTED, `streamed=${stream}: ${parking.out}`);
+    }
   });
 
   /* ───────────────────────── A1: what waits rides in the turn's note, and what was read ahead is what is sent ───────────────────────── */

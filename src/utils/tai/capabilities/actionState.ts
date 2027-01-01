@@ -175,16 +175,20 @@ const SHE_PROMISES: readonly RegExp[] = [
   new RegExp(`\\b(?:it|that|(?:the|your|this) (?:[\\w'’-]+ ){0,3}?${BOOKABLE})(?:(?:'|’)ll| will| is going to| is about to) (?:[a-z]+ )?(?:be|get) (?:all )?(?:${IT_STANDS}|booked|reserved|done|taken care of)\\b`, 'i'),
   /\bconsider (?:it|that) (?:booked|reserved|done|handled)\b/i,
   // with no "I'm" before it: "Booking it now.", "Booking your parking for the 12th now."; "Booking parking there takes a plate" says how it is
-  new RegExp(`^\\s*(?:(?:ok(?:ay)?|got it|sure(?: thing)?|alright|all right|right|great|perfect|boss|ty)\\b[\\s,.!-]*)*(?:booking|reserving) (?:(?:it|that|this)|(?:your|the) (?:[\\w'’-]+ ){0,3}?${BOOKABLE}|(?:parking|a spot))(?: (?:for|on|at|from|with) [^.!?]{1,60}?)?(?: (?:right )?(?:now|away|up))*[\\s.!…]*$`, 'i'),
+  new RegExp(`^\\s*(?:(?:ok(?:ay)?|got it|sure(?: thing)?|alright|all right|right|great|perfect|boss|ty)\\b[\\s,.!-]*)*(?:booking|reserving) (?:(?:it|that|this)|(?:your|the) (?:[\\w'’-]+ ){0,3}?${BOOKABLE}|(?:parking|a spot))(?! [^.!?]*\\b(?:costs?|takes?|requires?|needs?|is|are|was|were|has|have|had|means?|runs?|starts?|works?|would|will|can|could|should|might|may|usually|often)\\b)(?: (?:for|on|at|from|with) [^.!?]{1,60}?)?(?: (?:right )?(?:now|away|up))*[\\s.!…]*$`, 'i'),
 ];
 /** The same, with nothing named: it can be said of anything she did on the turn. */
 const SHE_WILL_THAT = new RegExp(`${SHE_WILL}(?:(?:take care of|handle|see to|get (?:right )?(?:on|to)|get started on|proceed with|go ahead with|continue with|work on|do) (?:that|it|this)|(?:get|have) (?:that|it|this|everything|all of that|you) (?:all )?(?:done|sorted|set up|started|going|moving|taken care of|handled|arranged|squared away))\\b`, 'i');
 /** That she looks how one stands: true of something she did look at on the turn. */
 const SHE_LOOKS = new RegExp(`${SHE_WILL}(?:check|look|see|pull up|find out|read)\\b[^.!?;]{0,24}?\\b(?:status|${ITS_NOUN})\\b`, 'i');
+/** What she needs of him first: "Tell me the days and I'll book the parking.", "I need your plate first, then I'll book it." */
+const WHEN_HE_HAS = /\b(?:tell|give|send|show) me\b[^.!?]*\b(?:and|then|so)\b[^.!?]*\bi(?:(?:'|’)ll| will| can)\b|\blet me know\b[^.!?]*\b(?:and|then|so)\b[^.!?]*\bi(?:(?:'|’)ll| will| can)\b|\b(?:say|type|pick|choose|confirm|answer|share)\b[^.!?]*\b(?:and|then|so) (?:then )?i(?:(?:'|’)ll| will| can)\b|\bi(?:(?:'|’)ll)? (?:just |still |only |also |first )*need\b[^.!?]*\b(?:and|then|so|before|first)\b/i;
+/** A moment she asks for is nothing she needs of him: "Give me a moment and I'll book it." */
+const A_MOMENT = /\bgive me (?:a|one|just a) (?:sec|second|minute|moment|bit)\b/gi;
 /** What this sentence of hers promises of an errand or a booking: that she does it (`does`; `that`, when nothing is named) or looks at it (`looks`). Only for a turn on which he asked for one (or answered one) and none moved. Pure. */
 export function promisesErrandOrBooking(sentence: string): 'does' | 'that' | 'looks' | null {
   const reply = sentence.replace(/“[^”]*”|"[^"]*"/g, '“”');
-  if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply) || /\b(?:if|unless|until|once|when|whenever|as soon as|after) (?:you|that|i have|i know|we|it)\b/i.test(reply)) return null;
+  if (/\?["'”’)\]\s]*$/.test(reply) || ON_CONDITION.test(reply) || /\b(?:if|unless|until|once|when|whenever|as soon as|after) (?:you|that|i have|i know|we|it)\b/i.test(reply) || WHEN_HE_HAS.test(reply.replace(A_MOMENT, ' '))) return null;
   const stands = (r: RegExp) => { const m = r.exec(reply), before = m ? reply.slice(0, m.index) : ''; return !!m && !DENIED.test(before) && !/\b(?:not|never|no longer|n(?:'|’)t)\b/i.test(m[0]); };
   return SHE_PROMISES.some(stands) ? 'does' : stands(SHE_WILL_THAT) ? 'that' : stands(SHE_LOOKS) ? 'looks' : null;
 }

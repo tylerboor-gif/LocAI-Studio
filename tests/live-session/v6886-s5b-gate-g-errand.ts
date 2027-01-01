@@ -236,8 +236,8 @@ await provesAsync({ ...C, id: 'v6886.s5b.g_startErrand_keeps_the_booking_wish_an
   const line = await startErrand('Find my Chicago trip', turnCtx('t2'), { ...w3.deps, decide: async () => ({ goal: 'Find my Chicago trip', needs_trip: true, place: 'Chicago', wants_booking: false, plate: 'AB 12' }) });
   assert.ok(line); assert.equal(w3.store.list().length, 1, 'still one errand'); assert.deepEqual(stored(w3).booking, { wanted: true, vehicle: 'AB 12' }, 'the earlier wish is kept, the new plate added');
   proves({ ...C, id: 'v6886.s5b.g_plateOf_is_the_launchers_plate_shape', sourceRef: 'errands/errand.ts plateOf' }, () => {
-    assert.equal(plateOf('demo-123'), 'DEMO-123'); assert.equal(plateOf('  ab   12  '), 'AB 12', 'spaces collapse'); assert.equal(plateOf('my plate is $ab#12'), 'MY PLATE IS AB12', 'characters outside letters, digits, space and dash drop out');
-    assert.equal(plateOf('A'.repeat(30)), 'A'.repeat(16), 'at most 16'); for (const none of ['', '   ', '---', '-AB', null, undefined, 42 as unknown as string]) assert.equal(plateOf(none), none === 42 ? '42' : null, `${JSON.stringify(none)}`);
+    assert.equal(plateOf('demo-123'), 'DEMO-123'); assert.equal(plateOf('  ab   12  '), 'AB 12', 'spaces collapse'); assert.equal(plateOf('$ab#12'), 'AB 12', 'characters outside letters, digits, space and dash drop out'); assert.equal(plateOf('-AB'), 'AB', 'it begins with a letter or a digit');
+    assert.equal(plateOf('A'.repeat(8)), 'A'.repeat(8)); assert.equal(plateOf('A'.repeat(9)), null, 'more than eight signs is no plate, and none is cut'); assert.equal(plateOf('my plate is $ab#12'), null, 'a sentence is no plate'); for (const none of ['', '   ', '---', null, undefined, 42 as unknown as string]) assert.equal(plateOf(none), none === 42 ? '42' : null, `${JSON.stringify(none)}`);
     assert.match(plateOf('a-b 1')!, /^[A-Z0-9][A-Z0-9 -]{0,15}$/, 'whatever it returns passes the launcher\'s own pattern');
   });
   assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'leaves', 'returns', 'place', 'wants_booking', 'plate', 'site', 'lot', 'in_time', 'out_time']);

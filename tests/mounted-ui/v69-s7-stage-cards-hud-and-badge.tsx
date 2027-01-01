@@ -503,4 +503,4 @@ for (const [name, id, claimed, sourceRef, unit] of PROOFS) {
 await browser?.close().catch(() => {});
 for (const d of desks) d.close();
 for (const d of dirs) try { rmSync(d, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); } catch { /* the system's temp folder */ }
-finishEvidenceSuite();
+finishEvidenceSuite('v6.9 s7 · The booking card, her stage, the readout, the badge and the iPhone · $0');

@@ -37,7 +37,7 @@ Session 5 was read three times by reviewers that had not written it. Everything 
 
 Session 6 was read twice by reviewers that had not written it: once whole, and once for the fixes. Each found 11 defects, and all are fixed with tests. Several could have pressed a booking's button without a fresh, plain yes ([GATE_S6](GATE_S6.md), the two reviews).
 
-Session 7 was read by two reviewers that had not written it, one for the booking talk and the phone link, one for the screens; they found 18 defects. A third read the fixes of the booking talk. All is fixed with tests ([GATE_S7](GATE_S7.md), the reviews).
+Session 7 was read by two reviewers that had not written it, one for the booking talk and the phone link, one for the screens; they found 18 defects. A third read the fixes of the booking talk and found ten more. All 28 are fixed with tests ([GATE_S7](GATE_S7.md), the reviews).
 
 ## What each session left, and where it stands
 
@@ -69,7 +69,7 @@ Session 7 was read by two reviewers that had not written it, one for the booking
 
 | | New test files | Changed | Deleted |
 |---|---|---|---|
-| Sessions 1 to 7 | 19 | 69 | 0 |
+| Sessions 1 to 7 | 19 | 70 | 0 |
 
 Counted from git against `992bd7eb`, `tests/` and `*.test.mjs` under `scripts/`, without the helpers in `tests/support/`. Each is in [TEST_DISPOSITION](../../TEST_DISPOSITION.md) with its reason.
 
@@ -90,7 +90,10 @@ Session 6, run here on Node 24:
 
 Session 7, run here on Node 24:
 
-- PENDING_CHECKS
+- `npx tsc -b` clean; `npm run check:design` passes with no new allowlist entry; `check-no-artifacts` passes.
+- `scripts/boot-check.mjs`: 56 views, 0 failed.
+- `scripts/remote/*.test.mjs`: 256 of 256. `scripts/tai-standing/*.test.mjs` with the lane's own tests: 171 of 171.
+- The two new test files, and the 200 files under `tests/` that name what changed: all pass, but for two that need Apple's Swift compiler (`tai-senses.ts`, `v6862-apple-tools.ts`). Three failed on the first run: two by this session's own change, mended, and `v6882-ui-notes.tsx`, which fails only beside other tests and runs alone in CI from now on.
 
 ## The milestone grid
 

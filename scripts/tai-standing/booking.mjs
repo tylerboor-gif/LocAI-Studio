@@ -28,6 +28,7 @@ import { createStepRunner } from '../tai-native/step-runner.mjs';
 import { classifyStep, nameCut, takesPayment } from '../tai-native/commit-rules.mjs';
 import { BOOKING_SCENARIOS, PRACTICE_PLAYBOOK, readBookings } from '../tai-native/practice-booking.mjs';
 import { NOT_SHOWN, TERM_KEYS, asWritten, readPage, showsTerms } from '../tai-native/terms-reader.mjs';
+import { plateOf } from './plate.mjs';
 import { BOOKING_SITES, MAX_STEPS_PER_PAGE, PERSONAL_KEYS, VALUE_WORDS, nextStep, pageGate, pathOf, playbookFrom, timeOf, trailStep } from '../tai-native/site-step.mjs';
 
 export const BOOKING_STATES = Object.freeze(['asking', 'step', 'needs', 'sign-in', 'changed', 'payment', 'uncertain', 'reserved', 'not-reserved', 'stopped', 'failed']);
@@ -67,7 +68,7 @@ const squash = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 export function checkValue(key, said) {
   const v = squash(said);
   if (!v) return null;
-  if (key === 'plate') { const p = v.toUpperCase().replace(/[^A-Z0-9 -]/g, '').replace(/\s+/g, ' ').trim().slice(0, 16); return /^[A-Z0-9]/.test(p) ? p : null; }
+  if (key === 'plate') return plateOf(v);
   if (key === 'name') return /^[\p{L}][\p{L} .'-]{0,59}$/u.test(v) ? v : null;
   if (key === 'email') return /^[^\s@]{1,64}@[^\s@]{1,190}\.[a-z]{2,}$/i.test(v) ? v : null;
   if (key === 'phone') { const d = v.replace(/[^\d+]/g, ''); return /^\+?\d{7,15}$/.test(d) ? v.slice(0, 24) : null; }
