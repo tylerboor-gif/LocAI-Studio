@@ -1,0 +1,7 @@
+.build/
+build/
+*.xcuserstate
+xcuserdata/
+DerivedData/
+local.xcconfig
+Package.resolved

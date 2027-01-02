@@ -19,6 +19,8 @@ on:
   push:
     # v6.8.8.4 Gate C (C4): `locai/**` too — a Hub repository job's work-in-progress checkpoint on its own branch is checked here.
     branches: ['claude/**', 'locai/**']
+    # The native iPhone app has its own checks (ios.yml, on GitHub's Mac). A push of nothing else does not start this one.
+    paths-ignore: ['ios/**', '.github/workflows/ios.yml']
 permissions:
   contents: read
   actions: read   # v6.8.8.3 G5: read this workflow's own run history (the branch's last green run), nothing else
