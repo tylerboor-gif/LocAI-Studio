@@ -2223,6 +2223,8 @@ Gate A, rule 19: the tools' rule ends the local seat's system message when she h
 | `tests/mounted-ui/v68812-s2a-thought-mount.tsx` | Rewrite (its stand-in page), rule 19 | Her composer stands in it under the name the app gives it. The old page used a name nothing in the app has, and so did the code, so what opened beside her ran over the real composer. |
 | `tests/mounted-ui/v68811-s5-gate-a-ui.tsx` | Extended | The same stand-in for `getComputedStyle`. |
 | `tests/mounted-ui/v68814-s1-pocket-ui.tsx` | Extended (one name) | `src/pocket/detail.tsx` is listed as driven, by the new mounted test. |
+| `tests/hub-execution/v6885-gate-l-rehearsal.ts` | Rewrite (one case, now two), rule 19, money | The case's first reply costs a set sum, worked out from LocAI's own price, so no price that changes on a date changes its result. One press of the raise finishes the job at $2.50 spent and at $4.99 spent. |
+| `tests/hub-execution/v6885-gate-l-limits.ts` | Extended, money | The raise a spend stop offers has room for the refused request; with no such choice the stop says what it needs. |
 | `tests/support/front-door/page.mjs`, `tests/support/pocket-app/face.mjs` | Extended, support | A page's size and colour scheme can be chosen; the stand-in booking desk lists its bookings. |
 | `tests/pricing/gemini-pricing.tsx`, `published-pricing.tsx` | Rewrite (their clock), rule 19 | 3.6 to 3.8 Flash's price changed on 2027-01-01, so each check sets its own day. |
 | `tests/surface-parity/gemini-surfaces-transport.ts` | Rewrite (one expectation), rule 19 | The two models differ in price by input or output. |

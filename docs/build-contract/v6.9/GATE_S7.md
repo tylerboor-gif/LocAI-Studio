@@ -87,6 +87,17 @@ Two reviewers that had not written the code read it and ran it, one the booking 
 9. The browser task's view lay over her in a small window.
 10. A detail that could not be read twice did not bring its card back.
 
+## The first CI run was red
+
+Run [53218887551](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53218887551) on `e4595133`: 938 of 940 test files passed. Both failures were defects in the app, and neither was a slow machine.
+
+| What failed | The cause | What was done |
+|---|---|---|
+| The badge's test: Escape at the black page, and the page stayed | The film listened for keys only after the page had been drawn. When the film's file came after everything else, his first Escape was lost and the page waited for good. Seen here too: 12 starts of 12 in that order, and now and then in any other | The keys are heard in the step that puts the page there (`src/components/FirstLightOverlay.tsx`): 0 of 12 and 0 of 24. The test holds the film's file back, so it meets that order every time |
+| A Hub job stopped at its $2 limit; "Raise the limit to $5", and it stopped again at once | The raise looked at the limit and not at what was spent: $4.89 was, and the refused request needed $0.11 more. It came to light on January 1, when Gemini 3.8 Flash's price doubled. `main` has it too, and the same test fails there since that day | The raise is the first choice with room for the request it refused. Where no choice has room, the stop says what it needs and where to set it (`src/utils/hubStops.ts`). The test says what a reply costs, not how many tokens it has, and passes on a date in December 2026, today and in June 2027 |
+
+The 20 test files that name the three repriced models and were not in that run pass here.
+
 ## Not done and not claimed
 
 Nothing here was seen on Ty's Mac or on a real iPhone. So: the practice-site booking by voice from the iPhone with Face ID; how her short word sounds, and whether 2.2 seconds is right; how fast her answers start with an errand waiting (the warm start is proven by what is sent, not by a clock on his Mac); the shimmer and the stage on his own screen.

@@ -61,17 +61,17 @@ const needing = { id: 'booking-demo01', errandId: 'errand-1', scenario: 'book', 
 const asking = { ...needing, state: 'asking', digest: 'd2', askedAt: 2, needs: [], control: { role: 'button', name: 'Reserve' },
   terms: { lot: 'Exact Park Two (covered)', in: 'Day one, 12:00 pm', out: 'Day three, 12:00 pm', vehicle: '123 DMO', price: '$15.00 a day', fees: '$6.00', total: '$36.00', cancelling: 'Free until the day before' } };
 /** Which booking each page's launcher holds, by the page's own port-free name; and every POST it took. */
-interface Desk { url: string; held: Any[]; posts: string[]; close: () => void }
+interface Desk { url: string; held: Any[]; posts: string[]; /** Files it keeps back until `letGo`. */ late: RegExp | null; letGo: () => void; close: () => void }
 async function launcher(dir: string, held: Any[]): Promise<Desk> {
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css' };
-  const desk: Desk = { url: '', held, posts: [], close: () => {} };
+  const kept: Array<() => void> = [], desk: Desk = { url: '', held, posts: [], late: null, letGo: () => { desk.late = null; for (const f of kept.splice(0)) f(); }, close: () => {} };
   const server = createServer((q, res) => {
     const u = new URL(q.url!, 'http://x'), path = u.pathname, file = path === '/' ? 'index.html' : path.slice(1), json = (code: number, b: unknown) => { res.writeHead(code, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(b)); };
     if (q.method === 'POST') desk.posts.push(path);
     if (path === '/launcher/tai/standing/bookings') return json(200, { bookings: desk.held });
     if (path === '/launcher/tai/standing/booking') return json(200, { booking: desk.held.find(b => b.id === u.searchParams.get('id')) ?? null });
     if (path === '/launcher/tai/standing/errands') return json(200, { errands: [] });
-    if (types[extname(file)] && !file.includes('/') && existsSync(join(dir, file))) { res.writeHead(200, { 'Content-Type': types[extname(file)]! }); res.end(readFileSync(join(dir, file))); return; }
+    if (types[extname(file)] && !file.includes('/') && existsSync(join(dir, file))) { const give = () => { res.writeHead(200, { 'Content-Type': types[extname(file)]! }); res.end(readFileSync(join(dir, file))); }; if (desk.late?.test(file)) kept.push(give); else give(); return; }
     json(404, {});
   });
   await new Promise<void>(r => server.listen(0, '127.0.0.1', () => r()));
@@ -237,7 +237,18 @@ async function badge() {
     await gone(p, '.studio-version[data-shimmer]'); assert.deepEqual(await shimmers(p), ['glow']);
     await c.close();
   };
-  for (const drive of [words, entered, passed, calm]) await drive();
+  /* His Escape in the same breath as the black page. The film's own file comes last, when LocAI is quiet, so nothing else hurries the page's effects
+     along: this is the start on which its keys used to be heard only after the page had been drawn (CI run 53218887551: the press was lost, and the page stayed). */
+  const atOnce = async () => {
+    desk.late = /^FirstLightOverlay/;
+    const { c, p } = await open({}, `new MutationObserver((_, o) => { if (!document.querySelector('[data-first-light="gate"]')) return; o.disconnect(); window.__pressed = true; window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true })); }).observe(document, { subtree: true, childList: true });`);
+    await p.waitForSelector('.taui-stage'); await p.waitForTimeout(600); assert.equal(await p.evaluate(() => (window as Any).__pressed), undefined, 'the black page is still to come');
+    desk.letGo();
+    await p.waitForFunction('window.__pressed === true'); await gone(p, '.first-light'); await frames(p);
+    assert.deepEqual(await shimmers(p), [], 'past the black page there is none');
+    await c.close();
+  };
+  for (const drive of [words, entered, passed, atOnce, calm]) await drive();
 }
 
 /* ── typing, the keyboard, Mini on full pages, asleep ── */
@@ -478,7 +489,7 @@ const PROOFS: Array<[string, string, string, string, (() => void) | null]> = [
   ['readout', 'the_readout_sits_still_in_the_header_row_and_opens_its_drawer',
     'The stage’s five figures sit in the header row without moving it, and a press on Visuals opens the drawer under them until Escape.', 'components/tai/StageReadoutDrawer seat; styles/103-v69-stage.css', null],
   ['badge', 'the_badge_says_two_numbers_and_shimmers_once_after_a_film',
-    'The top bar says the release, the whole version is one step away, and the badge shimmers once after First Light and not after the black page alone.', 'components/VersionBadge; utils/firstLight settled/littleMotion', settledCounts],
+    'The top bar says the release, the whole version is one step away, and the badge shimmers once after First Light and not after the black page alone, which hears his keys from the moment it is there.', 'components/VersionBadge; utils/firstLight settled/littleMotion; components/FirstLightOverlay keys', settledCounts],
   ['phone', 'on_his_iphone_a_wanted_detail_is_given_there_and_what_she_does_is_named',
     'On the iPhone a booking that needs a detail takes it there, keeps what is half typed, stays in reach while she speaks, and Talk says what she is doing.', 'pocket/detail DetailCard; pocket/screens TalkScreen; scripts/remote/link-bookings', null],
   ['typed', 'on_a_small_window_new_lines_move_no_composer_and_the_live_card_keeps_off_her',

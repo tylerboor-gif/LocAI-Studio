@@ -67,8 +67,9 @@ function FirstLight({ manual, phase }: { manual: boolean; phase: 'gate' | 'film'
   const wake = useCallback(() => { setActive(true); if (quietTimer.current) clearTimeout(quietTimer.current); quietTimer.current = setTimeout(() => setActive(false), CONTROLS_MS); }, []);
   useEffect(() => { if (phase === 'film' && !waiting) wake(); return () => { if (quietTimer.current) clearTimeout(quietTimer.current); }; }, [phase, waiting, wake]);
 
-  /* Keys are First Light's alone while it covers LocAI. */
-  useEffect(() => {
+  /* Keys are First Light's alone while it covers LocAI, from the moment it is there: in the layout step, as the film is. v6.9 s7. Cause (the CI Mac,
+     a start on which the film's file came after all else): heard only once the page had been drawn, so an early Escape was lost and the page stayed. */
+  useLayoutEffect(() => {
     if (phase === 'landed') return;
     const onKey = (e: KeyboardEvent) => {
       const button = (e.target as HTMLElement | null)?.closest?.('.first-light button');
