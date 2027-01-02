@@ -18,6 +18,7 @@ import { nowLine } from './now';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
 import { learnedNow } from './telemetry/client';
 import { errandWaitsNote, offersErrand } from './turn/tools';   // v6.9 s7 (A1)
+import { subscribeTurnFloorEdges, turnFloorTaken } from './floor/turnFloor';   // v6.9.1 s1 (0.2)
 import { qwenHistory, conversationChars, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
@@ -308,7 +309,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const prime = async (slowChanged = false): Promise<void> => {
     if (opts.systemPrompt !== undefined || !identity || pcc) return;   // the private cloud keeps no warm prefix
     if (slowChanged) nextPrefix = null;   // the system message the next turn sends changed: prime that instead
-    if (inFlight || priming) { primeAgain = true; return; }
+    /* v6.9.1 s1 (0.2): a warm read runs only between turns, whoever answers the turn (floor/turnFloor.ts): asked while one holds
+       the floor it waits, and is asked when the floor is free (`floorEdges`). */
+    if (inFlight || priming || turnFloorTaken()) { primeAgain = true; return; }
     let messages: Message[], fromNext = false;
     const tools = warmTools();   // A1
     if (nextPrefix) { messages = nextPrefix; nextPrefix = null; fromNext = true; }
@@ -356,7 +359,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          so the next turn read its whole start. A warm read refused only because something was still running is asked once
          more, the same messages, after the launcher's drain wait (never while a reply runs). */
       const busy = w.state === 'refused' && (w.code === 'busy-generating' || w.code === 'prime-busy' || w.code === 'busy');
-      if (busy && fromNext && !nextPrefix) nextPrefix = messages;
+      if ((busy || (ac.signal.aborted && turnFloorTaken() && !inFlight)) && fromNext && !nextPrefix) nextPrefix = messages;   // v6.9.1 s1 (0.2): stopped for a turn another brain answers: read after it
       /* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Qwen turn 1: `pinnedStart.firstDiffAt` 2628, her pinned start 3,017 tokens without
          her starred examples): the examples arrive just after readiness, while the launcher's own read at readiness runs; the
          start with them was refused busy, and the one retry had already been spent on the start without them, so the pin
@@ -369,6 +372,10 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       else if (!pin && (w.state === 'read' || w.state === 'remembered') && !nextPrefix && !inFlight && identity && pinStale()) void prime();
     }
   };
+  /* v6.9.1 s1 (0.2): a turn that takes the floor stops the warm read at once. The page's own ask is dropped, and the launcher
+     stops the worker's read when it sees that (scripts/locai-qwen-service.mjs /tai/local/prime): before, the drop ended the
+     page's request and the worker read on. What it had read to its last checkpoint is kept, so the read goes on from there. */
+  const floorEdges = { taken: () => { if (priming) { primeAgain = true; primeAbort?.abort(); } }, free: () => { if (identity && !inFlight && !priming && (primeAgain || nextPrefix)) { primeAgain = false; void prime(); } } };
   /** A2: whether the start kept for good carries other tools than a turn now sends. The tools alone are compared: they are what
    *  a document or a switch changes; a changed system message is told by its own listeners. */
   const pinStale = (): boolean => { const tools = warmTools(); return pinnedTools !== null && !!tools && stableLayout() && JSON.stringify(tools) !== pinnedTools; };
@@ -476,7 +483,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
           identity = i;
           if (!pcc && opts.systemPrompt === undefined) startStyleExamples();   // A4: read now, and again when a star is pressed
           if (opts.systemPrompt === undefined && !unsubscribe.length) unsubscribe = [subscribeTaiBehavior(() => { void prime(true); }), subscribeInstructionOverrides(() => { void prime(true); }),
-            ...(!pcc ? [subscribeStyleExamples(() => { void prime(true); })] : []),   // A4: a star changes her slow layer once
+            ...(!pcc ? [subscribeStyleExamples(() => { void prime(true); }), subscribeTurnFloorEdges(floorEdges)] : []),   // A4: a star changes her slow layer once; v6.9.1 s1 (0.2)
             subscribeConversationNote((n, card) => { if (n !== lastHandover || card !== lastBriefing) { lastHandover = n; lastBriefing = card; void prime(true); } }),   // K3: a new conversation's note
             ...(opts.subscribeSeatTools ? [opts.subscribeSeatTools(() => { void prime(); })] : [])];   // s8 (0.5): the tools changed: warm read again with them
           /* v6.8.8.10 s2 (0.3): the first warm read (the pin of her stable start) waits for the first read of his starred

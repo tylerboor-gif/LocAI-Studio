@@ -112,7 +112,33 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
      same moment, and the second was refused while the first read the very prompt it asked for. A warm read asked while one
      of the same messages and tools runs waits for it and is answered with its result (`shared`); a different one is still
      refused, one read at a time. */
-  let primeInFlight = null;   // { key, pin, done: Promise<{ status, b }> }
+  let primeInFlight = null;   // { key, pin, own, askers, stop, done: Promise<{ status, b }> }
+  /* v6.9.1 s1 (0.2). Two causes. (a) A page that dropped its warm read (a turn began) ended only its own request: the worker
+     read on, and the GPU with it (Ty's iPhone, January 2: 32 s beside her browser and her voice). A read nobody waits for any
+     more is now stopped in the worker. (b) At a worker's start the launcher's own read of the last start it knew (pinAtReady)
+     and the page's read of the start as it is now were asked together, and the page's, the one her next turn sends, was
+     refused prime-busy. The page's ask is the one that counts: the launcher's own read of another start steps aside for it. */
+  const PRIME_STOP_MS = 6000;   // the worker stops at its next chunk of 128 tokens; bounded, as its own wait for a turn is
+  const stopPrime = async (flight) => {
+    flight.stop ??= (async () => {
+      for (const until = now() + PRIME_STOP_MS; primeInFlight === flight && now() < until;) {
+        const r = await workerCall('/prime-yield', {}).catch(() => null), b = await r?.json().catch(() => null);
+        if (!r || r.status === 404 || b?.yielding === true) break;   // told; or a worker that cannot be (its answer ends the read)
+        await new Promise(go => { const t = setTimeout(go, 50); t.unref?.(); });   // the read was asked and has not begun
+      }
+    })();
+    await flight.stop;
+    await Promise.race([flight.done, new Promise(go => { const t = setTimeout(go, PRIME_STOP_MS); t.unref?.(); })]);
+  };
+  /** An asker of this read; the returned call says it waits no more. The last one to leave stops a read the launcher did not ask for itself. */
+  const askPrime = (flight, res) => {
+    flight.askers++;
+    let here = true;
+    const leave = () => { if (!here) return; here = false; flight.askers--; res?.off?.('close', gone); };
+    const gone = () => { const answered = !!res?.writableEnded; leave(); if (!answered && flight.askers === 0 && primeInFlight === flight) void stopPrime(flight); };
+    res?.on?.('close', gone);
+    return leave;
+  };
   const primeKeyOf = (messages, tools) => createHash('sha256').update(JSON.stringify([messages, tools ?? null])).digest('hex');
   async function pinAtReady(mine) {
     const end = now() + loadTimeoutMs;
@@ -125,7 +151,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       const start = pinnedStarts.get(profileKey);
       if (!start || primePending || activeRequest) return;
       primePending = true; primeStats.atReady = (primeStats.atReady ?? 0) + 1;
-      let settle; const flight = primeInFlight = { key: primeKeyOf(start.messages, start.tools), pin: true, done: new Promise(r => { settle = r; }) };
+      let settle; const flight = primeInFlight = { key: primeKeyOf(start.messages, start.tools), pin: true, own: true, askers: 0, stop: null, done: new Promise(r => { settle = r; }) };
       try {
         const r = await workerCall('/prime', { messages: start.messages, ...(start.tools !== undefined ? { tools: start.tools } : {}), pin: true }, AbortSignal.timeout(120_000));
         const b = await r.json().catch(() => ({}));
@@ -539,12 +565,22 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
       };
       if (primePending) {
         const f = primeInFlight;
-        if (f && Array.isArray(messages) && f.key === primeKeyOf(messages, body.tools) && (f.pin || body.pin !== true)) { const { status, b } = await f.done; answer(status, b, { shared: true }); primeStats.shared = (primeStats.shared ?? 0) + 1; return true; }
+        if (f && !f.stop && Array.isArray(messages) && f.key === primeKeyOf(messages, body.tools) && (f.pin || body.pin !== true)) {
+          const leave = askPrime(f, res); try { const { status, b } = await f.done; answer(status, b, { shared: true }); primeStats.shared = (primeStats.shared ?? 0) + 1; } finally { leave(); }
+          return true;
+        }
+        // v6.9.1 s1 (0.2): the launcher's own read, or one nobody waits for any more, steps aside for this one.
+        if (f && (f.own || f.stop)) { if (f.own) primeStats.steppedAside = (primeStats.steppedAside ?? 0) + 1; await stopPrime(f); }
+        if (res?.destroyed) return true;   // a turn began meanwhile and the page dropped this ask: nobody waits for it, so it is not read
+        if (activeRequest) { notePrime(asked, 409, { code: 'busy-generating' }); json(409, { ok: false, error: 'Qwen is answering; nothing was primed.', code: 'busy-generating' }); return true; }
+      }
+      if (primePending) {
         notePrime(asked, 409, { code: 'prime-busy' }); json(409, { ok: false, error: 'A prime is already running.', code: 'prime-busy' }); return true;
       }
       if (!Array.isArray(messages) || !messages.length || messages.length > 63 || messages[0]?.role !== 'system') { json(422, { ok: false, error: 'A prime is { messages: [{ role: "system", content }, …] }.', code: 'prime-messages' }); return true; }
       primePending = true;
-      let settle; const flight = primeInFlight = { key: primeKeyOf(messages, body.tools), pin: body.pin === true, done: new Promise(r => { settle = r; }) };
+      let settle; const flight = primeInFlight = { key: primeKeyOf(messages, body.tools), pin: body.pin === true, own: false, askers: 0, stop: null, done: new Promise(r => { settle = r; }) };
+      const leave = askPrime(flight, res);
       const ctl = new AbortController(); streams.add(ctl);
       const timer = setTimeout(() => ctl.abort(), 120_000); timer.unref?.();
       try {
@@ -556,7 +592,7 @@ export function createQwenService({ selfRoot, envValue, spawnImpl = spawn, fetch
         answer(r.status, b);   // (Z6) a refusal as unsupported is recorded with the worker's states, below
         if (b?.error?.code === 'prime-unsupported') void noteWarmRefused(b.error.message);
       } catch { notePrime(messages, 503, { code: 'prime-interrupted' }); settle({ status: 503, b: { error: { code: 'prime-interrupted', message: 'The prime did not finish; nothing fell back to a provider.' } } }); json(503, { ok: false, error: 'The prime did not finish; nothing fell back to a provider.', code: 'prime-interrupted' }); }
-      finally { clearTimeout(timer); streams.delete(ctl); primePending = false; if (primeInFlight === flight) primeInFlight = null; }
+      finally { clearTimeout(timer); streams.delete(ctl); leave(); primePending = false; if (primeInFlight === flight) primeInFlight = null; }
       return true;
     }
     if (url.pathname !== '/tai/local/generate') { json(404, { error: 'Unknown local intelligence route.' }); return true; }

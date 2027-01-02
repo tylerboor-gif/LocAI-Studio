@@ -245,8 +245,7 @@ def validate_image(raw):
 # v6.8.8.10 s1 (0.4). Cause (read in the code, 12-20): every profile's picture was budgeted by Qwen3-VL's 32 x 32 arithmetic
 # (up to about 980 tokens), while Gemma's vision tower gives each picture a fixed number of soft tokens, which its own
 # config.json states. A profile whose model states a fixed count (Gemma: `vision_soft_tokens_per_image`, or the older
-# `mm_tokens_per_image`) is budgeted by it; a profile that states none (Qwen) keeps Qwen's exact arithmetic. Never assumed:
-# when a Gemma folder states none, Qwen's arithmetic stands, which over-budgets (the history is trimmed sooner, never over).
+# `mm_tokens_per_image`) is budgeted by it; a profile that states none (Qwen) keeps Qwen's exact arithmetic.
 FIXED_IMAGE_TOKEN_KEYS = ("vision_soft_tokens_per_image", "mm_tokens_per_image", "text_config.vision_soft_tokens_per_image")
 
 
@@ -265,7 +264,17 @@ def stated_image_tokens(profile, model_path=None):
     return None
 
 
-FIXED_IMAGE_TOKENS = stated_image_tokens(_P, os.environ.get("LOCAI_QWEN_MODEL_PATH"))
+# v6.9.1 s1 (0.3): a profile names its own picture arithmetic (`imageTokens`, scripts/local-models.json), so a Gemma folder
+# whose config states no count is budgeted at Gemma's own limit (mlx-vlm 0.7.8's Gemma 4 processor: at most 280 soft tokens a
+# picture, whatever its size), never by Qwen3-VL's 32 x 32. "qwen3-vl" is that arithmetic, below.
+def profile_image_tokens(profile, model_path=None):
+    """The most soft tokens one picture costs this profile's model (its config's own number first), or None for Qwen3-VL's arithmetic."""
+    stated = stated_image_tokens(profile, model_path)
+    own = profile.get("imageTokens")
+    return stated if stated is not None else own if isinstance(own, int) and not isinstance(own, bool) and own > 0 else None
+
+
+FIXED_IMAGE_TOKENS = profile_image_tokens(_P, os.environ.get("LOCAI_QWEN_MODEL_PATH"))
 
 
 def image_tokens(width, height, fixed=None):
@@ -394,6 +403,18 @@ def validate_tools(raw):
 
 def tool_names(tools):
     return {t["function"]["name"] for t in tools or ()}
+
+
+def tool_actions(tools):
+    """v6.9.1 s1 (0.3, A1): each action an offered tool names in its `action` list, to that tool, when only one tool has it."""
+    found, twice = {}, set()
+    for t in tools or ():
+        f = t["function"]
+        spec = ((f.get("parameters") or {}).get("properties") or {}).get("action") or {}
+        for a in spec.get("enum") or ():
+            if isinstance(a, str):
+                (twice.add(a) if a in found else found.__setitem__(a, f["name"]))
+    return {a: n for a, n in found.items() if a not in twice}
 
 
 def check_tool_message(i, m):
@@ -776,9 +797,9 @@ class ToolCatcher:
 
     def __init__(self, module, process, tools, name, drop=(), thought=None):
         self.module, self.process, self.tools, self.name = module, process, tools, name
-        self.offered = tool_names(tools)
+        self.offered, self.actions = tool_names(tools), tool_actions(tools)
         self.filter = VisibleText((module.tool_call_start, module.tool_call_end), drop, thought)
-        self.calls = self.dropped = self.unparsed = 0
+        self.calls = self.dropped = self.unparsed = self.by_action = 0
 
     def feed(self, text, final=False):
         frames = []
@@ -813,6 +834,17 @@ class ToolCatcher:
             if not isinstance(name, str) or not isinstance(args, str) or len(args) > TOOL_ARGS_MAX:
                 self.unparsed += 1
                 continue
+            if name not in self.offered and name in self.actions:
+                # v6.9.1 s1 (0.3). Cause (Gemma 4 on "set a timer": an empty reply): a small model calls an action by its own
+                # name (`set_timer`) instead of the tool that has it. It was dropped as a tool nobody offered, and with no
+                # words beside it the turn ended `empty-response`. It names one offered tool's action: it is that call.
+                try:
+                    given = json.loads(args) if args.strip() else {}
+                except ValueError:
+                    given = None
+                if isinstance(given, dict):
+                    self.by_action += 1
+                    name, args = self.actions[name], json.dumps({**given, "action": name}, ensure_ascii=False)
             if name not in self.offered:
                 self.dropped += 1
                 continue
@@ -823,7 +855,7 @@ class ToolCatcher:
         return frames
 
     def metrics(self):
-        return {"toolCalls": self.calls, "toolDropped": self.dropped, "toolUnparsed": self.unparsed, "toolParser": self.name}
+        return {"toolCalls": self.calls, "toolDropped": self.dropped, "toolUnparsed": self.unparsed, "toolParser": self.name, **({"toolByAction": self.by_action} if self.by_action else {})}
 
 
 def vision_probe_images():
@@ -1410,7 +1442,7 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
         kept_checked.add(key)
         began, cached, read, why = time.perf_counter(), 0, False, None
         try:
-            for frame in runtime.generate(list(messages) + [{"role": "user", "content": PRIME_TAILS[0]}], 1, threading.Event(), tools=tools):
+            for frame in runtime.generate(list(messages) + [{"role": "user", "content": PRIME_TAILS[0]}], 1, prime_cancel, tools=tools):   # v6.9.1 s1 (0.2): stopped with the read it proves (then "not checked")
                 if frame.get("type") == "metrics":
                     read = True
                     cached = max(cached, int(frame.get("cachedPromptTokens") or 0))
@@ -1521,6 +1553,15 @@ def serve(token, model_path, port=0, runtime_factory=MlxRuntime):
                     self.send_json(200, {"ok": True, "matched": matching}); return
                 if self.path == "/vision-check":
                     self.vision_check(); return
+                if self.path == "/prime-yield":
+                    # v6.9.1 s1 (0.2). Cause (Ty's iPhone, January 2): a read was stopped only by a reply of this worker's
+                    # (yield_prime). A turn another brain answers never asks it for one, so the read went on beside her
+                    # browser and her voice for 32 s. The launcher says it here; the read stops at its next chunk (128
+                    # tokens) and keeps the checkpoints it reached, so it goes on from there when it is asked again.
+                    running = bool(state["prime"]["inFlight"])
+                    if running:
+                        prime_cancel.set()
+                    self.send_json(200, {"ok": True, "yielding": running}); return
                 if self.path == "/prime":
                     self.prime(body); return
                 if self.path != "/generate":

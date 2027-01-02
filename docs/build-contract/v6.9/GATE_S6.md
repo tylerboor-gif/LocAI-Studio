@@ -1,6 +1,6 @@
 # v6.9 session 6: gate report
 
-**NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from `4b493dab` (session 5). Kickoff, with Ty's two additions: [SESSION_6](SESSION_6.md). The close, with the CI run: [CLOSEOUT](CLOSEOUT.md). **Zero Swift changed.** **One Mac app is rebuilt, LocAI Browser**: `observe.js` and `commit-rules.mjs` are its files. No provider was called; $0. The version stays 6.9.0.
+**NOT RELEASED.** Built on Linux on `claude/loving-wright-aojtfz`, from `4b493dab` (session 5). Kickoff, with Ty's two additions: [SESSION_6](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/SESSION_6.md). The close, with the CI run: [CLOSEOUT](CLOSEOUT.md). **Zero Swift changed.** **One Mac app is rebuilt, LocAI Browser**: `observe.js` and `commit-rules.mjs` are its files. No provider was called; $0. The version stays 6.9.0.
 
 Every fix here comes from something that went wrong for Ty on 12-30 and 12-31, on his Mac and his iPhone.
 

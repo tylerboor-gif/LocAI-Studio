@@ -8,11 +8,11 @@ No provider was called by the builder in any session; $0. Built and checked on L
 
 | Session | What | Report | Green CI |
 |---|---|---|---|
-| 1 | The build's one Swift pass: words up to 3.5 s late still stop her, and she looks through Chrome's windows. What waits for you is one count on Today, her network and the iPhone. Revising a Hub result is the Mac's alone. Shelf pictures and a search inside files on the phone, off until you turn them on | [GATE_S1](GATE_S1.md) | [52028801433](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52028801433) on `3d9e635b` |
-| 2 | Generate's modes, full Redo and your own photos on the iPhone; one Roundtable loop, so a whole table answers live there; Distill to Build Plan | [GATE_S2](GATE_S2.md) | [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078` |
-| 3 | Test Bench's views in the page header, light-theme contrast, a CI bar that goes by how long runs of its size took | [GATE_S3](GATE_S3.md) | [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c` |
-| 4 | First Light on the Mac and the iPhone; TIA's stage is the front door; Cmd+K; Apple cloud's switch holds against a phone | [GATE_S4](GATE_S4.md) | [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7` |
-| 5 and Gate Z | Safety before a real errand; a booking's step approved on the iPhone with Face ID (Ty's addition during the session); five honesty fixes; 6.9.0 and these papers | [GATE_S5](GATE_S5.md) | [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203` |
+| 1 | The build's one Swift pass: words up to 3.5 s late still stop her, and she looks through Chrome's windows. What waits for you is one count on Today, her network and the iPhone. Revising a Hub result is the Mac's alone. Shelf pictures and a search inside files on the phone, off until you turn them on | [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S1.md) | [52028801433](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52028801433) on `3d9e635b` |
+| 2 | Generate's modes, full Redo and your own photos on the iPhone; one Roundtable loop, so a whole table answers live there; Distill to Build Plan | [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S2.md) | [52047515635](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52047515635) on `92d77078` |
+| 3 | Test Bench's views in the page header, light-theme contrast, a CI bar that goes by how long runs of its size took | [GATE_S3](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S3.md) | [52130753629](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52130753629) on `e9065b9c` |
+| 4 | First Light on the Mac and the iPhone; TIA's stage is the front door; Cmd+K; Apple cloud's switch holds against a phone | [GATE_S4](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S4.md) | [52410050544](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52410050544) on `1dafc1a7` |
+| 5 and Gate Z | Safety before a real errand; a booking's step approved on the iPhone with Face ID (Ty's addition during the session); five honesty fixes; 6.9.0 and these papers | [GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S5.md) | [52590399285](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/52590399285) on `9a74b203` |
 | 6 | What went wrong on December 30 and 31: one errand tool that takes the days he gives; what she asked is kept; his voice calibration and his breath; "booked" only when the record holds it; a button read by what is written on it and by its label (with Ty's two additions during the session) | [GATE_S6](GATE_S6.md) | [53049155526](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53049155526) on `59874ee7` |
 | 7 | What Ty saw on January 1: the site is his own word for it; a detail she asks for goes to the booking, from the iPhone too; a message that grows while her browser opens joins it; a booking only promised is corrected; the warm start is kept; the iPhone shows her working; the stage, the booking's card and the version badge | [GATE_S7](GATE_S7.md) | [53246667917](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53246667917) on `f6281016` |
 
@@ -33,7 +33,7 @@ If sessions 1's apps are built on your Mac already, only LocAI Browser is rebuil
 
 ## Reviewed before CI
 
-Session 5 was read three times by reviewers that had not written it. Everything it found was fixed but one gap, a button's name read from its label alone ([GATE_S5](GATE_S5.md), "One gap is open"). Session 6 closed it.
+Session 5 was read three times by reviewers that had not written it. Everything it found was fixed but one gap, a button's name read from its label alone ([GATE_S5](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S5.md), "One gap is open"). Session 6 closed it.
 
 Session 6 was read twice by reviewers that had not written it: once whole, and once for the fixes. Each found 11 defects, and all are fixed with tests. Several could have pressed a booking's button without a fresh, plain yes ([GATE_S6](GATE_S6.md), the two reviews).
 
@@ -43,8 +43,8 @@ Session 7 was read by two reviewers that had not written it, one for the booking
 
 | Session | Left as "not done and not claimed" | Now |
 |---|---|---|
-| 1 | Late words and barge-in by ear; Chrome with several windows; `mdfind` on real files; HEIC on iOS | Yours, in [GATE_S1](GATE_S1.md)'s 8-minute check, if you have not done it |
-| 2 | A real provider's answer, so also how good a distilled plan is; Safari and Tailscale on the phone | One real Roundtable is step 8 of the final check; the rest is [GATE_S2](GATE_S2.md)'s 10-minute check |
+| 1 | Late words and barge-in by ear; Chrome with several windows; `mdfind` on real files; HEIC on iOS | Yours, in [GATE_S1](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S1.md)'s 8-minute check, if you have not done it |
+| 2 | A real provider's answer, so also how good a distilled plan is; Safari and Tailscale on the phone | One real Roundtable is step 8 of the final check; the rest is [GATE_S2](https://github.com/tylerboor-gif/LocAI-Studio/blob/archive/build-contracts-to-v6.9/docs/build-contract/v6.9/GATE_S2.md)'s 10-minute check |
 | 3 | The CI page against the real GitHub through your launcher | Open Test Bench › GitHub Actions while the milestone grid runs: it should say "Typical 29–39 min" |
 | 3 | Mini-TIA can lie on Test Bench's run list when the page is full | Left. She can be moved or closed |
 | 4 | How the film, the piano and her live line sound and run on your Mac and iPhone | Step 3 of the final check |
@@ -103,4 +103,4 @@ Session 7, run here on Node 24:
 
 ## The archive (house rule 16)
 
-Made at the next build's start from the merged `main`, before any trim, as v6.8.8.14's was: `archive/build-contracts-to-v6.9`. This folder holds its plan, seven kickoffs, seven reports and this page, about 240 KB of the 400 allowed.
+`archive/build-contracts-to-v6.9`, made at v6.9.1's start from merged `main` `9b66d5d7`, before the trim. It holds all seven kickoffs and seven reports. This folder keeps the plan, the last kickoff (`SESSION_7.md`), the last reports (`GATE_S6.md`, `GATE_S7.md`) and this page.
