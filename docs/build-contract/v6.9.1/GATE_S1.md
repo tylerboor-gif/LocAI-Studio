@@ -39,7 +39,7 @@ The private cloud's tools are 19% smaller on an ordinary turn and about 20% smal
 | The domain tools | DONE. `src/utils/tai/turn/spine.ts` (what each action is), `src/utils/tai/turn/tools.ts` (`spineTools`): `web`, `calendar`, `reminders_timers`, `mac_hands`, `memory`, `errand`, `vision`, `files`, and `wait` |
 | The same list for local, private cloud and paid | DONE. `src/utils/tai/host.ts` `toolsFor`. The short and full lists and the wordings W0 to W2 are gone |
 | Switched off means not offered | DONE. `src/utils/tai/capabilities/capabilityCard.ts` `operationsOff`. A paid brain is offered what it may see |
-| The same governed paths | DONE. A call is read into its operation once (`src/utils/tai/turn/deepTools.ts` `asOperation`). `commit-rules.mjs` and `actionTruth.ts` are untouched |
+| The same governed paths | DONE. A call is read into its operation once (`src/utils/tai/turn/deepTools.ts` `asOperation`). `commit-rules.mjs` is untouched; `actionTruth.ts` changed in one comment. The list its check reads (`scripts/tai-native/turn-done.mjs`) gained typing and pressing, which makes it stricter |
 | Old conversations | DONE. Old tool names are still read, and given to a brain as today's tools (`src/utils/tai/hostText.ts`, `turn/spine.ts` `callFor`) |
 | A missing action | ADDED. It is read from the call's details when they fit one action only, and recorded (`route.deepTool.actionRead`). An action she names that LocAI does not have is never guessed at: nothing runs, and LocAI says that nothing was done |
 | `model_advice` | DONE. Still behind its own switch |
