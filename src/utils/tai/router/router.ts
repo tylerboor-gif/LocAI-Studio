@@ -11,7 +11,7 @@ import { nativeInvoke, NativeCallError } from '../nativeClient';
 import { hasWords } from '../../../../scripts/tai-native/has-words.mjs';   // v6.9 s6 (B3)
 import { personaWrittenNamePattern, PERSONA_RECORD } from '../personaRecord';
 import { musicLibraryHas, musicLibraryFind, musicLibraryReady } from '../mac/musicLibrary';
-import { commandReadNow, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, LAST_DID_LIVE, inAppOf, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
+import { commandReadNow, readKindsAlone, LIVE_COMMAND_READ, readKindsNow, setLibraryReady, withinKinds, READ_KIND_OF, readCommand, askToolsBy, actQuestionLean, LAST_DID_LIVE, inAppOf, type CommandAsk, type CommandAskTools, type CommandReadArrangement, type CommandRead } from './commandRead';
 import { timersNow } from '../standing/timers';   // v6.8.8.8 s6 (G4): "time left" and "cancel" need a timer running
 import type { MacCommand } from '../mac/macCommand';
 import { browserNamesNow } from '../mac/browsers';   // v6.8.8.8 s3 (C3): the browsers on this Mac, for the read's browser question
@@ -372,7 +372,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
   let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
   const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
   onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
-  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4): the question an errand waits on */ errandQuestion?: string | null }): Promise<RouteDecision> => {
+  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.9.1 s1 (Gate C): no brain with her tools can take this turn */ noToolBrain?: true; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4): the question an errand waits on */ errandQuestion?: string | null }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       // v6.8.8.4 B7: the facts call's own time reaches the turn record (it was only in the decision record), so the
@@ -409,12 +409,13 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // that copy is empty (turn 1 decided with 186 instruction characters, not 375). The first read is awaited (bounded).
     if (!learnedRead()) await bounded;
     // H5/C5: the command read, beside the decision (commandRead.ts readCommand, the live form).
-    const commandWay = commandNow();
+    // v6.9.1 s1 (Gate C): off by default; asked all the same when no brain with her tools can take the turn.
+    const alone = !!state.noToolBrain && !commandDeps.commandRead && !commandNow(), commandWay = alone ? LIVE_COMMAND_READ : commandNow();
     // F4: while an errand waits on his answer, the turn facts also say whether this turn answers its question.
     const factsExtra = state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [];
     const [d, r, f, a, cm] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null, factsExtra),
       arrangement === 'own-call' ? actAsk(text, context.signal) : Promise.resolve(null),
-      commandWay ? readKinds(text, commandWay, context.signal, commandDeps) : Promise.resolve(null)]);
+      commandWay ? readKinds(text, commandWay, context.signal, alone ? { kinds: readKindsAlone, ...commandDeps } : commandDeps) : Promise.resolve(null)]);
     // F6: up to two commands, in his order.
     const commands: MacCommand[] = cm.status === 'fulfilled' && cm.value ? cm.value.commands : [];
     const command = commands[0] ?? null, commandThen = commands[1] ?? null;

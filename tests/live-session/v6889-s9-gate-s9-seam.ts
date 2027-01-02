@@ -12,8 +12,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { liveSeatTools, liveLocalRequest, liveGenerateBody, type LiveAsk } from '../../src/utils/tai/turn/liveRequest';
-import { turnToolsFor, wordedTools, RECALL_PAST_TOOL } from '../../src/utils/tai/turn/tools';
-import { deepToolList, toolWordingNow } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): the seat's list is the one list (spineTools); a file in play adds the `files` tool's doc_* actions.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
 import { GOVERNOR_ADVICE_ID, GOVERNOR_ADVICE_TOOL_NAME, governorAdviceOn, type GovernorAdviceOutcome } from '../../src/utils/tai/capabilities/governorAdvice';
 import { resetShortcutPrefsForTests, setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
@@ -25,7 +25,7 @@ type Tool = { function?: { name?: string } };
 const names = (tools: readonly unknown[] | undefined) => (tools ?? []).map(t => (t as Tool).function?.name ?? '');
 const ASK: LiveAsk = { text: 'Which made-up model would suit a small coding task?', toolsOn: true, sampling: { temperature: 0.6, topP: 0.95, topK: null, maxTokens: 512 } };
 /** The seat's list as it was before S9: no extra tool (no document in play, no Governor). */
-const baseList = () => wordedTools(turnToolsFor(deepToolList('local'), { shortcuts: [], screen: true, extra: [RECALL_PAST_TOOL] }), toolWordingNow('local')) as readonly unknown[];
+const baseList = () => spineTools({ shortcuts: [], screen: true }) as readonly unknown[];
 
 await provesAsync({ ...C, id: 'v6889.s9.s9_seam.off_by_default_the_local_seats_tools_and_the_default_request_body_carry_no_model_advice', sourceRef: 'turn/liveRequest.ts liveSeatTools (extraOf → governorAdviceTools), liveLocalRequest; host.ts toolsFor' }, async () => {
   resetShortcutPrefsForTests();
@@ -37,7 +37,7 @@ await provesAsync({ ...C, id: 'v6889.s9.s9_seam.off_by_default_the_local_seats_t
   assert.ok(!names(body.tools as readonly unknown[]).includes(GOVERNOR_ADVICE_TOOL_NAME), 'off: the request body carries no model_advice');
   assert.deepEqual(body.tools, baseList(), 'off: the default request body\'s tools are unchanged');
   const withDoc = liveSeatTools(true);
-  assert.deepEqual(names(withDoc.tools).filter(n => !names(baseList()).includes(n)), ['document'], 'off, with a file in play: only the document tool is added');
+  assert.deepEqual(names(withDoc.tools).filter(n => !names(baseList()).includes(n)), ['files'], 'off, with a file in play: only the document tool is added');
 });
 
 await provesAsync({ ...C, id: 'v6889.s9.s9_seam.with_his_switch_on_model_advice_is_offered_in_the_seats_tools_and_the_request_body', sourceRef: "shortcutPrefs.ts setCapabilitySwitch('retrieval.governor-advice'); liveRequest.ts liveSeatTools, liveLocalRequest" }, async () => {
@@ -49,7 +49,7 @@ await provesAsync({ ...C, id: 'v6889.s9.s9_seam.with_his_switch_on_model_advice_
     assert.deepEqual(names(seat.tools).filter(n => !names(baseList()).includes(n)), [GOVERNOR_ADVICE_TOOL_NAME], 'on: the one tool is added to the seat\'s list');
     const body = liveGenerateBody(await liveLocalRequest(ASK), 'r');
     assert.ok(names(body.tools as readonly unknown[]).includes(GOVERNOR_ADVICE_TOOL_NAME), 'on: the request body offers model_advice');
-    assert.deepEqual(names(liveSeatTools(true).tools).filter(n => !names(baseList()).includes(n)).sort(), ['document', GOVERNOR_ADVICE_TOOL_NAME].sort(), 'on, with a file in play: both');
+    assert.deepEqual(names(liveSeatTools(true).tools).filter(n => !names(baseList()).includes(n)).sort(), ['files', GOVERNOR_ADVICE_TOOL_NAME].sort(), 'on, with a file in play: both');
     setCapabilitySwitch(GOVERNOR_ADVICE_ID, false);
     assert.ok(!names(liveSeatTools(false).tools).includes(GOVERNOR_ADVICE_TOOL_NAME), 'turned off again: gone again');
   } finally { resetShortcutPrefsForTests(); }

@@ -26,9 +26,9 @@ import { createTurnSpeaker } from '../../src/utils/tai/link/mindEvents';
 import { subscribeTurnFloor, turnFloor, resetTurnFloorForTests, DOING_WORDS } from '../../src/utils/tai/floor/turnFloor';
 import { setQwenTools, QWEN_TOOLS_KEY } from '../../src/utils/tai/brains/localSeat';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
-import { turnToolsFor, toolRuleFor, wordedTools, errandWaitsNote, TURN_TOOLS } from '../../src/utils/tai/turn/tools';
+import { spineTools, spineRule, errandTool, errandWaitsNote } from '../../src/utils/tai/turn/tools';   // v6.9.1 s1 (rule 19): one list, one rule
 import { createTypedRouter } from '../../src/utils/tai/router/router';
-import { setArrangementForRun, toolWordingNow } from '../../src/utils/tai/router/intents';
+import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { withActionTruth, ERRAND_NOT_STARTED } from '../../src/utils/tai/capabilities/actionTruth';
 import { noteBookings } from '../../src/utils/tai/standing/needs';
 import { resetTurnOriginsForTests } from '../../src/utils/tai/origin/turnOrigin';
@@ -901,8 +901,8 @@ try {
   const clockless = (x: unknown) => JSON.stringify(x).replace(/Right now it is .*?by Ty's Mac clock\./g, 'NOW');
   /** Six turns through the real deep seat and Qwen's responder, wired as host.ts localSeatResponder does: its list and rule are the seat's. */
   async function talk(waits: Record<number, Record<string, unknown>>) {
-    const L = standIn(), seatList = () => turnToolsFor('short', { screen: true }), list = () => wordedTools(seatList(), toolWordingNow('local'));
-    const q = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: list, seatRule: () => toolRuleFor(toolWordingNow('local'), list()), transport: 'qwen-local' } as never);
+    const L = standIn(), seatList = () => spineTools({ screen: true });
+    const q = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: seatList, seatRule: () => spineRule(), transport: 'qwen-local' } as never);
     const never = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, availability: async () => ({ available: true }), respond: async () => { throw new Error('the private cloud is never asked'); } } as unknown as TaiResponder;
     const seat = createDeepSeat({ pcc: never, qwen: q, setting: () => 'qwen', cloudAllowed: () => true, limit: async () => null, preference: () => 'automatic', toolList: seatList, runTool: (async () => 'x') as never, idleStopMs: 1_000_000 } as never);
     await seat.prepare!(new AbortController().signal);
@@ -942,13 +942,13 @@ try {
     } finally { setQwenTools(false); globalThis.localStorage.removeItem(QWEN_TOOLS_KEY); }
   });
 
-  proves({ ...C, id: 'v69.s7.a1.the_note_is_empty_when_nothing_waits_and_the_rule_and_list_know_nothing_of_errands', sourceRef: 'turn/tools.ts errandWaitsNote, turnToolsFor, toolRuleFor' }, () => {
+  proves({ ...C, id: 'v69.s7.a1.the_note_is_empty_when_nothing_waits_and_the_rule_and_list_know_nothing_of_errands', sourceRef: 'turn/tools.ts errandWaitsNote, spineTools, spineRule' }, () => {
     assert.equal(errandWaitsNote(), ''); assert.equal(errandWaitsNote({ question: '   ' }), '');
     assert.ok(errandWaitsNote({ question: QUESTION }).includes(QUESTION)); assert.match(errandWaitsNote({ question: QUESTION, earlier: true }), /earlier conversation/);
-    const tools = turnToolsFor('short');
-    assert.equal(tools.find(t => t.function.name === 'start_errand'), TURN_TOOLS.find(t => t.function.name === 'start_errand'));
-    assert.equal(toolRuleFor('W0', tools), toolRuleFor('W0', turnToolsFor('short', { errandQuestion: QUESTION } as never)));
-    assert.equal(JSON.stringify(tools), JSON.stringify(turnToolsFor('short', { errandQuestion: QUESTION } as never)));
+    const tools = spineTools();
+    assert.equal(tools.find(t => t.function.name === 'errand'), errandTool());
+    assert.equal(spineRule(), spineRule()); assert.ok(!spineRule().includes(QUESTION)); assert.doesNotMatch(spineRule(), /errand/i);
+    assert.equal(JSON.stringify(tools), JSON.stringify(spineTools({ errandQuestion: QUESTION } as never)));
   });
 
   /* ───────────────────────── A2: no command read while an errand waits ───────────────────────── */

@@ -1,22 +1,24 @@
 // v6.8.8.10 session 1, Gate 0 (0.4): a small model's document edit is read as it was meant, and a refused one says why. The real
-// turn/tools.ts (documentChangesOf, DOCUMENT_TOOL, DOCUMENT_CHANGE_ALIASES), the real turn/deepTools.ts runDeepTool (the document tool, docWhy)
+// turn/tools.ts (documentChangesOf, spineTools, DOCUMENT_CHANGE_ALIASES), the real turn/deepTools.ts runDeepTool (the document tool, docWhy)
 // over a stand-in document service, and the real scripts/locai-doc-worker.py clean_changes run by python3 for rule 22's parity (the page's alias
 // list is the worker's). Made-up files and lines, no Mac, no model, no network. $0. (The worker's own cases: scripts/locai-doc-aliases.test.mjs.)
 // Proves: a JSON-text list is parsed; new_text, newText, part_id, id are read as text and part only when the own field is absent; replace and
-// delete read as text and remove; a single object is a one-item list; junk is []; DOCUMENT_TOOL's change items require `part` and describe
+// delete read as text and remove; a single object is a one-item list; junk is []; the files tool's change items require `part` and describe
 // every field; a failed edit puts the service's own sentence (at most 160 characters) on route.document.why and says it to him; an edit sent as
 // aliases reaches the service with the schema's own field names; the page's alias lists and its reading of every alias equal the worker's.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { documentChangesOf, DOCUMENT_CHANGE_ALIASES, DOCUMENT_TOOL } from '../../src/utils/tai/turn/tools';
+import { documentChangesOf, DOCUMENT_CHANGE_ALIASES, spineTools } from '../../src/utils/tai/turn/tools';
 import { runDeepTool, docWhy } from '../../src/utils/tai/turn/deepTools';
 import type { DocumentInPlay, DocumentResult } from '../../src/utils/tai/documents/inPlay';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
+// v6.9.1 s1 (rule 19): the document tool is now the files tool's doc_read, doc_edit, doc_create and doc_export actions.
+const DOCUMENT_TOOL = spineTools({ document: true }).find(t => t.function.name === 'files')!;
 type Body = Record<string, any>;
 
 proves({ ...C, id: 'v68810.s1.0_4.documentChangesOf_reads_json_text_aliases_op_words_one_object_and_junk', sourceRef: 'turn/tools.ts documentChangesOf' }, () => {
@@ -33,9 +35,9 @@ proves({ ...C, id: 'v68810.s1.0_4.documentChangesOf_reads_json_text_aliases_op_w
   assert.equal(documentChangesOf(Array.from({ length: 300 }, (_, i) => ({ part: i + 1, text: 'x' }))).length, 200, 'at most 200');
 });
 
-proves({ ...C, id: 'v68810.s1.0_4.the_document_tools_change_items_require_part_and_describe_every_field', sourceRef: 'turn/tools.ts DOCUMENT_TOOL' }, () => {
+proves({ ...C, id: 'v68810.s1.0_4.the_document_tools_change_items_require_part_and_describe_every_field', sourceRef: 'turn/tools.ts spineTools (files)' }, () => {
   const items = (DOCUMENT_TOOL.function.parameters as any).properties.changes.items;
-  assert.deepEqual(items.required, ['part']); assert.deepEqual((DOCUMENT_TOOL.function.parameters as any).required, ['kind']);
+  assert.deepEqual(items.required, ['part']); assert.deepEqual((DOCUMENT_TOOL.function.parameters as any).required, ['action']); assert.ok((DOCUMENT_TOOL.function.parameters as any).properties.action.enum.includes('doc_edit'));
   for (const k of ['part', 'op', 'text', 'sheet', 'cell', 'value', 'formula']) assert.ok(String(items.properties[k]?.description ?? '').length > 5, `${k} is described`);
   assert.deepEqual(items.properties.op.enum, ['text', 'insert', 'remove']); assert.equal((DOCUMENT_TOOL.function.parameters as any).properties.changes.type, 'array');
 });

@@ -1,5 +1,5 @@
 // v6.8.8.8 session 1, Gate D3: arithmetic is LocAI's. Real turn/calculate.ts (calculate, numberText), its source file, turn/tools.ts
-// (CALCULATE_TOOL, CALCULATE_RULE, TURN_TOOLS_RULE, turnToolsNow, TOOL_ACT, readerMessages), the real turn/deepTools.ts runDeepTool with
+// (spineTools, TOOL_ACT, readerMessages), the real turn/deepTools.ts runDeepTool with
 // a stub seat that captures its context, brains/deepSeat.ts's default tool list over stub brains, and qwenResponder.ts qwenTurnNote.
 // Made-up sums; no network, no model. $0.
 // Proves: the sums (precedence, the sign words, percent, thousands commas, powers right to left, a unary minus under a power, binary
@@ -12,7 +12,8 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { calculate, numberText, CALCULATE_MAX_CHARS } from '../../src/utils/tai/turn/calculate';
-import { CALCULATE_TOOL, CALCULATE_RULE, TURN_TOOLS, TURN_TOOLS_RULE, turnToolsNow, TOOL_ACT, readerMessages, TURN_TOOLS_INSTRUCTION, actOfToolCalls } from '../../src/utils/tai/turn/tools';
+import { spineTools, TOOL_ACT, readerMessages, TURN_TOOLS_INSTRUCTION, actOfToolCalls } from '../../src/utils/tai/turn/tools';
+import { offeredActions, operationOf } from '../../src/utils/tai/turn/spine';
 import { runDeepTool, calculatedLine, NOT_CALCULATED_LINE, firstKnownCall, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { qwenTurnNote } from '../../src/utils/tai/qwenResponder';
@@ -53,23 +54,22 @@ proves({ ...C, evidence: 'source-static' as const, id: 'v6888.s1.d3.calculate_ts
   assert.ok(!/\bimport\b/.test(code), 'it imports nothing');
 });
 
-proves({ ...C, id: 'v6888.s1.d3.the_calculate_tool_its_rule_and_the_lists_that_carry_it', sourceRef: 'turn/tools.ts CALCULATE_TOOL, CALCULATE_RULE, TURN_TOOLS_RULE, turnToolsNow, TOOL_ACT' }, () => {
-  assert.equal(CALCULATE_TOOL.function.name, 'calculate'); assert.deepEqual([...CALCULATE_TOOL.function.parameters.required], ['expression']); assert.equal((CALCULATE_TOOL.function.parameters.properties as Record<string, { type: string }>).expression.type, 'string');
-  assert.deepEqual(Object.keys(CALCULATE_TOOL.function.parameters.properties), ['expression']);
-  assert.equal(CALCULATE_RULE, 'For arithmetic, calculate; do not work it out yourself.'); assert.ok(TURN_TOOLS_RULE.endsWith(CALCULATE_RULE), 'the tools\' rule ends with it');
-  assert.equal(TURN_TOOLS.length, 5, 'the five are still five'); assert.ok(!TURN_TOOLS.some(t => t.function.name === 'calculate'));
-  const names = turnToolsNow().map(t => t.function.name); assert.deepEqual(names.slice(0, 6), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate'], 'calculate right after the five');
-  assert.deepEqual(names.slice(6), ['open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'read_window', 'type_in_app', 'press_in_app']);
-  // v6.9 s6 (A1): a waiting errand adds no tool.
-  assert.deepEqual(turnToolsNow({ errandQuestion: 'Which day?' }).map(t => t.function.name), names);
+// v6.9.1 s1 (rule 19): calculate is the web tool's second action, and its one sentence of rule stands in that tool.
+proves({ ...C, id: 'v6888.s1.d3.the_calculate_tool_its_rule_and_the_lists_that_carry_it', sourceRef: 'turn/tools.ts spineTools (web), TOOL_ACT' }, () => {
+  const web = spineTools().find(t => t.function.name === 'web')!, props = web.function.parameters.properties as Record<string, { type: string }>;
+  assert.deepEqual([...offeredActions(spineTools(), 'web')], ['search', 'calculate']); assert.deepEqual([...web.function.parameters.required], ['action']); assert.equal(props.expression!.type, 'string');
+  assert.match(web.function.description, /calculate: work a sum out exactly; never do arithmetic yourself\./);
+  assert.deepEqual(operationOf('web', { action: 'calculate', expression: '2+2' }), { operation: 'calculate', args: { expression: '2+2' }, tool: 'web' });
   assert.equal(TOOL_ACT.calculate, 'answer'); assert.equal(actOfToolCalls([{ name: 'calculate' }]), 'answer', 'calculating is answering him');
+  assert.equal(actOfToolCalls([{ name: 'web', arguments: '{"action":"calculate","expression":"2+2"}' }]), 'answer');
   assert.equal(firstKnownCall([{ id: 'c', name: 'calculate', arguments: '{}' }])?.name, 'calculate', 'a known call for runDeepTool');
 });
 
+const RULE = 'For arithmetic, calculate; do not work it out yourself.';
 proves({ ...C, id: 'v6888.s1.d3.readerMessages_appends_the_rule_to_the_system_line_only_when_given', sourceRef: 'turn/tools.ts readerMessages (rule)' }, () => {
-  const plain = readerMessages('Hello.', [], '2026-03-04')[0]!.content, ruled = readerMessages('Hello.', [], '2026-03-04', CALCULATE_RULE)[0]!.content;
+  const plain = readerMessages('Hello.', [], '2026-03-04')[0]!.content, ruled = readerMessages('Hello.', [], '2026-03-04', RULE)[0]!.content;
   assert.equal(plain, `${TURN_TOOLS_INSTRUCTION} Today is 2026-03-04.`, 'no rule: as before');
-  assert.equal(ruled, `${TURN_TOOLS_INSTRUCTION} ${CALCULATE_RULE} Today is 2026-03-04.`); assert.equal(readerMessages('x', [], '2026-03-04', '')[0]!.content, plain);
+  assert.equal(ruled, `${TURN_TOOLS_INSTRUCTION} ${RULE} Today is 2026-03-04.`); assert.equal(readerMessages('x', [], '2026-03-04', '')[0]!.content, plain);
 });
 
 // ── the deep seat's default list (both seats) ──
@@ -83,11 +83,11 @@ await provesAsync({ ...C, id: 'v6888.s1.d3.both_deep_seats_default_list_is_the_f
     await seat.respond('What is 2 plus 2?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal, ...c } as unknown as TaiResponderContext);
     return got[0];
   };
-  const SIX = ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate'];
-  assert.deepEqual(await listFor('pcc', {}), SIX, 'the private cloud: the five and calculate');
-  assert.deepEqual(await listFor('pcc', { errandQuestion: 'Which day do you leave?' }), SIX, 'v6.9 s6: a question waits here and no tool is added');
-  assert.deepEqual(await listFor('pcc', { errandQuestion: undefined }), SIX, 'a new session: the same six');
-  const paid = await listFor('paid', {}); if (paid) assert.deepEqual(paid, SIX, 'the paid seat as well');
+  const ONE_LIST = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];   // v6.9.1 s1: the one list; web holds calculate
+  assert.deepEqual(await listFor('pcc', {}), ONE_LIST, 'the private cloud: the one list');
+  assert.deepEqual(await listFor('pcc', { errandQuestion: 'Which day do you leave?' }), ONE_LIST, 'v6.9 s6: a question waits here and no tool is added');
+  assert.deepEqual(await listFor('pcc', { errandQuestion: undefined }), ONE_LIST, 'a new session: the same list');
+  const paid = await listFor('paid', {}); if (paid) assert.deepEqual(paid, ONE_LIST, 'the paid seat as well');
 });
 
 // ── runDeepTool ──
@@ -111,6 +111,8 @@ await provesAsync({ ...C, id: 'v6888.s1.d3.runDeepTool_calculate_hands_the_resul
     assert.equal(b.seatCtx[0]!.calculated, NOT_CALCULATED_LINE, expr); assert.equal(b.routes.filter(x => x.deepTool).at(-1)!.deepTool.outcome, `refused-${why}`, expr);
   }
   const broken = rig(); await broken.run([call('calculate', '{broken')]); assert.equal(broken.seatCtx[0]!.calculated, NOT_CALCULATED_LINE, 'unreadable arguments: not calculated'); assert.match(NOT_CALCULATED_LINE, /Do not give a number you worked out yourself/);
+  // v6.9.1 s1: the same by the one list's tool.
+  const t = rig(); await t.run([call('web', { action: 'calculate', expression: '17 * 23 + 9' })]); assert.equal(t.seatCtx[0]!.calculated, calculatedLine('17 * 23 + 9', '400')); assert.equal(t.routes[0]!.deepTool.ran, 'calculate'); assert.equal(t.routes[0]!.deepTool.tool, 'web');
   // words before the call come first
   const w = rig(); assert.equal(await w.run([call('calculate', { expression: '2+2' })], 'Let me see.'), 'Let me see. Told: LocAI worked out 2+2');
   // another call beside it is recorded and not run

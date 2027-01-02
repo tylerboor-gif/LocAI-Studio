@@ -24,6 +24,10 @@ import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/resp
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+import { ALONE_COMMAND_KINDS, LIVE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -82,19 +86,20 @@ proves({ ...C, id: 'v6888.s3.r2.toolOutcome_reads_each_tool_as_it_was_said_and_c
 /* ── R4: his switch, readCommandsFirst, and the hybrid brain under deep brain first ── */
 proves({ ...C, id: 'v6888.s3.r4.the_read_is_simple_with_his_switch_on_and_off_with_it_off', sourceRef: 'router/commandRead.ts LIVE_COMMAND_READ, commandReadNow; router/commandRead.ts commandKindsNow, resetCommandKindsForTests (his pills, s8 R5)' }, () => {
   try {
-    resetCommandKindsForTests(); assert.equal(LIVE_COMMAND_READ, 'simple'); assert.equal(commandReadNow(), 'simple', 'on by default: read with simple');
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS); assert.equal(LIVE_COMMAND_READ, 'simple'); assert.equal(commandReadNow(), 'simple', 'with his kinds lit: read with simple');
+    resetCommandKindsForTests(LIVE_COMMAND_KINDS); assert.equal(commandReadNow(), null, 'v6.9.1 s1: by default no kind is on this Mac, so nothing is read');
     resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'switch off: not read');
-    resetCommandKindsForTests(); assert.equal(commandReadNow(), 'simple');
-  } finally { resetCommandKindsForTests(); }
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS); assert.equal(commandReadNow(), 'simple');
+  } finally { resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 proves({ ...C, id: 'v6888.s3.r4.a_replay_holding_its_arrangement_does_not_change_whether_the_read_is_on', sourceRef: 'router/commandRead.ts commandReadNow; router/intents.ts arrangementHeld, setArrangementForRun' }, () => {
   try {
-    resetCommandKindsForTests(); assert.equal(commandReadNow(), 'simple');
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS); assert.equal(commandReadNow(), 'simple');
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true, toolList: 'short' }); assert.equal(commandReadNow(), 'simple', 'the read is his switch alone; a replay holds the deep brain\'s arrangement, not this');
     resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'and his switch still turns it off while a replay runs');
     setArrangementForRun(null); assert.equal(commandReadNow(), null);
-  } finally { setArrangementForRun(null); resetCommandKindsForTests(); }
+  } finally { setArrangementForRun(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 await provesAsync({ ...C, id: 'v6888.s3.r4.readCommandsFirst_is_null_when_off_and_returns_the_reads_commands_when_on', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow; {commands, ms, firstMs, way, first})' }, async () => {
@@ -103,12 +108,12 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.readCommandsFirst_is_null_when_off_an
   try {
     resetCommandKindsForTests([]);
     assert.equal(await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, dep(timerAnswers, [TIMER_CALL], asked)), null, 'off (his switch): null'); assert.deepEqual(asked, [], 'and nothing is asked');
-    resetCommandKindsForTests();
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS);
     const on = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, dep(timerAnswers, [TIMER_CALL], asked));
     assert.deepEqual(on, { commands: [{ kind: 'set_timer', ms: 30_000, amount: 30, unit: 'seconds', label: null }], ms: 21, firstMs: 14, way: 'simple', first: 'timer', tried: null, named: ['timer'], heldBack: false, why: null, order: null, firstPrewarmed: null, earlyMiss: 'none-begun', then: 'none' });   // s9 (Y6, rule 19): a read with no early yes or no begun says so assert.deepEqual(asked, ['said:A made-up request for a timer of 30 seconds.', FIRST], 'his words, then the yes or no (the reader is a tools session)');
     const none = await readCommandsFirst('A made-up remark.', undefined, dep({ [FIRST]: { act: false } }, [])); assert.deepEqual(none, { commands: [], ms: 21, firstMs: 14, way: 'simple', first: 'none', tried: null, named: [], heldBack: false, why: 'act false', order: null, firstPrewarmed: null, earlyMiss: 'none-begun', then: 'none' }, 'a turn that is not a command: no command, and why');
     const named = await readCommandsFirst('A made-up named play of Paper Lanterns.', undefined, dep({ [FIRST]: { act: true } }, [PLAY_CALL])); assert.deepEqual(named?.commands, [{ kind: 'play', app: 'music', what: 'Paper Lanterns', whatIs: 'album' }], 'v6.8.8.8 s3 (C2), s6 (D7): a named play is the play command, from the play tool'); assert.equal(named?.first, 'play');
-  } finally { resetCommandKindsForTests(); }
+  } finally { resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
   const viaDep = await readCommandsFirst('A made-up request to open Maps.', undefined, { ...dep({ [FIRST]: { act: true } }, [{ name: 'open', arguments: { which: 'app', target: 'Maps', browser: 'default' } }]), commandRead: () => 'simple' }); assert.equal(viaDep?.way, 'simple'); assert.deepEqual(viaDep?.commands, [{ kind: 'open_app', name: 'Maps' }]);
 });
 
@@ -195,7 +200,7 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.with_his_switch_on_the_default_read_a
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
     resetCommandKindsForTests([]); const off = deepFirstRig(); await off.ready(); const o = await off.turn('A made-up request for a timer of 30 seconds.');
     assert.equal(o.out, 'Deep answers.'); assert.deepEqual(off.order, ['deep'], 'switch off: no read; the deep seat gets the turn at once'); assert.deepEqual(asked, [], 'nothing asked on this Mac'); assert.ok(!o.routes.some(r => r.commandFirst));
-    resetCommandKindsForTests();
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS);
     // a timer is a live kind: LocAI runs it, the deep seat is never asked
     const on = deepFirstRig(); await on.ready(); const t = await on.turn('A made-up request for a timer of 30 seconds.');
     assert.notEqual(t.out, 'Deep answers.'); assert.equal(on.batches.length, 1, 'the timer ran'); assert.equal(on.privateCloud.calls, 0, 'switch on, a live kind: no deep seat call'); assert.deepEqual(asked.map(x => x.name), [FIRST], 'the yes or no to Apple on this Mac (the reader is a tools session)');
@@ -207,7 +212,7 @@ await provesAsync({ ...C, id: 'v6888.s3.r4.with_his_switch_on_the_default_read_a
     assert.notEqual(mt.out, 'Deep answers.'); assert.deepEqual(m.batches, [[{ kind: 'media', app: 'music', action: 'pause' }]], 'the pause ran'); assert.equal(m.privateCloud.calls, 0, 'no deep seat call'); const mcf = cfOf(mt.routes); assert.notEqual(mcf.heldBack, true); assert.equal(mcf.command, 'media'); assert.equal(mcf.deepAsked, false);
     asked.length = 0; const other = deepFirstRig(); await other.ready(); const ot = await other.turn('A made-up question about gardens.');
     assert.equal(ot.out, 'Deep answers.'); assert.equal(other.privateCloud.calls, 1); assert.deepEqual(asked.map(x => x.name), [FIRST], 'a turn that is not a command asks one question (the yes or no)');
-  } finally { setArrangementForRun(null); resetCommandKindsForTests(); setNativeTransportForTests(null); }
+  } finally { setArrangementForRun(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); setNativeTransportForTests(null); }
 });
 
 finishEvidenceSuite('v6.8.8.8 s3 Gate R (rewritten s7): how the command read is read, and how the turn goes (R2, R4)');

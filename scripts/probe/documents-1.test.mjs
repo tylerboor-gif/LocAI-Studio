@@ -5,6 +5,7 @@
 // v6.8.8.9 session 10 (Z8): the step asks with the live turn's own request (turn/liveRequest.ts, the file in play as its document) and
 // body; proved against a stand-in launcher (made-up answers, the real app bundle): every body sent is the live builder's for its request
 // and file, her document tool is offered, and the receipt's numbers are the same names as before.
+// v6.9.1 s1 (rule 19): her document tool is the doc_* actions of `files` in the one list; the stand-in calls it so.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
@@ -100,7 +101,7 @@ function stub() {
     if (path === '/tai/local/generate') {
       generate.push(body);
       const id = /^documents-([a-z0-9]+)-/.exec(body.requestId)?.[1];
-      const frames = [{ type: 'started' }, { type: 'tool', id: 'c1', name: 'document', arguments: JSON.stringify({ kind: 'edit', changes: RIGHT[id] }) }, { type: 'completed', metrics: { completionMs: 200 } }];
+      const frames = [{ type: 'started' }, { type: 'tool', id: 'c1', name: 'files', arguments: JSON.stringify({ action: 'doc_edit', changes: RIGHT[id] }) }, { type: 'completed', metrics: { completionMs: 200 } }];
       return new Response(frames.map((f) => JSON.stringify(f)).join('\n') + '\n');
     }
     return json({}, 404);
@@ -119,7 +120,7 @@ test('Z8: every request is asked with the live turn\'s own body, the file in pla
     const doc = { inPlay: { path: `/made-up/working/${file}`, name: file, source: 'attached' }, page: { kind: p.kind, parts: p.parts, total: p.total, next: p.next ?? null } };
     const live = seat.liveGenerateBody(await seat.liveLocalRequest({ text: req.text, toolsOn: true, document: doc, sampling }), b.requestId);
     assert.equal(same(b), same(live), `${req.id}: the body is the live builder's`);
-    assert.ok(b.tools.some((t) => t.function?.name === 'document'), `${req.id}: her document tool is offered`);
+    assert.ok(b.tools.find((t) => t.function?.name === 'files')?.function.parameters.properties.action.enum.includes('doc_edit'), `${req.id}: her document tool is offered`);
     assert.ok(String(b.messages.at(-1).content).endsWith(req.text), `${req.id}: his words end the turn's message`);
     assert.equal(b.temperature, 0);
   }

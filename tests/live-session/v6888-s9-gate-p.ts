@@ -27,7 +27,8 @@ import { setPccAccountTransportForTests, resetPccAccountForTests, invalidatePccA
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { turnToolsFor } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list for every deep brain; the sum is `web` with action calculate.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { runRefusal, SHORTCUT_LIMITS, ShortcutRunError, type ShortcutRunResult, type runShortcut } from '../../src/utils/tai/senses/shortcuts';
 import { currentWork } from '../../src/utils/tai/hands/events';
 import { newTaiSession, reduceTaiSession, type TaiSessionV1, type TaiSessionEvent, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -72,7 +73,7 @@ const pccFetch = (async (url: string, init?: RequestInit) => {
   if (String(url).endsWith('/status')) return new Response(JSON.stringify({ state: 'ready', pccCheck: { available: true } }));
   const body = JSON.parse(String(init?.body)); bodies.push(body); logRow({ ok: true, route: 'pcc' });
   const next = script.shift() ?? 'text';
-  return new Response(next === 'tool' ? nd(body.requestId, { type: 'started', identity: PCC_IDENTITY }, { type: 'tool', id: `call_${bodies.length}`, name: 'calculate', arguments: JSON.stringify({ expression: '12 * 7' }) }, { type: 'completed' })
+  return new Response(next === 'tool' ? nd(body.requestId, { type: 'started', identity: PCC_IDENTITY }, { type: 'tool', id: `call_${bodies.length}`, name: 'web', arguments: JSON.stringify({ action: 'calculate', expression: '12 * 7' }) }, { type: 'completed' })
     : nd(body.requestId, { type: 'started', identity: PCC_IDENTITY }, { type: 'text', text: PCC_ANSWER }, { type: 'completed' }), { status: 200 });
 }) as unknown as typeof fetch;
 
@@ -84,7 +85,7 @@ function app(o: { commandFirst?: (text: string) => unknown } = {}) {
     readiness: () => cloudProReadiness({ fresh: true, list }) } } as never);
   const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { throw new Error('Qwen is never the seat here'); } } as unknown as TaiResponder;
   const seat = createDeepSeat({ pcc, qwen, cloudPro, setting: () => loadDeepBrain(), tools: () => true, cloudAllowed: () => true, limit: async () => null, fallback: () => 'cloud-pro-ask',
-    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: () => turnToolsFor('short') });
+    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: () => spineTools() });
   const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
     respond: async () => { throw new Error('Apple is never asked under deep brain first'); } };
@@ -141,7 +142,7 @@ await provesAsync({ ...C, id: 'v6888.s9.p2.under_the_standing_choice_a_plain_tur
   const a = app();
   const [t1] = await converse(a, [Q3]);
   assert.equal(t1!.runs, 1, 'Cloud Pro was asked first, once'); assert.equal(t1!.proCalls, 1); assert.equal(t1!.bodies, 2, 'then the private cloud\'s call and its call after the tool');
-  assert.ok(Array.isArray(bodies[0]!.tools) && bodies[0]!.tools.some((t: { function: { name: string } }) => t.function.name === 'calculate'), 'the private cloud was offered its tools');
+  assert.ok(Array.isArray(bodies[0]!.tools) && bodies[0]!.tools.some((t: { function: { name: string } }) => t.function.name === 'web'), 'the private cloud was offered its tools');
   assert.equal(t1!.route.deepBrain, 'pcc'); assert.equal(t1!.route.deepWhy, 'needs-tool'); assert.deepEqual(t1!.route.cloudProTurn, { by: 'chosen', pccAsked: true, tool: true, handOff: true });
   assert.equal(t1!.route.deepTool?.called?.[0], 'calculate', 'the tool ran'); assert.equal(t1!.reply, PCC_ANSWER); assert.ok(!t1!.reply.includes(CLOUD_PRO_HANDOFF_TOKEN) && !t1!.turn.generatedText?.includes(CLOUD_PRO_HANDOFF_TOKEN), 'the token is never said');
   proText = PRO_ANSWER;

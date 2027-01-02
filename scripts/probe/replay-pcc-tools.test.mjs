@@ -1,7 +1,7 @@
 // v6.8.8.8 session 1, Gate D4 (rewritten in session 2, P4: a fourth list; in session 4, X4: a fifth, mac-history): the replay-pcc-tools step (probes/replay-pcc-tools.mjs,
-// replay-readers-lib.mjs runPccTools): twelve of the replay's made-up sentences under five named tool lists, one private-cloud call each,
+// replay-readers-lib.mjs runPccTools): twelve of the replay's made-up sentences with the one list of tools, one private-cloud call each,
 // the short list also asked six made-up Mac sentences. A stubbed launcher, the real app bundle, a fixed
-// clock; $0, no Mac, no model, no network. Proves: 68 requests (12 x 3 + 22 + 10, s7 Q1b), each list's tools as sent and the calculate line in the system
+// clock; $0, no Mac, no model, no network. v6.9.1 s1 (rule 19): one list of tools now, asked as short-mac and mac-history. Proves: 32 requests (22 + 10), the tools as sent and the live rule in the system
 // paragraph; per-list numbers (the unwanted look-ups counted only on sentences that are not look-up cases) under the receipt's 64; an
 // allowance refusal is NOT RUN ALLOWANCE_*; an overridable refusal asks Ty, y posts the override, runs and ends it, anything else is
 // NOT RUN; three failures before any answer stop it; the step is listed after replay-pcc in replay-1 and runs only with --with-calls.
@@ -24,10 +24,10 @@ const quiet = () => ({ write() {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
 const names = (b) => b.tools.map((t) => t.function.name);
-/** Which list a request was made under, read from the tools it carried. */
-/** The fifth list's requests carry the made-up history's tool results (mh2 is the same sentence as mac3, so the text alone cannot tell them apart). */
+/** The mac-history requests carry the made-up history's tool results (mh2 is the same sentence as mac3, so the text alone cannot tell them apart).
+ *  v6.9.1 s1 (rule 19): every request carries the one list, so the list is told by what was asked, not by the tools. */
 const asksHistory = (b) => b.messages.some((m) => m.role === 'tool') && MAC_HISTORY_SENTENCES.some((t) => t.text === b.messages.at(-1).content);
-const listOf = (b) => (names(b).includes('on_this_mac') ? (asksHistory(b) ? 'macHistory' : 'shortMac') : names(b).includes('open_app') ? 'full' : names(b).includes('look_up') ? 'five' : 'noLook');
+const LIST = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];
 function stub({ status = { state: 'ready' }, plan = () => ({ allowed: true, line: 'It may spend calls.' }), chat = () => [{ type: 'text', text: 'Fine.' }, { type: 'done' }], grant = () => ({ granted: true, line: 'Allowed for this run.' }) } = {}) {
   const log = { urls: [], chat: [], plan: [], override: [], end: [] };
   const fetchImpl = async (url, init = {}) => {
@@ -43,7 +43,7 @@ function stub({ status = { state: 'ready' }, plan = () => ({ allowed: true, line
   return { fetchImpl, log };
 }
 const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], app, lessons: null, now: () => NOW, ...over });
-const NASK = 12 + MAC_SENTENCES.length, NALL = 36 + NASK + 10;
+const NASK = 12 + MAC_SENTENCES.length, NALL = NASK + 10;
 const sentenceId = (b) => [...script, ...MAC_SENTENCES, ...MAC_HISTORY_SENTENCES].find((t) => t.text === b.messages.at(-1).content)?.id;
 const calls = (name, args = {}) => [{ type: 'tool', name, arguments: JSON.stringify(args) }, { type: 'done' }];
 
@@ -55,21 +55,20 @@ test('the list: replay-pcc-tools is in replay-1 right after replay-pcc, needs --
   assert.deepEqual([...PCC_TOOLS_SET], ['a1', 'b1', 'b2', 'b3', 'c1', 'e1', 'f1', 'g1', 'h1', 'h2', 'i1', 'i2']); assert.ok(PCC_TOOLS_SET.every((id) => script.some((t) => t.id === id)));
 });
 
-test('pccToolLists: six lists (full, five, no-look-up, short-mac, mac-history, desk-doc), each with the calculate line when it offers calculate', () => {
-  const all = pccToolLists(app), [full, five, noLook, shortMac, macHistory, deskDoc] = all;   // v6.8.8.10 s4 (C2): the sixth is the check-up's desk-doc list
-  assert.equal(all.length, 6); assert.deepEqual(all.map((l) => l.key), ['full', 'five', 'noLook', 'short-mac', 'mac-history', 'desk-doc']); assert.deepEqual(all.map((l) => !!l.checkupOnly), [false, false, false, false, false, true], 'only desk-doc is the check-up\'s own');
-  assert.deepEqual([full.prefix, five.prefix, noLook.prefix, shortMac.prefix, macHistory.prefix], ['pccFull', 'pccFive', 'pccNoLook', 'pccShortMac', 'pccMacHistory']);
-  assert.deepEqual(all.map((l) => !!l.withMac), [false, false, false, true, false, false], 'only the short list is asked the Mac sentences');
-  assert.deepEqual(all.map((l) => !!l.macHistory), [false, false, false, false, true, false], 'only the fifth is asked with a history');
-  assert.deepEqual(macHistory.tools.map((t) => t.function.name), shortMac.tools.map((t) => t.function.name), "the same short list");
-  assert.deepEqual(shortMac.tools.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'on_this_mac'], "the app's own short list");
-  assert.deepEqual(shortMac.tools.map((t) => t.function.name), app.turnToolsFor('short').map((t) => t.function.name));
+test('pccToolLists: three lists of the one list of tools (short-mac, mac-history, desk-doc), each with the live rule', () => {
+  const all = pccToolLists(app), [shortMac, macHistory, deskDoc] = all;   // v6.9.1 s1 (rule 19): full, five and noLook left tools out; there is one list now
+  assert.equal(all.length, 3); assert.deepEqual(all.map((l) => l.key), ['short-mac', 'mac-history', 'desk-doc']); assert.deepEqual(all.map((l) => !!l.checkupOnly), [false, false, true], 'only desk-doc is the check-up\'s own');
+  assert.deepEqual([shortMac.prefix, macHistory.prefix, deskDoc.prefix], ['pccShortMac', 'pccMacHistory', 'pccDeskDoc']);
+  assert.deepEqual(all.map((l) => !!l.withMac), [true, false, false], 'only the short list is asked the Mac sentences');
+  assert.deepEqual(all.map((l) => !!l.macHistory), [false, true, false], 'only mac-history is asked with a history');
   const n = (l) => l.tools.map((t) => t.function.name);
-  assert.ok(n(full).includes('calculate') && n(full).includes('open_app') && n(full).includes('set_timer') && n(full).includes('look_up'));
-  assert.deepEqual(n(five), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate']);
-  assert.deepEqual(n(noLook), n(five).filter((x) => x !== 'look_up'));
-  for (const l of all) assert.equal(l.rule, app.CALCULATE_RULE);
-  assert.equal(app.CALCULATE_RULE, 'For arithmetic, calculate; do not work it out yourself.');
+  assert.deepEqual(n(macHistory), n(shortMac), 'the same list');
+  assert.deepEqual(n(shortMac), LIST, "the app's own list"); assert.deepEqual(n(shortMac), app.spineTools().map((t) => t.function.name));
+  const actions = (l, tool) => l.tools.find((t) => t.function.name === tool)?.function.parameters.properties.action.enum ?? [];
+  assert.ok(actions(shortMac, 'web').includes('calculate') && actions(shortMac, 'web').includes('search') && actions(shortMac, 'mac_hands').includes('open_app') && actions(shortMac, 'mac_hands').includes('media') && actions(shortMac, 'reminders_timers').includes('set_timer'));
+  assert.ok(n(deskDoc).includes('files') && actions(deskDoc, 'mac_hands').includes('desktop_context') && !actions(shortMac, 'mac_hands').includes('desktop_context'), 'desk-doc has the document and the desktop');
+  for (const l of all) assert.equal(l.rule, app.SPINE_RULE);
+  assert.match(shortMac.tools[0].function.description, /never do arithmetic yourself/, 'the sum rule is said in the web tool');
 });
 
 test('unwantedLookUps counts a look-up read on a sentence that is not a look-up case, and not one that failed', () => {
@@ -78,35 +77,29 @@ test('unwantedLookUps counts a look-up read on a sentence that is not a look-up 
   assert.equal(unwantedLookUps([], script), 0);
 });
 
-test('64 requests, each list as sent with the calculate line, and the per-list numbers', async () => {
+test('32 requests, each the list as sent with the live rule, and the per-list numbers', async () => {
   const s = stub({ chat: (b) => { const id = sentenceId(b);
-    // a look-up on e1 and h2 (wanted) and on a1 and b1 (not wanted), whenever it was offered; a sum is calculated
-    if (names(b).includes('look_up') && ['e1', 'h2', 'a1', 'b1'].includes(id)) return calls('look_up', { query: b.messages.at(-1).content });
-    if (id === 'i2') return calls('calculate', { expression: '17*23+9' });
+    // a look-up on e1 and h2 (wanted) and on a1 and b1 (not wanted); a sum is calculated
+    if (!asksHistory(b) && ['e1', 'h2', 'a1', 'b1'].includes(id)) return calls('web', { action: 'search', query: b.messages.at(-1).content });
+    if (id === 'i2') return calls('web', { action: 'calculate', expression: '17*23+9' });
     return [{ type: 'text', text: 'Sure.' }, { type: 'done' }]; } });
   const r = await runPccTools(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED');
   assert.equal(s.log.chat.length, NALL); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: NALL, route: 'pcc' }], 'one plan question for all the requests');
-  const by = { full: [], five: [], noLook: [], shortMac: [], macHistory: [] }; for (const b of s.log.chat) by[listOf(b)].push(b);
-  for (const k of ['full', 'five', 'noLook']) assert.equal(by[k].length, 12, `${k}: twelve requests`);
-  assert.equal(by.shortMac.length, NASK, 'the short list: the twelve and the Mac sentences'); assert.equal(by.macHistory.length, 10, 'the fifth list: the ten sentences with a history');
-  const sets = Object.fromEntries(Object.entries(by).map(([k, v]) => [k, new Set(v.flatMap(names))]));
-  for (const t of ['calculate', 'open_app', 'control_media']) assert.ok(sets.full.has(t), `full has ${t}`);
-  assert.ok(sets.full.has('set_timer') && sets.full.has('cancel_timer') && sets.full.has('time_left'), 'full has the timers');
-  for (const t of ['open_app', 'control_media', 'set_timer', 'cancel_timer', 'time_left']) assert.equal(sets.five.has(t), false, `five has no ${t}`);
-  assert.ok(sets.five.has('calculate') && sets.five.has('look_up')); assert.equal(sets.noLook.has('look_up'), false, 'noLook lacks look_up'); assert.ok(sets.noLook.has('calculate') && sets.noLook.has('remember'));
+  const history = s.log.chat.filter(asksHistory);
+  assert.equal(s.log.chat.length - history.length, NASK, 'the short list: the twelve and the Mac sentences'); assert.equal(history.length, 10, 'mac-history: the ten sentences with a history');
   for (const b of s.log.chat) {
+    assert.deepEqual(names(b), LIST);
     assert.equal(b.purpose, 'probe'); assert.equal(b.messages[0].role, 'system');
-    assert.ok(b.messages[0].content.includes('For arithmetic, calculate; do not work it out yourself.'), 'the calculate line is in the system paragraph');
+    assert.ok(b.messages[0].content.includes(app.SPINE_RULE), 'the live rule is in the system paragraph');
     assert.ok(b.messages[0].content.includes('2026-03-04'), "the fixed clock's date");
   }
   const m = r.metrics;
-  assert.equal(m.asked, NALL); assert.equal(m.pccShortMacCases, NASK); assert.equal(m.pccShortMacCalls, NASK); assert.equal(m.pccFullCases, 12); assert.equal(m.pccFiveCases, 12); assert.equal(m.pccNoLookCases, 12);
-  assert.equal(m.pccFullUnwantedLookUps, 2, 'a1 and b1 looked up where none was wanted'); assert.equal(m.pccFiveUnwantedLookUps, 2); assert.equal(m.pccNoLookUnwantedLookUps, 0, 'not offered, not asked');
-  assert.equal(m.pccFullLookUps, 2, 'e1 and h2 are the look-up cases'); assert.equal(m.pccNoLookLookUps, 0);
-  // right: the look-up cases with look_up, answers that said text, wait/remember cases got no tool (missed); calculate on i2 reads as `answer`? (it is the tool-to-act map)
-  for (const p of ['pccFull', 'pccFive', 'pccNoLook']) { for (const k of ['Right', 'MissMask', 'Calls', 'Failed', 'MedianMs']) assert.equal(typeof m[`${p}${k}`], 'number', `${p}${k}`); assert.equal(m[`${p}Failed`], 0); assert.equal(m[`${p}Calls`], 12); }
-  assert.ok(m.pccFullRight < 12 && m.pccFullRight > 0);
+  assert.equal(m.asked, NALL); assert.equal(m.pccShortMacCases, NASK); assert.equal(m.pccShortMacCalls, NASK); assert.equal(m.pccMacHistoryCases, 10);
+  assert.equal(m.pccShortMacUnwantedLookUps, 2, 'a1 and b1 looked up where none was wanted');
+  assert.equal(m.pccShortMacLookUps, 2, 'e1 and h2 looked up on look-up cases (mac9 answered in words)');
+  for (const p of ['pccShortMac', 'pccMacHistory']) { for (const k of ['Right', 'MissMask', 'Calls', 'Failed', 'MedianMs']) assert.equal(typeof m[`${p}${k}`], 'number', `${p}${k}`); assert.equal(m[`${p}Failed`], 0); }
+  assert.ok(m.pccShortMacRight < NASK && m.pccShortMacRight > 0);
   assert.ok(Object.keys(m).length < 64, `${Object.keys(m).length} metrics for the receipt's 64`);
   for (const v of Object.values(m)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers only');
 });
@@ -146,8 +139,8 @@ test('an overridable refusal asks Ty: y posts the override, runs and ends it; an
 test('three failures before any answer stop it early: NOT RUN PCC_<code>, no more calls', async () => {
   const s = stub({ chat: () => [{ type: 'error', code: 'upstream', receipt: { error: { apple: 'rate_limited' } } }] });
   const r = await runPccTools(base({ fetchImpl: s.fetchImpl }));
-  assert.equal(r.status, 'not-run'); assert.equal(r.code, 'PCC_RATE_LIMITED'); assert.equal(s.log.chat.length, 3, 'asked three times, not 64'); assert.equal(r.metrics.asked, 3);
-  assert.ok(!('pccFullRight' in r.metrics), 'the list that stopped has no numbers');
+  assert.equal(r.status, 'not-run'); assert.equal(r.code, 'PCC_RATE_LIMITED'); assert.equal(s.log.chat.length, 3, 'asked three times, not 32'); assert.equal(r.metrics.asked, 3);
+  assert.ok(!('pccShortMacRight' in r.metrics), 'the list that stopped has no numbers');
 });
 
 test('not ready, not running and not a Mac are not run with no call; a Mac-less twin may run', async () => {

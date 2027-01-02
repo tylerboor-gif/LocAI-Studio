@@ -8,7 +8,10 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
-import { turnToolsFor, toolRuleFor, TOOL_ACT, LOOK_TOOLS, LOOK_CAMERA_TOOL, LOOK_SCREEN_TOOL, LOOK_RULE_LINE, DESKTOP_RULE_LINE, TURN_TOOLS_RULE, W1_RULE_LINE, TOOLS_PERSONA_LINE, DOCUMENT_TOOL, desktopContextTool, LOCAI_CODE_TOOL } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): look_camera and look_screen are the two actions of the one list's `vision` tool; the rule beside the tools has no
+// line per tool (what the look is for stands in the tool, and the Capability Card's vision line says whether she can).
+import { spineTools, spineRule, offersLook, TOOL_ACT, SPINE_RULE, type SpineInputs } from '../../src/utils/tai/turn/tools';
+import { offeredActions, offersOperation } from '../../src/utils/tai/turn/spine';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
 import { createTaiController } from '../../src/utils/tai/host';
@@ -33,38 +36,31 @@ import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 globalThis.fetch = (async (u: unknown) => { throw new Error(`no network in this proof: ${String(u)}`); }) as typeof fetch;
 const names = (tools: unknown) => ((tools ?? []) as Array<{ function: { name: string } }>).map(t => t.function.name);
-const looksIn = (tools: unknown) => names(tools).filter(n => n.startsWith('look_') && n !== 'look_up');
+const looksIn = (tools: unknown) => [...offeredActions(tools as unknown[], 'vision')];
+const visionOf = (o: SpineInputs) => spineTools(o).find(t => t.function.name === 'vision') as unknown as { type: string; function: { name: string; description: string; parameters: { properties: Record<string, unknown>; required: readonly string[] } } } | undefined;
 const BOTH = ['look_camera', 'look_screen'];
 
 /* ───────── the two tools ───────── */
-proves({ ...C, id: 'v68811.s3.a1.the_two_look_tools_have_an_optional_what_and_answer_him', sourceRef: 'turn/tools.ts LOOK_CAMERA_TOOL, LOOK_SCREEN_TOOL, TOOL_ACT' }, () => {
-  assert.deepEqual(LOOK_TOOLS, [LOOK_CAMERA_TOOL, LOOK_SCREEN_TOOL]);
-  assert.deepEqual(names(LOOK_TOOLS), BOTH);
-  for (const t of LOOK_TOOLS as unknown as Array<{ type: string; function: { name: string; description: string; parameters: { properties: Record<string, unknown>; required: readonly string[] } } }>) {
-    assert.equal(t.type, 'function'); assert.ok(t.function.description.length > 20);
-    assert.deepEqual(Object.keys(t.function.parameters.properties), ['what']); assert.deepEqual([...t.function.parameters.required], [], `${t.function.name}: what is optional`);
-    assert.equal(TOOL_ACT[t.function.name], 'answer');
-  }
+proves({ ...C, id: 'v68811.s3.a1.the_two_look_tools_have_an_optional_what_and_answer_him', sourceRef: 'turn/tools.ts spineTools (vision), TOOL_ACT' }, () => {
+  const t = visionOf({ vision: true })!;
+  assert.equal(t.type, 'function'); assert.ok(t.function.description.length > 20); assert.deepEqual(looksIn([t]), BOTH);
+  assert.deepEqual(Object.keys(t.function.parameters.properties), ['action', 'what']); assert.deepEqual([...t.function.parameters.required], ['action'], 'what is optional');
+  for (const n of BOTH) assert.equal(TOOL_ACT[n], 'answer');
 });
 
-proves({ ...C, id: 'v68811.s3.a1.the_rule_carries_the_look_line_only_while_a_look_tool_is_offered_and_is_unchanged_otherwise', sourceRef: 'turn/tools.ts toolRuleFor, LOOK_RULE_LINE' }, () => {
-  const desk = desktopContextTool(['clipboard'])!;
-  const base = { W0: TURN_TOOLS_RULE, W1: `${TURN_TOOLS_RULE} ${W1_RULE_LINE}`, W2: `${TURN_TOOLS_RULE} ${W1_RULE_LINE} ${TOOLS_PERSONA_LINE}` } as const;
-  for (const w of ['W0', 'W1', 'W2'] as const) {
-    assert.equal(toolRuleFor(w), base[w]); assert.equal(toolRuleFor(w, turnToolsFor('short')), base[w], `${w}: no look, no words`);
-    assert.equal(toolRuleFor(w, [desk]), `${base[w]} ${DESKTOP_RULE_LINE}`, `${w}: desktop_context as before`);
-    assert.equal(toolRuleFor(w, [LOOK_CAMERA_TOOL]), `${base[w]} ${LOOK_RULE_LINE}`);
-    assert.equal(toolRuleFor(w, [desk, ...LOOK_TOOLS]), `${base[w]} ${DESKTOP_RULE_LINE} ${LOOK_RULE_LINE}`);
-  }
+proves({ ...C, id: 'v68811.s3.a1.the_rule_carries_the_look_line_only_while_a_look_tool_is_offered_and_is_unchanged_otherwise', sourceRef: 'turn/tools.ts spineTools (vision), spineRule, SPINE_RULE' }, () => {
+  assert.equal(spineRule(), SPINE_RULE); assert.doesNotMatch(SPINE_RULE, /look|camera|picture/i, 'the one rule says nothing of looks');
+  assert.equal(visionOf({}), undefined, 'no look, no words'); assert.ok(!offersLook(spineTools())); assert.doesNotMatch(JSON.stringify(spineTools()), /camera|look_screen/);
+  assert.ok(offersLook(spineTools({ vision: true }))); assert.match(visionOf({ vision: true })!.function.description, /instead of saying you cannot see; never on your own/);
 });
 
 const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-up scene number ${i}`, approval: 'ask' as const }));
-// v6.9 s6 (A1): a waiting errand adds no tool (start_errand carries the question).
-const longest = () => (['short', 'full'] as const).map(list => turnToolsFor(list, { shortcuts: twenty, errandQuestion: 'W'.repeat(300), screen: true,
-  extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...governorAdviceTools(true), ...LOOK_TOOLS, /* v6.8.8.13 s5 (Gate A, rule 19) */ LOCAI_CODE_TOOL] }));
-proves({ ...C, id: 'v68811.s3.a1.the_longest_short_and_full_lists_with_both_looks_fit_the_private_clouds_bound', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {
+// v6.9 s6 (A1): a waiting errand adds no tool (the errand tool takes the answer). v6.9.1 s1 (rule 19): there is one list; its longest
+// forms are with his screen readable and with the private cloud reading it for the brain.
+const longest = () => [true, false].map(screen => spineTools({ screen, shortcuts: twenty, vision: true, desktop: ['finder', 'browser_tab', 'clipboard'], document: true, code: true, webErrands: true, extra: governorAdviceTools(true) as never }));
+proves({ ...C, id: 'v68811.s3.a1.the_longest_short_and_full_lists_with_both_looks_fit_the_private_clouds_bound', sourceRef: 'turn/tools.ts spineTools; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {
   for (const tools of longest()) {
-    assert.deepEqual(looksIn(tools), BOTH); for (const n of ['document', 'desktop_context', 'model_advice', 'start_errand', 'run_shortcut', 'locai_code']) assert.ok(names(tools).includes(n), n);
+    assert.deepEqual(looksIn(tools), BOTH); for (const n of ['document', 'desktop_context', 'start_errand', 'run_shortcut', 'locai_code']) assert.ok(offersOperation(tools, n), n); assert.ok(names(tools).includes('model_advice'));
     assert.ok(tools.length <= MAX_TOOLS, `${tools.length} tools of at most ${MAX_TOOLS}`);
     assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS, `${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
   }
@@ -75,14 +71,15 @@ provesStatic({ claim: undefined as never, id: 'v68811.s3.a1.the_longest_list_fit
 });
 
 /* ───────── which brain the real host offers them to ───────── */
-await provesAsync({ ...C, id: 'v68811.s3.a1.the_host_offers_them_to_this_mac_and_the_private_cloud_with_camera_and_screen_on_and_to_the_paid_brain_only_with_pictures_and_looks_on', sourceRef: 'host.ts lookTools, toolsFor (handed out through teacher/seat.ts toolsFor, the deep seat\'s own list)' }, async () => {
+await provesAsync({ ...C, id: 'v68811.s3.a1.the_host_offers_them_to_this_mac_and_the_private_cloud_with_camera_and_screen_on_and_to_the_paid_brain_only_with_pictures_and_looks_on', sourceRef: 'host.ts toolsFor (handed out through teacher/seat.ts toolsFor, the deep seat\'s own list)' }, async () => {
   resetShortcutPrefsForTests(); localStorage.clear(); setQwenTools(true);
   createTaiController({});
   const seat = teacherSeat()!; assert.ok(seat);
   const offered = () => Object.fromEntries((['local', 'pcc', 'paid'] as const).map(b => [b, looksIn(seat.toolsFor(undefined, b))])) as Record<'local' | 'pcc' | 'paid', string[]>;
-  for (const b of ['local', 'pcc', 'paid'] as const) assert.ok(names(seat.toolsFor(undefined, b)).includes('look_up'), `${b}: she has tools`);
+  for (const b of ['local', 'pcc', 'paid'] as const) assert.ok(offersOperation(seat.toolsFor(undefined, b), 'look_up'), `${b}: she has tools`);
   assert.deepEqual(offered(), { local: BOTH, pcc: BOTH, paid: [] });
-  assert.ok(seat.localRule!().includes(LOOK_RULE_LINE), 'and the local seat\'s rule says so');
+  const localRule = () => seat.ruleFor!(seat.toolsFor(undefined, 'local'), 'local');
+  assert.match(localRule(), /^- vision: one camera picture, one screen picture /m, 'and the local seat\'s rule says so');
   setPaidMaySee('look', true);
   assert.deepEqual(offered(), { local: BOTH, pcc: BOTH, paid: BOTH });
   saveCloudPrefs({ zeroEgress: true });
@@ -91,7 +88,7 @@ await provesAsync({ ...C, id: 'v68811.s3.a1.the_host_offers_them_to_this_mac_and
   saveCloudPrefs({ zeroEgress: false });
   setCapabilitySwitch('sense.look', false);
   assert.deepEqual(offered(), { local: [], pcc: [], paid: [] });
-  assert.ok(!seat.localRule!().includes(LOOK_RULE_LINE));
+  assert.match(localRule(), /^- vision: OFF$/m);
   resetShortcutPrefsForTests(); localStorage.clear();
 });
 
@@ -177,7 +174,7 @@ const noCapture: DirectLookDeps = { cameras: async () => assert.fail('no second 
 const responder = (o: Record<string, unknown>) => createQwenResponder({ pollMs: 1, lookDeps: noCapture, lookChoiceReader: (async () => assert.fail('no "Which camera?" read')) as never, ...o } as never) as unknown as TaiResponder;
 const SAID = 'look at my screen';   // words that would start a look of their own if the tool's still were not the answer's picture
 const turnCtx = (look: ArmedLook, routes: Array<Record<string, any>> = [], o: Record<string, unknown> = {}) => ({ turnIndex: 1, origin: 'typed', currentTurnId: 'u-look', sessionId: 's-look', history: [], signal: new AbortController().signal, afterTool: true, toolLook: look,
-  turnTools: { tools: turnToolsFor('short', { extra: [...LOOK_TOOLS] }), rule: 'Use a tool only when it helps.', onCall: () => {} }, onText: () => {}, onReceipt: () => {}, onRoute: (r: Record<string, any>) => routes.push(r), ...o }) as unknown as TaiResponderContext;
+  turnTools: { tools: spineTools({ vision: true }), rule: 'Use a tool only when it helps.', onCall: () => {} }, onText: () => {}, onReceipt: () => {}, onRoute: (r: Record<string, any>) => routes.push(r), ...o }) as unknown as TaiResponderContext;
 
 await provesAsync({ ...C, id: 'v68811.s3.a1.the_model_on_this_mac_is_given_the_still_by_reference_with_his_words_and_no_tools', sourceRef: 'qwenResponder.ts context.toolLook (qwen-local)' }, async () => {
   const L = launcher(), q = responder({ fetchImpl: L.fetchImpl }); await q.prepare!(new AbortController().signal);
@@ -252,13 +249,13 @@ await provesAsync({ ...C, id: 'v68811.s3.a1.a_realtime_or_starred_reply_keeps_th
     assert.equal(await keepRealtimeTurn({ turnId: `t${n}`, askedTurnId: `a${n}`, sessionId: `rt-${n}`, at: 1, mode: 'gemini-live-paid', text: { prompt: 'fit check', response: 'Sharp jacket.' }, outcome: { delivery: 'heard' }, route: r } as never, k.deps), true);
     return k.rows[0]!.reference.tool as string | null;
   };
-  assert.equal(await realtime(BOTH, route('look_camera')), 'look_camera');
+  assert.equal(await realtime(['vision'], route('look_camera')), 'vision', 'the tool as the student calls it');
   assert.equal(await realtime([], route('look_camera')), null, 'the student is not offered it');
-  assert.equal(await realtime(BOTH, route('look_camera', false)), null, 'it failed');
+  assert.equal(await realtime(['vision'], route('look_camera', false)), null, 'it failed');
   assert.equal(await realtime(['on_this_mac'], route('on_this_mac')), null, 'never a Mac command\'s');
   const turns = (r: unknown) => [{ id: 'u1', role: 'user', text: 'fit check', status: 'final', startedAt: 1, updatedAt: 1 }, { id: 'a1', role: 'assistant', generatedText: 'Sharp jacket.', status: 'final', startedAt: 1, updatedAt: 1, route: r }] as unknown as TaiTurnV1[];
   const star = async (offered: string[], r: unknown) => { const k = teacher(offered); assert.equal(await starReply({ sessionId: 's', turns: turns(r), replyId: 'a1', seat: k.seat, keep: k.deps.keep, replay: k.deps.replay }), true); return k.rows[0]!.reference.tool as string | null; };
-  assert.equal(await star(BOTH, { deepTool: { ran: 'look_screen' } }), 'look_screen');
+  assert.equal(await star(['vision'], { deepTool: { ran: 'look_screen' } }), 'vision');
   assert.equal(await star([], { deepTool: { ran: 'look_screen' } }), null);
   assert.equal(await star(['on_this_mac'], { deepTool: { ran: 'on_this_mac' } }), null);
   stopRealtimeExamplesForTests();

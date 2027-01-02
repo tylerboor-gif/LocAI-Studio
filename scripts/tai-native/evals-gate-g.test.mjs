@@ -1,12 +1,12 @@
 // v6.8.8.9 session 2, Gate G: the check-up's "On this Mac only" plan (0 private-cloud calls) and the skill "Uses her tools"
 // (scripts/tai-native/evals.mjs onThisMacPlanOf, planRun, createEvalsService; scripts/tai-native/tools-evals.mjs). The real app
-// bundle (the probe kit's appCode: its short list, its readerMessages, its qwenHistory), a stand-in launcher that answers /tai/local/generate and
+// bundle (the probe kit's appCode: its one list, its readerMessages, its qwenHistory), a stand-in launcher that answers /tai/local/generate and
 // /tai/pcc/chat as the launcher does, a fixture engine, made-up sentences; no model, no Mac, no network. $0.
 // Proves: onThisMacPlanOf names Apple on this Mac and its routing decision, plans 0 private-cloud calls with and without Qwen, has no
 //   pcc step, says so in its line, and its times are the plan's (Qwen adds its own); the list carries it; planRun puts the skill's
 //   private-cloud step in a Full check-up only (never quick, never on the default quick run), counts its 36 calls in pccCallsOf, and
 //   asks Qwen in every size; the dataset's ids are toolCases' ids, in order (36); runToolsSkill with a stand-in Qwen asks the
-//   local route with the short list and scores 36 rows judged by macRight (a wrong act is a miss, an unanswered ask a not-run
+//   local route with the one list and scores 36 rows judged by macRight (a wrong act is a miss, an unanswered ask a not-run
 //   row), the private cloud's by /tai/pcc/chat with purpose checkup; three unanswered asks end it as NOT RUN (never "wrong"), a
 //   subject it does not know is NOT RUN, a stop is cancelled; a run through createEvalsService with a `toolsRunner` stand-in records
 //   the skill for the subject and stores its rows.
@@ -26,7 +26,7 @@ import { appCode, MAC_SENTENCES, MAC_HISTORY_SENTENCES, DESK_DOC_SENTENCES } fro
 import { loadReplayScript } from '../probe/probes/replay.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
-// the lists LocAI holds: the short list is the 12 replay sentences and the Mac sentences; the Mac-history list is asked after it
+// the lists LocAI holds: short-mac (the one list) is the 12 replay sentences and the Mac sentences; the Mac-history list is asked after it
 const SHORT = 12 + MAC_SENTENCES.length, ALL = SHORT + MAC_HISTORY_SENTENCES.length + DESK_DOC_SENTENCES.length;   // v6.8.8.10 s4 (C2): 36, the four desk and document cases last
 const NOW = Date.UTC(2026, 2, 4, 12, 0, 0);
 let app, script;
@@ -98,15 +98,25 @@ const json = (body, status = 200) => new Response(JSON.stringify(body), { status
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
 const CASES = () => toolCases(script).map(c => c.turn);
 const sentenceOf = (b) => { const said = b.messages.at(-1).content, hist = b.messages.some((m) => m.role === 'tool'); return (hist ? MAC_HISTORY_SENTENCES : CASES().filter(t => !MAC_HISTORY_SENTENCES.includes(t))).find((t) => t.text === said); };
+/* v6.9.1 s1 (rule 19): a brain calls the one list's tools (web, calendar, mac_hands, files, ...), each with its action. */
+const brainCall = (name, args = {}) => ({ name, arguments: JSON.stringify(args) });
+const hands = (action, args = {}) => brainCall('mac_hands', { action, ...args });
+const LIST = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];
+function commandCall(m) {
+  if (m.kind === 'set_timer') return brainCall('reminders_timers', { action: 'set_timer', amount: m.seconds, unit: 'seconds' });
+  if (m.kind === 'cancel_timer' || m.kind === 'time_left') return brainCall('reminders_timers', { action: m.kind });
+  if (m.kind === 'media') return hands('media', { media_action: m.action, ...(m.what ? { what: m.what } : {}) });
+  if (m.kind === 'browser') return hands('browser', { browser_action: m.action, browser: m.browser, target: m.words.join(' ') });
+  return hands('open_app', { app: m.name });
+}
 function rightTools(t) {
-  if (t.act === 'look_up') return [{ name: 'look_up', arguments: JSON.stringify({ query: t.text }) }];
-  if (t.act === 'calendar') return [{ name: 'read_calendar', arguments: '{}' }];
-  if (t.act === 'remember') return [{ name: 'remember', arguments: JSON.stringify({ note: t.text }) }];
-  if (t.act === 'errand') return [{ name: 'start_errand', arguments: JSON.stringify({ goal: t.text }) }];
-  if (t.act === 'wait') return [{ name: 'wait', arguments: '{}' }];
-  if (t.use) return [{ name: t.use.tool, arguments: JSON.stringify({ kind: t.use.kind }) }];   // v6.8.8.10 s4 (C2): the tool and kind the case wants
-  if (t.act === 'command') { const m = t.mac ?? { kind: 'open_app', name: 'Notes' };   // a hands turn (no mac named): any Mac command is right
-    return [{ name: 'on_this_mac', arguments: JSON.stringify({ kind: m.kind, ...(m.name ? { name: m.name } : {}), ...(m.action ? { action: m.action } : {}), ...(m.what ? { what: m.what } : {}), ...(m.seconds ? { amount: String(m.seconds), unit: 'seconds' } : {}), ...(m.browser ? { browser: m.browser, target: m.words.join(' ') } : {}) }) }]; }
+  if (t.act === 'look_up') return [brainCall('web', { action: 'search', query: t.text })];
+  if (t.act === 'calendar') return [brainCall('calendar', { action: 'read' })];
+  if (t.act === 'remember') return [brainCall('memory', { action: 'remember', fact: t.text })];
+  if (t.act === 'errand') return [brainCall('errand', { request: t.text })];
+  if (t.act === 'wait') return [brainCall('wait')];
+  if (t.use) return [t.use.tool === 'document' ? brainCall('files', { action: `doc_${t.use.kind}` }) : hands(t.use.tool, { desktop_kind: t.use.kind })];   // v6.8.8.10 s4 (C2): the tool and kind the case wants
+  if (t.act === 'command') return [commandCall(t.mac ?? { kind: 'open_app', name: 'Notes' })];   // a hands turn (no mac named): any Mac command is right
   return [];
 }
 function launcher({ wrong = {}, fail = () => false } = {}) {
@@ -124,15 +134,15 @@ function launcher({ wrong = {}, fail = () => false } = {}) {
   return { fetchImpl, log };
 }
 
-test('runToolsSkill with Qwen: the short list asked through the local route, every row judged, a wrong act a miss', async () => {
-  const L = launcher({ wrong: { mac2: [{ name: 'on_this_mac', arguments: JSON.stringify({ kind: 'media', action: 'pause' }) }], b2: [{ name: 'look_up', arguments: JSON.stringify({ query: 'x' }) }] } });
+test('runToolsSkill with Qwen: the one list asked through the local route, every row judged, a wrong act a miss', async () => {
+  const L = launcher({ wrong: { mac2: [hands('media', { media_action: 'pause' })], b2: [brainCall('web', { action: 'search', query: 'x' })] } });
   const progress = [];
   const r = await runToolsSkill({ subject: 'qwen', fetchImpl: L.fetchImpl, app, now: () => NOW, today: '2026-03-04', onProgress: (p) => progress.push(p.done), root });
   assert.equal(r.engine, 'launcher'); assert.equal(r.cancelled, false); assert.equal(r.rows.length, ALL); assert.deepEqual(progress, Array.from({ length: ALL }, (_, i) => i + 1));
   assert.deepEqual(r.summary, { skillId: TOOLS_SKILL, subject: 'qwen', samples: ALL, passed: ALL - 2, graded: ALL, ms: 0 }, 'two wrong: b2 looked up, mac2 paused for play');
   assert.deepEqual(r.rows.filter(x => !x.pass).map(x => x.id), ['b2', 'mac2']); assert.ok(r.rows.every(x => x.grade !== 'not-run'));
   assert.deepEqual([...new Set(L.log.urls)], ['/tai/local/generate'], 'only Qwen\'s own route; never the private cloud\'s'); assert.equal(L.log.bodies.length, ALL);
-  for (const b of L.log.bodies) { const names = b.tools.map(t => t.function.name), short = app.turnToolsFor('short').map(t => t.function.name); assert.deepEqual(DESK_DOC_SENTENCES.some(t => t.text === b.messages.at(-1).content) ? names.slice(0, short.length) : names, short, 'the app\'s short list (the desk-doc list is it plus desktop_context and document)'); assert.match(b.requestId, /^replay-qwen-/); assert.equal(b.temperature, 0); }
+  for (const b of L.log.bodies) { const names = b.tools.map(t => t.function.name); assert.deepEqual(app.spineTools().map(t => t.function.name), LIST); assert.deepEqual(DESK_DOC_SENTENCES.some(t => t.text === b.messages.at(-1).content) ? names.filter(n => n !== 'files') : names, LIST, 'the app\'s one list (the desk-doc list is it with files, and desktop_context in mac_hands)'); assert.match(b.requestId, /^replay-qwen-/); assert.equal(b.temperature, 0); }
   const mac2 = r.rows.find(x => x.id === 'mac2'); assert.equal(mac2.expected, 'command: media'); assert.equal(mac2.actual, 'command: media (action "pause", wanted "play")', 'v6.8.8.10 s2 (B1): a wrong row says why'); assert.equal(mac2.pass, false, 'right kind, wrong action: a miss');
   assert.equal(r.rows.find(x => x.id === 'b2').actual, 'look_up (act look_up, wanted answer)', 'v6.8.8.10 s2 (B1): a wrong row says why'); assert.equal(typeof r.rows[0].input, 'string'); assert.ok(r.rows.every(x => x.input.length <= 300));
   // the two histories are asked with their own made-up history

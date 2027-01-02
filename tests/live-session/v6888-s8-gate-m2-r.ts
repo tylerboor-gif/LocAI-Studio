@@ -145,7 +145,7 @@ await provesAsync({ ...C, id: 'v6888.s8.m2.runLesson_asks_the_paid_responder_as_
   assert.deepEqual(s.seen.toolsFor.slice(0, 2), ['paid', 'pcc'], 'each brain\'s own list');
   const row = k.rows[0]!;
   assert.equal(row.askedFor, true); assert.equal(row.askedTurnId, 'u0'); assert.equal(row.sessionId, 's0'); assert.equal(row.at, T0); assert.equal(row.intent, 'writing'); assert.equal(row.model, model.label);
-  assert.deepEqual(row.reference, { text: 'Paid answer.', tool: 'look_up' }, 'its answer and the first tool it called'); assert.deepEqual(row.free, { text: 'Her own answer 0', tool: 'look_up' }, 'the free answer is the private cloud\'s own, then');
+  assert.deepEqual(row.reference, { text: 'Paid answer.', tool: 'web' }, 'its answer and the first tool it called'); assert.deepEqual(row.free, { text: 'Her own answer 0', tool: 'web' }, 'the free answer is the private cloud\'s own, then');
   assert.deepEqual(row.request, { messages: [{ role: 'user', content: 'Lesson ask 0' }], tools: s.pccTools }, 'the private cloud\'s request, from its own dry run');
   const dry = s.seen.pcc[0]!; assert.equal(typeof dry.ctx.requestOnly, 'function'); assert.equal(dry.ctx.spendAs, 'lesson'); assert.equal(dry.ctx.turnTools?.tools, s.pccTools);
   assert.equal(k.rows[1]!.free!.tool, null); assert.equal(k.rows[1]!.sessionId, 's1');
@@ -158,7 +158,7 @@ await provesAsync({ ...C, id: 'v6888.s8.m2.runLesson_counts_what_could_not_be_as
   const s = stubSeat({ noCall: n => n === 3, onPaid: (_t, _c, n) => { if (n === 2) throw new Error('paid refused'); return n === 3 ? '' : n === 4 ? '   ' : 'Paid answer.'; }, pccRequest: n => (n === 1 ? null : { messages: [{ role: 'user', content: 'x' }] }) });
   const p = await runLesson(lesson(5), { seat: s.seat, keep: k.keep, now: () => T0 });
   assert.deepEqual(p, { done: 5, total: 5, kept: 2, failed: 3 }, 'no request, a throw and an answer with no words and no tool: asked and not kept; the tool-only answers: kept');
-  assert.deepEqual(k.rows.map(r => r.askedTurnId), ['u3', 'u4']); assert.equal(k.rows[0]!.reference.text.trim(), '', 'a tool-only answer has no words but its first tool'); assert.equal(k.rows[0]!.reference.tool, 'look_up');
+  assert.deepEqual(k.rows.map(r => r.askedTurnId), ['u3', 'u4']); assert.equal(k.rows[0]!.reference.text.trim(), '', 'a tool-only answer has no words but its first tool'); assert.equal(k.rows[0]!.reference.tool, 'web');   // v6.9.1 s1 (rule 19): the reference's tool is named as the student calls it
   // a keep that fails is a failed case, not a stop
   const bad = await runLesson(lesson(2), { seat: stubSeat().seat, keep: async () => { throw new Error('launcher down'); }, now: () => T0 });
   assert.deepEqual(bad, { done: 2, total: 2, kept: 0, failed: 2 });
@@ -233,15 +233,16 @@ proves({ ...C, id: 'v6888.s8.r5.his_old_switch_off_carries_over_as_every_kind_on
 });
 proves({ ...C, id: 'v6888.s8.r5.the_default_is_the_six_live_kinds_and_any_kind_on_reads_with_simple', sourceRef: 'router/commandRead.ts LIVE_COMMAND_KINDS, ALL_READ_KINDS, resetCommandKindsForTests, commandReadNow' }, () => {
   try {
-    cr.resetCommandKindsForTests(); assert.deepEqual([...cr.commandKindsNow()], [...cr.LIVE_COMMAND_KINDS], 'the default: the kinds Ty ruled live'); assert.equal(cr.commandReadNow(), cr.LIVE_COMMAND_READ); assert.equal(cr.commandReadNow(), 'simple');
+    // v6.9.1 s1 (rule 19, Gate C): the default is no kind on this Mac, so the on-device read is off until he turns a kind on.
+    cr.resetCommandKindsForTests(); assert.deepEqual([...cr.commandKindsNow()], [...cr.LIVE_COMMAND_KINDS], 'the default: the kinds Ty ruled live'); assert.deepEqual([...cr.LIVE_COMMAND_KINDS], [], 'none'); assert.equal(cr.commandReadNow(), null);
     assert.deepEqual([...cr.ALL_READ_KINDS], ['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder'], 'a pill for each of the eight kinds'); assert.equal(cr.ALL_READ_KINDS.length, 8);
-    assert.ok(Object.isFrozen(cr.ALL_READ_KINDS)); assert.deepEqual(cr.ALL_READ_KINDS.filter(k => !cr.LIVE_COMMAND_KINDS.includes(k)), ['shortcut'], 'shortcut starts on the deep brain (media went live in v6.8.8.9 s6 R8)');
+    assert.ok(Object.isFrozen(cr.ALL_READ_KINDS)); assert.deepEqual(cr.ALL_READ_KINDS.filter(k => !cr.LIVE_COMMAND_KINDS.includes(k)), [...cr.ALL_READ_KINDS], 'every kind starts on the deep brain (v6.9.1 s1)');
     cr.resetCommandKindsForTests(['media']); assert.equal(cr.commandReadNow(), 'simple', 'one kind on is enough'); cr.resetCommandKindsForTests([]); assert.equal(cr.commandReadNow(), null);
     const r = cr.commandKindsRevision(); cr.resetCommandKindsForTests(); assert.ok(cr.commandKindsRevision() > r, 'a reset is a new revision');
   } finally { cr.resetCommandKindsForTests(); }
 });
 proves({ ...C, id: 'v6888.s8.r5.setCommandKind_keeps_the_pill_on_this_mac_in_the_kinds_order_and_tells_its_listeners', sourceRef: 'router/commandRead.ts setCommandKind, subscribeCommandKinds, commandKindsRevision' }, () => {
-  const KEY = 'locai.tai.commandReadKinds';
+  const KEY = 'locai.tai.commandReadKinds.v2';   // v6.9.1 s1 (rule 19): the old key is not read
   const heard: number[] = [], off = cr.subscribeCommandKinds(() => heard.push(cr.commandKindsRevision()));
   try {
     cr.resetCommandKindsForTests([]); localStorage.removeItem(KEY); heard.length = 0;

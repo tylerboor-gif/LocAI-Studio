@@ -106,12 +106,14 @@ export function readCall(c: { name: string; arguments?: string }): { name: strin
 }
 
 /** The other way: an operation LocAI did as the call a brain would have made for it, by the tools this request offers (an
- *  earlier turn in the history: hostText.ts deedCalls, mac/macCommand.ts commandToolCall); null when its tool is not offered. Pure. */
+ *  earlier turn in the history: hostText.ts deedCalls, mac/macCommand.ts commandToolCall); null when its tool, or that action of it
+ *  (`mac_hands.shortcut`, turn/deepHistory.ts offeredNames), is not offered: a brain is never shown a call it could not make. Pure. */
 export function callFor(operation: string, args: Record<string, unknown>, offered: ReadonlySet<string>): { name: string; args: Record<string, unknown> } | null {
   const tool = spineToolOf(operation);
   if (!tool || !offered.has(tool)) return null;
   if (own(SPINE_SINGLE, tool)) return { name: tool, args };
-  const action = Object.keys(SPINE[tool]!).find(k => SPINE[tool]![k] === operation);
+  const mine = [...offered].filter(n => n.startsWith(`${tool}.`)), can = (k: string) => !mine.length || mine.includes(`${tool}.${k}`);   // a set of tool names alone says nothing of actions
+  const action = Object.keys(SPINE[tool]!).find(k => SPINE[tool]![k] === operation && can(k));
   if (!action) return null;
   switch (action) {
     case 'open_app': return { name: tool, args: { action, app: args.name } };

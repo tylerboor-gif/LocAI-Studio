@@ -23,6 +23,10 @@ import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { ALONE_COMMAND_KINDS, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -211,8 +215,8 @@ await provesAsync({ ...C, id: 'v6888.s7.a8.readKinds_holds_back_a_kind_that_is_n
   const noneD = await routerOf(deps(app, []))(said1, CTX, { appleReady: true } as never); assert.equal(noneD.command, undefined, 'no kind allowed: no command on this path either');
   const pairD = await routerOf(deps([OPEN_NOTES, TIMER_5], ['timer']))('Open Notes and set a timer for five minutes.', CTX, { appleReady: true } as never); assert.equal(pairD.command, undefined, 'a pair outside the kinds: none of it'); assert.equal(pairD.commandThen, undefined);
   const missD = await routerOf(deps(app, ['open_app'], { appFound: () => false }))(said1, CTX, { appleReady: true } as never); assert.equal(missD.command, undefined); assert.match(String(missD.commandTried), /no app named Notes on this Mac/, 'a check that failed goes on with what was tried');
-  // the default kinds (the six live ones, Gate L): an app is acted on, a media control is held back, on both paths
-  assert.deepEqual([...LIVE_COMMAND_KINDS].filter(k => k !== 'media'), ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.ok(LIVE_COMMAND_KINDS.includes('media'), 'v6.8.8.9 s6 R8'); assert.equal(LIVE_COMMAND_READ, 'simple');
+  // his pills' kinds (the six and media, lit; Gate L): an app is acted on, a media control is held back, on both paths
+  assert.deepEqual([...LIVE_COMMAND_KINDS], [], 'v6.9.1 s1: none by default'); assert.deepEqual([...ALONE_COMMAND_KINDS].filter(k => k !== 'media'), ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']); assert.ok(ALONE_COMMAND_KINDS.includes('media'), 'v6.8.8.9 s6 R8'); assert.equal(LIVE_COMMAND_READ, 'simple');
   const dflt = await readKinds(said1, 'simple', undefined, { ...deps(app, []), kinds: undefined as never }); assert.deepEqual([dflt.commands.length, dflt.heldBack], [1, false]);
   const scCall: Call = { name: 'shortcut', arguments: { shortcut: 'Quiet Mode' } }; const dm = await readKinds('Run Quiet Mode please.', 'simple', undefined, { ...deps([scCall], []), kinds: undefined as never }); assert.deepEqual([dm.commands, dm.heldBack, dm.named], [[], true, ['shortcut']], 'a shortcut is the kind the default kinds hold back (v6.8.8.9 s6 R8: media is live)');
 });

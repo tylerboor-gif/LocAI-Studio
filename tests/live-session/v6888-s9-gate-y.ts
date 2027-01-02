@@ -29,6 +29,10 @@ import { turnBreakdown } from '../../src/utils/tai/telemetry/turnRecorder';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { ALONE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const tick = (ms = 5) => new Promise<void>(r => setTimeout(r, ms));
@@ -111,12 +115,12 @@ await provesAsync({ ...C, id: 'v6888.s9.y3.through_readCommand_a_play_of_a_name_
   assert.deepEqual(spotify.commands.map(c => c.kind), ['play'], 'Spotify is never asked of his Music library');
 });
 proves({ ...C, id: 'v6888.s9.y3.readKindsNow_drops_play_while_his_library_is_not_read_and_keeps_it_when_it_is', sourceRef: 'router/commandRead.ts readKindsNow, setLibraryReady' }, () => {
-  resetCommandKindsForTests();
+  resetCommandKindsForTests(ALONE_COMMAND_KINDS);
   try {
     setLibraryReady(() => false); assert.ok(!readKindsNow().includes('play'), 'no library read: no play'); assert.ok(readKindsNow().includes('timer'), 'the other kinds stay');
     setLibraryReady(() => true); assert.ok(readKindsNow().includes('play'), 'library read: play kept');
     assert.ok(READ_KINDS.includes('play'));
-  } finally { setLibraryReady(libraryReadyNow); resetCommandKindsForTests(); }   // the router registers musicLibraryReady at its load
+  } finally { setLibraryReady(libraryReadyNow); resetCommandKindsForTests(ALONE_COMMAND_KINDS); }   // the router registers musicLibraryReady at its load
 });
 
 /* the page's own Music library state, through injected invokes and the stand-in Senses' media twin */
@@ -320,7 +324,7 @@ await provesAsync({ ...C, id: 'v6888.s9.y6.under_deep_first_with_the_read_on_beg
   };
   const TEXT = 'Remind me to take the trash out tomorrow at eight pm';
   try {
-    resetEarlyStartForTests(); resetCommandKindsForTests();
+    resetEarlyStartForTests(); resetCommandKindsForTests(ALONE_COMMAND_KINDS);
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
     const on = build(); await on.brain.prepare(new AbortController().signal);
     beginEarly(TEXT); await tick(20);
@@ -337,7 +341,7 @@ await provesAsync({ ...C, id: 'v6888.s9.y6.under_deep_first_with_the_read_on_beg
     assert.equal(earlyBegun(EARLY_COMMAND_GATE), true, 'registered'); assert.equal(decides().length, 0, 'the read is off: no yes or no');
     assert.equal(off.decisions(), 1, 'but the early routing decision is asked as before: the null above is the rule\'s, not the brain\'s habit');
     await off.brain.close();
-  } finally { setArrangementForRun(null as never); setNativeTransportForTests(null); resetCommandKindsForTests(); resetEarlyStartForTests(); }
+  } finally { setArrangementForRun(null as never); setNativeTransportForTests(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); resetEarlyStartForTests(); }
 });
 
 finishEvidenceSuite('v6.8.8.8 session 9 Gate Y (tests/ side): whoReadLabel in deepBrainNames (Y1a), a timer\'s unit is his word (Y2), a play is of his Music library (Y3), his shortcuts after his preferences load and the words to expect (Y4), the early yes or no in hand at the close (Y6)');

@@ -1,8 +1,8 @@
 // v6.8.8.9 session 2, Gate B (B5) mounted: the Conversation replay row's pills per seat. The real InsightsSkills (its real replay hook and
 // pills) on a stub launcher; made-up plans, fixed clocks, no model, no network. $0.
-// Proves: with his Deep brain Qwen the replay row shows "As she is", "Deep brain first, short list", "Deep brain first, short list · W1" and
-// "· W2" (in that order); choosing a W pill marks it chosen and the run line names its label and says 0 private-cloud calls; the private
-// cloud's row shows none of the W pills, and neither does a paid model's.
+// v6.9.1 s1 (rule 19): the W1 and W2 pills (and the short list's) are gone with their wordings; the rows show the pills that exist.
+// Proves: with his Deep brain Qwen the replay row shows "As she is" and "Deep brain first, with tools"; choosing the second marks it chosen and
+// the run line names its label and says 0 private-cloud calls; no seat's row shows a retired pill or a wording's name.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { act } from 'react';
@@ -52,22 +52,21 @@ function serve() {
 const clean = () => { resetCommandKindsForTests(); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(null); setPccAccountTransportForTests(null); resetPccAccountForTests(); setInsightsTransportForTests(null); globalThis.localStorage.removeItem(DEEP_BRAIN_KEY); };
 const pills = (row: ParentNode) => qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.getAttribute('data-segment'));
 const labels = (row: ParentNode) => qa(row, '[data-sk-replay-arrangement] [data-segment]').map(x => x.textContent!.trim());
-const W_PILLS = ['deep-first-short-w1', 'deep-first-short-w2'];
+const W_PILLS = ['deep-first-short', 'deep-first-short-w1', 'deep-first-short-w2'];   // retired: none may be on any row
 
 await provesAsync({ ...C, id: 'v6889.s2.b5.the_local_seats_replay_row_shows_the_two_wording_pills_after_the_short_list_and_choosing_one_names_it_in_the_run_line', sourceRef: 'ConversationReplay.tsx ReplayArrangementPills; replay.ts REPLAY_ARRANGEMENTS, replayArrangementsFor, replayRunLine' }, async () => {
   clean(); serve(); globalThis.localStorage.setItem(DEEP_BRAIN_KEY, 'qwen');
   const m = await mount(<ReplayTrialCard />);
   try {
     const row = q(m.host, '[data-sk-check-row="replay"]')!;
-    assert.deepEqual(labels(row), ['As she is', 'Deep brain first, short list', 'Deep brain first, short list · W1', 'Deep brain first, short list · W2']);
-    assert.deepEqual(pills(row), ['as-is', 'deep-first-short', ...W_PILLS]); assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'local');
-    for (const id of W_PILLS) {
-      await click(q(row, `[data-segment="${id}"]`));
-      assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), id, 'the chosen pill');
-      const line = q(row, '[data-sk-replay-this-run]')!.textContent!; assert.ok(line.includes(`${labels(row)[pills(row).indexOf(id)]} · tools `) && line.endsWith(' · silent · 0 private-cloud calls'), line);
-      assert.equal(line, replayRunLine(id as never, replaySeat()));
-    }
-    await click(q(row, '[data-segment="deep-first-short"]')); assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /Deep brain first, short list · tools (on|off) · silent · 0 private-cloud calls$/, 'today\'s wording\'s own line has no W');
+    assert.deepEqual(labels(row), ['As she is', 'Deep brain first, with tools']);
+    assert.deepEqual(pills(row), ['as-is', 'deep-first']); assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-seat'), 'local');
+    assert.ok(!pills(row).some(p => W_PILLS.includes(p!)) && !/short list| · W[12]/.test(row.textContent!), 'no retired pill or label');
+    await click(q(row, '[data-segment="deep-first"]'));
+    assert.equal(q(row, '[data-sk-replay-arrangement]')!.getAttribute('data-sk-replay-arrangement'), 'deep-first', 'the chosen pill');
+    const line = q(row, '[data-sk-replay-this-run]')!.textContent!; assert.ok(line.includes('Deep brain first, with tools · tools ') && line.endsWith(' · silent · 0 private-cloud calls'), line);
+    assert.equal(line, replayRunLine('deep-first', replaySeat()));
+    await click(q(row, '[data-segment="as-is"]')); assert.match(q(row, '[data-sk-replay-this-run]')!.textContent!, /As she is · tools (on|off) · silent · 0 private-cloud calls$/);
     assert.deepEqual(pccRequests.filter(u => u.includes('/pcc/') && !u.endsWith('/plan') && !u.endsWith('/status')), [], 'no private-cloud call from the row');
   } finally { await m.unmount(); clean(); }
 });

@@ -19,7 +19,8 @@ import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor, wordedTools, toolRuleFor, TOOLS_PERSONA_LINE, W1_RULE_LINE } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): the local seat and the private cloud are offered the one list with one rule (spineTools, spineRule); no per-seat wording.
+import { spineTools, spineRule, SPINE_RULE } from '../../src/utils/tai/turn/tools';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { setLearnedForTests } from '../../src/utils/tai/telemetry/client';
 import { keepTeacherAsk, keepExample, type TeacherInput } from '../../src/utils/tai/teacher/teacher';
@@ -80,13 +81,13 @@ const keeper = () => { const rows: TeacherRowIn[] = []; return { rows, deps: { k
 async function paidTurn(o: { setting: 'qwen' | 'pcc'; teacher: (i: TeacherInput) => Promise<unknown> }) {
   const L = launcher(), calls: string[] = [];
   const engines: PaidEngines = { claude: (async (_k: string, _t: unknown, _o: unknown, onChunk: (t: string) => void) => { calls.push('paid'); onChunk(ANSWER); }) as never };
-  resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(draftFor('anthropic')); setArrangementForRun({ arrangement: 'deep-first', deepTools: true, wording: 'W2' });
+  resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(draftFor('anthropic')); setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
   try {
     const paid = createQwenResponder({ transport: 'paid', paid: { generate: (body, signal, onReceipt) => paidGenerate(body as never, signal, engines, onReceipt), readiness: paidReadiness } } as never) as unknown as TaiResponder;
     const qwen = makeLocal(L), pcc = makePcc(L);
     const seat = createDeepSeat({ pcc, qwen, paid, setting: () => o.setting, tools: () => true, cloudAllowed: () => true, limit: async () => null,
       paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-      toolList: (_c, brain) => turnToolsFor(brain === 'paid' ? 'full' : 'short'), runTool: (async () => 'unused') as never, teacher: o.teacher });
+      toolList: () => spineTools(), runTool: (async () => 'unused') as never, teacher: o.teacher });
     await seat.prepare!(new AbortController().signal);
     const reply = await seat.respond(ASKED, ctxFor());
     return { L, reply, calls };
@@ -106,14 +107,11 @@ await provesAsync({ ...C, id: 'v6889.s8.t1.a_paid_turn_with_the_local_seat_as_hi
   assert.ok(sysOf(local.request.messages as never).length > 0, 'a system layer built by the local responder');
   assert.ok(sysOf(local.request.messages as never).includes('LOCAL-line'), 'the local seat\'s own habit line'); assert.ok(!sysOf(local.request.messages as never).includes('PCC-line'));
   assert.ok(sysOf(pcc.request.messages as never).includes('PCC-line') && !sysOf(pcc.request.messages as never).includes('LOCAL-line'), 'and the private cloud\'s row is its own');
-  // her tools in her wording (W2): the descriptions and the rule differ from the private cloud's W0
-  const w2 = wordedTools(turnToolsFor('short'), 'W2');
-  assert.deepEqual(local.request.tools, w2, 'the local seat\'s tools in her wording');
-  assert.deepEqual(pcc.request.tools, turnToolsFor('short'), 'the private cloud\'s in today\'s');
-  assert.notDeepEqual(local.request.tools, pcc.request.tools);
-  assert.ok(toolRuleFor('W2').includes(W1_RULE_LINE) && toolRuleFor('W2').includes(TOOLS_PERSONA_LINE));
-  assert.equal(JSON.stringify(local.request.messages).includes(TOOLS_PERSONA_LINE), true, 'the rule in her wording rides in the request');
-  assert.equal(JSON.stringify(pcc.request.messages).includes(TOOLS_PERSONA_LINE), false);
+  // v6.9.1 s1 (rule 19): each row carries the one list and the one rule; no wording of the local seat's own is left to differ.
+  assert.deepEqual(local.request.tools, spineTools(), 'the local seat\'s tools: the one list');
+  assert.deepEqual(pcc.request.tools, spineTools(), 'and the private cloud\'s');
+  assert.ok(JSON.stringify(local.request.messages).includes(JSON.stringify(SPINE_RULE).slice(1, -1)), 'the rule rides in the local request');
+  assert.ok(JSON.stringify(pcc.request.messages).includes(JSON.stringify(SPINE_RULE).slice(1, -1)), 'and in the private cloud\'s');
   // with the private cloud as his Deep brain there is no local student
   const k2 = keeper(), p2: Array<Promise<unknown>> = [];
   await paidTurn({ setting: 'pcc', teacher: i => { const p = keepTeacherAsk(i, k2.deps); p2.push(p); return p; } }); await Promise.all(p2);
@@ -122,7 +120,7 @@ await provesAsync({ ...C, id: 'v6889.s8.t1.a_paid_turn_with_the_local_seat_as_hi
 
 await provesAsync({ ...C, id: 'v6889.s8.t1.keepExample_keeps_no_row_for_a_replay_a_host_read_a_mac_command_a_restricted_source_or_nothing_to_say', sourceRef: 'teacher/teacher.ts keepExample' }, async () => {
   const L = launcher(), local = makeLocal(L); await local.prepare!(new AbortController().signal);
-  const seat = { seat: local, tools: null, rule: toolRuleFor('W0') };
+  const seat = { seat: local, tools: null, rule: spineRule() };
   const base = { text: ASKED, context: ctxFor(), model: 'm', reference: { text: ANSWER, tool: null as string | null }, student: 'local' as const, by: 'realtime' as const, seat };
   const k = keeper();
   assert.ok(await keepExample(base, k.deps)); assert.equal(k.rows.length, 1); assert.equal(k.rows[0]!.student, 'local'); assert.equal(k.rows[0]!.by, 'realtime');
@@ -144,7 +142,7 @@ await provesAsync({ ...C, id: 'v6889.s8.t1.keepExample_keeps_no_row_for_a_replay
 await provesAsync({ ...C, id: 'v6889.s8.t1.a_local_seat_that_is_not_up_still_builds_its_dry_request_and_keeps_its_row', sourceRef: 'qwenResponder.ts requestOnly with no identity; teacher/teacher.ts keepExample (prepare: false)' }, async () => {
   const L = launcher(), local = makeLocal(L);   // never prepared: no identity
   const k = keeper();
-  const row = await keepExample({ text: ASKED, context: ctxFor(), model: 'm', reference: { text: ANSWER, tool: null }, student: 'local', by: 'realtime', seat: { seat: local, tools: null, rule: toolRuleFor('W0') } }, k.deps);
+  const row = await keepExample({ text: ASKED, context: ctxFor(), model: 'm', reference: { text: ANSWER, tool: null }, student: 'local', by: 'realtime', seat: { seat: local, tools: null, rule: spineRule() } }, k.deps);
   assert.ok(row, 'the row is kept without readying the model'); assert.equal(L.seen.fetches, 0, 'and the launcher is not asked anything');
 });
 
@@ -171,7 +169,7 @@ const rec = (id: string, o: Record<string, unknown> = {}) => ({ turnId: `r-${id}
 async function seatOf(L: ReturnType<typeof launcher>, localSeated: boolean, ready = true): Promise<TeacherSeat> {
   const pcc = makePcc(L), local = makeLocal(L);
   if (ready) await local.prepare!(new AbortController().signal);
-  return { pcc, paid: pcc, toolsFor: () => null, local, localRule: () => toolRuleFor('W0'), localSeated: () => localSeated };
+  return { pcc, paid: pcc, toolsFor: () => null, local, ruleFor: () => spineRule(), localSeated: () => localSeated };
 }
 await provesAsync({ ...C, id: 'v6889.s8.t4.a_realtime_turn_heard_in_full_is_a_row_by_realtime_with_the_earlier_exchanges_and_a_cancelled_one_is_not', sourceRef: 'teacher/realtime.ts keepRealtimeTurn, studentFor, historyOfExchanges' }, async () => {
   stopRealtimeExamplesForTests();
@@ -290,7 +288,7 @@ await provesAsync({ ...C, id: 'v6889.s8.t6.runLesson_with_the_local_seat_seated_
   const L = launcher(), seen = { paidAsked: 0 };
   const paid = { source: 'paid', label: 'p', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, respond: async () => { seen.paidAsked++; return 'Paid lesson answer.'; } } as unknown as TaiResponder;
   const pcc = makePcc(L), local = makeLocal(L); await local.prepare!(new AbortController().signal);
-  const mk = (seated: boolean): TeacherSeat => ({ pcc, paid, toolsFor: () => null, local, localRule: () => toolRuleFor('W0'), localSeated: () => seated });
+  const mk = (seated: boolean): TeacherSeat => ({ pcc, paid, toolsFor: () => null, local, ruleFor: () => spineRule(), localSeated: () => seated });
   const cases: LessonCase[] = [{ askedTurnId: 'lu0', sessionId: 'ls0', at: T0, intent: 'chat', prompt: 'Lesson ask', response: 'Her own answer', tool: null, history: [{ prompt: 'before ask', response: 'before answer' }], from: 'week' }];
   const rows: TeacherRowIn[] = [];
   resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(draftFor('anthropic'));

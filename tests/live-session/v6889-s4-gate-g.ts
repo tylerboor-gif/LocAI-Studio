@@ -34,8 +34,8 @@ import { DEEP_BRAIN_KEY, loadDeepBrain, loadDeepBrainChoice, localLoadingLine, s
 import { QWEN_TOOLS_KEY, keepLocalWorker, keptLocalModel, localToolsLabel, localWorkerKept, qwenToolsOn, releaseKeptLocalWorker, setQwenTools, toolsKeyOf } from '../../src/utils/tai/brains/localSeat';
 import { LEGACY_LOCAL_KEY, LOCAL_MODEL_KEY, LOCAL_MODEL_PROFILES, localKeyOfStored, localModelKeyNow, profileOfIdentity, seatedLocalModel, type LocalModelProfile } from '../../src/utils/tai/localModels';
 import { missingFeaturesLine } from '../../src/components/TaiModelSettings';
-import { turnToolsFor, wordedTools, toolRuleFor } from '../../src/utils/tai/turn/tools';
-import { deepToolList, toolWordingNow } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): one list and one rule for every deep brain (spineTools, spineRule).
+import { spineTools, spineRule } from '../../src/utils/tai/turn/tools';
 import { nowLine } from '../../src/utils/tai/now';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
@@ -47,8 +47,8 @@ const FILE = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { 
 assert.ok(FILE.profiles.length >= 2, 'scripts/local-models.json lists a second profile');
 const [A, B] = [FILE.profiles[0]!, FILE.profiles[1]!];
 const CEIL = FILE.ceilings;
-const LIST = wordedTools(turnToolsFor(deepToolList('local'), { screen: true }), toolWordingNow('local'));
-const RULE = toolRuleFor(toolWordingNow('local'));
+const LIST = spineTools({ screen: true });
+const RULE = spineRule();
 const SAY = 'Tell me something.';
 const STATED_CONTEXT = Math.min(8192, CEIL.contextTokens);   // what a worker reads from a made-up model folder's config.json
 

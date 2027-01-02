@@ -22,6 +22,10 @@ import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionM
 import type { TaiTurnRecord } from '../../src/utils/tai/telemetry/types';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
+import { ALONE_COMMAND_KINDS, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const tick = (ms = 5) => new Promise<void>(r => setTimeout(r, ms));
@@ -123,7 +127,8 @@ await provesAsync({ ...C, id: 'v6888.s8.v2.the_hybrid_brain_registers_the_early_
       beginEarly('Pause the music'); assert.equal(await takeEarly(EARLY_COMMAND_GATE, 'Pause the music'), null, 'a brain with its own read begins no early yes or no');
       await brain.prepare(new AbortController().signal);
       const routes: Array<Record<string, any>> = [];
-      await brain.respond('Pause the music.', { turnIndex: 1, history: [], currentTurnId: 't1', sessionId: 'v2', origin: 'typed', onRoute: (x: Record<string, any>) => { routes.push(x); }, onText: () => {} } as unknown as TaiResponderContext);
+      await brain.respond('Pause the music in the kitchen.',   // v6.9.1 s1 (rule 19): "Pause the music." alone is a reflex now (router/tier0Reflex.ts), done with no read
+         { turnIndex: 1, history: [], currentTurnId: 't1', sessionId: 'v2', origin: 'typed', onRoute: (x: Record<string, any>) => { routes.push(x); }, onText: () => {} } as unknown as TaiResponderContext);
       const cf = routes.find(x => x.commandFirst)?.commandFirst;
       assert.ok(cf, 'the read is recorded'); assert.equal(cf.deepAsked, false, 'a command ran: no deep brain');
       if (early) assert.equal(cf.firstEarly, true, 'the early yes or no is on the record'); else assert.ok(!('firstEarly' in cf), 'not early: nothing recorded');

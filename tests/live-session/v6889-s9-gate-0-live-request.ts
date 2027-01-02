@@ -14,7 +14,6 @@ import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { QWEN_TOOLS_KEY, releaseKeptLocalWorker } from '../../src/utils/tai/brains/localSeat';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
-import { TOOL_WORDINGS } from '../../src/utils/tai/turn/tools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -44,7 +43,7 @@ function launcher() {
 /** The live local seat's generate body for one ask, taken at its fetch seam. */
 async function liveBody(a: LiveAsk): Promise<Body> {
   await releaseKeptLocalWorker(); globalThis.localStorage.removeItem(QWEN_TOOLS_KEY); resetPaidChoiceForTests(); saveDeepBrain('pcc');
-  const L = launcher(), seat = a.toolsOn ? liveSeatTools(!!a.document, a.wording) : null;
+  const L = launcher(), seat = a.toolsOn ? liveSeatTools(!!a.document) : null;
   const q = createQwenResponder({ transport: 'qwen-local', fetchImpl: L.fetchImpl, pollMs: 1, getSampling: () => ({ ...a.sampling, configId: 'live-request' }), ...(seat ? { seatTools: () => seat.tools, seatRule: () => seat.rule } : {}) } as never) as unknown as TaiResponder;
   await q.prepare!(new AbortController().signal);
   const history = liveHistory(a.history);
@@ -75,13 +74,11 @@ await provesAsync({ ...C, id: 'v6889.s9.0_10.the_probes_request_body_equals_the_
     assert.ok(String(live.messages.at(-1).content).endsWith(ask.text), `${why}: his words end the last message`);
   }
 });
-await provesAsync({ ...C, id: 'v6889.s9.0_10.another_wording_changes_only_the_tools_rule_and_descriptions_in_both_the_live_builder_and_the_probe', sourceRef: 'turn/liveRequest.ts (wording)' }, async () => {
+/* v6.9.1 s1 (rule 19): the three wordings are gone (one list, one rule), so what this claim said of "another wording" went with them;
+   what it still guards stays: tools off is no tools field, and a "did this" slot reaches her note. */
+await provesAsync({ ...C, id: 'v6889.s9.0_10.another_wording_changes_only_the_tools_rule_and_descriptions_in_both_the_live_builder_and_the_probe', sourceRef: 'turn/liveRequest.ts (toolsOn, didThis)' }, async () => {
   const base: LiveAsk = { text: 'Do you remember me?', toolsOn: true, sampling: { temperature: 0, topP: 0.95, topK: null, maxTokens: 512 } };
-  const [w0, w2] = [TOOL_WORDINGS[0], TOOL_WORDINGS[2]] as [never, never];
-  const a = liveGenerateBody(await liveLocalRequest({ ...base, wording: w0 }), 'r'), b = liveGenerateBody(await liveLocalRequest({ ...base, wording: w2 }), 'r');
-  assert.notEqual(JSON.stringify(a.tools), JSON.stringify(b.tools), 'the wording reaches the tools'); assert.ok(!String(a.messages[0]!.content).includes('You act by calling your tools') && String(b.messages[0]!.content).includes('You act by calling your tools'), 'and the rule in her system message');
-  assert.equal(same(a.messages.slice(1)), same(b.messages.slice(1)), 'everything after the system message is the same');
-  const live = await liveBody({ ...base, wording: w2 }); assert.equal(same(live.messages), same(b.messages), 'the live seat given the same wording builds the same messages'); assert.deepEqual(live.tools, b.tools);
+  const a = liveGenerateBody(await liveLocalRequest(base), 'r');
   const noTools = liveGenerateBody(await liveLocalRequest({ ...base, toolsOn: false }), 'r'); assert.ok(!('tools' in noTools), 'tools off: no tools field');
   const didThis = liveGenerateBody(await liveLocalRequest({ ...base, didThis: 'Paused Music.' }), 'r'); assert.notEqual(same(didThis.messages), same(a.messages), 'a "did this" slot reaches her note');
 });
@@ -89,11 +86,11 @@ await provesAsync({ ...C, id: 'v6889.s9.0_10.another_wording_changes_only_the_to
 proves({ ...C, evidence: 'source-static', id: 'v6889.s9.0_10.the_probe_library_holds_no_copy_of_her_wording_and_builds_its_request_through_liveLocalRequest', sourceRef: 'scripts/probe/probes/replay-readers-lib.mjs seatCode, seatRequest' }, () => {
   const lib = readFileSync('scripts/probe/probes/replay-readers-lib.mjs', 'utf8');
   assert.ok(/export \{ liveLocalRequest, liveGenerateBody \} from '\.\/src\/utils\/tai\/turn\/liveRequest'/.test(lib), 'the probe\'s bundle takes the live builder');
-  assert.ok(/seatRequest = \(s, wording, text, before, sampling\) => s\.liveLocalRequest\(/.test(lib), 'seatRequest goes through liveLocalRequest');
+  assert.ok(/seatRequest = \(s, text, before, sampling\) => s\.liveLocalRequest\(/.test(lib), 'seatRequest goes through liveLocalRequest');
   // the seat's bundle and its request builder (other steps of this file, the private cloud's, still use the app's tool list: not the local seat's wording)
   const seat = lib.slice(lib.indexOf('export const seatCode'), lib.indexOf('/** One ask: the tools she called'));
   assert.ok(seat.length > 200 && seat.includes('liveLocalRequest'), 'found the seat\'s block');
-  for (const gone of ['qwenSystemLayers', 'qwenTurnNote', 'toolRuleFor', 'BRAIN_MANIFESTS', 'QWEN_OWNER_LABEL', 'wordedTools', 'turnToolsFor']) assert.ok(!new RegExp(`\\b${gone}\\b`).test(seat), `${gone}: the old assembly is gone from the seat's block of the probe library`);
+  for (const gone of ['qwenSystemLayers', 'qwenTurnNote', 'toolRuleFor', 'BRAIN_MANIFESTS', 'QWEN_OWNER_LABEL', 'wordedTools', 'turnToolsFor', 'spineTools', 'spineRule']) assert.ok(!new RegExp(`\\b${gone}\\b`).test(seat), `${gone}: the old assembly is gone from the seat's block of the probe library`);
   assert.ok(/s\.liveGenerateBody\(req, /.test(lib), 'the ask\'s body is the live generate body');
   const live = readFileSync('src/utils/tai/qwenResponder.ts', 'utf8'); assert.ok(/\.\.\.samplingFields\(sampling, opts\.maxTokens\)/.test(live), 'the live turn builds its sampling fields with the same function');
 });

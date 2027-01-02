@@ -35,6 +35,10 @@ const runSimple = RUN['first:simple'], runHeld = RUN['held:simple'];
 const runVerdict = (await import('./probes/replay-commands-verdict.mjs')).run;
 let app;
 before(async () => { app = await appCode(root); });
+/* v6.9.1 s1 (rule 19): Gate C turned the command read off by default (LIVE_COMMAND_KINDS is empty). The verdict's judging of live kinds is still
+   proved, on the kinds that were live before it, handed to the step as the app's list. */
+const WERE_LIVE = ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media'];
+const withLive = () => ({ ...app, LIVE_COMMAND_KINDS: WERE_LIVE });
 const tmps = [];
 const fresh = (what = 'locai-command-read-') => { const d = mkdtempSync(join(tmpdir(), what)); tmps.push(d); return d; };
 after(() => { for (const d of tmps) rmSync(d, { recursive: true, force: true }); });
@@ -290,7 +294,7 @@ test('readerMs: the reader\'s time to the end of its reply, else the wall; nothi
 
 test('FORMS is the app\'s COMMAND_READ_CANDIDATES (one: simple), the app exports LIVE_COMMAND_KINDS and the second opinion, required mode and form parts are gone from its source; prefixOf and stepOf name the form on a set, the steps\' sets are the two samples files', () => {
   assert.deepEqual([...FORMS], [...app.COMMAND_READ_CANDIDATES], 'the probe\'s forms are the app\'s'); assert.deepEqual([...FORMS], ['simple']); assert.equal(app.LIVE_COMMAND_READ, 'simple');
-  const live = [...app.LIVE_COMMAND_KINDS]; assert.ok(live.length > 0 && new Set(live).size === live.length && live.every((k) => SAMPLE_KINDS.includes(k)), 'the live kinds are kinds the probe samples, none twice');
+  assert.deepEqual([...app.LIVE_COMMAND_KINDS], [], 'v6.9.1 s1 (Gate C): no kind is live by default'); assert.ok(WERE_LIVE.every((k) => SAMPLE_KINDS.includes(k)), 'the kinds that were live are kinds the probe samples');
   const text = readFileSync(join(root, 'src', 'utils', 'tai', 'router', 'commandRead.ts'), 'utf8'), src = text.split('\n').filter((l) => !l.trim().startsWith('//')).join('\n'); assert.match(src, /export const LIVE_COMMAND_KINDS\b/);
   assert.doesNotMatch(src, /FORM_PARTS|confirmQuestion|REQUIRED_TOOLS_INSTRUCTIONS|kindQuestion/, 'the second opinion, the required reader and the form parts are gone');
   assert.equal(prefixOf('simple'), 'cmdSimple'); assert.equal(prefixOf('simple', 'first'), 'cmdSimple'); assert.equal(prefixOf('simple', 'held'), 'cmdHeldSimple');
@@ -678,7 +682,7 @@ const bothRuns = async (t, o = {}) => { const ctx = ctxOf(t, o), held = await ru
 const verdictOf = (ctx, results) => runVerdict({ ...ctx, results: results.map((x) => ({ ...x })) });
 
 test('runVerdict, a perfect stand-in: the form\'s clean kinds and right commands on both sets, the form the rule names, the live kinds and how many are clean, at most 64 numbers', async () => {
-  const t = twin({ extra: [heldDs] }), run = await bothRuns(t), r = await verdictOf(run.ctx, run.results), m = r.metrics, live = [...app.LIVE_COMMAND_KINDS];
+  const t = twin({ extra: [heldDs] }), run = await bothRuns(t, { app: withLive() }), r = await verdictOf(run.ctx, run.results), m = r.metrics, live = [...WERE_LIVE];
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']); assert.equal(Object.keys(m).length, 50, 'the verdict step carries 50 numbers (s10Z F5c: cmdWhy* and cmdHeldWhy*, 21 each)'); for (const [k, v] of Object.entries(m)) assert.equal(typeof v, 'number', k);
   assert.equal(Object.keys(m).filter((k) => k.startsWith('cmdWhy')).length, 21, 'a number for every reason on the first set'); assert.equal(Object.keys(m).filter((k) => k.startsWith('cmdHeldWhy')).length, 21, 'and on the held set'); assert.ok(Object.entries(m).filter(([k]) => /^cmd(Held)?Why/.test(k)).every(([, v]) => v >= 0), 'both sets were read in this run: no -1');
   assert.deepEqual([m.cmdVerdictShortcutsTagged, m.cmdVerdictFirstSetSecs >= 0], [1, true]);
@@ -689,24 +693,25 @@ test('runVerdict, a perfect stand-in: the form\'s clean kinds and right commands
 });
 
 test('runVerdict cmdLiveKinds and cmdLiveKindsClean on made-up numbers: a live kind with a false start on the held set is not clean and is named; the rest are counted', async () => {
-  const live = [...app.LIVE_COMMAND_KINDS], mask = (ks) => ks.reduce((n, k) => n + 2 ** SAMPLE_KINDS.indexOf(k), 0);
-  const verdict = async (spec) => { const ctx = ctxOf(twin()), r = await verdictOf(ctx, [{ status: 'pass', code: 'MEASURED', metrics: allOf(spec) }]); return { m: r.metrics, said: ctx.out_.join('') }; };
+  const live = [...WERE_LIVE], mask = (ks) => ks.reduce((n, k) => n + 2 ** SAMPLE_KINDS.indexOf(k), 0);
+  const verdict = async (spec) => { const ctx = ctxOf(twin(), { app: withLive() }), r = await verdictOf(ctx, [{ status: 'pass', code: 'MEASURED', metrics: allOf(spec) }]); return { m: r.metrics, said: ctx.out_.join('') }; };
   const clean = await verdict({}); assert.equal(clean.m.cmdLiveKinds, mask(live)); assert.equal(clean.m.cmdLiveKindsClean, live.length); assert.match(clean.said, /all clean in this run/); assert.doesNotMatch(clean.said, /not clean in this run/);
   assert.ok(live.includes('open_app') && live.includes('play'), 'the app has both live (Ty ruled them live)');
   const dirty = await verdict({ simple: { held: { StartOpenApp: 1, StartPlay: 1 } } });
   assert.equal(dirty.m.cmdLiveKinds, mask(live), 'which kinds are live does not move'); assert.equal(dirty.m.cmdLiveKindsClean, live.length - 2, 'open_app and play are not clean');
   assert.equal(dirty.m.cmdBothSimplePassKinds, mask(SAMPLE_KINDS.filter((k) => k !== 'open_app' && k !== 'play')), 'and they are out of the clean mask');
   assert.match(dirty.said, /not clean in this run: open_app, play \(/); assert.doesNotMatch(dirty.said, /all clean in this run/);
+  const asShipped = await verdictOf(ctxOf(twin()), [{ status: 'pass', code: 'MEASURED', metrics: allOf() }]); assert.deepEqual([asShipped.metrics.cmdLiveKinds, asShipped.metrics.cmdLiveKindsClean], [0, 0], 'the app as it ships has no live kind');
   const wrong = await verdict({ simple: { first: { WrongTimer: 1 } } }); assert.equal(wrong.m.cmdLiveKindsClean, live.length - 1); assert.match(wrong.said, /not clean in this run: timer \(/);
   const slow = await verdict({ simple: { held: { FirstMs: 900 } } }); assert.equal(slow.m.cmdLiveKindsClean, 0, 'a yes or no too slow on a set: no kind is clean'); assert.equal(slow.m.cmdChosenForm, 0);
-  const unmeasured = ctxOf(twin()), none = await verdictOf(unmeasured, [{ status: 'pass', code: 'MEASURED', metrics: Object.fromEntries(Object.entries(allOf()).filter(([k]) => !k.startsWith('cmdHeld'))) }]); assert.equal(none.metrics.cmdLiveKindsClean, 0, 'no held set measured: none clean'); assert.equal(none.metrics.cmdLiveKinds, mask(live));
+  const unmeasured = ctxOf(twin(), { app: withLive() }), none = await verdictOf(unmeasured, [{ status: 'pass', code: 'MEASURED', metrics: Object.fromEntries(Object.entries(allOf()).filter(([k]) => !k.startsWith('cmdHeld'))) }]); assert.equal(none.metrics.cmdLiveKindsClean, 0, 'no held set measured: none clean'); assert.equal(none.metrics.cmdLiveKinds, mask(live));
 });
 
 test('runVerdict: a reader that calls media on every sentence false-starts, so media is not clean (and nothing else is held back); with a set missing the verdict is 0', async () => {
   const mixed = twin({ act: () => true, toolFor: (c, d) => (wantsOf(c).length ? defaultToolFor(c, d) : media()), extra: [heldDs] }), mx = await bothRuns(mixed), rm = await verdictOf(mx.ctx, mx.results);
   assert.ok(mx.first[0].metrics.cmdSimpleFalseStarts > 0, 'the simple form false-starts'); assert.equal(rm.metrics.cmdBothSimplePassKinds & 2, 0, 'media is held back');
   assert.equal(rm.metrics.cmdChosenForm, 1, 'a form is still chosen: the other kinds are clean');
-  const half = twin({}), ctx = ctxOf(half), first = await runSteps(ctx, STEP_RUNS.first), rh = await verdictOf(ctx, first);
+  const half = twin({}), ctx = ctxOf(half, { app: withLive() }), first = await runSteps(ctx, STEP_RUNS.first), rh = await verdictOf(ctx, first);
   assert.equal(rh.metrics.cmdChosenForm, 0); assert.equal(rh.metrics.cmdChosenRight, 0); assert.equal(rh.metrics.cmdBothSimplePassKinds, 0); assert.equal(rh.metrics.cmdLiveKindsClean, 0);
   assert.match(ctx.out_.join(''), /not clean in this run: /);
 });

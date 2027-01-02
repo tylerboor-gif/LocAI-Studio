@@ -24,6 +24,10 @@ import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/resp
 import { decideSchemaProblem } from '../../scripts/tai-native/apple-decide-kinds.mjs';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { resetCommandKindsForTests, COMMAND_READ_BOUND_MS } from '../../src/utils/tai/router/commandRead';
+import { ALONE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -149,7 +153,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g4.the_live_read_asks_senses_apps_find_a
 /* ── G6: the kinds the read may act on; the record of the turn ── */
 proves({ ...C, id: 'v6888.s6.g6.the_kinds_are_pure_data_six_are_live_and_every_command_has_its_read_kind', sourceRef: 'router/commandRead.ts READ_KINDS, READ_KIND_OF, LIVE_COMMAND_KINDS, commandKindsNow, withinKinds, KIND_COVERS' }, () => {
   assert.deepEqual([...READ_KINDS], ['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
-  assert.deepEqual([...LIVE_COMMAND_KINDS].filter(k => k !== 'media'), ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play'], 'v6.8.8.8 s7B Gate L: the six Ty named (and, v6.8.8.9 s6 R8, media after them)'); assert.ok(LIVE_COMMAND_KINDS.includes('media')); assert.equal(LIVE_COMMAND_READ, 'simple'); assert.deepEqual([...commandKindsNow()], [...LIVE_COMMAND_KINDS], 'so the read may act on those six'); assert.ok(!LIVE_COMMAND_KINDS.includes('shortcut'), 'shortcuts go to the deep brain');
+  assert.deepEqual([...ALONE_COMMAND_KINDS].filter(k => k !== 'media'), ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play'], 'v6.8.8.8 s7B Gate L: the six Ty named (and, v6.8.8.9 s6 R8, media after them)'); assert.ok(ALONE_COMMAND_KINDS.includes('media')); assert.equal(LIVE_COMMAND_READ, 'simple'); assert.deepEqual([...LIVE_COMMAND_KINDS], [], 'v6.9.1 s1: none is on this Mac by default'); assert.deepEqual([...commandKindsNow()], [...ALONE_COMMAND_KINDS], 'with those lit, the read may act on them'); assert.ok(!ALONE_COMMAND_KINDS.includes('shortcut'), 'shortcuts go to the deep brain');
   assert.ok(Object.isFrozen(LIVE_COMMAND_KINDS) && Object.isFrozen(READ_KINDS) && Object.isFrozen(READ_KIND_OF));
   const made: Record<MacCommand['kind'], true> = { open_app: true, media: true, play: true, set_timer: true, cancel_timer: true, time_left: true, shortcut: true, browser: true, add_event: true, add_reminder: true };
   assert.deepEqual(Object.keys(READ_KIND_OF).sort(), Object.keys(made).sort(), 'every command LocAI can run has a read kind'); for (const v of Object.values(READ_KIND_OF)) assert.ok((READ_KINDS as readonly string[]).includes(v), `${v} is a read kind`);
@@ -193,11 +197,11 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.readCommandsFirst_acts_only_on_the_ki
   assert.equal(await readCommandsFirst('x', undefined, dep({ fail: new Error('read failed') }, kinds('timer'))), null);
   // the default kinds (the six live ones): a timer is acted on, a media control is held back, and his switch off reads nothing
   try {
-    resetCommandKindsForTests(); const def = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined, kinds: undefined }); assert.equal(def?.way, 'simple', 'the live form'); assert.deepEqual([def?.commands.length, def?.named, def?.heldBack], [1, ['timer'], false], 'a timer is a live kind: acted on');
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS); const def = await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined, kinds: undefined }); assert.equal(def?.way, 'simple', 'the live form'); assert.deepEqual([def?.commands.length, def?.named, def?.heldBack], [1, ['timer'], false], 'a timer is a live kind: acted on');
     const media = await readCommandsFirst('A made-up request to pause.', undefined, { ...dep({ calls: [PAUSE] }), commandRead: undefined, kinds: undefined }); assert.deepEqual([media?.commands, media?.named, media?.heldBack], [[{ kind: 'media', app: 'music', action: 'pause' }], ['media'], false], 'a media control is a live kind (v6.8.8.9 s6 R8): acted on');
     const sc = await readCommandsFirst('A made-up request to run Morning Mode.', undefined, { ...dep({ calls: [SHORTCUT_CALL] }), commandRead: undefined, kinds: undefined }); assert.deepEqual([sc?.commands, sc?.named, sc?.heldBack], [[], ['shortcut'], true], 'a shortcut is not a live kind: read, held back');
     resetCommandKindsForTests([]); assert.equal(await readCommandsFirst('A made-up request for a timer of 30 seconds.', undefined, { ...dep(SCRIPT_TIMER), commandRead: undefined }), null, 'switch off: not read at all');
-  } finally { resetCommandKindsForTests(); }
+  } finally { resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 /** The hybrid brain under deep brain first: the read goes first (the real readCommandsFirst, scripted answers), a stub deep seat and runner. */
@@ -241,7 +245,7 @@ await provesAsync({ ...C, id: 'v6888.s6.g6.the_turns_record_says_the_read_ran_wh
     assert.deepEqual(two.batches.map(b => b.map(c => c.kind)), [['media', 'set_timer']]); assert.deepEqual([tt.last?.named, tt.last?.deepAsked, tt.last?.command], [['media', 'timer'], false, 'media']);
     // a read that returns null (it failed): nothing recorded, the deep brain
     const failed = rig({ fail: new Error('read failed') }, { kinds: () => ['timer'] }); await failed.ready(); const ft = await failed.turn('A made-up request for a timer of 30 seconds.'); assert.deepEqual([ft.out, ft.records], ['Deep answers.', []]);
-  } finally { setArrangementForRun(null); resetCommandKindsForTests(); }
+  } finally { setArrangementForRun(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 /* ── the tools session, in one place (askToolsBy) ── */

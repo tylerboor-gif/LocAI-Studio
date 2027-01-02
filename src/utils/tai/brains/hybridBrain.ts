@@ -134,7 +134,7 @@ export interface RouteDecision {
   hubRequest?: 'none' | 'report' | 'answer' | 'stop' | 'decide';
   hubJob?: number | null;
 }
-export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; deskFact?: string; hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2) */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4) */ errandQuestion?: string | null }) => Promise<RouteDecision>;
+export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.9.1 s1 (Gate C): no brain with her tools can take this turn */ noToolBrain?: true; deskFact?: string; hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2) */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4) */ errandQuestion?: string | null }) => Promise<RouteDecision>;
 export type HybridEvent =
   | { type: 'routed'; decision: RouteDecision }
   | { type: 'answered'; decisionId: string; by: AnsweredBy; escalationReason?: string }
@@ -650,7 +650,11 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          conversation's reserve, the turn is `split`. */
       // v6.8.8.7 s4 (M3): a replay's arrangement holds for its whole run, whoever sits in the deep seat (deepFirstReady is
       // not asked then: the deep seat and its chart answer, and each turn records who did).
-      if (turnArrangement(deepSeatNow(turnRef(context))) === 'deep-first' && unowned && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && opts.deepFirstReady && (arrangementHeld() || await opts.deepFirstReady(turnRef(context)).catch(() => false))) {
+      const seat = deepSeatNow(turnRef(context)), deepFirst = turnArrangement(seat) === 'deep-first', hers = deepFirst && unowned && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && !!opts.deepFirstReady;
+      const ready = hers && (arrangementHeld() || await opts.deepFirstReady!(turnRef(context)).catch(() => false));
+      // v6.9.1 s1 (Gate C): no brain with her tools can take this turn: the on-device read of a Mac command is then asked beside the decision (router.ts).
+      const noToolBrain = deepFirst ? hers && !ready : !deepToolsOn(seat);
+      if (ready) {
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
            LocAI and no deep brain is asked; none, the turn goes on to the deep brain. One after the other, never both.
@@ -732,9 +736,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const early = takeEarly<EarlyDecision | null>('routing-decision', text);
         const e = early ? await early.catch(() => null) : null;
         if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-        if (e && !errandQ && e.desk === deskLine && e.hub === hubFact?.fact && sameExchange(e.exchange, exchange)) return { ...e.decision, earlyRoute: true };
+        if (e && !errandQ && !noToolBrain && e.desk === deskLine && e.hub === hubFact?.fact && sameExchange(e.exchange, exchange)) return { ...e.decision, earlyRoute: true };
         const a = alongside();
-        return withAlongside(await route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact), ...(exchange ? { exchange } : {}), ...(errandQ ? { errandQuestion: errandQ } : {}) }), a);
+        return withAlongside(await route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact), ...(exchange ? { exchange } : {}), ...(errandQ ? { errandQuestion: errandQ } : {}), ...(noToolBrain ? { noToolBrain: true as const } : {}) }), a);
       };
       if (deskLine || hubFact) {
         // v6.8.7.4 D1.1: the picture is captured when Ty asks, alongside the decision, not after it. Unused, it is dropped.
@@ -789,7 +793,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           }
         }
       }
-      const routeOnce: TurnRouter = (t, c, st) => stateDecision ? Promise.resolve(stateDecision) : route(t, c, { ...st, ...hubState(hubFact), ...(errandQ ? { errandQuestion: errandQ } : {}) });
+      const routeOnce: TurnRouter = (t, c, st) => stateDecision ? Promise.resolve(stateDecision) : route(t, c, { ...st, ...(noToolBrain ? { noToolBrain: true as const } : {}), ...hubState(hubFact), ...(errandQ ? { errandQuestion: errandQ } : {}) });
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'A picture: the deep seat looks (Apple’s private cloud when it takes pictures, otherwise Apple on device; Qwen when you chose Qwen).' }
         : !inOpenDocument && fileSearchRequest(text)

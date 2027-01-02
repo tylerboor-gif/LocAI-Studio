@@ -5,7 +5,7 @@
 // replay's contexts; $0, no Mac, no model, no network.
 // v6.8.8.9 session 10 (Z8, rule 19): each sentence is now asked with the live turn's own request (turn/liveRequest.ts liveLocalRequest and
 // liveGenerateBody; qwenLiveRead), not under a named list as the private cloud is. Rewritten: the sentence is read from the request's id
-// (the live message carries the turn's note before his words); her tools and the body are the live builder's, not the short list's; the
+// (the live message carries the turn's note before his words); her tools and the body are the live builder's (v6.9.1 s1, rule 19: the one list); the
 // list's date line is gone (the live note carries its own clock, normalised here as the live-request test does).
 // Proves: VALID with the score the judge gives (qwenRight, qwenMissMask, qwenMacHistoryRight, ...), the D2 numbers (median first text,
 // tokens a second, cached prompt tokens and asks with none, unparsed, dropped, MLX peak and active, memory before and after), every body sent
@@ -43,24 +43,35 @@ function contextOf(t) {
 }
 const CLOCK = /Right now it is [^\n]*?by Ty's Mac clock\./;
 const same = (x) => JSON.stringify(x, (_k, v) => (typeof v === 'string' ? v.replace(CLOCK, 'CLOCK') : v));
+/* v6.9.1 s1 (rule 19): her calls are the one list's tools, each with its action. */
+const LIST = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];
+const frame = (name, args = {}) => ({ type: 'tool', id: 'c1', name, arguments: JSON.stringify(args) });
+const hands = (action, args = {}) => frame('mac_hands', { action, ...args });
+const search = (query) => frame('web', { action: 'search', query });
+function commandFrame(m) {
+  if (m.kind === 'set_timer') return frame('reminders_timers', { action: 'set_timer', amount: m.seconds, unit: 'seconds' });
+  if (m.kind === 'cancel_timer' || m.kind === 'time_left') return frame('reminders_timers', { action: m.kind });
+  if (m.kind === 'media') return hands('media', { media_action: m.action, ...(m.what ? { what: m.what } : {}) });
+  if (m.kind === 'browser') return hands('browser', { browser_action: m.action, browser: m.browser, target: m.words.join(' ') });
+  return hands('open_app', { app: m.name });
+}
 /** The tool frame(s) she makes for a sentence: the right act for each, but for the sentences named in `wrong`. */
 function rightFrames(t) {
-  if (t.act === 'look_up') return [{ type: 'tool', id: 'c1', name: 'look_up', arguments: JSON.stringify({ query: t.text }) }];
-  if (t.act === 'calendar') return [{ type: 'tool', id: 'c1', name: 'read_calendar', arguments: '{}' }];
-  if (t.act === 'remember') return [{ type: 'tool', id: 'c1', name: 'remember', arguments: JSON.stringify({ note: t.text }) }];
-  if (t.act === 'errand') return [{ type: 'tool', id: 'c1', name: 'start_errand', arguments: JSON.stringify({ goal: t.text }) }];
-  if (t.act === 'wait') return [{ type: 'tool', id: 'c1', name: 'wait', arguments: '{}' }];
-  if (t.act === 'command') { const m = t.mac ?? { kind: 'open_app', name: 'notes' }, a = { kind: m.kind, ...(m.name ? { name: m.name } : {}), ...(m.action ? { action: m.action } : {}), ...(m.what ? { what: m.what } : {}), ...(m.seconds ? { amount: String(m.seconds), unit: 'seconds' } : {}), ...(m.browser ? { browser: m.browser, target: m.words.join(' ') } : {}) };
-    return [{ type: 'tool', id: 'c1', name: 'on_this_mac', arguments: JSON.stringify(a) }]; }
+  if (t.act === 'look_up') return [search(t.text)];
+  if (t.act === 'calendar') return [frame('calendar', { action: 'read' })];
+  if (t.act === 'remember') return [frame('memory', { action: 'remember', fact: t.text })];
+  if (t.act === 'errand') return [frame('errand', { request: t.text })];
+  if (t.act === 'wait') return [frame('wait')];
+  if (t.act === 'command') return [commandFrame(t.mac ?? { kind: 'open_app', name: 'notes' })];
   return [];   // an answer: words, no tool
 }
 const WRONG_SHORT = 'mac2', WRONG_ANSWER = 'b2', WRONG_HISTORY = 'mh2';
 function frames(b, calls) {
   const t = sentenceOf(b); if (!t) return [{ type: 'error', code: 'unknown-sentence' }];
   let tools = rightFrames(t);
-  if (t.id === WRONG_SHORT) tools = [{ type: 'tool', id: 'c1', name: 'on_this_mac', arguments: JSON.stringify({ kind: 'media', action: 'pause' }) }];   // a wrong act: said pause for play
-  if (t.id === WRONG_ANSWER) tools = [{ type: 'tool', id: 'c1', name: 'look_up', arguments: JSON.stringify({ query: t.text }) }];   // a look-up where none was wanted
-  if (t.id === WRONG_HISTORY) tools = [{ type: 'tool', id: 'c1', name: 'on_this_mac', arguments: JSON.stringify({ kind: 'media', action: 'play' }) }];
+  if (t.id === WRONG_SHORT) tools = [hands('media', { media_action: 'pause' })];   // a wrong act: said pause for play
+  if (t.id === WRONG_ANSWER) tools = [search(t.text)];   // a look-up where none was wanted
+  if (t.id === WRONG_HISTORY) tools = [hands('media', { media_action: 'play' })];
   const n = (calls.n = (calls.n ?? 0) + 1);
   return [{ type: 'started' }, ...(tools.length ? tools : [{ type: 'text', text: 'Fine.' }]),
     { type: 'metrics', outputTokensPerSecond: 20 + n % 3, cachedPromptTokens: n % 4 === 0 ? 0 : 100 + n, toolUnparsed: n === 5 ? 1 : 0, toolDropped: n === 7 || n === 9 ? 1 : 0, mlxPeakMemoryGb: 5 + n / 100, mlxActiveMemoryGb: 4.5 },
@@ -101,7 +112,7 @@ test('VALID: the score, her numbers, the miss mask, her tools; loaded for the st
   assert.deepEqual(s.log.urls.filter((u) => u.startsWith('/tai/pcc/')), [], 'no private-cloud route, ever');
   assert.deepEqual([...new Set(s.log.urls)].sort(), ['/tai/insights/health', '/tai/local/generate', '/tai/local/launch', '/tai/local/status', '/tai/local/stop', '/tai/native/invoke'], "only her own worker, the memory reading and Senses' wake-up ping");
   // Z8: every body is the live turn's own for its sentence (the live builder's messages, her live tools and their rule, the sampling at
-  // temperature 0), only its id differing; her tools are hers on every ask, with on_this_mac among them.
+  // temperature 0), only its id differing; her tools are hers on every ask, with mac_hands among them.
   const sampling = liveSampling(root, null, { temperature: 0, topK: null });
   const asked = s.log.generate.map(sentenceOf); assert.ok(asked.every(Boolean), 'every ask names its sentence and ends with his words');
   assert.deepEqual(asked.map((t) => t.id), [...PCC_TOOLS_SET, ...MAC_SENTENCES.map((t) => t.id), ...MAC_HISTORY_SENTENCES.map((t) => t.id)], 'the short-list set, then the Mac-history set, in order');
@@ -109,7 +120,7 @@ test('VALID: the score, her numbers, the miss mask, her tools; loaded for the st
     const live = seat.liveGenerateBody(await qwenLiveRequest(seat, contextOf(sentenceOf(b)), sampling), b.requestId);
     assert.equal(same(b), same(live), `${sentenceOf(b).id}: the body is the live builder's`);
     assert.equal(b.temperature, 0); assert.equal(b.maxTokens, 512, 'the live default'); assert.equal(b.messages[0].role, 'system');
-    assert.deepEqual(names(b), names(s.log.generate[0]), 'the same tools on every ask: hers'); assert.ok(names(b).includes('on_this_mac'));
+    assert.deepEqual(names(b), LIST, 'the same tools on every ask: hers'); assert.ok(names(b).includes('mac_hands'));
   }
   // a Mac-history ask carries the made-up conversation as turns (his words and her line); a short-list ask carries none of it
   const mh1 = s.log.generate.find((b) => sentenceOf(b).id === 'mh1'), mac1 = s.log.generate.find((b) => sentenceOf(b).id === 'mac1');

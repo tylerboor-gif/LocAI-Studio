@@ -30,7 +30,8 @@ import { modelPostureWord, type WarmWalkState } from '../../src/utils/tai/warmWa
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { attachDocument, attachedDocument, clearAttachedDocument, setDocumentTransportForTests } from '../../src/utils/tai/documents/inPlay';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
-import { TURN_TOOLS } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list for every deep brain; an errand is the `errand` tool (the operation stays start_errand).
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { ReadinessReport } from '../../src/utils/tai/taiReadiness';
 import { TaiToday, startOfDay } from '../../src/components/TaiToday';
@@ -85,13 +86,13 @@ await provesAsync({ ...C, id: 'v6889.s9.c1.the_composer_has_neither_start_an_err
   const t = await mount(<ErrandPill where="today" />); try { assert.equal(text(q(t.host, '[data-tai-errand-pill="today"]')), 'Start an errand'); } finally { await t.unmount(); }
 });
 
-await provesAsync({ ...C, id: 'v6889.s9.c1.an_errand_still_starts_from_his_sentence_at_the_seam_that_starts_it_today', sourceRef: 'turn/tools.ts TURN_TOOLS start_errand → turn/deepTools.ts runDeepTool start_errand → errands/errand.ts startErrand (injected)' }, async () => {
-  assert.ok(TURN_TOOLS.some(t => t.function.name === 'start_errand'), 'the brain is offered the tool that starts an errand');
+await provesAsync({ ...C, id: 'v6889.s9.c1.an_errand_still_starts_from_his_sentence_at_the_seam_that_starts_it_today', sourceRef: 'turn/tools.ts spineTools errand → turn/deepTools.ts runDeepTool start_errand → errands/errand.ts startErrand (injected)' }, async () => {
+  assert.ok(spineTools().some(t => t.function.name === 'errand'), 'the brain is offered the tool that starts an errand');
   const SENTENCE = 'Book parking at the airport for Friday on the practice site.';
   const started: string[] = [], lines: string[] = [], routes: Array<Record<string, unknown>> = [];
   const seat = { source: 'qwen-local', label: 'seat', streaming: true, model: { requested: 's', resolved: 's' }, respond: async () => 'seat says' } as unknown as TaiResponder;
   const context = { turnIndex: 1, history: [], currentTurnId: 't1', sessionId: 's9c', onText: (t: string) => { lines.push(t); }, onRoute: (r: Record<string, unknown>) => { routes.push(r); } } as unknown as TaiResponderContext;
-  const said = await runDeepTool({ text: SENTENCE, words: '', calls: [{ id: 'c1', name: 'start_errand', arguments: JSON.stringify({ request: SENTENCE }) }], context, seat,
+  const said = await runDeepTool({ text: SENTENCE, words: '', calls: [{ id: 'c1', name: 'errand', arguments: JSON.stringify({ request: SENTENCE }) }], context, seat,
     deps: { startErrand: (async (t: string) => { started.push(t); return 'I started that errand. It is on Today.'; }) as never } });
   assert.deepEqual(started, [SENTENCE], 'his sentence reaches the errand start, with no pill pressed');
   assert.equal(said, 'I started that errand. It is on Today.'); assert.deepEqual(lines, [said], 'LocAI says so');

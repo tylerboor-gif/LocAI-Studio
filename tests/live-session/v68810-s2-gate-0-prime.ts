@@ -17,7 +17,7 @@ import { startStyleExamples, styleExamplesReady, setStyleExamplesForTests } from
 import { QWEN_TOOLS_KEY, releaseKeptLocalWorker } from '../../src/utils/tai/brains/localSeat';
 import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
-import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+import { spineTools, SPINE_RULE } from '../../src/utils/tai/turn/tools';   // v6.9.1 s1 (rule 19): one list, one rule
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import type { TaiResponder } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -66,17 +66,17 @@ function launcher(prime: (n: number) => Response = () => okRead()) {
 }
 const okRead = () => new Response(JSON.stringify({ ok: true, remembered: false, ms: 5, boundaryTokens: 9 }), { status: 200, headers: { 'Content-Type': 'application/json' } });
 const busy = () => new Response(JSON.stringify({ ok: false, error: { code: 'prime-busy', message: 'made up' } }), { status: 409, headers: { 'Content-Type': 'application/json' } });
-const LIST = turnToolsFor('short', { screen: true }), LIST_B = LIST.slice(0, -1);   // one tool fewer: a different start
+const LIST = spineTools({ screen: true }), LIST_B = LIST.slice(0, -1);   // one tool fewer: a different start
 const reset = async () => { await releaseKeptLocalWorker(); globalThis.localStorage.removeItem(QWEN_TOOLS_KEY); resetPaidChoiceForTests(); saveDeepBrain('pcc'); };
 type Q = TaiResponder & { primeNext(o: { history?: readonly TaiTurnV1[]; currentTurnId?: string; userText: string; reply: string; route: Record<string, unknown> }): void };
 const user = (id: string, text: string) => ({ id, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: 1, updatedAt: 1, text }) as unknown as TaiTurnV1;
 const reply = (id: string, text: string, route: Record<string, unknown> = {}) => ({ id, role: 'assistant', responseId: `r-${id}`, source: 'qwen-local', generatedText: text, heardText: '', status: 'final', delivery: 'heard', route, startedAt: 1, updatedAt: 1 }) as unknown as TaiTurnV1;
-const make = (L: ReturnType<typeof launcher>, extra: Record<string, unknown> = {}) => createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => LIST, seatRule: () => TURN_TOOLS_RULE, styleExamplesReady: async () => undefined, ...extra } as never) as unknown as Q;
+const make = (L: ReturnType<typeof launcher>, extra: Record<string, unknown> = {}) => createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => LIST, seatRule: () => SPINE_RULE, styleExamplesReady: async () => undefined, ...extra } as never) as unknown as Q;
 
 await provesAsync({ ...C, id: 'v68810.s2.0_3.primeNext_after_a_turn_whose_history_ends_on_his_message_sends_a_start_the_worker_takes', sourceRef: 'qwenResponder.ts primeNext (primeMessagesOf)' }, async () => {
   await reset(); const L = launcher();
   const q = make(L); await q.prepare!(new AbortController().signal); await until(() => L.primes.length, n => n >= 1, 'the first warm read'); await delay(40);
-  await q.respond('Hello there.', { turnIndex: 1, origin: 'typed', currentTurnId: 'c-0', sessionId: 's-p2', history: [], signal: new AbortController().signal, onText: () => {}, onReceipt: () => {}, onRoute: () => {}, turnTools: { tools: LIST, rule: TURN_TOOLS_RULE, onCall: () => {} } } as never);   // a request: the start the next turn sends is known
+  await q.respond('Hello there.', { turnIndex: 1, origin: 'typed', currentTurnId: 'c-0', sessionId: 's-p2', history: [], signal: new AbortController().signal, onText: () => {}, onReceipt: () => {}, onRoute: () => {}, turnTools: { tools: LIST, rule: SPINE_RULE, onCall: () => {} } } as never);   // a request: the start the next turn sends is known
   await delay(60);
   // Her reply is LocAI's own words only (a host-only reply is never hers in the history), so the rendered history ends on his message.
   const hostOnly = { host: { kind: 'status', whole: true } };
@@ -130,7 +130,7 @@ await provesAsync({ ...C, id: 'v68810.s2.0_3.the_first_warm_read_waits_for_his_e
 await provesAsync({ ...C, id: 'v68810.s2.0_3.a_start_refused_busy_and_then_a_different_start_refused_busy_each_get_their_own_second_ask', sourceRef: 'qwenResponder.ts prime (retriedBusy per start asked)' }, async () => {
   assert.ok(QWEN_PRIME_RETRY_MS > 0 && QWEN_PRIME_RETRY_MS <= 2000); assert.notEqual(JSON.stringify(LIST), JSON.stringify(LIST_B), 'two different starts');
   await reset(); let tools = LIST, changed: () => void = () => undefined;
-  const L = launcher(n => (n <= 3 ? busy() : okRead())), q = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => tools, seatRule: () => TURN_TOOLS_RULE, styleExamplesReady: async () => undefined, subscribeSeatTools: (f: () => void) => { changed = f; return () => undefined; } } as never) as unknown as TaiResponder;
+  const L = launcher(n => (n <= 3 ? busy() : okRead())), q = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => tools, seatRule: () => SPINE_RULE, styleExamplesReady: async () => undefined, subscribeSeatTools: (f: () => void) => { changed = f; return () => undefined; } } as never) as unknown as TaiResponder;
   await q.prepare!(new AbortController().signal);
   await until(() => L.primes.length, n => n === 1, 'start A asked'); await delay(40);
   tools = LIST_B; changed();   // a different start (her tools changed) while A's retry is waiting

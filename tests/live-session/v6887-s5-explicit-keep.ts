@@ -9,12 +9,13 @@
 // not kept: refused asked-before), while late and failed keeps are not noted; notKeptLine says one plain sentence per reason with
 // no code words; two response.route events on one reply merge LocAI's marks, and the model is given only her words (heard text
 // cut where the tail begins); the tools' rule says once for each thing; wait always routes hold by none, with or without her words, before it returns;
-// the command read is off by default and his trial switch turns it on (R4).
+// the command read is off by default and his trial switch turns it on (R4).   v6.9.1 s1: off again by default (Gate C).
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { keepThisTurn, notKeptLine, whyNotKept, askedBefore, noteAsked, resetKeepToldForTests, type KeptTurn } from '../../src/utils/tai/memory/keepTold';
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
-import { TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): what remember is for stands in the memory tool; the rule beside the tools no longer names it.
+import { spineTools, SPINE_RULE } from '../../src/utils/tai/turn/tools';
 import { modelTurn, withoutHost } from '../../src/utils/tai/hostText';
 import { newTaiSession, reduceTaiSession, type TaiSessionEvent, type TaiSessionMode, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { commandReadNow } from '../../src/utils/tai/router/commandRead';
@@ -139,8 +140,12 @@ proves({ ...C, id: 'v6887.s5.f9.two_route_events_merge_locais_marks_and_the_mode
   assert.equal(withoutHost(`Okay.${tail}`, { kind: 'status', tailChars: tail.length }), 'Okay.'); assert.equal(withoutHost(tail.trim(), { kind: 'status', whole: true }), '');
 });
 
-proves({ ...C, id: 'v6887.s5.f9.the_tools_rule_says_to_call_remember_once_for_each_thing', sourceRef: 'turn/tools.ts TURN_TOOLS_RULE' }, () => {
-  assert.ok(TURN_TOOLS_RULE.includes('once for each thing')); assert.match(TURN_TOOLS_RULE, /never call it again for something he asked earlier/);
+// v6.9.1 s1 (rule 19): the words "once for each thing" went with the long rule. That a thing is kept once is LocAI's own check
+// (keepTold.ts askedBefore, above); what is left for the model is that a keep is only on his ask.
+proves({ ...C, id: 'v6887.s5.f9.the_tools_rule_says_to_call_remember_once_for_each_thing', sourceRef: 'turn/tools.ts spineTools (memory), SPINE_RULE' }, () => {
+  const memory = spineTools().find(t => t.function.name === 'memory')!.function.description;
+  assert.match(memory, /remember: keep something \(fact\) for later, only when .+ asks you to keep or remember it/); assert.match(memory, /never on your own/);
+  assert.match(SPINE_RULE, /A question never sets, opens, plays, keeps or books anything/);
 });
 
 await provesAsync({ ...C, id: 'v6887.s5.f10.wait_always_sets_the_hold_before_returning_her_words_or_the_hold_line', sourceRef: 'turn/deepTools.ts runDeepTool wait (route answeredBy none, request hold)' }, async () => {
@@ -154,13 +159,15 @@ await provesAsync({ ...C, id: 'v6887.s5.f10.wait_always_sets_the_hold_before_ret
 await provesAsync({ ...C, id: 'v6887.s5.f13.the_command_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow; router/commandRead.ts commandKindsNow, resetCommandKindsForTests (his pills, s8 R5); router/router.ts readCommandsFirst default deps (v6.8.8.8 s7B Gate L)' }, async () => {
   const asked: string[] = [], ask = (() => async (_i: string, schema: { name: string }) => { asked.push(schema.name); return { values: { act: false } }; }) as never;
   try {
-    resetCommandKindsForTests();
-    assert.equal(commandReadNow(), 'simple', 'on by default, with the one live form');
+    // v6.9.1 s1 (rule 19, Gate C): no kind is on this Mac by default; the read is on once his pills put one there.
+    resetCommandKindsForTests(); assert.equal(commandReadNow(), null, 'off by default');
+    resetCommandKindsForTests(['open_app']);
+    assert.equal(commandReadNow(), 'simple', 'on with his pill, with the one live form');
     const r = await readCommandsFirst('A made-up sentence.', undefined, { ask, shortcutNames: () => [], browserNames: () => [], prewarm: () => undefined }); assert.equal(r?.way, 'simple'); assert.deepEqual(r?.commands, []); assert.deepEqual(asked, ['TaiMacCommandAct'], 'a turn that is not a command asks the one yes or no');
     asked.length = 0; resetCommandKindsForTests([]);
     assert.equal(commandReadNow(), null, 'his switch turns it off'); assert.equal(await readCommandsFirst('Open Music.', undefined, { ask }), null, 'off: the default read asks nothing'); assert.deepEqual(asked, []);
   } finally { resetCommandKindsForTests(); }
-  assert.equal(commandReadNow(), 'simple', 'and on again');
+  assert.equal(commandReadNow(), null, 'and back to the default');
 });
 
 finishEvidenceSuite('v6887-s5-explicit-keep');

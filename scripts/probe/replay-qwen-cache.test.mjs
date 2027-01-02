@@ -91,8 +91,8 @@ test('MEASURED: the launches carry 512, 256, 128 in order, every prime carries t
   assert.deepEqual(s.log.launches, [{ checkpointInterval: 512 }, { checkpointInterval: 256 }, { checkpointInterval: 128 }], 'a measure launch for each interval, in order');
   assert.equal(s.log.generate.length, 3 * 8, 'eight turns at each interval'); assert.deepEqual([...new Set(s.log.generate.map((g) => g.interval))], [512, 256, 128]);
   assert.ok(s.log.primes.length >= 3 * 8, 'a warm read at the start and after each reply'); assert.ok(s.log.primes.every((p) => Array.isArray(p.tools) && p.tools.length > 0), 'every prime carried tools');
-  assert.deepEqual(s.log.primes[0].tools, app.turnToolsFor('short'), 'the short list'); assert.equal(s.log.primes[0].messages[0].role, 'system');
-  for (const g of s.log.generate) { assert.deepEqual(g.body.tools, app.turnToolsFor('short')); assert.equal(g.body.temperature, 0); }
+  assert.deepEqual(s.log.primes[0].tools, app.spineTools(), 'the one list');   // v6.9.1 s1 (rule 19) assert.equal(s.log.primes[0].messages[0].role, 'system');
+  for (const g of s.log.generate) { assert.deepEqual(g.body.tools, app.spineTools()); assert.equal(g.body.temperature, 0); }
   const m = r.metrics;
   for (const i of CACHE_INTERVALS) {
     assert.equal(m[`i${i}Turns`], 8); assert.equal(m[`i${i}UnderCeiling`], 1, `i${i} under its ceiling`);

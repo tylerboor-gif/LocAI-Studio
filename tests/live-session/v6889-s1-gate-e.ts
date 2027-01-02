@@ -14,6 +14,10 @@ import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { ALONE_COMMAND_KINDS, resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Op = 'open' | 'respond' | 'toolResult' | 'close';
@@ -36,7 +40,8 @@ function rig(o: { chunks?: unknown[]; hang?: boolean; openCostMs?: number; hangC
   return { invoke, log, now: () => t, of: (op: Op) => log.filter(l => l.op === op) };
 }
 const ACT_YES: CommandAsk = async () => ({ values: { act: true }, ms: 1 });
-const SAID = 'Pause the music.';
+// v6.9.1 s1 (rule 19): "Pause the music." alone is a reflex now (router/tier0Reflex.ts), done with no read, so the sentence is a longer one.
+const SAID = 'Pause the music in the kitchen.';
 
 proves({ ...C, id: 'v6889.s1.e1.the_command_read_bound_is_6000_ms_and_its_code_is_read_bound', sourceRef: 'router/commandRead.ts COMMAND_READ_BOUND_MS, READ_BOUND_CODE' }, () => {
   assert.equal(COMMAND_READ_BOUND_MS, 6000); assert.equal(READ_BOUND_CODE, 'read-bound');

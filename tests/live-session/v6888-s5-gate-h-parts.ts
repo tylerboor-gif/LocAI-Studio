@@ -13,8 +13,10 @@ import { MAC_HISTORY_SENTENCES } from '../../scripts/probe/probes/replay-readers
 import { withTriggerNotices, NOTICE_REASON, reminderBlock } from '../../src/utils/tai/triggers/nextConversation';
 import { modelTurn, modelHistory } from '../../src/utils/tai/hostText';
 import { commandToolCall, type MacCommand } from '../../src/utils/tai/mac/macCommand';
-import { macCommandOf } from '../../src/utils/tai/turn/deepTools';
-import { turnToolsFor, ON_THIS_MAC_TOOL, TURN_TOOLS, MAC_TOOLS, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+import { macCommandOf, asOperation, toolArgs } from '../../src/utils/tai/turn/deepTools';
+// v6.9.1 s1 (rule 19): one list (turn/tools.ts spineTools) with SPINE_RULE; the realtime voices keep on_this_mac.
+import { spineTools, SPINE_RULE } from '../../src/utils/tai/turn/tools';
+import { ON_THIS_MAC_TOOL } from '../../src/utils/tai/brains/realtimeDeclarations';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -55,29 +57,33 @@ await provesAsync({ ...C, id: 'v6888.s5.h2.with_no_notice_due_the_inner_responde
 
 /* ── H7: on_this_mac carries what_is ────────────────────────────────────────────────────────────────────────────────── */
 proves({ ...C, id: 'v6888.s5.h7.a_play_that_names_what_it_is_keeps_it_through_on_this_mac_and_back', sourceRef: 'mac/macCommand.ts commandToolCall; turn/deepTools.ts macCommandOf' }, () => {
-  const offered = new Set(['on_this_mac']);
   const play: MacCommand = { kind: 'play', app: 'music', what: 'Made-Up Band', whatIs: 'artist' };
-  const call = commandToolCall(play, offered)!;
-  assert.deepEqual(call, { name: 'on_this_mac', args: { kind: 'media', app: 'music', action: 'play', what: 'Made-Up Band', what_is: 'artist' } });
-  assert.deepEqual(macCommandOf(call.name, call.args), play, 'and back, with its type');
+  const call = commandToolCall(play, new Set(['mac_hands']))!;
+  assert.deepEqual(call, { name: 'mac_hands', args: { action: 'media', media_action: 'play', app: 'music', what: 'Made-Up Band', what_is: 'artist' } });
+  const read = asOperation({ id: 'c', name: call.name, arguments: JSON.stringify(call.args) });
+  assert.deepEqual(macCommandOf(read.name, toolArgs(read.arguments)), play, 'and back, with its type');
+  assert.deepEqual(macCommandOf('on_this_mac', { kind: 'media', app: 'music', action: 'play', what: 'Made-Up Band', what_is: 'artist' }), play, 'the realtime voices\' on_this_mac keeps it too');
 });
 
 proves({ ...C, id: 'v6888.s5.h7.on_this_macs_parameters_list_what_is_as_an_optional_property', sourceRef: 'turn/tools.ts ON_THIS_MAC_TOOL' }, () => {
   const p = ON_THIS_MAC_TOOL.function.parameters as { properties: Record<string, { type: string }>; required?: string[] };
   assert.equal(p.properties.what_is?.type, 'string'); assert.ok(!(p.required ?? []).includes('what_is'), 'optional');
   assert.ok('what' in p.properties, 'beside what');
+  const mac = spineTools().find(t => t.function.name === 'mac_hands')!.function.parameters as { properties: Record<string, { type: string }>; required: readonly string[] };
+  assert.equal(mac.properties.what_is?.type, 'string'); assert.ok(!mac.required.includes('what_is')); assert.ok('what' in mac.properties, 'the one list\'s mac_hands has both');
 });
 
 /* ── H6: the lists still fit, and say nothing the probes ask ────────────────────────────────────────────────────────── */
-proves({ ...C, id: 'v6888.s5.h6.the_short_and_full_lists_fit_the_private_clouds_bound', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS_CHARS' }, () => {
-  for (const k of ['short', 'full'] as const) assert.ok(JSON.stringify(turnToolsFor(k)).length <= MAX_TOOLS_CHARS, `${k}: ${JSON.stringify(turnToolsFor(k)).length} of ${MAX_TOOLS_CHARS}`);
-  const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-Up Shortcut ${i + 1}`, approval: 'free' as const }));
-  assert.ok(JSON.stringify(turnToolsFor('short', { shortcuts: twenty, errandQuestion: 'Which day do you leave for the made-up cabin?' })).length <= MAX_TOOLS_CHARS, 'with twenty shortcuts and an errand question');
+const LISTS = { screen: spineTools(), noScreen: spineTools({ screen: false }) };
+proves({ ...C, id: 'v6888.s5.h6.the_short_and_full_lists_fit_the_private_clouds_bound', sourceRef: 'turn/tools.ts spineTools; scripts/locai-pcc-service.mjs MAX_TOOLS_CHARS' }, () => {
+  for (const [k, list] of Object.entries(LISTS)) assert.ok(JSON.stringify(list).length <= MAX_TOOLS_CHARS, `${k}: ${JSON.stringify(list).length} of ${MAX_TOOLS_CHARS}`);
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-Up Shortcut ${i + 1}` }));
+  assert.ok(JSON.stringify(spineTools({ shortcuts: twenty })).length <= MAX_TOOLS_CHARS, 'with twenty shortcuts');
 });
 
-proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s5.h6.no_sentence_of_the_samples_the_replay_or_the_mac_history_is_in_a_tool_description_or_the_rule', sourceRef: 'turn/tools.ts TURN_TOOLS, MAC_TOOLS, ON_THIS_MAC_TOOL, TURN_TOOLS_RULE; scripts/probe/command-samples.json, replay-script.json, replay-readers-lib.mjs MAC_HISTORY_SENTENCES' }, () => {
+proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s5.h6.no_sentence_of_the_samples_the_replay_or_the_mac_history_is_in_a_tool_description_or_the_rule', sourceRef: 'turn/tools.ts spineTools, SPINE_RULE; brains/realtimeDeclarations.ts ON_THIS_MAC_TOOL; scripts/probe/command-samples.json, replay-script.json, replay-readers-lib.mjs MAC_HISTORY_SENTENCES' }, () => {
   const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
-  const all = norm(JSON.stringify([...TURN_TOOLS, ...MAC_TOOLS, ON_THIS_MAC_TOOL, ...turnToolsFor('full'), ...turnToolsFor('short')]) + TURN_TOOLS_RULE);
+  const all = norm(JSON.stringify([ON_THIS_MAC_TOOL, ...LISTS.screen, ...LISTS.noScreen]) + SPINE_RULE);
   const samples = readJson('scripts/probe/command-samples.json'), replay = readJson('scripts/probe/replay-script.json');
   const sentences = [...samples.commands, ...samples.stays, ...samples.pairs, ...replay.turns, ...MAC_HISTORY_SENTENCES].map((c: { text: string }) => norm(c.text)).filter(Boolean);
   assert.ok(sentences.length > 38, 'the samples, the replay and the mac-history sentences were read');

@@ -20,6 +20,10 @@ import { beginEarly, earlyBegun, resetEarlyStartForTests } from '../../src/utils
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { ALONE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const tick = (ms = 5) => new Promise<void>(r => setTimeout(r, ms));
@@ -143,8 +147,8 @@ const rig = (o: { answerMs?: number; failFirstGate?: string } = {}) => {
 };
 const withDeepFirst = async (f: () => Promise<void>) => {
   const { setArrangementForRun } = await import('../../src/utils/tai/router/intents');
-  try { resetEarlyStartForTests(); resetCommandKindsForTests(); setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); await f(); }
-  finally { setArrangementForRun(null as never); setNativeTransportForTests(null); resetCommandKindsForTests(); resetEarlyStartForTests(); }
+  try { resetEarlyStartForTests(); resetCommandKindsForTests(ALONE_COMMAND_KINDS); setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); await f(); }
+  finally { setArrangementForRun(null as never); setNativeTransportForTests(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); resetEarlyStartForTests(); }
 };
 await provesAsync({ ...C, id: 'v6888.s9a.c4.a_hybrid_built_after_the_live_one_and_never_prepared_leaves_the_live_ones_early_read_and_the_turn_records_firstEarly', sourceRef: 'brains/hybridBrain.ts prepare (registerEarly, registerEarlyCommand), close; floor/earlyStart.ts' }, () => withDeepFirst(async () => {
   const r = rig();

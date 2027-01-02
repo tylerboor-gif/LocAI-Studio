@@ -27,8 +27,8 @@ import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { releaseKeptLocalWorker, QWEN_TOOLS_KEY } from '../../src/utils/tai/brains/localSeat';
 import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
-import { turnToolsFor, DOCUMENT_TOOL } from '../../src/utils/tai/turn/tools';
-import { deepToolList } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): the `document` tool is the doc_* actions of `files` in the one list (spineTools, document: a document in play).
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { documentDoneLine, documentSaidLine, cannotChange, cannotChangeLine, PDF_OFFER_LINE, newCopyName, writeOffLine, DOCUMENT_CODES_SAID, documentInPlayFor, documentHeld, attachDocument,
   resetDocumentsInPlayForTests, setDocumentTransportForTests, subscribeAttachedDocument, type DocumentInPlay, type DocumentResult } from '../../src/utils/tai/documents/inPlay';
@@ -57,7 +57,7 @@ type Ans = { ok: true } & Partial<DocumentResult> | { ok: false; code: string; e
 interface Rig { docCalls: Array<{ op: string; body: Body }>; folderAsks: Array<{ spokenBefore: string; op: string }>; copyAsks: Array<{ lines: readonly string[]; name: string }>; pdfAsks: number }
 async function turn(doc: DocumentInPlay, args: Record<string, unknown>, o: { doc?: (n: number, op: string, body: Body) => Ans; folder?: boolean; copy?: boolean } = {}): Promise<Turn & Rig> {
   const rig: Rig = { docCalls: [], folderAsks: [], copyAsks: [], pdfAsks: 0 }, routes: Array<Record<string, any>> = [], seat = quietSeat(); let spoken = '';
-  const out = await runDeepTool({ text: 'Make it past tense.', words: '', calls: [{ id: 'call_1', name: 'document', arguments: JSON.stringify(args) }], seat,
+  const out = await runDeepTool({ text: 'Make it past tense.', words: '', calls: [{ id: 'call_1', name: 'files', arguments: JSON.stringify((({ kind, ...rest }) => ({ action: `doc_${String(kind)}`, ...rest }))(args)) }], seat,
     context: { turnIndex: 1, origin: 'typed', currentTurnId: 'c-1', sessionId: 's-docs', history: [], signal: new AbortController().signal, document: { inPlay: doc, page: null },
       onText: (t: string) => { spoken += t; }, onRoute: (r: Record<string, any>) => { routes.push(r); } } as unknown as TaiResponderContext,
     deps: {
@@ -253,21 +253,21 @@ function launcher() {
 }
 const settle = (ms = 40) => new Promise<void>(r => setTimeout(r, ms));
 const until = async (f: () => boolean) => { for (let i = 0; i < 400 && !f(); i++) await settle(5); };
-const names = (tools: unknown) => (tools as Array<{ function: { name: string } }>).map(t => t.function.name);
 await provesAsync({ ...C, id: 'v6889.s8.0_5.attaching_a_file_makes_the_local_seats_warm_read_again_with_the_tools_the_document_turn_will_carry', sourceRef: 'qwenResponder.ts subscribeSeatTools, prime; host.ts localSeatTools (documentHeld), documents/inPlay.ts subscribeAttachedDocument' }, async () => {
   await releaseKeptLocalWorker(); globalThis.localStorage.removeItem(QWEN_TOOLS_KEY); resetPaidChoiceForTests(); saveDeepBrain('pcc'); resetDocumentsInPlayForTests();
   setDocumentTransportForTests((async (input: RequestInfo | URL) => String(input).endsWith('/docs/attach') ? json({ ok: true, path: '/Users/made-up/.locai/tai/documents/abc/Plan.docx', name: 'Plan.docx' }) : json({ ok: true, already: true })) as typeof fetch);
   // the seat's tools as host.ts localSeatTools builds them: the document tool is added while a document is held
-  const tools = () => turnToolsFor(deepToolList('local'), { screen: true, ...(documentHeld() ? { extra: [DOCUMENT_TOOL] } : {}) }) as readonly unknown[];
+  const tools = () => spineTools({ screen: true, document: documentHeld() }) as readonly unknown[];
+  const offersDocument = (list: unknown) => JSON.stringify(list).includes('"doc_edit"');
   const L = launcher(); let unsub = 0;
   const q = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: tools, seatRule: () => 'Use a tool only when it helps.', subscribeSeatTools: (f: () => void) => { const off = subscribeAttachedDocument(f); return () => { unsub++; off(); }; } } as never) as unknown as TaiResponder;
   try {
     await q.prepare!(new AbortController().signal); await until(() => L.primes.length >= 1); await settle();
-    assert.equal(L.primes.length, 1, 'one warm read at the start'); assert.equal(names(L.primes[0]!.tools).includes('document'), false, 'with no document: no document tool');
+    assert.equal(L.primes.length, 1, 'one warm read at the start'); assert.equal(offersDocument(L.primes[0]!.tools), false, 'with no document: no document tool');
     await attachDocument({ name: 'Plan.docx', arrayBuffer: async () => new TextEncoder().encode('made-up bytes').buffer });
     await until(() => L.primes.length >= 2); await settle();
     assert.equal(L.primes.length, 2, 'the attach made the warm read again'); const warm = L.primes[1]!;
-    assert.ok(names(warm.tools).includes('document'), 'its tools carry the document tool'); assert.equal(JSON.stringify(warm.messages[0]), JSON.stringify(L.primes[0]!.messages[0]), 'under the same start');
+    assert.ok(offersDocument(warm.tools), 'its tools carry the document tool'); assert.equal(JSON.stringify(warm.messages[0]), JSON.stringify(L.primes[0]!.messages[0]), 'under the same start');
     // the document turn: the deep seat offers the same list as the one in the warm read
     const out = await q.respond('Shorten the second bullet.', { turnIndex: 1, origin: 'typed', currentTurnId: 'c-1', sessionId: 's-c', history: [], signal: new AbortController().signal, behaviorText: loadTaiBehavior().text,
       document: { inPlay: { path: '/Users/made-up/.locai/tai/documents/abc/Plan.docx', name: 'Plan.docx', source: 'attached' }, page: null },

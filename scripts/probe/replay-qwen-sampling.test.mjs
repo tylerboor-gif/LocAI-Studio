@@ -1,9 +1,10 @@
 // v6.8.8.9 session 6, Gate 0b (0b.3), rule 19: the list is the measured profile's own (scripts/local-models.json `measure.sampling`), not a fixed four; this file now
 // reads the profile list, proves a stand-in worker receives exactly the profile's settings (top-k only when the profile names one), and a made-up third profile's list runs.
 // v6.8.8.9 session 3, Gate 0 (0.3): the replay-qwen-sampling step (probes/replay-qwen-sampling.mjs, replay-readers-lib.mjs runQwenSampling):
-// the 30 replay sentences asked of Qwen through the local worker under W1 at temperature 0.6, 0.3, 0 and 0.6 again. A stand-in launcher at
+// the 30 replay sentences asked of Qwen through the local worker (v6.9.1 s1, rule 19: one list and one
+// wording now, no W1 to name) at temperature 0.6, 0.3, 0 and 0.6 again. A stand-in launcher at
 // http://127.0.0.1:8890 (as replay-qwen-wordings.test.mjs), the real app bundle, a fixed clock; $0, no Mac, no model, no network. Made-up rows.
-// Proves: four runs send temperature 0.6, 0.3, 0, 0.6, topP only above 0, all under W1; the metrics t06aRight, t03Right, t0Right, t06bRight, each
+// Proves: four runs send temperature 0.6, 0.3, 0, 0.6, topP only above 0, all with the one list and its rule; the metrics t06aRight, t03Right, t0Right, t06bRight, each
 // MissMask and Failed, and repeatDiffer; no /tai/pcc/ URL; samplingMetrics and masksDiffer on made-up rows; the probe-list entry.
 import { test, before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +12,7 @@ import { readFileSync, mkdtempSync, mkdirSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { join } from 'node:path';
-import { runQwenSampling, samplingMetrics, masksDiffer, samplingKey, samplingRunsOf, samplingRunsFor, samplingOfRun, SAMPLING_RUNS, SAMPLING_LIST, SAMPLING_WORDING, seatCode } from './probes/replay-readers-lib.mjs';
+import { runQwenSampling, samplingMetrics, masksDiffer, samplingKey, samplingRunsOf, samplingRunsFor, samplingOfRun, SAMPLING_RUNS, SAMPLING_LIST, seatCode } from './probes/replay-readers-lib.mjs';
 import * as step from './probes/replay-qwen-sampling.mjs';
 
 const root = fileURLToPath(new URL('../..', import.meta.url));
@@ -27,11 +28,13 @@ const QWEN = profiles.default, GEMMA = 'gemma4-e4b';
 const quiet = () => ({ write() {} });
 const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 const ndjson = (lines) => new Response(`${lines.map((l) => JSON.stringify(l)).join('\n')}\n`);
-const NAME = { look_up: 'look_up', remember: 'remember', wait: 'wait', calendar: 'read_calendar', errand: 'start_errand' };
-const argsOf = (t) => JSON.stringify(t.act === 'look_up' ? { query: t.text } : t.act === 'remember' ? { note: t.text } : t.act === 'errand' ? { goal: t.text } : {});
+/* v6.9.1 s1 (rule 19): her calls are the one list's tools, each with its action. */
+const CALL = { look_up: (t) => ['web', { action: 'search', query: t.text }], remember: (t) => ['memory', { action: 'remember', fact: t.text }], wait: () => ['wait', {}], calendar: () => ['calendar', { action: 'read' }], errand: (t) => ['errand', { request: t.text }] };
+const callOf = (t) => { const c = CALL[t.act]?.(t); return c ? { name: c[0], arguments: JSON.stringify(c[1]) } : null; };
+const LIST = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];
 const sentenceOf = (b) => { const said = b.messages.at(-1).content; return script.find((t) => said.endsWith(t.text)); };
-// v6.8.8.9 s9 (0.10), rule 19: the wording's rule is in the live turn's system message now.
-const wordingOf = (b) => { const m = b.messages[0].content; return m.includes('You act by calling your tools') ? 2 : m.includes('A question is answered in words') ? 1 : 0; };
+/** The one list and the tools' rule, in the live turn's system message. */
+const liveTools = (b) => b.messages[0].content.includes('Use a tool only when it is needed') && JSON.stringify(b.tools.map((t) => t.function.name)) === JSON.stringify(LIST);
 /** Her frames: the right act, but where `wrong(runIndex, t)` names a tool, that tool. `fail(runIndex, t)` makes the ask fail. */
 function stub({ wrong = () => null, fail = () => false, ready = true } = {}) {
   const log = { profile: undefined, urls: [], generate: [], launch: 0, stop: 0 }; let state = ready ? 'ready' : 'stopped';
@@ -45,7 +48,7 @@ function stub({ wrong = () => null, fail = () => false, ready = true } = {}) {
       const run = Math.floor(log.generate.length / script.length); log.generate.push(body);
       const t = sentenceOf(body); if (!t) return ndjson([{ type: 'error', code: 'unknown-sentence' }]);
       if (fail(run, t)) return ndjson([{ type: 'error', code: 'worker-failed' }]);
-      const over = wrong(run, t), call = over ?? (NAME[t.act] ? { name: NAME[t.act], arguments: argsOf(t) } : null);
+      const call = wrong(run, t) ?? callOf(t);
       return ndjson([{ type: 'started' }, ...(call ? [{ type: 'tool', id: 'c1', ...call }] : [{ type: 'text', text: 'Fine.' }]), { type: 'completed', metrics: { completionMs: 100 } }]);
     }
     return json({}, 404);
@@ -56,7 +59,7 @@ const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: s
 const wait = { name: 'wait', arguments: '{}' };
 const bit = (id) => 1 << script.findIndex((t) => t.id === id);
 
-test('the four runs: temperature 0.6, 0.3, 0, 0.6, each sent, top-p only above 0, all under W1, 120 asks, no /tai/pcc/ URL', async () => {
+test('the four runs: temperature 0.6, 0.3, 0, 0.6, each sent, top-p only above 0, all with the one list and its rule, 120 asks, no /tai/pcc/ URL', async () => {
   const s = stub();
   const r = await runQwenSampling(base({ fetchImpl: s.fetchImpl }));
   assert.deepEqual([r.status, r.code], ['pass', 'MEASURED']);
@@ -64,14 +67,13 @@ test('the four runs: temperature 0.6, 0.3, 0, 0.6, each sent, top-p only above 0
   assert.deepEqual(SAMPLING_RUNS.map((x) => x.temperature), [0.6, 0.3, 0, 0.6]);
   assert.deepEqual(samplingRunsFor(root).map((x) => [x.key, x.temperature, x.topP, x.topK]), profileOf(QWEN).measure.sampling.map((x, i) => [['t06a', 't03', 't0', 't06b'][i], x.temperature, x.topP, x.topK]), 'Qwen\'s runs are read from his profile');
   assert.ok(s.log.generate.every((g) => g.topK === null), 'Qwen\'s requests carry an explicit topK null (none: the worker reads it as no top-k; v6.8.8.10 s1 0.3, rule 19)');
-  assert.equal(SAMPLING_WORDING, 'W1');
   const n = script.length;
   [0.6, 0.3, 0, 0.6].forEach((temp, i) => {
     const run = s.log.generate.slice(i * n, (i + 1) * n);
     assert.ok(run.every((g) => g.temperature === temp), `run ${i} sends temperature ${temp}`);
     // s9 (0.10), rule 19: the sampling is the live turn's (samplingFields): topP rides with every ask, temperature 0 included (greedy ignores it).
     assert.ok(run.every((g) => g.topP === 0.95 && g.maxTokens === 512), `run ${i} sends topP and the live 512 tokens`);
-    assert.ok(run.every((g) => wordingOf(g) === 1), `run ${i} is under W1`);
+    assert.ok(run.every(liveTools), `run ${i} carries the one list and its rule`);
   });
   assert.deepEqual(s.log.urls.filter((u) => u.includes('/tai/pcc/')), [], 'no private-cloud route, ever');
 });

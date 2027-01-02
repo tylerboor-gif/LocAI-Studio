@@ -4,7 +4,7 @@
 // valid identity equal to the profile in scripts/local-models.json; prime kept; generate answered by NDJSON frames), and the
 // real deep seat (brains/deepSeat.ts createDeepSeat) over stub responders. The stand-in keeps every prime body and every
 // generate body; the tests read those. Made-up sentences, no Mac, no model, no network beyond loopback. $0.
-// Proves: A1 with the switch on (seatTools offers the short list) the first warm read's system message is the first request's
+// Proves: A1 with the switch on (seatTools offers the one list) the first warm read's system message is the first request's
 //   and its `tools` are the request's, byte for byte. A2 the system message holds no handover note (it rides in the turn's own
 //   message, after the turn note and the rule, before memory) and is byte-identical across turns whatever the fitted note says;
 //   the warm read after a reply is the start of the next request, whose receipt says nothing before this turn differs and the
@@ -22,7 +22,8 @@ import { createDeepSeat, saveDeepBrain } from '../../src/utils/tai/brains/deepSe
 import { QWEN_TOOLS_KEY, setQwenTools } from '../../src/utils/tai/brains/localSeat';
 import { HANDOVER_HEADER } from '../../src/utils/tai/persona';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
-import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list for every deep brain (spineTools) and one short rule (spineRule); earlier deeds read as its calls.
+import { spineTools, spineRule } from '../../src/utils/tai/turn/tools';
 import { settingsAtStart } from '../../src/utils/tai/turn/sessionSettings';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -30,7 +31,8 @@ import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/resp
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const LIST = turnToolsFor('short', { screen: true });   // the seat's list: the short list, as the seat offers it
+const LIST = spineTools({ screen: true });   // the seat's list: the one list, as the seat offers it
+const RULE = spineRule();
 const SAY = 'Tell me something.';
 const NOTE_A = 'Pixel likes quiet mornings and tea.';
 const NOTE_B = 'Pixel is planning a trip to a made-up harbour town.';
@@ -68,14 +70,14 @@ const turn = (id: string, text: string, route: Record<string, unknown> = {}) => 
 
 type Q = TaiResponder & { primeNext(o: { history?: readonly TaiTurnV1[]; currentTurnId?: string; userText: string; reply: string; route: Record<string, unknown> }): void };
 const make = (L: ReturnType<typeof launcher>, o: { seatTools?: () => readonly unknown[] | null; transport?: 'pcc' } = {}) =>
-  createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, ...(o.seatTools ? { seatTools: o.seatTools, seatRule: () => TURN_TOOLS_RULE } : {}), ...(o.transport   /* v6.8.8.9 s3 (A2): the host passes the seat's rule with her tools; it ends her system message */ ? { transport: o.transport } : {}) } as never) as unknown as Q;
+  createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, ...(o.seatTools ? { seatTools: o.seatTools, seatRule: () => RULE } : {}), ...(o.transport   /* v6.8.8.9 s3 (A2): the host passes the seat's rule with her tools; it ends her system message */ ? { transport: o.transport } : {}) } as never) as unknown as Q;
 interface Asked { out: string; receipt: Record<string, any> }
 /** One turn straight to the responder: `tools` offers the seat's list (and its rule) as the deep seat does. */
 async function ask(q: Q, say: string, o: { history?: TaiTurnV1[]; note?: string; tools?: boolean; id?: string } = {}): Promise<Asked> {
   const receipts: Array<Record<string, any>> = [];
   const out = await q.respond(say, { turnIndex: 1, origin: 'typed', currentTurnId: o.id ?? 'c-1', sessionId: 's-c', history: o.history ?? [], signal: new AbortController().signal, behaviorText: loadTaiBehavior().text,   // the adapter passes his behavior text each turn
     onText: () => {}, onReceipt: (r: Record<string, any>) => { receipts.push(r); }, onRoute: () => {},
-    ...(o.note ? { handoverNote: o.note } : {}), ...(o.tools ? { turnTools: { tools: LIST, rule: TURN_TOOLS_RULE, onCall: () => {} } } : {}) } as unknown as TaiResponderContext);
+    ...(o.note ? { handoverNote: o.note } : {}), ...(o.tools ? { turnTools: { tools: LIST, rule: RULE, onCall: () => {} } } : {}) } as unknown as TaiResponderContext);
   return { out, receipt: receipts.at(-1) ?? {} };
 }
 const ready = async (q: Q, L: ReturnType<typeof launcher>) => { await q.prepare!(new AbortController().signal); await until(() => L.primes.length >= 1); await settle(); };
@@ -103,7 +105,7 @@ await provesAsync({ ...C, id: 'v6889.s2.a2.with_the_switch_on_the_note_is_in_the
   const sys1 = L.gens[0]!.messages[0], fin1 = lastUser(L.gens[0]!);
   assert.equal(sys1.role, 'system'); assert.equal(sys1.content.includes(HANDOVER_HEADER), false, 'the system message holds no handover header'); assert.equal(sys1.content.includes(NOTE_A), false, 'nor the note');
   assert.ok(fin1.includes(`${HANDOVER_HEADER}\n${NOTE_A}`), 'the final user message holds the header and the note');
-  assert.ok(sys1.content.endsWith(TURN_TOOLS_RULE) && !fin1.includes(TURN_TOOLS_RULE), 'the tool rule ends the system message, not the turn\'s (v6.8.8.9 s3 A2); the note is in the turn\'s message');
+  assert.ok(sys1.content.endsWith(RULE) && !fin1.includes(RULE), 'the tool rule ends the system message, not the turn\'s (v6.8.8.9 s3 A2); the note is in the turn\'s message');
   assert.ok(fin1.indexOf(HANDOVER_HEADER) < fin1.indexOf('Ty asks:') || fin1.indexOf(HANDOVER_HEADER) < fin1.lastIndexOf(SAY), 'and before his words');
   assert.equal(first.out, 'Pixelburg is the capital.');
   await until(() => L.primes.length >= 2); await settle();
@@ -206,7 +208,7 @@ await provesAsync({ ...C, id: 'v6889.s2.a3.primeNext_primes_the_next_start_with_
   assert.ok(L.primes.length > before, 'a warm read was made');
   assert.deepEqual(p.messages.map((m: Body) => m.role), ['system', 'user', 'assistant', 'tool', 'assistant'], 'his words, her call, its result, the line');
   assert.equal(p.messages[1].content, say);
-  const calls = p.messages[2].tool_calls; assert.equal(calls.length, 1); assert.equal(calls[0].function.name, 'on_this_mac'); assert.equal(JSON.parse(calls[0].function.arguments).kind, 'set_timer');
+  const calls = p.messages[2].tool_calls; assert.equal(calls.length, 1); assert.equal(calls[0].function.name, 'reminders_timers'); assert.equal(JSON.parse(calls[0].function.arguments).action, 'set_timer');
   assert.equal(p.messages[3].tool_call_id, calls[0].id); assert.ok(p.messages[3].content.includes(LINE) && p.messages[3].content.startsWith('Done on that turn.'), 'the result is what LocAI did, with its line');
   assert.equal(p.messages[4].content, LINE, 'then the line as the reply');
   assert.deepEqual(p.tools, LIST, 'with the seat\'s tools');
@@ -243,7 +245,7 @@ async function seatTurn(calls: boolean): Promise<{ out: string; handed: Handed[]
   reset(); setQwenTools(true); saveDeepBrain('qwen');
   const handed: Handed[] = [], routes: Array<Record<string, any>> = [];
   const qwen = { source: 'qwen-local', label: 'qwen', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, close: async () => {}, availability: async () => ({ available: true, state: 'ready' }),
-    respond: async (_t: string, ctx: TaiResponderContext) => { ctx.onRoute?.({ deepBrain: 'qwen', part: 1 } as never); ctx.onRoute?.({ part: 2 } as never); if (calls) ctx.turnTools!.onCall({ id: 'call_1', name: 'calculate', arguments: '{"expression":"15% * 80"}' }); return calls ? '' : 'Something, no tools used.'; },
+    respond: async (_t: string, ctx: TaiResponderContext) => { ctx.onRoute?.({ deepBrain: 'qwen', part: 1 } as never); ctx.onRoute?.({ part: 2 } as never); if (calls) ctx.turnTools!.onCall({ id: 'call_1', name: 'web', arguments: '{"action":"calculate","expression":"15% * 80"}' }); return calls ? '' : 'Something, no tools used.'; },
     primeNext: (o: Handed) => { handed.push(o); } } as unknown as TaiResponder;
   const pcc = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, availability: async () => ({ available: true, state: 'ready' }), respond: async () => { throw new Error('the private cloud is never asked here'); } } as unknown as TaiResponder;
   const runTool = (async (i: { context: TaiResponderContext; calls: unknown[] }) => { i.context.onRoute?.({ deepTool: { called: ['calculate'], ran: 'calculate', outcome: 'answered' } } as never); return 'That is 12.'; }) as never;

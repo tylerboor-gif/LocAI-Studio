@@ -17,6 +17,10 @@ import { READ_KINDS, resetCommandKindsForTests, actQuestionLean, type CommandAsk
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { ALONE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);
@@ -125,6 +129,7 @@ await provesAsync({ ...C, id: 'v6888.s8.x6.prewarmCommandRead_asks_once_and_agai
 });
 const readDeps = (prewarmed: boolean | undefined) => ({ commandRead: () => 'simple' as const, ask: () => (async () => ({ values: { act: true }, ms: 1, ...(prewarmed === undefined ? {} : { prewarmed }) })) as CommandAsk,
   askTools: () => (async () => ({ calls: [{ name: 'media', arguments: { app: 'music', action: 'pause' } }], ms: 1, order: 'model' as const })) as CommandAskTools, kinds: () => READ_KINDS, prewarm: () => undefined, shortcutNames: () => [] as string[], browserNames: () => ['Safari'], appFound: () => true, timersRunning: () => 1 });
+// v6.9.1 s1 (rule 19): "Pause the music." alone is a reflex now (router/tier0Reflex.ts), done with no read, so the brain is given a longer sentence.
 await provesAsync({ ...C, id: 'v6888.s8.x6.readCommandsFirst_returns_firstPrewarmed_and_the_route_records_it_only_when_it_is_a_boolean', sourceRef: 'router/router.ts readCommandsFirst; brains/hybridBrain.ts commandFirst record' }, async () => {
   assert.equal((await readCommandsFirst('Pause the music.', undefined, readDeps(true)))?.firstPrewarmed, true);
   assert.equal((await readCommandsFirst('Pause the music.', undefined, readDeps(false)))?.firstPrewarmed, false);
@@ -143,11 +148,11 @@ await provesAsync({ ...C, id: 'v6888.s8.x6.readCommandsFirst_returns_firstPrewar
     setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
     for (const [given, expected] of [[true, true], [false, false]] as const) {
       const brain = build(given); await brain.prepare(new AbortController().signal); const routes: Array<Record<string, any>> = [];
-      await brain.respond('Pause the music.', { turnIndex: 1, history: [], currentTurnId: 't1', sessionId: 'x6', origin: 'typed', onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: () => {} } as unknown as TaiResponderContext);
+      await brain.respond('Pause the music in the kitchen.', { turnIndex: 1, history: [], currentTurnId: 't1', sessionId: 'x6', origin: 'typed', onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: () => {} } as unknown as TaiResponderContext);
       assert.equal(routes.find(r => r.commandFirst)?.commandFirst.firstPrewarmed, expected);
     }
     const brain = build(undefined); await brain.prepare(new AbortController().signal); const routes: Array<Record<string, any>> = [];
-    await brain.respond('Pause the music.', { turnIndex: 1, history: [], currentTurnId: 't1', sessionId: 'x6', origin: 'typed', onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: () => {} } as unknown as TaiResponderContext);
+    await brain.respond('Pause the music in the kitchen.', { turnIndex: 1, history: [], currentTurnId: 't1', sessionId: 'x6', origin: 'typed', onRoute: (r: Record<string, any>) => { routes.push(r); }, onText: () => {} } as unknown as TaiResponderContext);
     assert.ok(!('firstPrewarmed' in routes.find(r => r.commandFirst)!.commandFirst), 'null is not recorded');
   } finally { setArrangementForRun(null as never); }
 });
@@ -163,7 +168,7 @@ await provesAsync({ ...C, id: 'v6888.s8.x6.createHybridBrain_prepare_asks_for_th
     const on = { n: 0 }; await make(true, on).prepare(new AbortController().signal); assert.equal(on.n, 1, 'Apple ready, the read on: asked once');
     const down = { n: 0 }; await make(false, down).prepare(new AbortController().signal); assert.equal(down.n, 0, 'Apple not ready: not asked');
     resetCommandKindsForTests([]); const off = { n: 0 }; await make(true, off).prepare(new AbortController().signal); assert.equal(off.n, 0, 'the read off: not asked');
-  } finally { resetCommandKindsForTests(); }
+  } finally { resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 finishEvidenceSuite('v6.8.8.8 session 8 Gate X (tests/ side): a play that cannot start is said in time (X1), a time said as digits is a clock time and an unclear draft says what she heard (X2), who read a turn on the stage (X3), the live command gate prewarmed afresh (X6)');

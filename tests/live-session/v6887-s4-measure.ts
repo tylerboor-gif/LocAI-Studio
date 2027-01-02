@@ -205,14 +205,16 @@ proves({ ...C, id: 'v6887.s4.m5.the_command_read_pills_notify_are_kept_on_this_m
   try {
     const seen: number[] = []; const off = subscribeCommandKinds(() => seen.push(commandKindsRevision()));
     assert.deepEqual([...commandKindsNow()].sort(), [...LIVE_COMMAND_KINDS].sort(), 'the live kinds to begin with');
+    // v6.9.1 s1 (rule 19): no kind is live by default now (Gate C), and his pills are kept under the v2 key; he lights one, then puts it out.
+    assert.deepEqual([...LIVE_COMMAND_KINDS], []); setCommandKind('timer', true); assert.equal(commandKindsNow().includes('timer'), true);
     setCommandKind('timer', false);
-    assert.equal(commandKindsNow().includes('timer'), false); assert.ok(!JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!).includes('timer'), 'kept on this Mac');
+    assert.equal(commandKindsNow().includes('timer'), false); assert.ok(!JSON.parse(localStorage.getItem('locai.tai.commandReadKinds.v2')!).includes('timer'), 'kept on this Mac');
     assert.equal(turnArrangement('pcc'), 'deep-first'); assert.equal(turnArrangement('paid'), 'deep-first'); assert.equal(deepToolsOn('pcc'), true); assert.equal(deepToolsOn('paid'), true, 'no arrangement record moves with it');
     assert.deepEqual(LIVE_DEEP_TOOLS, { pcc: true, paid: true, local: false }, 'no record changed'); assert.deepEqual(LIVE_TURN_ARRANGEMENT, { pcc: 'deep-first', paid: 'deep-first', local: 'split' });   // v6.8.8.9 s1 (rule 19): plus the local seat
      assert.equal(arrangementHeld(), false, 'it is not a held arrangement');
-    setCommandKind('timer', true); assert.equal(commandKindsNow().includes('timer'), true); assert.ok(JSON.parse(localStorage.getItem('locai.tai.commandReadKinds')!).includes('timer'));
-    assert.equal(seen.length, 2, 'each change notifies once'); assert.ok(seen[1]! > seen[0]!, 'with a new revision');
-    off(); setCommandKind('timer', false); assert.equal(seen.length, 2, 'a reader that left is not told');
+    setCommandKind('timer', true); assert.equal(commandKindsNow().includes('timer'), true); assert.ok(JSON.parse(localStorage.getItem('locai.tai.commandReadKinds.v2')!).includes('timer'));
+    assert.equal(seen.length, 3, 'each change notifies once'); assert.ok(seen[1]! > seen[0]! && seen[2]! > seen[1]!, 'with a new revision');
+    off(); setCommandKind('timer', false); assert.equal(seen.length, 3, 'a reader that left is not told');
   } finally { clean(); }
 });
 

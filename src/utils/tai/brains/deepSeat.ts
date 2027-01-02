@@ -63,7 +63,7 @@ export const webErrandsFor = (brain?: DeepSeatBrain): boolean => brain === 'paid
 /** v6.9.1 s1 (A1): the one list with nothing switched off (tests); host.ts gives it as his switches, this brain's sight and the turn have it. */
 const defaultTools = (_c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => spineTools({ webErrands: webErrandsFor(brain) });
 type TurnToolList = readonly TurnTool[];
-import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
+import { asOperation, runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { startedOnTurn } from '../capabilities/actionTruth';   // v6.8.8.9 s8 (0.1)
 import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
 import type { PrimeNextInput } from '../qwenResponder';   // v6.8.8.9 s2 (A3)
@@ -398,7 +398,7 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
     try { return await (d.runTool ?? runDeepTool)({ text, words: out, calls, context: { ...context, hold: undefined, onText }, seat, lane, ...(d.toolDeps ? { deps: d.toolDeps } : {}), ...(keepTools ? { keepTools: true } : {}) }); }
     catch (e) {
       if (signal.aborted || (e as Error)?.name === 'AbortError') throw e;
-      context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
+      context.onRoute?.({ answeredBy: 'qwen', deepTool: { called: calls.map(c => asOperation(c).name.slice(0, 40)).slice(0, 4), ran: null, outcome: 'failed' } });
       // s7 (H3): the cure round's tools are not handed on: a seat other than the local one is asked again with none, as before.
       return out.trim() ? out : await seat.respond(text, { ...context, ...(keepTools ? {} : { turnTools: undefined }), hold: undefined, onText });
     }

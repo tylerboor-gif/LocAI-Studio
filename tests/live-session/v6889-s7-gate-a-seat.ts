@@ -12,8 +12,8 @@ import { readFileSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
-import { turnToolsFor, toolRuleFor, wordedTools } from '../../src/utils/tai/turn/tools';
-import { deepToolList, toolWordingNow } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): one list and one rule for every deep brain (spineTools, spineRule).
+import { spineTools, spineRule } from '../../src/utils/tai/turn/tools';
 import { QWEN_TOOLS_KEY, releaseKeptLocalWorker } from '../../src/utils/tai/brains/localSeat';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
@@ -21,8 +21,8 @@ import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/resp
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const LIST = wordedTools(turnToolsFor(deepToolList('local'), { screen: true }), toolWordingNow('local'));
-const RULE = toolRuleFor(toolWordingNow('local'));
+const LIST = spineTools({ screen: true });
+const RULE = spineRule();
 const PROFILE = (JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; id: string; runtime: string; runtimeVersion: string; contextTokens: number }> }).profiles.find(p => p.key === 'qwen3.5-4b')!;   // rule 22
 const IDENTITY = { id: PROFILE.id, runtime: PROFILE.runtime, runtimeVersion: PROFILE.runtimeVersion, configSha256: 'a'.repeat(64), contextTokens: PROFILE.contextTokens, fixture: false };
 type Body = Record<string, any>;

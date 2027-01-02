@@ -2,7 +2,7 @@
 // hitTest, stepWall, createComputerUseDriver), browser/computerUse.ts (runWebErrand, claudeAction, geminiAction), browser/browserUsePrefs.ts,
 // scripts/tai-native/commit-rules.mjs (the one rule set: the driver imports it), anthropic.ts sendClaudeMessage (over a scripted SSE wire),
 // brains/realtimeTools.ts (realtimeToolList, runRealtimeTool), realtimePrefs.ts realtimeConsentTools, errands/errand.ts (siteInWords, startErrand),
-// capabilities/controls.ts, brains/deepSeat.ts (the offered start_errand) with turn/tools.ts. Stand-ins: BrowserOps (made-up pages whose observed
+// capabilities/controls.ts, brains/deepSeat.ts (the offered errand tool) with turn/tools.ts. Stand-ins: BrowserOps (made-up pages whose observed
 // elements carry bounds, as scripts/tai-native/Browser/page/observe.js reports them), the Claude and Gemini senders for runWebErrand, the decide
 // call and the web errand runner for errand and realtime. Made-up sites and keys; in-memory storage; no network, no model. $0.
 // Proves: the driver's tree, find, point and hit-test; the wall at sign-in, payment and commit; run()'s press, focus, type, Enter, refusals, step
@@ -25,7 +25,7 @@ import { saveCloudPrefs } from '../../src/utils/tai/cloudPrefs';
 import { siteInWords, startErrand } from '../../src/utils/tai/errands/errand';
 import { CONTROL_MASTERS, masterOf } from '../../src/utils/tai/capabilities/controls';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
-import { TURN_TOOLS, START_ERRAND_WEB } from '../../src/utils/tai/turn/tools';
+import { errandTool, ERRAND_WEB_TOOL } from '../../src/utils/tai/turn/tools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 // v6.8.8.10 s5 (Z0.2, rule 19): the paid brain answers only while his Paid brain permission is on, so every choice here is made with it on.
@@ -338,7 +338,8 @@ await provesAsync({ ...C, id: 'v68810.s4.b.siteInWords_reads_an_address_and_star
 });
 
 /* ───────────── controls row and the offered start_errand ───────────── */
-await provesAsync({ ...C, id: 'v68810.s4.b.the_controls_row_sits_under_zero_egress_and_spending_and_start_errand_changes_wording_only_for_the_paid_brain_with_the_switch_on', sourceRef: 'capabilities/controls.ts browser:computer-use; brains/deepSeat.ts defaultTools; turn/tools.ts START_ERRAND_WEB' }, async () => {
+// v6.9.1 s1 (rule 19): start_errand is offered as the one list's `errand` tool.
+await provesAsync({ ...C, id: 'v68810.s4.b.the_controls_row_sits_under_zero_egress_and_spending_and_start_errand_changes_wording_only_for_the_paid_brain_with_the_switch_on', sourceRef: 'capabilities/controls.ts browser:computer-use; brains/deepSeat.ts defaultTools; turn/tools.ts ERRAND_WEB_TOOL' }, async () => {
   clean(); setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(draftFor('anthropic'));
   for (const m of ['zero-egress', 'spending'] as const) assert.deepEqual(masterOf(m).switches.filter(s => s.id === 'browser:computer-use').map(s => [s.label, s.on()]), [['Browser computer use', false]], m);
   for (const m of CONTROL_MASTERS.filter(m => !['zero-egress', 'spending'].includes(m.id))) assert.ok(!m.switches.some(s => s.id === 'browser:computer-use'), `${m.id} holds no browser row`);
@@ -346,13 +347,13 @@ await provesAsync({ ...C, id: 'v68810.s4.b.the_controls_row_sits_under_zero_egre
   const errandOf = async (setting: 'pcc' | 'paid') => {
     const got: string[] = [];
     const brain = (label: string) => ({ source: 'qwen-local', label, streaming: true, model: { requested: label, resolved: label }, prepare: async () => {}, availability: async () => ({ available: true }), close: async () => {},
-      respond: async (_t: string, x: TaiResponderContext) => { got.push(((x.turnTools?.tools ?? []) as any[]).find(t => t.function.name === 'start_errand')?.function.description); return 'ok'; } }) as unknown as TaiResponder;
+      respond: async (_t: string, x: TaiResponderContext) => { got.push(((x.turnTools?.tools ?? []) as any[]).find(t => t.function.name === 'errand')?.function.description); return 'ok'; } }) as unknown as TaiResponder;
     const other = brain('o');
     const seat = createDeepSeat({ pcc: brain('pcc'), paid: brain('paid'), qwen: other, apple: other, setting: () => setting, paidState: () => ({ chosen: setting === 'paid', ready: true, name: 'Paid' }), fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never } as never);
     await seat.respond('What is 2 plus 2?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal } as unknown as TaiResponderContext);
     return got[0];
   };
-  const plain = TURN_TOOLS.find(t => t.function.name === 'start_errand')!.function.description, web = START_ERRAND_WEB.function.description;
+  const plain = errandTool().function.description, web = ERRAND_WEB_TOOL.function.description;
   assert.notEqual(plain, web); assert.match(web, /LocAI Browser/);
   assert.equal(await errandOf('paid'), plain, 'switch off: the usual wording'); setBrowserUse(true);
   assert.equal(await errandOf('paid'), web, 'paid brain, switch on'); assert.equal(await errandOf('pcc'), plain, 'the private cloud keeps the usual wording');

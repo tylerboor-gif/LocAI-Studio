@@ -25,7 +25,8 @@ import { loadCloudPrefs, saveCloudPrefs, CLOUD_PREF_DEFAULTS } from '../../src/u
 import { PAID_SEEABLE } from '../../src/utils/tai/sourcePolicy';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
-import { TURN_TOOLS } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): her tools are the one list (turn/tools.ts spineTools).
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { writerAsked } from '../../src/utils/tai/browser/queryWriter';
 import { newTaiSession } from '../../src/utils/tai/sessionProtocol';
 import { taiTranscriptRecord } from '../../src/utils/tai/transcriptStore';
@@ -207,35 +208,35 @@ await provesAsync({ ...C, id: 'v6887.s4.p7.the_engines_get_the_flags_and_the_rec
 /* ── P8: her turn tools as the engine's client tools; the deep seat runs the call with the paid brain as the seat ── */
 await provesAsync({ ...C, id: 'v6887.s4.p8.a_tool_call_ends_the_paid_turn_as_a_tool_stream_event_for_each_engine', sourceRef: 'brains/paidBrain.ts paidGenerate (body.tools → functionDeclarations / clientTools; StoppedForTool)' }, async () => {
   clean(); keys();
-  const names = TURN_TOOLS.map(t => t.function.name);
+  const TOOLS = spineTools(), names = TOOLS.map(t => t.function.name);
   const h = paidModelOf('gemini-4-hydrogen')!; setPaidChoice({ model: h.id, level: h.defaultLevel, maxOutput: 2048 });
   type GArgs = Record<string, any>; const gc: GArgs[] = [];
   const gemini = (async (a: GArgs) => { gc.push(a); if (!a.functionDeclarations) { a.onChunk('Plain.'); return { text: 'Plain.', streamed: true, usage: { inputTokens: 5, outputTokens: 2 }, costUsd: 0.001 }; }
-    a.onChunk('Let me check. '); await a.onFunctionCall('look_up', { query: 'lisbon weather' }); return { text: 'never reached', streamed: true }; }) as never;
+    a.onChunk('Let me check. '); await a.onFunctionCall('web', { action: 'search', query: 'lisbon weather' }); return { text: 'never reached', streamed: true }; }) as never;
   const none = await readStream(await paidGenerate(body(), undefined, { gemini }));
   assert.equal(gc[0]!.functionDeclarations, undefined, 'no turn tools: none sent'); assert.deepEqual(none.map(l => l.type), ['started', 'text', 'metrics', 'completed']);
-  const lines = await readStream(await paidGenerate(body({ tools: TURN_TOOLS }), undefined, { gemini }));
-  assert.deepEqual(gc[1]!.functionDeclarations.map((d: { name: string }) => d.name), names, 'her five tools, by name'); assert.ok(gc[1]!.functionDeclarations.every((d: Record<string, unknown>) => d.description && d.parameters), 'with their descriptions and parameters');
+  const lines = await readStream(await paidGenerate(body({ tools: TOOLS }), undefined, { gemini }));
+  assert.deepEqual(gc[1]!.functionDeclarations.map((d: { name: string }) => d.name), names, 'her tools, by name'); assert.ok(gc[1]!.functionDeclarations.every((d: Record<string, unknown>) => d.description && d.parameters), 'with their descriptions and parameters');
   assert.equal(typeof gc[1]!.onFunctionCall, 'function');
   assert.deepEqual(lines.map(l => l.type), ['started', 'text', 'tool', 'metrics', 'completed'], 'the call is a `tool` event, then the turn ends');
-  const tool = lines.find(l => l.type === 'tool')!; assert.equal(tool.name, 'look_up'); assert.deepEqual(JSON.parse(String(tool.arguments)), { query: 'lisbon weather' }); assert.ok(String(tool.id).length > 0);
+  const tool = lines.find(l => l.type === 'tool')!; assert.equal(tool.name, 'web'); assert.deepEqual(JSON.parse(String(tool.arguments)), { action: 'search', query: 'lisbon weather' }); assert.ok(String(tool.id).length > 0);
   assert.equal((lines.find(l => l.type === 'completed')!.metrics as { finishReason: string }).finishReason, 'tool_calls'); assert.equal(gc[1]!.signal.aborted, true, 'the engine was stopped at the call: no second round inside it');
   assert.ok(!lines.some(l => l.type === 'error'), 'a call and no more words is no error');
   assert.equal(paidSpend().turns, 2, 'both paid calls are noted');
   // v6.8.8.8 s7 (O2, rule 19): a model that makes several calls in one answer: each is sent, in its order (it was: only the first); the abort still ends the turn
-  const two = (async (a: GArgs) => { try { await a.onFunctionCall('look_up', { query: 'one' }); } catch { /* stopped */ } await a.onFunctionCall('remember', { fact: 'two' }); return { text: '', streamed: true }; }) as never;
-  const l2 = await readStream(await paidGenerate(body({ tools: TURN_TOOLS }), undefined, { gemini: two })); assert.deepEqual(l2.filter(l => l.type === 'tool').map(l => [l.id, l.name]), [['call_req-1', 'look_up'], ['call_req-1_2', 'remember']], 'both calls are sent, in order (O2)'); assert.equal((l2.find(l => l.type === 'completed')!.metrics as { finishReason: string }).finishReason, 'tool_calls');
+  const two = (async (a: GArgs) => { try { await a.onFunctionCall('web', { action: 'search', query: 'one' }); } catch { /* stopped */ } await a.onFunctionCall('memory', { action: 'remember', fact: 'two' }); return { text: '', streamed: true }; }) as never;
+  const l2 = await readStream(await paidGenerate(body({ tools: TOOLS }), undefined, { gemini: two })); assert.deepEqual(l2.filter(l => l.type === 'tool').map(l => [l.id, l.name]), [['call_req-1', 'web'], ['call_req-1_2', 'memory']], 'both calls are sent, in order (O2)'); assert.equal((l2.find(l => l.type === 'completed')!.metrics as { finishReason: string }).finishReason, 'tool_calls');
   // Claude
   const s = paidModelOf('claude-sonnet-5-5')!; setPaidChoice({ model: s.id, level: s.defaultLevel, maxOutput: 2048 });
   const cc: Array<Record<string, any>> = [];
-  const claude = (async (_k: string, _m: unknown, opts: Record<string, any>, onChunk: (t: string) => void) => { cc.push(opts); if (opts.clientTools) { onChunk('One moment. '); await opts.onClientTool('read_calendar', { from: '2026-01-05', to: '2026-01-06' }); } else onChunk('Plain.'); }) as never;
+  const claude = (async (_k: string, _m: unknown, opts: Record<string, any>, onChunk: (t: string) => void) => { cc.push(opts); if (opts.clientTools) { onChunk('One moment. '); await opts.onClientTool('calendar', { action: 'read', from: '2026-01-05', to: '2026-01-06' }); } else onChunk('Plain.'); }) as never;
   await readStream(await paidGenerate(body(), undefined, { claude })); assert.equal(cc[0]!.clientTools, undefined);
-  const cl = await readStream(await paidGenerate(body({ tools: TURN_TOOLS }), undefined, { claude }));
+  const cl = await readStream(await paidGenerate(body({ tools: TOOLS }), undefined, { claude }));
   assert.deepEqual(cc[1]!.clientTools.map((d: { name: string }) => d.name), names); assert.ok(cc[1]!.maxToolRounds >= 1);
-  assert.deepEqual(cl.map(l => l.type), ['started', 'text', 'tool', 'metrics', 'completed']); assert.equal(cl.find(l => l.type === 'tool')!.name, 'read_calendar');
+  assert.deepEqual(cl.map(l => l.type), ['started', 'text', 'tool', 'metrics', 'completed']); assert.equal(cl.find(l => l.type === 'tool')!.name, 'calendar');
   // Stop is still Stop, not a tool call
-  const ac = new AbortController(); const stopped = (async (_k: string, _m: unknown, opts: Record<string, any>) => { ac.abort(); await opts.onClientTool('look_up', {}); }) as never;
-  const sl = await readStream(await paidGenerate(body({ tools: TURN_TOOLS }), ac.signal, { claude: stopped })); assert.equal(sl.at(-1)!.type, 'cancelled'); assert.ok(!sl.some(l => l.type === 'completed'));
+  const ac = new AbortController(); const stopped = (async (_k: string, _m: unknown, opts: Record<string, any>) => { ac.abort(); await opts.onClientTool('web', {}); }) as never;
+  const sl = await readStream(await paidGenerate(body({ tools: TOOLS }), ac.signal, { claude: stopped })); assert.equal(sl.at(-1)!.type, 'cancelled'); assert.ok(!sl.some(l => l.type === 'completed'));
   clean();
 });
 
@@ -244,7 +245,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p8.the_deep_seat_runs_the_paid_brains_ca
   const h = paidModelOf('gemini-4-hydrogen')!; setPaidChoice({ model: h.id, level: h.defaultLevel, maxOutput: 2048 });
   const sawTools: boolean[] = [];
   const engine = (async (a: Record<string, any>) => { sawTools.push(!!a.functionDeclarations);
-    if (a.functionDeclarations) { await a.onFunctionCall('look_up', { query: 'lisbon weather' }); return { text: '', streamed: true }; }
+    if (a.functionDeclarations) { await a.onFunctionCall('web', { action: 'search', query: 'lisbon weather' }); return { text: '', streamed: true }; }
     a.onChunk('Plain answer.'); return { text: 'Plain answer.', streamed: true, usage: { inputTokens: 8, outputTokens: 3 }, costUsd: 0.002 }; }) as never;
   const paid = createQwenResponder({ fetchImpl: (async () => new Response('{}', { status: 404 })) as typeof fetch, transport: 'paid', pollMs: 1,
     paid: { generate: ((b: never, s?: AbortSignal, r?: (x: PaidReceipt) => void) => paidGenerate(b, s, { gemini: engine }, r)) as never, readiness: () => ({ ready: true, model: h }) } });
@@ -258,7 +259,7 @@ await provesAsync({ ...C, id: 'v6887.s4.p8.the_deep_seat_runs_the_paid_brains_ca
   const on = mk(true); await on.prepare!(new AbortController().signal);
   const t = await ask(on);
   assert.equal(runs.length, 1, 'the call was run once'); assert.equal(runs[0]!.seat, paid, 'with the paid responder as the seat (it writes the answer from the result)');
-  assert.deepEqual(runs[0]!.calls, [{ id: (runs[0]!.calls[0] as { id: string }).id, name: 'look_up', arguments: '{"query":"lisbon weather"}' }]); assert.equal(runs[0]!.text, 'Is it raining in Lisbon?');
+  assert.deepEqual(runs[0]!.calls, [{ id: (runs[0]!.calls[0] as { id: string }).id, name: 'web', arguments: '{"action":"search","query":"lisbon weather"}' }]); assert.equal(runs[0]!.text, 'Is it raining in Lisbon?');
   assert.match(t.out, /It is raining in Lisbon\.$/); assert.ok(t.routes.some(r => r.deepBrain === 'paid'), 'the paid brain answered');
   assert.deepEqual(sawTools, [true], 'the engine was given her tools');
   // not on a turn LocAI already read something for, and not with the setting off

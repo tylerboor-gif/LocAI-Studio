@@ -22,8 +22,8 @@ import { QWEN_TOOLS_KEY, setQwenTools, releaseKeptLocalWorker } from '../../src/
 import { paidIdentity } from '../../src/utils/tai/brains/paidBrain';
 import { paidModelOf, PAID_DEFAULT_MODEL, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { paidMaySee, setPaidMaySee } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor, DOCUMENT_TOOL } from '../../src/utils/tai/turn/tools';
-import { deepToolList } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): the `document` tool is the doc_* actions of `files` in the one list (spineTools, document: a document in play).
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { documentAddLine } from '../../src/utils/tai/turn/deepTools';
 import { withDocuments } from '../../src/utils/tai/documents/withDocuments';
@@ -90,8 +90,10 @@ const DONE = documentDoneLine(RESULT, 'edit');
 /** One seat's engine over its stand-in: every generate body kept; `script(n)` is its n-th answer. */
 interface Rig { seat: TaiResponder; bodies: Body[]; stop(): Promise<void> }
 const other = (name: string): TaiResponder => ({ source: 'qwen-local', label: name, streaming: true, model: { requested: name, resolved: name }, async availability() { return { available: true, state: 'ready' }; }, async prepare() {}, async close() {}, async respond() { throw new Error(`${name} must not be asked here`); } }) as unknown as TaiResponder;
-/** The host's rule for the tool (host.ts docTool): the document tool on a turn with a document in play, for the paid brain only with its switch. */
-const toolList = (c: TaiResponderContext | undefined, brain?: 'pcc' | 'paid' | 'local') => turnToolsFor(deepToolList(brain), { screen: true, ...(c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {}) });
+/** The host's rule (host.ts toolsFor): the doc_* actions on a turn with a document in play, for the paid brain only with its switch. */
+const toolList = (c: TaiResponderContext | undefined, brain?: 'pcc' | 'paid' | 'local') => spineTools({ screen: true, document: !!c?.document && (brain !== 'paid' || paidMaySee('documents')) });
+const filesOf = (tools: readonly unknown[]) => (tools as Array<{ function: { name: string } }>).find(t => t.function.name === 'files');
+const offersDocument = (b: Body): boolean => JSON.stringify(b.tools ?? []).includes('"doc_edit"');
 async function rig(kind: Seat, script: (n: number) => Frame[]): Promise<Rig> {
   const bodies: Body[] = [];
   let pcc = other('pcc'), qwen = other('qwen'), paid: TaiResponder | undefined, setting = 'pcc';
@@ -112,7 +114,7 @@ async function rig(kind: Seat, script: (n: number) => Frame[]): Promise<Rig> {
     if (kind === 'pcc') pcc = createQwenResponder({ transport: 'pcc', fetchImpl, pollMs: 1 } as never) as unknown as TaiResponder;
     else {
       setQwenTools(true); saveDeepBrain('qwen'); setting = 'qwen';
-      const list = turnToolsFor(deepToolList('local'), { screen: true });
+      const list = spineTools({ screen: true });
       qwen = createQwenResponder({ fetchImpl, pollMs: 1, seatTools: () => list, seatRule: () => 'Use a tool only when it helps.' } as never) as unknown as TaiResponder;
     }
   }
@@ -132,20 +134,20 @@ async function turn(r: Rig, say: string, doc: DocumentInPlay | null): Promise<Tu
     onText: (t: string) => { streamed += t; }, onReceipt: () => {}, onRoute: (x: Record<string, any>) => { routes.push(x); } } as unknown as TaiResponderContext);
   return { out, routes, streamed };
 }
-const editCall = (): Frame[] => [callFrame('document', { kind: 'edit', path: HER_PATH, changes: [CHANGE] })];
+const editCall = (): Frame[] => [callFrame('files', { action: 'doc_edit', path: HER_PATH, changes: [CHANGE] })];
 
 /* ───────────────────────── 1: an edit by each seat's path ───────────────────────── */
 for (const kind of SEATS) {
   await provesAsync({ ...C, id: `v6889.s3.d3.an_edit_by_the_${kind === 'pcc' ? 'private_cloud' : kind === 'paid' ? 'paid_brain' : 'local_seat'}s_path_is_posted_for_the_document_in_play_and_the_answer_after_it_is_told_what_was_done`,
-    sourceRef: 'documents/withDocuments.ts, host.ts docTool (mirrored by toolList), qwenResponder.ts docBlock/documentDone, turn/deepTools.ts runDocument' }, async () => {
+    sourceRef: 'documents/withDocuments.ts, host.ts toolsFor (mirrored by toolList), qwenResponder.ts docBlock/documentDone, turn/deepTools.ts runDocument' }, async () => {
     await reset(); setPaidMaySee('documents', true); assert.equal(paidMaySee('documents'), true);
     const svc = docService(), r = await rig(kind, n => n === 1 ? editCall() : reply('Done: the lighthouse now opens at one.'));
     const t = await turn(r, SAY, DOC); await r.stop();
     assert.equal(r.bodies.length, 2, 'her call, then her answer after it');
     const [first, second] = r.bodies as [Body, Body];
     // the request body at the engine's seam
-    assert.ok(toolNames(first).includes('document'), `the request body's tools hold document (${toolNames(first).join(', ')})`);
-    assert.equal(JSON.stringify(first.tools.find((x: any) => x.function.name === 'document')), JSON.stringify(DOCUMENT_TOOL), 'the tool as LocAI defines it');
+    assert.ok(offersDocument(first), `the request body's tools hold the document actions (${toolNames(first).join(', ')})`);
+    assert.equal(JSON.stringify(filesOf(first.tools)), JSON.stringify(filesOf(spineTools({ screen: true, document: true }))), 'the tool as LocAI defines it');
     const block = documentBlock({ inPlay: DOC, page: PAGE });
     assert.ok(lastUser(first).includes(block), 'the turn\'s message carries the document\'s parts block');
     for (const s of SENTENCES) assert.ok(lastUser(first).includes(s), `the block holds part: ${s}`);
@@ -178,13 +180,13 @@ for (const kind of SEATS) {
 }
 
 /* ───────────────────────── 2: the tool is absent from a turn with no document ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s3.d3.no_seats_request_holds_the_document_tool_on_a_turn_with_no_document_even_with_the_paid_switch_on', sourceRef: 'host.ts docTool (c?.document), qwenResponder.ts docBlock' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s3.d3.no_seats_request_holds_the_document_tool_on_a_turn_with_no_document_even_with_the_paid_switch_on', sourceRef: 'host.ts toolsFor (c?.document), qwenResponder.ts docBlock' }, async () => {
   for (const kind of SEATS) {
     await reset(); setPaidMaySee('documents', true);
     const svc = docService(), r = await rig(kind, () => reply('The lighthouse opens at noon.'));
     const t = await turn(r, 'When does the lighthouse open?', null); await r.stop();
     assert.equal(bare(kind, t.out), 'The lighthouse opens at noon.'); assert.equal(r.bodies.length, 1, kind);
-    assert.equal(toolNames(r.bodies[0]!).includes('document'), false, `${kind}: no document tool (${toolNames(r.bodies[0]!).join(', ')})`);
+    assert.equal(offersDocument(r.bodies[0]!), false, `${kind}: no document tool (${toolNames(r.bodies[0]!).join(', ')})`);
     assert.ok(toolNames(r.bodies[0]!).length > 0, `${kind}: her other tools are offered`);
     assert.equal(has(r.bodies[0]!, DOCUMENT_WITHHELD_LINE), false); assert.equal(has(r.bodies[0]!, 'His file "'), false, `${kind}: no document block`);
     assert.equal(svc.posts.length, 0, 'nothing reached the document service');
@@ -195,13 +197,13 @@ await provesAsync({ ...C, id: 'v6889.s3.d3.the_private_clouds_and_the_paid_brain
   await reset();
   const then = JSON.parse(readFileSync('tests/support/v6889-s3-bodies-cbd2ad51.json', 'utf8')) as Record<string, Body[]>, now = await captureBodies();
   assert.deepEqual(Object.keys(now), Object.keys(then));
-  // v6.8.8.9 s6 (Gate E, rule 19): byte for byte, but the three tools that gained the optional title, day and time on purpose, which are read from the tools module
-  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['add_event', 'add_reminder', 'look_up', 'on_this_mac', 'start_errand', 'wait'], 'only the three tools of Gate E and the two descriptions of Gate Q differ from what cbd2ad51 sent');
+  // v6.9.1 s1 (rule 19): byte for byte, but the tools and their rule, which changed on purpose and are read from the tools module
+  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['calendar', 'errand', 'mac_hands', 'memory', 'reminders_timers', 'wait', 'web'], 'only the tools and their rule (the one list, v6.9.1 s1) differ from what cbd2ad51 sent');
   await reset();
 });
 
 /* ───────────────────────── 3: the paid switch off sends no document text ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s3.d3.with_your_documents_off_the_paid_brains_body_holds_the_withheld_line_none_of_the_parts_and_no_document_tool', sourceRef: 'qwenResponder.ts docBlock (paid && !paidMaySee), host.ts docTool; sourcePolicy.ts PAID_SEEABLE documents' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s3.d3.with_your_documents_off_the_paid_brains_body_holds_the_withheld_line_none_of_the_parts_and_no_document_tool', sourceRef: 'qwenResponder.ts docBlock (paid && !paidMaySee), host.ts toolsFor; sourcePolicy.ts PAID_SEEABLE documents' }, async () => {
   await reset(); assert.equal(paidMaySee('documents'), false, 'off by default');
   const svc = docService(), r = await rig('paid', () => reply('I cannot read it.'));
   const t = await turn(r, SAY, DOC); await r.stop();
@@ -209,14 +211,14 @@ await provesAsync({ ...C, id: 'v6889.s3.d3.with_your_documents_off_the_paid_brai
   assert.ok(lastUser(b).includes(DOCUMENT_WITHHELD_LINE), 'the body holds the withheld line');
   for (const s of SENTENCES) assert.equal(has(b, s), false, `none of the parts' text is sent: ${s}`);
   assert.equal(has(b, 'Marzipan'), false); assert.equal(has(b, 'Pixelburg harbour'), false);
-  assert.equal(toolNames(b).includes('document'), false, 'no document tool'); assert.equal(has(b, 'His file "'), false, 'no document block');
+  assert.equal(offersDocument(b), false, 'no document tool'); assert.equal(has(b, 'His file "'), false, 'no document block');
   assert.equal(JSON.stringify(b).includes(DOC.path), false, 'and not its path');
   assert.equal(svc.posts.filter(p => p.op !== 'read' && p.op !== 'warm').length, 0, 'nothing was changed (the worker\'s warm-up, v6.8.8.9 s4 D3, changes no file)'); assert.equal(bare('paid', t.out), 'I cannot read it.');
   assert.equal(t.routes.some(x => (x.paidSources ?? []).includes('documents')), false, 'the turn is not marked as a document\'s for the paid lane');
   // the switch on: the same turn sends the parts (the line is gone)
   setPaidMaySee('documents', true);
   const on = await rig('paid', () => reply('I can.')); await turn(on, SAY, DOC); await on.stop();
-  assert.equal(has(on.bodies[0]!, DOCUMENT_WITHHELD_LINE), false); assert.ok(has(on.bodies[0]!, SENTENCES[1]!)); assert.ok(toolNames(on.bodies[0]!).includes('document'));
+  assert.equal(has(on.bodies[0]!, DOCUMENT_WITHHELD_LINE), false); assert.ok(has(on.bodies[0]!, SENTENCES[1]!)); assert.ok(offersDocument(on.bodies[0]!));
   await reset();
 });
 

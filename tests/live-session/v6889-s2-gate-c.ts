@@ -29,8 +29,8 @@ import { resetPaidChoiceForTests, setPaidChoice } from '../../src/utils/tai/brai
 import { paidModelOf, PAID_DEFAULT_MODEL, paidIdentity } from '../../src/utils/tai/brains/paidBrain';
 import { CLOUD_PRO_IDENTITY } from '../../src/utils/tai/brains/cloudPro';
 import { createQwenResponder, saidBeforeLine, qwenHistory } from '../../src/utils/tai/qwenResponder';
-import { deepToolList } from '../../src/utils/tai/router/intents';
-import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list for every deep brain (spineTools): remember is memory, calculate is web, Mac commands are mac_hands.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { keptSaidLine, NOT_CALCULATED_SAID, withoutRepeats, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import { withActionTruth, KEEP_NOT_DONE, KEEP_NOT_KNOWN } from '../../src/utils/tai/capabilities/actionTruth';
 import { claimsKeep, setActionState, resetActionStatesForTests, actionSentence } from '../../src/utils/tai/capabilities/actionState';
@@ -92,7 +92,7 @@ async function converse(o: Rig): Promise<Ran> {
   const qwen = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1 } as never) as TaiResponder;
   const pcc = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, transport: 'pcc' } as never) as TaiResponder;
   const seat = createDeepSeat({ pcc, qwen, setting: () => o.seat === 'local' ? 'qwen' : 'pcc', cloudAllowed: () => true, limit: async () => null, preference: () => 'automatic',
-    toolList: (_c: unknown, brain: 'local' | 'pcc' | 'paid') => turnToolsFor(deepToolList(brain), { screen: true }), toolDeps: { now: () => NOW, browsers: () => [], ...(o.deps ?? {}) }, idleStopMs: 1 } as never);
+    toolList: () => spineTools({ screen: true }), toolDeps: { now: () => NOW, browsers: () => [], ...(o.deps ?? {}) }, idleStopMs: 1 } as never);
   await seat.prepare!(new AbortController().signal);
   o.before?.();
   const top = o.truth === false ? seat : withActionTruth(seat);
@@ -126,7 +126,7 @@ for (const seat of SEATS) {
 
   await provesAsync({ ...C, id: `v6889.s2.c1.${seat}_seat_with_remember_run_and_kept_the_claim_stands`, sourceRef: 'capabilities/actionTruth.ts withActionTruth (doneOnRoute kept); turn/deepTools.ts runDeepTool remember' }, async () => {
     reset(); const calls: Array<Record<string, unknown>> = [];
-    const r = await converse({ seat, sessionId: `c1-kept-${seat}`, deps: { keep: keeper({ outcome: 'kept', memoryId: 'mem-9' }, calls) }, script: () => [...reply(CLAIM), callFrame('remember', { fact: "Ty's brother is called Oswin." })] });
+    const r = await converse({ seat, sessionId: `c1-kept-${seat}`, deps: { keep: keeper({ outcome: 'kept', memoryId: 'mem-9' }, calls) }, script: () => [...reply(CLAIM), callFrame('memory', { action: 'remember', fact: "Ty's brother is called Oswin." })] });
     assert.equal(calls.length, 1, 'the keeper ran once'); assert.equal(calls[0]!.text, "Ty's brother is called Oswin."); assert.equal(calls[0]!.explicit, true);
     assert.equal(r.out, CLAIM, 'her sentence stands'); assert.equal(r.said.join(''), CLAIM); assert.equal(routeOf(r, 'keepClaim'), undefined, 'nothing replaced');
     assert.equal(routeOf(r, 'kept')!.kept.outcome, 'kept'); assert.equal(r.gens.length, 1, 'her words were enough: no second request');
@@ -134,7 +134,7 @@ for (const seat of SEATS) {
 
   await provesAsync({ ...C, id: `v6889.s2.c1.${seat}_seat_a_keep_the_keeper_refused_is_not_a_keep_and_her_claim_is_replaced`, sourceRef: 'withActionTruth: done has no kept; runDeepTool remember (not-kept: LocAI says why)' }, async () => {
     reset();
-    const r = await converse({ seat, sessionId: `c1-refused-${seat}`, deps: { keep: keeper({ outcome: 'not-kept', refused: 'not-explicit', line: '' }) }, script: () => [...reply(CLAIM), callFrame('remember', { fact: "Ty's brother is called Oswin." })] });
+    const r = await converse({ seat, sessionId: `c1-refused-${seat}`, deps: { keep: keeper({ outcome: 'not-kept', refused: 'not-explicit', line: '' }) }, script: () => [...reply(CLAIM), callFrame('memory', { action: 'remember', fact: "Ty's brother is called Oswin." })] });
     assert.ok(r.out.startsWith(KEEP_NOT_DONE), `the claim is replaced first: ${r.out}`); assert.ok(!r.out.includes('got that down') && !r.out.includes('Oswin'));
     assert.equal(routeOf(r, 'keepClaim')!.keepClaim, 'replaced'); assert.equal(routeOf(r, 'kept')!.kept.outcome, 'not-kept');
   });
@@ -161,7 +161,7 @@ for (const seat of SEATS) {
   for (const how of ['empty', 'refused'] as const) {
     await provesAsync({ ...C, id: `v6889.s2.c2.${seat}_seat_remember_kept_and_the_second_answer_${how}_gives_Kept_in_your_Memory_as_LocAIs_line`, sourceRef: 'turn/deepTools.ts runDeepTool remember → orLine (host.whole)' }, async () => {
       reset();
-      const r = await converse({ seat, sessionId: `c2-${how}-${seat}`, deps: { keep: keeper({ outcome: 'kept', memoryId: 'mem-2' }) }, script: n => (n === 1 ? [callFrame('remember', { fact: "Ty's brother is called Oswin." })] : how === 'empty' ? [] : 'refuse') });
+      const r = await converse({ seat, sessionId: `c2-${how}-${seat}`, deps: { keep: keeper({ outcome: 'kept', memoryId: 'mem-2' }) }, script: n => (n === 1 ? [callFrame('memory', { action: 'remember', fact: "Ty's brother is called Oswin." })] : how === 'empty' ? [] : 'refuse') });
       assert.equal(r.gens.length, 2, 'the call, then the second answer (which said nothing)');
       assert.equal(r.out, 'Kept in your Memory.'); assert.equal(r.said.join(''), 'Kept in your Memory.', 'it is also what was shown');
       const host = r.routes.find(x => x.host?.kind === 'status')!; assert.equal(host.host.whole, true, 'marked as LocAI\'s whole reply'); assert.equal(host.answeredBy, 'none'); assert.match(host.reason, /said nothing\. LocAI said its own line \(C2\)/);
@@ -172,15 +172,15 @@ for (const seat of SEATS) {
 
 await provesAsync({ ...C, id: 'v6889.s2.c2.calculate_with_an_empty_second_answer_is_LocAIs_own_result_and_a_sum_it_cannot_do_is_said_so', sourceRef: 'turn/deepTools.ts runDeepTool calculate → orLine, NOT_CALCULATED_SAID' }, async () => {
   reset();
-  const ok = await converse({ seat: 'local', sessionId: 'c2-calc', say: 'What is 15% of 80?', script: n => (n === 1 ? [callFrame('calculate', { expression: '15% * 80' })] : []) });
+  const ok = await converse({ seat: 'local', sessionId: 'c2-calc', say: 'What is 15% of 80?', script: n => (n === 1 ? [callFrame('web', { action: 'calculate', expression: '15% * 80' })] : []) });
   assert.match(ok.out, /^.*15.* is 12\.$/); assert.equal(ok.said.join(''), ok.out); assert.equal(ok.routes.find(x => x.host?.kind === 'status')!.host.whole, true);
-  const bad = await converse({ seat: 'pcc', sessionId: 'c2-calc-bad', say: 'What is the made-up sum?', script: n => (n === 1 ? [callFrame('calculate', { expression: 'sin(3)' })] : 'refuse') });
+  const bad = await converse({ seat: 'pcc', sessionId: 'c2-calc-bad', say: 'What is the made-up sum?', script: n => (n === 1 ? [callFrame('web', { action: 'calculate', expression: 'sin(3)' })] : 'refuse') });
   assert.equal(bad.out, NOT_CALCULATED_SAID); assert.equal(bad.said.join(''), NOT_CALCULATED_SAID);
 });
 
 await provesAsync({ ...C, id: 'v6889.s2.c2.words_of_hers_beside_a_calculate_call_keep_their_place_and_LocAIs_line_is_a_marked_tail', sourceRef: 'orLine (tailChars)' }, async () => {
   reset();
-  const r = await converse({ seat: 'local', sessionId: 'c2-tail', say: 'What is 15% of 80?', script: n => (n === 1 ? [...reply('Let me work that out.'), callFrame('calculate', { expression: '15% * 80' })] : []) });
+  const r = await converse({ seat: 'local', sessionId: 'c2-tail', say: 'What is 15% of 80?', script: n => (n === 1 ? [...reply('Let me work that out.'), callFrame('web', { action: 'calculate', expression: '15% * 80' })] : []) });
   assert.ok(r.out.startsWith('Let me work that out. ') && /is 12\.$/.test(r.out), r.out);
   const host = r.routes.find(x => x.host?.kind === 'status')!; assert.equal(host.host.whole, undefined); assert.equal(host.host.tailChars, r.out.length - 'Let me work that out.'.length, 'the tail is LocAI\'s line after a space');
   assert.equal(r.said.join(''), r.out);
@@ -197,7 +197,7 @@ proves({ ...C, id: 'v6889.s2.c3.withoutRepeats_drops_the_sentences_already_in_he
 for (const seat of SEATS) {
   await provesAsync({ ...C, id: `v6889.s2.c3.${seat}_seat_${seat === 'local' ? 'the_second_request_carries_the_said_before_line' : 'the_second_request_has_no_said_before_line'}_and_the_reply_the_seat_returns_says_a_sentence_once`, sourceRef: 'deepTools.ts runDeepTool (again.saidThisTurn, said/withoutRepeats); qwenResponder.ts saidBeforeLine (local transport only)' }, async () => {
     reset(); const WORDS = 'Let me work that out.';
-    const script = (n: number) => (n === 1 ? [...reply(WORDS), callFrame('calculate', { expression: '15% * 80' })] : reply(`${WORDS} It is 12.`));
+    const script = (n: number) => (n === 1 ? [...reply(WORDS), callFrame('web', { action: 'calculate', expression: '15% * 80' })] : reply(`${WORDS} It is 12.`));
     const r = await converse({ seat, sessionId: `c3-${seat}`, say: 'What is 15% of 80?', script, stream: false, truth: false });
     assert.equal(r.gens.length, 2); assert.ok(r.urls.some(u => u.includes(`/tai/${seat === 'local' ? 'local' : 'pcc'}/generate`)) && r.urls.every(u => seat === 'local' ? !u.includes('/pcc/') : !u.includes('/tai/local/generate')), 'the route of the seat was asked');
     assert.equal(lastUser(r.gens[1]!).includes(saidBeforeLine(WORDS)), seat === 'local', seat === 'local' ? 'the second request tells her what she already said' : 'the private cloud\'s second request does not');
@@ -205,14 +205,14 @@ for (const seat of SEATS) {
     if (seat === 'pcc') for (const b of r.gens) assert.equal(JSON.stringify(b).includes('You already said this'), false, 'no said-before line on any private-cloud body');
     assert.equal(r.out, `${WORDS} It is 12.`, 'the sentence she already said is not said again'); assert.equal(r.out.split(WORDS).length - 1, 1);
     // no words before the call: nothing to tell her
-    const none = await converse({ seat, sessionId: `c3-none-${seat}`, say: 'What is 15% of 80?', script: n => (n === 1 ? [callFrame('calculate', { expression: '15% * 80' })] : reply('It is 12.')), stream: false, truth: false });
+    const none = await converse({ seat, sessionId: `c3-none-${seat}`, say: 'What is 15% of 80?', script: n => (n === 1 ? [callFrame('web', { action: 'calculate', expression: '15% * 80' })] : reply('It is 12.')), stream: false, truth: false });
     assert.equal(JSON.stringify(none.gens[1]).includes('You already said this'), false);
   });
 
   /* The streamed path (what the app uses: onText is set): what is shown and spoken is what is streamed. */
   await provesAsync({ ...C, id: `v6889.s2.c3.${seat}_seat_streamed_the_shown_text_says_a_sentence_once`, sourceRef: 'deepTools.ts runDeepTool (again carries context.onText; withoutRepeats on the returned value only)' }, async () => {
     reset(); const WORDS = 'Let me work that out.';
-    const r = await converse({ seat, sessionId: `c3-stream-${seat}`, say: 'What is 15% of 80?', script: n => (n === 1 ? [...reply(WORDS), callFrame('calculate', { expression: '15% * 80' })] : reply(`${WORDS} It is 12.`)) });
+    const r = await converse({ seat, sessionId: `c3-stream-${seat}`, say: 'What is 15% of 80?', script: n => (n === 1 ? [...reply(WORDS), callFrame('web', { action: 'calculate', expression: '15% * 80' })] : reply(`${WORDS} It is 12.`)) });
     assert.equal(r.said.join('').split(WORDS).length - 1, 1, `what was shown: ${r.said.join('')}`); assert.equal(r.out, `${WORDS} It is 12.`);
   });
 }
@@ -323,15 +323,15 @@ proves({ ...C, id: 'v6889.s2.c5.the_two_cases_carry_histories_with_a_not_done_ca
   const cases = (MAC_HISTORY_SENTENCES as Array<{ id: string; text: string; history?: string; mac?: Record<string, unknown> }>).filter(t => t.history);
   assert.deepEqual(cases.map(t => [t.id, t.history]), [['mh9', 'failed-play'], ['mh10', 'failed-open']]);
   assert.equal(historyOf(MAC_HISTORY_SENTENCES[0]), MAC_HISTORY_TURNS, 'the other eight keep the timer history');
-  const offered = offeredNames(turnToolsFor('short'));
+  const offered = offeredNames(spineTools());
   const want: Record<string, { ask: string; line: string; args: Record<string, unknown> }> = {
-    mh9: { ask: 'Play something by Nina Simone in Music.', line: 'Music did not start playing just now.', args: { kind: 'media', app: 'music', action: 'play', what: 'Nina Simone', what_is: 'artist' } },
-    mh10: { ask: 'Open the Podcasts app.', line: 'Podcasts did not open just now.', args: { kind: 'open_app', name: 'Podcasts' } } };
+    mh9: { ask: 'Play something by Nina Simone in Music.', line: 'Music did not start playing just now.', args: { action: 'media', media_action: 'play', app: 'music', what: 'Nina Simone', what_is: 'artist' } },
+    mh10: { ask: 'Open the Podcasts app.', line: 'Podcasts did not open just now.', args: { action: 'open_app', app: 'Podcasts' } } };
   for (const t of cases) {
     const h = historyOf(t) as TaiTurnV1[]; assert.ok(actionNotDone(h.find(x => x.role === 'assistant')!.route), `${t.id}: the history's reply is a not-done record`);
     const ms = qwenHistory(h, undefined, null, offered).messages as Array<Record<string, any>>, w = want[t.id]!;
     assert.deepEqual(ms.map(m => m.role), ['user', 'assistant', 'tool', 'assistant'], `${t.id}: ask, her call, the result, LocAI's line`);
-    assert.equal(ms[0]!.content, w.ask); assert.equal(ms[1]!.tool_calls[0].function.name, 'on_this_mac'); assert.deepEqual(JSON.parse(ms[1]!.tool_calls[0].function.arguments), w.args);
+    assert.equal(ms[0]!.content, w.ask); assert.equal(ms[1]!.tool_calls[0].function.name, 'mac_hands'); assert.deepEqual(JSON.parse(ms[1]!.tool_calls[0].function.arguments), w.args);
     assert.equal(ms[2]!.content, `Not done on that turn. LocAI told Ty then: "${w.line}"`, 'a call that failed is rendered as not done, not as done'); assert.equal(ms[2]!.tool_call_id, ms[1]!.tool_calls[0].id); assert.equal(ms[3]!.content, w.line);
     assert.ok(!JSON.stringify(ms).includes('Done on that turn'));
   }

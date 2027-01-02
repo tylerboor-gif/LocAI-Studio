@@ -32,7 +32,8 @@ import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversatio
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf, setPaidMaySee, setAllPaidSight } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list for every deep brain (spineTools): reading a window is an action of mac_hands.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { resetMacCommandsForTests } from '../../src/utils/tai/mac/commands';
 import { readWindow, typeInApp, setTypingChoice, resetAppHandsForTests, setNeverTouchPaused, neverTouchBundles, windowScanNote, subscribeWindowScan, TYPING_REVIEW_TOOL, typingStepSize } from '../../src/utils/tai/hands/appHands';
 import { setNativeTransportForTests, nativeInvoke, NativeCallError } from '../../src/utils/tai/nativeClient';
@@ -123,7 +124,7 @@ async function converse(o: Turn): Promise<Ran> {
     const seatOf = createDeepSeat({ pcc, qwen, paid, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null,
       paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
       // host.ts's own (s9A D3): the paid brain is handed his screen's text only with "your desk and screen descriptions" on
-      toolList: (_c, brain) => { const t = turnToolsFor(brain === 'paid' ? 'full' : 'short', { screen: brain !== 'paid' || paidMaySee('desk') }); if (brain !== 'paid') ran.toolNames = t.map(x => x.function.name); return t; },
+      toolList: (_c, brain) => { const t = spineTools({ screen: brain !== 'paid' || paidMaySee('desk') }); if (brain !== 'paid') ran.toolNames = t.map(x => x.function.name); return t; },
       toolDeps: { privateSeat: () => pcc as unknown as TaiResponder } });
     const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
     const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
@@ -138,7 +139,7 @@ async function converse(o: Turn): Promise<Ran> {
   } finally { setArrangementForRun(null); setPaidChoice(null); setAllPaidSight(false); resetPaidBrainForTests(); }
   return ran;
 }
-const readCall = (app?: string): Script => ({ call: { name: 'on_this_mac', args: { kind: 'read_window', ...(app ? { app } : {}) } } });
+const readCall = (app?: string): Script => ({ call: { name: 'mac_hands', args: { action: 'read_window', ...(app ? { app } : {}) } } });
 /** The private cloud's turn: the first request makes the call, the second (the answer from the window) says ANSWER. */
 const ANSWER = 'Your note lists oat milk, lemons and a key.';
 const pccRead = (app?: string) => (n: number): Script => (n === 0 ? readCall(app) : { text: ANSWER });

@@ -18,7 +18,8 @@ import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidReadiness, paidName, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, saveGeminiKeyTier, MAX_PAID_CALLS } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): her tools are the one list (turn/tools.ts spineTools), each call a tool with its action.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -34,8 +35,8 @@ const sse = (events: Array<Record<string, unknown>>, key: 'type' | 'event_type')
 
 /* made-up calls, in the order the model wrote them */
 const CALLS: Array<{ name: string; args: Record<string, unknown> }> = [
-  { name: 'open_app', args: { name: 'Notes' } }, { name: 'set_timer', args: { amount: 30, unit: 'seconds' } }, { name: 'time_left', args: {} },
-  { name: 'cancel_timer', args: {} }, { name: 'open_app', args: { name: 'Calendar' } },
+  { name: 'mac_hands', args: { action: 'open_app', app: 'Notes' } }, { name: 'reminders_timers', args: { action: 'set_timer', amount: 30, unit: 'seconds' } }, { name: 'reminders_timers', args: { action: 'time_left' } },
+  { name: 'reminders_timers', args: { action: 'cancel_timer' } }, { name: 'mac_hands', args: { action: 'open_app', app: 'Calendar' } },
 ];
 /* the wire's answers: one assistant message / one interaction holding all the calls; any later request would get a plain answer (and be counted) */
 const claudeWire = (calls: typeof CALLS) => [
@@ -65,7 +66,7 @@ async function onWire<T>(provider: 'claude' | 'gemini', calls: typeof CALLS, run
   try { return { out: await run(), requests }; } finally { globalThis.fetch = original; }
 }
 const model = (provider: 'claude' | 'gemini') => { const m = paidModelOf(provider === 'claude' ? 'claude-sonnet-5-5' : 'gemini-4-hydrogen')!; setPaidChoice({ model: m.id, level: m.defaultLevel, maxOutput: 2048 }); };
-const asked = (requestId = 'req-o2') => ({ requestId, messages: [{ role: 'system', content: 'You are TIA.' }, { role: 'user', content: 'Open Notes and set a timer for 30 seconds.' }], tools: turnToolsFor('full') });
+const asked = (requestId = 'req-o2') => ({ requestId, messages: [{ role: 'system', content: 'You are TIA.' }, { role: 'user', content: 'Open Notes and set a timer for 30 seconds.' }], tools: spineTools() });
 /* the launcher's native route is stubbed so the Mac stand-in is the only thing a command reaches */
 setNativeTransportForTests((async () => new Response('{}', { status: 404 })) as typeof fetch);
 const setup = (provider: 'claude' | 'gemini') => { resetPaidBrainForTests(); saveGeminiKeyTier(provider === 'gemini'); setPaidKeysForTests(() => 'made-up-key'); model(provider); };
@@ -78,9 +79,9 @@ for (const provider of ['claude', 'gemini'] as const) {
     setup(provider);
     try {
       const { out: lines, requests } = await onWire(provider, CALLS.slice(0, 2), async () => readStream(await paidGenerate(asked(), undefined)));
-      assert.deepEqual(shape(lines), [['call_req-o2', 'open_app', { name: 'Notes' }], ['call_req-o2_2', 'set_timer', { amount: 30, unit: 'seconds' }]], 'both calls, the model\'s order, their names and arguments, then the ids');
+      assert.deepEqual(shape(lines), [['call_req-o2', 'mac_hands', CALLS[0]!.args], ['call_req-o2_2', 'reminders_timers', CALLS[1]!.args]], 'both calls, the model\'s order, their names and arguments, then the ids');
       assert.equal(requests.length, 1, 'one request reached the wire: no continuation round');
-      assert.ok(requests[0]!.url.length > 0); assert.ok(JSON.stringify(requests[0]!.body).includes('open_app'), 'her tools were on that request (the wire carried the declarations)');
+      assert.ok(requests[0]!.url.length > 0); assert.ok(JSON.stringify(requests[0]!.body).includes('mac_hands'), 'her tools were on that request (the wire carried the declarations)');
       assert.equal(finish(lines), 'tool_calls'); assert.equal(lines.at(-1)!.type, 'completed'); assert.ok(!lines.some(l => l.type === 'error' || l.type === 'cancelled'));
       assert.ok(!lines.some(l => l.type === 'text' && String(l.text).includes('LATER ROUND')), 'nothing from a second round');
       assert.ok(lines.findIndex(l => l.type === 'tool') < lines.findIndex(l => l.type === 'completed'), 'the calls come before the end');
@@ -92,10 +93,10 @@ for (const provider of ['claude', 'gemini'] as const) {
     try {
       assert.equal(MAX_PAID_CALLS, 4);
       const five = await onWire(provider, CALLS, async () => readStream(await paidGenerate(asked('req-five'), undefined)));
-      assert.deepEqual(shape(five.out), [['call_req-five', 'open_app', { name: 'Notes' }], ['call_req-five_2', 'set_timer', { amount: 30, unit: 'seconds' }], ['call_req-five_3', 'time_left', {}], ['call_req-five_4', 'cancel_timer', {}]], 'the first four, in order; the fifth is not sent');
+      assert.deepEqual(shape(five.out), ['call_req-five', 'call_req-five_2', 'call_req-five_3', 'call_req-five_4'].map((id, i) => [id, CALLS[i]!.name, CALLS[i]!.args]), 'the first four, in order; the fifth is not sent');
       assert.equal(five.requests.length, 1); assert.equal(finish(five.out), 'tool_calls');
       const one = await onWire(provider, CALLS.slice(0, 1), async () => readStream(await paidGenerate(asked('req-one'), undefined)));
-      assert.deepEqual(shape(one.out), [['call_req-one', 'open_app', { name: 'Notes' }]], 'one call keeps the id it always had'); assert.equal(one.requests.length, 1); assert.equal(finish(one.out), 'tool_calls');
+      assert.deepEqual(shape(one.out), [['call_req-one', 'mac_hands', CALLS[0]!.args]], 'one call keeps the id it always had'); assert.equal(one.requests.length, 1); assert.equal(finish(one.out), 'tool_calls');
     } finally { resetPaidBrainForTests(); saveGeminiKeyTier(false); }
   });
 }
@@ -117,7 +118,7 @@ async function deepTurn(old: boolean) {
   const pcc = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, respond: async () => { throw new Error('the private cloud is never asked'); } } as unknown as TaiResponder;
   const seat = createDeepSeat({ pcc: pcc as never, qwen: pcc as never, paid, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null,
     paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-    toolList: () => turnToolsFor('full'),
+    toolList: () => spineTools(),
     toolDeps: { mac: (async (cmds: readonly MacCommand[], _c: TaiResponderContext, by: string) => { given.push([cmds, by]); return `Ran ${cmds.map(c => c.kind).join(' then ')}.`; }) as never } });
   await seat.prepare!(new AbortController().signal);
   const { out: reply, requests: all } = await onWire('claude', CALLS.slice(0, 2), () => seat.respond(SAYS, { turnIndex: 1, origin: 'typed', currentTurnId: 'u1', sessionId: 's-o2', history: [], signal: new AbortController().signal, onText: () => {}, onRoute: (r: Record<string, any>) => { routes.push(r); } } as unknown as TaiResponderContext));

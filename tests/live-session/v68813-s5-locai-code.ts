@@ -17,7 +17,9 @@ import { refreshIndex } from '../../scripts/heal/repoIndex.mjs';
 import { repoReadRoute, readable, READ_EXT } from '../../scripts/repo-reads.mjs';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { readLocaiCode, locaiCodeOffered, locaiCodePath, LOCAI_CODE_CAPABILITY, LOCAI_CODE_MAX_CHARS, LOCAI_CODE_OFF_TEXT, LOCAI_CODE_READS } from '../../src/utils/tai/senses/locaiCode';
-import { turnToolsFor, toolRuleFor, TOOL_ACT, LOCAI_CODE_TOOL, LOCAI_CODE_RULE_LINE, RECALL_PAST_TOOL, LOOK_TOOLS, DOCUMENT_TOOL, desktopContextTool } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): locai_code is the `files` tool's action; its words stand in the tool and the Capability Card's files line.
+import { spineTools, spineRule, TOOL_ACT, CODE_ONLY_TOOLS, SPINE_RULE } from '../../src/utils/tai/turn/tools';
+import { offeredActions, offersOperation } from '../../src/utils/tai/turn/spine';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
 import { runDeepTool, CODE_READ_NOTE, CODE_LAST_NOTE, CODE_NO_MORE_SAID, CODE_READ_SAID, CODE_OFF_SAID, READ_AGAIN_LINE } from '../../src/utils/tai/turn/deepTools';
 import { createTaiController } from '../../src/utils/tai/host';
@@ -118,7 +120,8 @@ const turnOn = () => setCapabilitySwitch(LOCAI_CODE_CAPABILITY, true);
 const names = (tools: unknown) => ((tools ?? []) as Array<{ function: { name: string } }>).map(t => t.function.name);
 createTaiController({});
 const hostSeat = teacherSeat()!;
-const offered = () => (['local', 'pcc', 'paid'] as const).map(b => names(hostSeat.toolsFor(undefined, b)).includes('locai_code'));
+const localRule = () => hostSeat.ruleFor!(hostSeat.toolsFor(undefined, 'local'), 'local');
+const offered = () => (['local', 'pcc', 'paid'] as const).map(b => offersOperation(hostSeat.toolsFor(undefined, b), 'locai_code'));
 const lastText = (b: Body) => String(b.messages.at(-1).content);
 const gemini = () => paidModelOf('gemini-4-hydrogen')!;
 const choosePaid = () => { setPaidBrainAllowed(true); const m = gemini(); setPaidChoice({ model: m.id, level: m.defaultLevel, maxOutput: 2048 }); };
@@ -135,7 +138,7 @@ async function converse(who: 'paid' | 'pcc' | 'local', o: { say?: string; histor
     return { text: s.text ?? '', streamed: !!s.text, usage: { inputTokens: 1, outputTokens: 1 }, costUsd: 0 }; } } as unknown as PaidEngines;
   const paid = who === 'paid' ? make({ transport: 'paid', brain: PCC_DEEP_MANIFEST, paid: { readiness: paidReadiness, generate: (b: never, s: AbortSignal, r: never) => paidGenerate(b, s, engines, r) } }) : undefined;
   const seat = createDeepSeat({ pcc, qwen, ...(paid ? { paid, paidState: () => ({ chosen: true, ready: true, name: 'Made-up paid', withheld: null }) } : {}), setting: () => setting, preference: () => 'automatic', limit: async () => null,
-    cloudAllowed: () => true, offer: () => {}, idleStopMs: 3_600_000, toolList: (c: never, b: never) => hostSeat.toolsFor(c, b) } as never) as unknown as TaiResponder;
+    cloudAllowed: () => true, offer: () => {}, idleStopMs: 3_600_000, toolList: (c: never, b: never) => hostSeat.toolsFor(c, b), toolRule: (t: never, b: never) => hostSeat.ruleFor!(t, b) } as never) as unknown as TaiResponder;
   const r: Ran = { out: '', said: '', routes: [], route: {}, receipts: [] };
   try {
     await seat.prepare!(new AbortController().signal);
@@ -155,8 +158,8 @@ await provesAsync({ ...C, id: 'v68813.s5.code.off_by_default_no_seat_is_offered_
   assert.equal(cap.defaultOff, true); assert.equal(cap.effect, 'read'); assert.equal(capabilityOptedIn(cap.id), false);
   setPaidMaySee('locaiCode', true);
   assert.deepEqual(offered(), [false, false, false]);
-  for (const b of ['local', 'pcc', 'paid'] as const) assert.ok(names(hostSeat.toolsFor(undefined, b)).includes('look_up'), `${b}: she has tools`);
-  assert.ok(!hostSeat.localRule!()!.includes(LOCAI_CODE_RULE_LINE));
+  for (const b of ['local', 'pcc', 'paid'] as const) assert.ok(offersOperation(hostSeat.toolsFor(undefined, b), 'look_up'), `${b}: she has tools`);
+  assert.ok(!localRule().includes('LocAI’s own code'));
   for (const lane of ['local', 'pcc', 'paid'] as const) {
     assert.equal(locaiCodeOffered(lane), false);
     const r = await readLocaiCode(SEARCH, { lane });
@@ -167,8 +170,9 @@ await provesAsync({ ...C, id: 'v68813.s5.code.off_by_default_no_seat_is_offered_
   assert.equal(repoAsked.length, 0);
   turnOn(); assert.equal(TOOL_ACT.locai_code, 'answer');
   setQwenTools(true); assert.deepEqual(offered(), [true, true, true]);
-  assert.ok(hostSeat.localRule!()!.includes(LOCAI_CODE_RULE_LINE));
-  for (const w of ['W0', 'W1', 'W2'] as const) { assert.equal(toolRuleFor(w, [LOCAI_CODE_TOOL]), `${toolRuleFor(w)} ${LOCAI_CODE_RULE_LINE}`); assert.ok(!toolRuleFor(w, turnToolsFor('short')).includes('locai_code')); }
+  assert.match(localRule(), /^- files: LocAI’s own code /m);
+  const files = (code: boolean) => spineTools({ code }).find(t => t.function.name === 'files')?.function.description ?? '';
+  assert.match(files(true), /^locai_code: read LocAI's own source, .*name the file and the line\./m); assert.equal(files(false), ''); assert.ok(!SPINE_RULE.includes('locai_code'));
 });
 
 /* ───────── (b) the three reads ───────── */
@@ -234,7 +238,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.on_a_private_cloud_turn_a_search_t
   script = n => [{ call: SEARCH }, { call: RANGE }, { text: 'It is 25, at src/money.ts line 3.' }][n] ?? { text: 'UNEXPECTED' };
   const r = await converse('pcc');
   assert.deepEqual(gens.map(g => g.to), ['pcc', 'pcc', 'pcc']); assert.deepEqual(repoPaths(), ['/repo/index-search', '/repo/read']);
-  assert.ok(names(gens[0]!.body.tools).includes('locai_code') && names(gens[1]!.body.tools).includes('locai_code'), 'asked again with its tools');
+  assert.ok(offersOperation(gens[0]!.body.tools, 'locai_code') && offersOperation(gens[1]!.body.tools, 'locai_code'), 'asked again with its tools');
   assert.match(lastText(gens[1]!.body), /searched now for "madeUpBudget"/); assert.ok(lastText(gens[1]!.body).includes(CODE_READ_NOTE));
   const both = lastText(gens[2]!.body);
   assert.match(both, /searched now for "madeUpBudget"/); assert.match(both, /\[src\/money\.ts, lines 1 to 4 of 5/);
@@ -250,7 +254,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.after_four_reads_the_last_ask_carr
   script = n => (n < 4 ? { call: { action: 'read_range', path: 'src/short.ts', from: n * 10 + 1, to: n * 10 + 5 } } : { text: 'That is what I read.' });
   const r = await converse('pcc');
   assert.equal(repoAsked.length, 4); assert.equal(gens.length, 5);
-  for (const i of [0, 1, 2, 3]) assert.ok(names(gens[i]!.body.tools).includes('locai_code'), `ask ${i}`);
+  for (const i of [0, 1, 2, 3]) assert.ok(offersOperation(gens[i]!.body.tools, 'locai_code'), `ask ${i}`);
   assert.ok(!gens[4]!.body.tools?.length, 'no tools'); assert.ok(lastText(gens[4]!.body).includes(CODE_LAST_NOTE));
   assert.equal(r.out, 'That is what I read.'); assert.equal(r.route.deepTool.action, 'read_range+read_range+read_range+read_range'); assert.equal(r.route.deepTool.count, 1);
 });
@@ -293,18 +297,19 @@ await provesAsync({ ...C, id: 'v68813.s5.code.stop_between_reads_ends_it', sourc
   const stop = new AbortController();
   const seat = { respond: async (_t: string, c: TaiResponderContext) => { c.turnTools!.onCall({ id: 'n', name: 'locai_code', arguments: JSON.stringify(RANGE) }); stop.abort(); return 'Looking.'; } } as unknown as TaiResponder;
   await assert.rejects(runDeepTool({ text: 'x', words: '', calls: [{ id: 'c', name: 'locai_code', arguments: JSON.stringify(SEARCH) }], seat,
-    context: { turnIndex: 1, currentTurnId: 'st', history: [], signal: stop.signal, turnTools: { tools: [LOCAI_CODE_TOOL], rule: '', onCall: () => {} }, onText: () => {}, onRoute: () => {} } as unknown as TaiResponderContext }), (e: Error) => e.name === 'AbortError');
+    context: { turnIndex: 1, currentTurnId: 'st', history: [], signal: stop.signal, turnTools: { tools: [...CODE_ONLY_TOOLS], rule: '', onCall: () => {} }, onText: () => {}, onRoute: () => {} } as unknown as TaiResponderContext }), (e: Error) => e.name === 'AbortError');
   assert.deepEqual(repoPaths(), ['/repo/index-search']);
 });
 
 /* ───────── (d) who may see it, on the request body at the engine's seam ───────── */
-const declared = (b: Body) => ((b.functionDeclarations ?? []) as Array<{ name: string }>).map(f => f.name);
+/** Whether the paid engine's declarations offer an operation. */
+const declares = (b: Body, operation: string) => offersOperation(((b.functionDeclarations ?? []) as unknown[]).map(f => ({ function: f })), operation);
 await provesAsync({ ...C, id: 'v68813.s5.code.the_paid_brain_without_the_source_switch_is_not_offered_it_and_a_call_anyway_reads_nothing', sourceRef: 'host.ts codeTool; senses/locaiCode.ts locaiCodeOffered(paid)' }, async () => {
   reset(); turnOn(); choosePaid();
   assert.deepEqual(offered().slice(2), [false]);
   script = n => (n ? { text: 'I cannot read it.' } : { call: SEARCH });
   const r = await converse('paid');
-  assert.ok(gens.every(g => g.to === 'paid')); assert.ok(declared(gens[0]!.body).includes('look_up'), 'it has tools'); assert.ok(!declared(gens[0]!.body).includes('locai_code'));
+  assert.ok(gens.every(g => g.to === 'paid')); assert.ok(declares(gens[0]!.body, 'look_up'), 'it has tools'); assert.ok(!declares(gens[0]!.body, 'locai_code'));
   assert.doesNotMatch(JSON.stringify(gens.map(g => [g.body.contents, g.body.systemInstruction, g.body.functionDeclarations])), /locai_code|src\/money|return 25/);
   assert.equal(repoAsked.length, 0);
   assert.equal(r.route.deepTool.outcome, 'refused-off'); assert.equal(r.route.deepTool.count, 0);
@@ -323,7 +328,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.with_both_switches_on_the_turn_is_
   assert.deepEqual(offered().slice(2), [true]);
   script = n => [{ call: SEARCH }, { text: 'The made-up cap is twenty-five quibbles.' }][n]!;
   const r = await converse('paid');
-  assert.ok(declared(gens[0]!.body).includes('locai_code'));
+  assert.ok(declares(gens[0]!.body, 'locai_code'));
   assert.match(JSON.stringify(gens[1]!.body.contents), /searched now for/);
   assert.deepEqual(paidSourcesOfRoute(r.route), ['locaiCode']);
   const history = [
@@ -343,7 +348,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.this_mac_and_the_private_cloud_are
   for (const who of ['pcc', 'local'] as const) {
     reset(); turnOn(); script = n => [{ call: SEARCH }, { text: 'Found.' }][n]!;
     const r = await converse(who);
-    assert.ok(names(gens[0]!.body.tools).includes('locai_code'), who); assert.ok(JSON.stringify(gens[0]!.body).includes('call locai_code'), `${who}: the rule`);
+    assert.ok(offersOperation(gens[0]!.body.tools, 'locai_code'), who); assert.ok(JSON.stringify(gens[0]!.body).includes("locai_code: read LocAI's own source") && JSON.stringify(gens[0]!.body).includes('LocAI’s own code'), `${who}: its words and the card`);
     assert.equal(r.route.deepTool.outcome, 'read', who); assert.equal(repoAsked.length, 1, who);
   }
 });
@@ -395,12 +400,12 @@ await provesAsync({ ...C, id: 'v68813.s5.code.switched_off_she_says_locais_own_l
 proves({ ...C, id: 'v68813.s5.code.the_longest_lists_with_it_fit_the_private_clouds_and_the_local_workers_bounds', sourceRef: 'scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS; scripts/locai-qwen-worker.py TOOLS_MAX' }, () => {
   const py = readFileSync('scripts/locai-qwen-worker.py', 'utf8'), workerMax = Number(/^TOOLS_MAX = (\d+)/m.exec(py)![1]), workerChars = Number(/^TOOLS_MAX_CHARS = (\d+)/m.exec(py)![1]);
   const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `A made-up scene with a long name to fill the list out, number ${i} of twenty`, approval: 'ask' as const }));
-  for (const list of ['short', 'full'] as const) {
-    const tools = turnToolsFor(list, { shortcuts: twenty, errandQuestion: 'W'.repeat(300), screen: true,
-      extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...LOOK_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, ...governorAdviceTools(true)] });
-    assert.ok(names(tools).includes('locai_code'));
-    assert.ok(tools.length <= MAX_TOOLS && tools.length <= workerMax, `${list}: ${tools.length} tools`);
-    assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS && JSON.stringify(tools).length <= workerChars, `${list}: ${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
+  // v6.9.1 s1 (rule 19): one list for every brain; its longest forms, with his screen readable and not.
+  for (const screen of [true, false]) {
+    const tools = spineTools({ shortcuts: twenty, screen, vision: true, document: true, code: true, webErrands: true, desktop: ['finder', 'browser_tab', 'clipboard'], extra: governorAdviceTools(true) as never });
+    assert.ok(offersOperation(tools, 'locai_code'));
+    assert.ok(tools.length <= MAX_TOOLS && tools.length <= workerMax, `screen ${screen}: ${tools.length} tools`);
+    assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS && JSON.stringify(tools).length <= workerChars, `screen ${screen}: ${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
   }
 });
 
@@ -411,10 +416,10 @@ await provesAsync({ ...C, id: 'v68813.z0.source.his_words_raise_no_source_card_a
   const turn = async (tools: unknown[] | null, hostData?: unknown) => {
     await releaseKeptLocalWorker();
     const c = createQwenConductor({ getEvidenceContext: () => ({}) as never, fetchImpl: launcher }); await c.prepare!(new AbortController().signal);
-    try { await c.respond('LocAI source: where is the approval card implementation in src/money.ts?', { turnIndex: 1, currentTurnId: 'h', history: [], signal: new AbortController().signal, ...(tools ? { turnTools: { tools, rule: toolRuleFor('W0', tools as never), onCall: () => {} } } : {}), ...(hostData ? { hostData } : {}) } as unknown as TaiResponderContext); }
+    try { await c.respond('LocAI source: where is the approval card implementation in src/money.ts?', { turnIndex: 1, currentTurnId: 'h', history: [], signal: new AbortController().signal, ...(tools ? { turnTools: { tools, rule: spineRule(), onCall: () => {} } } : {}), ...(hostData ? { hostData } : {}) } as unknown as TaiResponderContext); }
     finally { await c.close!(); await releaseKeptLocalWorker(); }
   };
-  for (const [what, tools, data] of [['her tool offered', [LOCAI_CODE_TOOL]], ['another tool', [RECALL_PAST_TOOL]], ['no tools', null],
+  for (const [what, tools, data] of [['her tool offered', [...CODE_ONLY_TOOLS]], ['another tool', spineTools().filter(t => t.function.name === 'memory')], ['no tools', null],
     ['what her tool gave is in the turn', null, { text: 'x', items: [{ id: 'locai-code', kind: 'locai-source', revision: 'live', chars: 1, extent: 'partial' }] }]] as const) {
     const before = gens.length, w = await watched(() => turn(tools as unknown[] | null, data));
     assert.deepEqual(w.cards, [], what); assert.equal(w.searched, 0, what); assert.equal(repoAsked.length, 0, what); assert.equal(gens.length, before + 1, `${what}: answered`);
@@ -430,7 +435,7 @@ proves({ ...C, id: 'v68813.s5.code.its_row_is_under_mac_and_files_with_its_switc
 
 /* ───────── (j) after the review: the window's conductor seats, what a brain may still do between reads, and what outlives the turn ───────── */
 const SOURCE_Q = "Where in LocAI's own code is the budget decided?";
-const NOTE_ONLY = 'LocAI runs only locai_code from here on this turn';
+const NOTE_ONLY = 'LocAI runs only files with action locai_code from here on this turn';   // v6.9.1 s1 (rule 19): named as she calls it
 /** Every approval card raised while `run` goes, each answered yes; a read of LocAI's source by his words would go through this made-up search. */
 async function watched(run: () => Promise<unknown>) {
   const cards: Array<{ name: string; label: string }> = [], seen = new Set<string>(); let searched = 0;
@@ -518,12 +523,12 @@ await provesAsync({ ...C, id: 'v68813.z0.source.a_source_question_is_an_ordinary
 await provesAsync({ ...C, id: 'v68813.s5.code.between_reads_a_cloud_brain_is_offered_locai_code_alone_and_a_dropped_call_is_on_the_record', sourceRef: 'turn/deepTools.ts (locai_code: tools, CODE_ONLY_NOTE, afterCalls)' }, async () => {
   for (const who of ['pcc', 'paid', 'local'] as const) {
     reset(); turnOn(); setPaidMaySee('locaiCode', true); choosePaid();
-    script = n => (n ? { text: 'The cap is 25.', tool: 'on_this_mac', call: { request: 'set a five minute timer' } } : { call: SEARCH });
+    script = n => (n ? { text: 'The cap is 25.', tool: 'reminders_timers', call: { action: 'set_timer', amount: 5, unit: 'minutes' } } : { call: SEARCH });
     const r = await converse(who);
-    const offeredThen = who === 'paid' ? declared(gens[1]!.body) : names(gens[1]!.body.tools);
-    if (who === 'local') { assert.ok(offeredThen.includes('on_this_mac') && offeredThen.includes('locai_code'), 'the Mac keeps its list'); assert.ok(lastText(gens[1]!.body).includes(NOTE_ONLY)); }
-    else { assert.deepEqual(offeredThen.filter(n => n !== 'locai_code'), [], `${who}: ${offeredThen}`); assert.ok(offeredThen.includes('locai_code'), who); }
-    assert.ok(r.routes.some(x => x.afterToolCalls?.includes('on_this_mac')), `${who}: ${JSON.stringify(r.route)}`);
+    const then = (who === 'paid' ? ((gens[1]!.body.functionDeclarations ?? []) as unknown[]).map(f => ({ function: f })) : gens[1]!.body.tools) as Array<{ function: { name: string } }>;
+    if (who === 'local') { assert.ok(names(then).includes('mac_hands') && offersOperation(then, 'locai_code'), 'the Mac keeps its list'); assert.ok(lastText(gens[1]!.body).includes(NOTE_ONLY)); }
+    else { assert.deepEqual(names(then), ['files'], `${who}: ${names(then)}`); assert.deepEqual([...offeredActions(then, 'files')], ['locai_code'], who); }
+    assert.ok(r.routes.some(x => x.afterToolCalls?.includes('set_timer')), `${who}: ${JSON.stringify(r.route)}`);
     assert.equal(gens.length, 2, who); assert.ok(r.out.endsWith('The cap is 25.'), `${who}: ${r.out}`);
   }
 });
@@ -568,7 +573,7 @@ async function drive(steps: Piece[], lane: 'local' | 'pcc' | 'paid' = 'pcc') {
   const seat = { respond: async (_t: string, c: TaiResponderContext) => { asks.push(c); const s = steps[n++] ?? {}; let o = ''; for (const x of s.chunks ?? []) { o += x; c.onText?.(x); }
     if (s.fail) throw new Error('made-up loss'); if (s.call) c.turnTools?.onCall({ id: `p${n}`, name: 'locai_code', arguments: JSON.stringify(s.call) }); return o; } } as unknown as TaiResponder;
   const out = await runDeepTool({ text: 'q', words: '', lane, calls: [{ id: 'c', name: 'locai_code', arguments: JSON.stringify(SEARCH) }], seat, ...(lane === 'local' ? { keepTools: true } : {}),
-    context: { turnIndex: 1, currentTurnId: 't', sessionId: 's', history: [], signal: new AbortController().signal, turnTools: { tools: [LOCAI_CODE_TOOL], rule: '', onCall: () => {} }, onText: (t: string) => { said += t; }, onRoute: (r: Body) => routes.push(r) } as unknown as TaiResponderContext,
+    context: { turnIndex: 1, currentTurnId: 't', sessionId: 's', history: [], signal: new AbortController().signal, turnTools: { tools: [...CODE_ONLY_TOOLS], rule: '', onCall: () => {} }, onText: (t: string) => { said += t; }, onRoute: (r: Body) => routes.push(r) } as unknown as TaiResponderContext,
     deps: { locaiCode: (async (a: Body) => ({ action: a.action, outcome: 'read', files: ['src/money.ts'], text: '[data] return 25' })) as never } });
   return { out, said, asks, host: routes.map(r => r.host).filter(Boolean).at(-1) as Body | undefined };
 }
@@ -644,7 +649,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.a_file_sentence_about_her_own_code
       let r!: Ran;
       const files = await withFolders(armed, async () => { r = await converse('paid', { say, conductor: true }); });
       assert.deepEqual(files, { cards: 0, searches: 0 }, what); assert.equal(gens.length, 0, `${what}: no other brain was asked`);
-      assert.equal(sent.length, 1, what); assert.ok((JSON.parse(sent[0]!) as Body).tools.some((t: Body) => t.name === 'locai_code'), what); assert.doesNotMatch(sent[0]!, FILE_EVIDENCE, what);
+      assert.equal(sent.length, 1, what); assert.ok((JSON.parse(sent[0]!) as Body).tools.some((t: Body) => t.name === 'files' && t.input_schema.properties.action.enum.includes('locai_code')), what); assert.doesNotMatch(sent[0]!, FILE_EVIDENCE, what);
       assert.ok(r.out.endsWith('Claude answers this.'), `${what}: ${r.out}`); assert.equal(r.route.paidError, undefined, what);
     });
   }
@@ -656,7 +661,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.an_ordinary_file_search_is_as_befo
     const what = `${who}, folders ${armed ? 'chosen' : 'not chosen'}`;
     const files = await withFolders(armed, () => converse(who, { say: 'Find the file called budget.xlsx', conductor: true }));
     assert.deepEqual(files, { cards: armed ? 1 : 0, searches: armed ? 1 : 0 }, what);
-    assert.ok(names(gens[0]!.body.tools).includes('locai_code'), `${what}: her tool was offered`);
+    assert.ok(offersOperation(gens[0]!.body.tools, 'locai_code'), `${what}: her tool was offered`);
     assert.match(lastText(gens[0]!.body), armed ? /budget\.xlsx[\s\S]*budget\.xlsx/ : /File search is off/, what); assert.equal(repoAsked.length, 0, what);
   }
 });

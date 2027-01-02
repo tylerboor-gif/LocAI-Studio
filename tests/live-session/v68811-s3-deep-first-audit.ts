@@ -9,6 +9,8 @@
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { speechStandIn } from '../support/launcherSpeechStandIn';
+// v6.9.1 s1 (rule 19): her tools go by the one list (web {search}, files {doc_…}), so they are asked for by operation.
+import { offersOperation } from '../../src/utils/tai/turn/spine';
 import { createTaiController, deepFirstReadyOf, paidAnswersOf } from '../../src/utils/tai/host';
 import { teacherSeat } from '../../src/utils/tai/teacher/seat';
 import { createHybridBrain } from '../../src/utils/tai/brains/hybridBrain';
@@ -113,10 +115,10 @@ const understudyRow = (tools: boolean, account: unknown) => () => { launch.accou
 
 await provesAsync({ ...C, id: 'v68811.s3.c.the_hosts_closure_goes_deep_first_with_the_private_cloud_well_and_with_the_local_model_next_in_line', sourceRef: 'host.ts createTaiController deepFirstReady; hybridBrain.ts respond (deep-first)' }, async () => {
   const well = await hostTurn(() => {});
-  assert.equal(well.deepFirst, true); assert.equal(well.pcc.length, 1); assert.ok(namesOf(well.pcc[0]!).includes('look_up'));
+  assert.equal(well.deepFirst, true); assert.equal(well.pcc.length, 1); assert.ok(offersOperation(well.pcc[0]!.tools, 'look_up'), namesOf(well.pcc[0]!).join());
   for (const [name, account] of [['limited', LIMITED], ['window closed', DOWN]] as const) {
     const next = await hostTurn(understudyRow(true, account));
-    assert.equal(next.deepFirst, true, `${name}, the local model next with her tools`); assert.ok(next.local.length >= 1); assert.ok(namesOf(next.local.at(-1)!).includes('look_up'), `${name}: with her tools`);
+    assert.equal(next.deepFirst, true, `${name}, the local model next with her tools`); assert.ok(next.local.length >= 1); assert.ok(offersOperation(next.local.at(-1)!.tools, 'look_up'), `${name}: with her tools`);
     const off = await hostTurn(understudyRow(false, account));
     assert.equal(off.deepFirst, false, `${name}, her tools off`);
     const asks = await hostTurn(() => { launch.account = account; saveDeepFallback('cloud-pro-ask'); setQwenTools(true); });
@@ -206,7 +208,7 @@ await provesAsync({ ...C, id: 'v68811.s3.c.the_desk_takes_the_on_device_decision
 await provesAsync({ ...C, evidence: 'provider-request-shape', id: 'v68811.s3.c.qwen_first_with_the_private_cloud_in_the_seat_answers_with_her_tools', sourceRef: 'deepSeat.ts askQwen (localTools)' }, async () => {
   fresh(); setQwenTools(true);
   const h = await hybrid({ preference: 'qwen-first' }); const t = await h.turn(ASK);
-  assert.equal(t.deepFirst, true); assert.equal(h.seen.local.length, 1); assert.ok(namesOf(last(h.seen.local)).includes('look_up'));
+  assert.equal(t.deepFirst, true); assert.equal(h.seen.local.length, 1); assert.ok(offersOperation(last(h.seen.local).tools, 'look_up'), namesOf(last(h.seen.local)).join());
   assert.equal(h.seen.pro.length + launch.pcc.length, 0);
   await h.close();
 });
@@ -223,7 +225,7 @@ for (const [name, rigged] of [['at its limit', { limited: true }], ['with its wi
       assert.ok(a.out.endsWith('Cloud Pro answers.'), a.out); assert.equal(plain.seen.local.length, 0); await plain.close();
 
       const hands = await run(CLOUD_PRO_HANDOFF_TOKEN); const b = await hands.turn(ASK);
-      assert.equal(hands.seen.pro.length, 1); assert.equal(hands.seen.local.length, 1, 'the same turn goes to the model on this Mac'); assert.ok(namesOf(last(hands.seen.local)).includes('look_up'), 'with her tools');
+      assert.equal(hands.seen.pro.length, 1); assert.equal(hands.seen.local.length, 1, 'the same turn goes to the model on this Mac'); assert.ok(offersOperation(last(hands.seen.local).tools, 'look_up'), 'with her tools');
       assert.ok(!b.out.includes(CLOUD_PRO_HANDOFF_TOKEN), 'the token is never said');
       assert.ok(b.routes.some(r => r.cloudProTurn?.by === 'understudy' && r.cloudProTurn.handOff === true && r.cloudProTurn.tool === true), JSON.stringify(b.routes.map(r => r.cloudProTurn).filter(Boolean)));
       await hands.close();
@@ -231,7 +233,7 @@ for (const [name, rigged] of [['at its limit', { limited: true }], ['with its wi
       for (const known of [{ tried: 'LocAI tried made-up and found no match.' }, { actExpected: 'in_app' }]) {
         const h = await run(); launch.local.length = 0;
         await h.seat.respond(ASK, { turnIndex: 1, currentTurnId: `k-${JSON.stringify(known)}`, sessionId: 'audit', origin: 'typed', signal: new AbortController().signal, onText: () => {}, onRoute: () => {}, ...known } as unknown as TaiResponderContext);
-        assert.equal(h.seen.pro.length, 0, `${Object.keys(known)[0]}: Cloud Pro is not asked`); assert.ok(h.seen.local.length >= 1); assert.ok(namesOf(h.seen.local[0]!).includes('look_up'));
+        assert.equal(h.seen.pro.length, 0, `${Object.keys(known)[0]}: Cloud Pro is not asked`); assert.ok(h.seen.local.length >= 1); assert.ok(offersOperation(h.seen.local[0]!.tools, 'look_up'));
         await h.close();
       }
 
@@ -265,7 +267,7 @@ proves({ ...C, id: 'v68811.s3.c.words_about_the_open_file_are_told_from_words_th
 await provesAsync({ ...C, evidence: 'provider-request-shape', id: 'v68811.s3.c.with_a_document_in_play_a_typo_question_goes_to_the_deep_seat_with_the_document_tool_and_a_named_file_is_still_searched', sourceRef: 'hybridBrain.ts respond (inOpenDocument); host.ts toolsFor' }, async () => {
   fresh();
   const h = await hybrid(); const a = await h.turn(TYPO, { document: DOC });
-  assert.equal(a.deepFirst, true); assert.equal(launch.pcc.length, 1); assert.ok(namesOf(last(launch.pcc)).includes('document'), namesOf(last(launch.pcc)).join());
+  assert.equal(a.deepFirst, true); assert.equal(launch.pcc.length, 1); assert.ok(offersOperation(last(launch.pcc).tools, 'document'), namesOf(last(launch.pcc)).join());
   assert.equal(h.seen.apple, 0); assert.deepEqual(getPendingApprovals(), []); assert.ok(!a.routes.some(r => r.intent === 'file-search'));
   const b = await h.turn(BUDGET, { document: DOC });
   assert.equal(b.deepFirst, false); assert.ok(b.routes.some(r => r.intent === 'file-search') && launch.pcc.length === 1, JSON.stringify(b.routes));

@@ -25,7 +25,8 @@ import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { runDeepTool, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
-import { turnToolsNow, TURN_TOOLS, errandTool, errandWaitsNote, toolRuleFor } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): the one list and its one rule (turn/tools.ts spineTools, spineRule); the errand tool is `errand`.
+import { spineTools, errandTool, errandWaitsNote, spineRule, type TurnTool } from '../../src/utils/tai/turn/tools';
 import { sentBody } from '../support/sentBody';
 import { runConversationReplay } from '../../src/utils/tai/telemetry/replay';
 import { REPLAY_SCRIPT } from '../../src/utils/tai/telemetry/speedScript';
@@ -134,29 +135,29 @@ await provesAsync({ ...C, id: 'v6887.s5.f4.under_deep_brain_first_the_question_i
     assert.equal(r.seen.decide, 0, 'the router was never asked'); assert.match(String((r.seen.qwenCtx[0] as { errandQuestion?: string }).errandQuestion), /Chicago/, 'conversation A: the deep seat is given the question');
     assert.equal((r.seen.qwenCtx[1] as { errandQuestion?: string }).errandQuestion, undefined, 'conversation B: nothing');
     // the seat's tool list, the default one and the host's
-    const seatTools = (c: Record<string, unknown>, toolList?: (c?: TaiResponderContext) => ReturnType<typeof turnToolsNow>) => {
-      const got: ReturnType<typeof turnToolsNow>[] = [];
+    const seatTools = (c: Record<string, unknown>, toolList?: (c?: TaiResponderContext) => TurnTool[]) => {
+      const got: TurnTool[][] = [];
       const pcc = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, availability: async () => ({ available: true }), close: async () => {},
-        respond: async (_t: string, x: TaiResponderContext) => { got.push([...(x.turnTools?.tools ?? [])] as ReturnType<typeof turnToolsNow>); return 'ok'; } } as unknown as TaiResponder;
+        respond: async (_t: string, x: TaiResponderContext) => { got.push([...(x.turnTools?.tools ?? [])] as TurnTool[]); return 'ok'; } } as unknown as TaiResponder;
       const other = { source: 'qwen-local', label: 'o', streaming: true, model: { requested: 'o', resolved: 'o' }, prepare: async () => {}, respond: async () => 'other' } as unknown as TaiResponder;
       const seat = createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
       return seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal, ...c } as unknown as TaiResponderContext).then(() => got[0]!);
     };
-    const FIVE = [...TURN_TOOLS.map(t => t.function.name), 'calculate'];   // v6.8.8.8 s1 D3: the five and calculate
+    const ONE_LIST = spineTools().map(t => t.function.name);   // v6.9.1 s1 (rule 19): the one list, as a brain is given it by default
     // v6.9 s7 (A1): the tool list is the very same whether one waits or not; the question rides only in the turn's note.
     const Q = 'Which day do you leave?';
-    const names = (l: ReturnType<typeof turnToolsNow>) => l.map(t => t.function.name);
+    const names = (l: TurnTool[]) => l.map(t => t.function.name);
     const idle = await seatTools({}), busy = await seatTools({ errandQuestion: Q });
-    assert.deepEqual(names(idle), FIVE, 'no question: the five'); assert.deepEqual(busy, idle, 'a question waits: the same list, byte for byte');
-    const host = () => turnToolsNow();
+    assert.deepEqual(names(idle), ONE_LIST, 'no question: the one list'); assert.deepEqual(busy, idle, 'a question waits: the same list, byte for byte');
+    const host = () => spineTools();
     assert.deepEqual(await seatTools({ errandQuestion: Q }, host), await seatTools({}, host));
-    const rule = toolRuleFor('W0', idle), sent = (c: Record<string, unknown>) => sentBody({ turnTools: { tools: idle, rule, onCall: () => {} }, ...c });
+    const rule = spineRule(), sent = (c: Record<string, unknown>) => sentBody({ turnTools: { tools: idle, rule, onCall: () => {} }, ...c });
     const with_ = await sent({ errandQuestion: Q }), without = await sent({});
     assert.deepEqual(with_.tools, without.tools, 'the request offers the same tools');
     assert.ok(String(with_.messages.at(-1)!.content).includes(errandWaitsNote({ question: Q })), 'the question is in the turn\'s note');
     assert.ok(!JSON.stringify([with_.tools, with_.messages.slice(0, -1)]).includes(Q), 'and nowhere before it');
     assert.ok(!JSON.stringify(without).includes(Q)); assert.ok(!names(busy).includes('answer_errand'));
-    const plain = TURN_TOOLS.find(t => t.function.name === 'start_errand'); assert.equal(errandTool(), plain); assert.equal(busy.find(t => t.function.name === 'start_errand'), plain);
+    const plain = spineTools().find(t => t.function.name === 'errand'); assert.equal(errandTool(), plain); assert.equal(busy.find(t => t.function.name === 'errand'), plain);
   } finally { setArrangementForRun(SPLIT); }
 });
 

@@ -104,9 +104,9 @@ test('missedLine names each miss and what it said, or none', () => {
 });
 
 /* ── runPcc ───────────────────────────────────────────────────────────────────────────────────────────────── */
-test('runPcc: ready, a look_up tool line on look-up cases and nothing otherwise: pass, the five tools in every request', async () => {
+test('runPcc: ready, a look_up tool line on look-up cases and nothing otherwise: pass, the one list in every request', async () => {
   const lookUps = new Set(script.filter((t) => t.act === 'look_up').map((t) => t.text));
-  const s = stub({ chat: (b) => { const last = b.messages.at(-1).content; return lookUps.has(last) ? [{ type: 'tool', name: 'look_up', arguments: JSON.stringify({ query: last }) }, { type: 'done' }] : [{ type: 'text', text: 'Sure.' }, { type: 'done' }]; } });
+  const s = stub({ chat: (b) => { const last = b.messages.at(-1).content; return lookUps.has(last) ? [{ type: 'tool', name: 'web', arguments: JSON.stringify({ action: 'search', query: last }) }, { type: 'done' }] : [{ type: 'text', text: 'Sure.' }, { type: 'done' }]; } });
   const r = await runPcc(base({ fetchImpl: s.fetchImpl }));
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED');
   assert.equal(r.metrics.pccCases, 30); assert.equal(r.metrics.pccFailed, 0, 'every call answered');
@@ -116,7 +116,7 @@ test('runPcc: ready, a look_up tool line on look-up cases and nothing otherwise:
   assert.equal(r.metrics.pccQueryRewritten, 0, 'his sentence was the query word for word');
   assert.equal(s.log.chat.length, 30, 'exactly 30 private-cloud requests');
   for (const b of s.log.chat) {
-    assert.deepEqual(b.tools.map((t) => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait'], 'every request carries the five tools');
+    assert.deepEqual(b.tools.map((t) => t.function.name), ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'], 'every request carries the one list');   // v6.9.1 s1 (rule 19): it was the five tools
     assert.equal(b.purpose, 'probe', 'logged as a probe call');
     assert.equal(b.messages[0].role, 'system'); assert.ok(b.messages[0].content.includes('2026-03-04'), "the system paragraph has the fixed clock's date, not today's");
   }

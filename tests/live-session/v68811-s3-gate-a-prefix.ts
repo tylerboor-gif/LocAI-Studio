@@ -10,8 +10,9 @@ import { releaseKeptLocalWorker, setQwenTools } from '../../src/utils/tai/brains
 import { saveDeepBrain } from '../../src/utils/tai/brains/deepSeat';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { setCapabilitySwitch, resetShortcutPrefsForTests } from '../../src/utils/tai/shortcutPrefs';
-import { turnToolsFor, DOCUMENT_TOOL, LOOK_TOOLS } from '../../src/utils/tai/turn/tools';
-import { deepToolList } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): the one list; the document tool is `files` (doc_…), the two looks are `vision`.
+import { spineTools } from '../../src/utils/tai/turn/tools';
+import { offeredActions, offersOperation } from '../../src/utils/tai/turn/spine';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { documentHeld, documentInPlayFor, documentsFollow, documentDrafted, attachDocument, attachedDocument, clearAttachedDocument, takeAttachedDocument,
   subscribeAttachedDocument, resetDocumentsInPlayForTests, setDocumentTransportForTests, type DocumentInPlay } from '../../src/utils/tai/documents/inPlay';
@@ -86,10 +87,10 @@ function launcher(o: { refusePins?: () => boolean; hold?: (n: number) => Promise
 const settle = (ms = 30) => new Promise<void>(r => setTimeout(r, ms));
 const until = async (f: () => boolean) => { for (let i = 0; i < 400 && !f(); i++) await settle(5); assert.ok(f(), 'bounded fixture condition'); };
 const names = (tools: unknown) => (tools as Array<{ function: { name: string } }>).map(t => t.function.name);
-const hasDoc = (b: Body) => names(b.tools).includes('document');
+const hasDoc = (b: Body) => offersOperation(b.tools, 'document');
 const RULE = 'Use a tool only when it helps.';
 let hidden = false;   // a change of her tools nobody is told of
-const tools = () => turnToolsFor(deepToolList('local'), { screen: true, ...(documentHeld() && !hidden ? { extra: [DOCUMENT_TOOL] } : {}) }) as readonly unknown[];
+const tools = () => spineTools({ screen: true, document: documentHeld() && !hidden }) as readonly unknown[];
 async function seat(o: Parameters<typeof launcher>[0] = {}) {
   await releaseKeptLocalWorker(); localStorage.clear(); resetPaidChoiceForTests(); saveDeepBrain('pcc'); fresh(); hidden = false;
   const L = launcher(o);
@@ -185,12 +186,12 @@ await provesAsync({ ...C, id: 'v68811.s3.a2.switching_camera_and_screen_reads_th
   try {
     const warm = createTaiController({}).warmLocalSeat(new AbortController().signal);
     await until(() => L.primes.length === 1);
-    const lookNames = LOOK_TOOLS.map(t => (t as unknown as { function: { name: string } }).function.name);
-    for (const n of lookNames) assert.ok(names(L.primes[0]!.tools).includes(n), n);
+    const lookNames = ['look_camera', 'look_screen'];
+    assert.deepEqual([...offeredActions(L.primes[0]!.tools, 'vision')], lookNames);
     setCapabilitySwitch('sense.look', false);
     release(); await warm; await settle(80);
     assert.equal(L.primes.length, 2, 'read again, once'); assert.equal(L.primes[1]!.pin, true);
-    for (const n of lookNames) assert.ok(!names(L.primes[1]!.tools).includes(n), `without ${n}`);
+    assert.ok(!names(L.primes[1]!.tools).includes('vision'), 'without vision'); for (const n of lookNames) assert.ok(!offersOperation(L.primes[1]!.tools, n), `without ${n}`);
   } finally { globalThis.fetch = real; await releaseKeptLocalWorker(); resetShortcutPrefsForTests(); localStorage.clear(); }
 });
 

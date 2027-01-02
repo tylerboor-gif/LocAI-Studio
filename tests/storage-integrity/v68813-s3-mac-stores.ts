@@ -27,6 +27,9 @@ import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const KINDS = 'locai.tai.commandReadKinds', MODEL = 'qwen3.5-4b';
+// v6.9.1 s1 (rule 19): the command read's kinds are kept under a new key, and what the old one held is not carried over (the old
+// choice is still one of the five copied). What he lights now is kept on the Mac under KINDS_NOW.
+const KINDS_NOW = 'locai.tai.commandReadKinds.v2';
 const TOOLS = toolsKeyOf(MODEL), LISTENS = `locai:tai:local-listens:${MODEL}:v1`;
 const CHOICES: Record<string, string> = { [DEEP_BRAIN_KEY]: 'qwen', [LOCAL_MODEL_KEY]: MODEL, [TOOLS]: 'on', [LISTENS]: 'on', [KINDS]: '["timer"]' };
 
@@ -96,16 +99,16 @@ await provesAsync({ ...C, id: 'v68813.s3.a1.findings_minutes_and_five_choices_ar
   assert.deepEqual(ids((await loadAnalyst()).findings), ['old-1']);
   assert.deepEqual((await loadMinutesIndex()).map(r => r.id), ['m-old']); assert.equal((await loadMinutes('m-old'))?.title, 'Made-up meeting m-old');
   assert.equal(taiPrefGet(DEEP_BRAIN_KEY), 'qwen'); assert.equal(loadDeepBrain(), 'qwen'); assert.equal(localModelKeyNow(), MODEL);
-  assert.equal(qwenToolsOn(MODEL), true); assert.equal(localListensOn(MODEL), true); assert.deepEqual([...commandKindsNow()], ['timer']);
+  assert.equal(qwenToolsOn(MODEL), true); assert.equal(localListensOn(MODEL), true); assert.deepEqual([...commandKindsNow()], [], 'v6.9.1 s1: the old key’s kinds are not read');
   assert.equal(l.calls.filter(c => c.path === 'import' && c.body.set).length, 6, 'each kind copied once: three record calls and three closing calls, none again');
 
   // written to the Mac, and only there
   assert.equal(await writeFinding(finding('new-2', 'b')), true);
   await deliverMinutes(meeting('m-new'));
-  setQwenTools(false, MODEL); setLocalListens(false, MODEL); saveDeepBrain('pcc'); setCommandKind('play', true); await settle();
+  setQwenTools(false, MODEL); setLocalListens(false, MODEL); saveDeepBrain('pcc'); setCommandKind('timer', true); setCommandKind('play', true); await settle();
   assert.deepEqual(ids(onMac(store).findings), ['new-2', 'old-1']);
   assert.ok((JSON.parse(store.read(MINUTES_INDEX).value as string).records as Array<{ id: string }>).some(r => r.id === 'm-new')); assert.equal(store.read(minutesKey('m-new')).found, true);
-  assert.equal(store.prefs()[TOOLS], undefined); assert.equal(store.prefs()[LISTENS], undefined); assert.equal(store.prefs()[DEEP_BRAIN_KEY], 'pcc'); assert.deepEqual(JSON.parse(store.prefs()[KINDS]!), ['play', 'timer']);
+  assert.equal(store.prefs()[TOOLS], undefined); assert.equal(store.prefs()[LISTENS], undefined); assert.equal(store.prefs()[DEEP_BRAIN_KEY], 'pcc'); assert.deepEqual(JSON.parse(store.prefs()[KINDS_NOW]!), ['play', 'timer']); assert.equal(localStorage.getItem(KINDS_NOW), null, 'on the Mac only');
   assert.ok(!await idbGet('tai:analyst:v1'), 'the browser is no longer written'); assert.ok(!await idbGet(minutesKey('m-new')));
   assert.equal(localStorage.getItem(DEEP_BRAIN_KEY), null); assert.ok(browserAnalyst);
 
@@ -232,12 +235,12 @@ await provesAsync({ ...C, id: 'v68813.s3.a1.tia_home_does_not_cost_him_findings_
 
 await provesAsync({ ...C, id: 'v68813.s3.a1.a_choice_changed_elsewhere_reaches_the_readers_here', sourceRef: 'prefsStore.taiPrefChangedElsewhere → deepSeat, commandRead, cloudPrefs' }, async () => {
   await clean(); await seedBrowser();
-  const { store } = newStore(); earlier(store);
+  const { store } = newStore(); earlier(store); store.setPref(KINDS_NOW, '["timer"]');
   const l = launcher(store); await startMacStore({ fetch: l.fetch });
   assert.deepEqual([...commandKindsNow()], ['timer'], 'read again once the Mac’s copy is there');
   const before = deepBrainRevision(); let told = 0; const off = subscribeCloudPrefs(() => { told++; });
   l.calls.length = 0;
-  taiPrefChangedElsewhere(DEEP_BRAIN_KEY, 'pcc'); taiPrefChangedElsewhere(KINDS, '["reminder"]'); taiPrefChangedElsewhere(CLOUD_PREFS_KEY, JSON.stringify({ zeroEgress: true }));
+  taiPrefChangedElsewhere(DEEP_BRAIN_KEY, 'pcc'); taiPrefChangedElsewhere(KINDS_NOW, '["reminder"]'); taiPrefChangedElsewhere(CLOUD_PREFS_KEY, JSON.stringify({ zeroEgress: true }));
   assert.equal(loadDeepBrain(), 'pcc'); assert.ok(deepBrainRevision() > before); assert.deepEqual([...commandKindsNow()], ['reminder']); assert.equal(loadCloudPrefs().zeroEgress, true); assert.ok(told > 0);
   await settle(); assert.equal(l.calls.length, 0, 'nothing is sent back'); off();
   // with no localStorage at all, the Mac's copy is still honoured (Zero-egress must not read as off)

@@ -30,7 +30,8 @@ import { taiSessionPresentation } from '../../src/components/tai/sessionPresenta
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, paidChoice, paidName, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
 import { beginRequestTrace, finishRequestTrace } from '../../src/utils/requestTrace';
-import { TURN_TOOLS } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): her tools are the one list (turn/tools.ts spineTools); a web search is `web` with action `search`.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { TRANSPORT_LABEL } from '../../src/utils/tai/host';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -207,12 +208,12 @@ await provesAsync({ ...C, id: ID('a_paid_turns_receipt_is_a_paid_id_on_the_provi
 const traced = (actionId: string, usage: Record<string, unknown>, model = 'gemini-4-hydrogen') => { const row = beginRequestTrace({ actionId, surface: 'tia-deep', provider: model.startsWith('claude') ? 'anthropic' : 'gemini', model, kind: 'initial', attempt: 1 }); finishRequestTrace(row.id, 'ok', usage as never); };
 await provesAsync({ ...C, id: ID('a_paid_tool_call_turns_receipt_carries_tokens_summed_from_its_trace_rows_as_its_cost_is'), sourceRef: 'brains/paidBrain.ts tracedTokens, tracedUsd (the catch for a turn that ended at a tool call)' }, async () => {
   clean(); keys();
-  const names = TURN_TOOLS.map(t => t.function.name); assert.ok(names.includes('look_up'));
-  const body = { requestId: 'u2-t1', messages: [{ role: 'system', content: 'You are TIA.' }, { role: 'user', content: 'Is it raining in Lisbon?' }], tools: TURN_TOOLS };
+  const TOOLS = spineTools(), names = TOOLS.map(t => t.function.name); assert.ok(names.includes('web'));
+  const body = { requestId: 'u2-t1', messages: [{ role: 'system', content: 'You are TIA.' }, { role: 'user', content: 'Is it raining in Lisbon?' }], tools: TOOLS };
   try {
     const h = paidModelOf('gemini-4-hydrogen')!; setPaidChoice({ model: h.id, level: 'low', maxOutput: 2048 });
     // two settled rows for this turn, one for another turn that must not count
-    const gem = (rows: Array<Record<string, unknown>>) => (async (a: Record<string, any>) => { for (const u of rows) traced(a.trace.actionId, u); traced('another-turn', { inputTokens: 5000, outputTokens: 900, usd: 1, confidence: 'actual' }); a.onChunk('Let me check. '); await a.onFunctionCall('look_up', { query: 'lisbon weather' }); return { text: 'never reached', streamed: true }; }) as never;
+    const gem = (rows: Array<Record<string, unknown>>) => (async (a: Record<string, any>) => { for (const u of rows) traced(a.trace.actionId, u); traced('another-turn', { inputTokens: 5000, outputTokens: 900, usd: 1, confidence: 'actual' }); a.onChunk('Let me check. '); await a.onFunctionCall('web', { action: 'search', query: 'lisbon weather' }); return { text: 'never reached', streamed: true }; }) as never;
     let receipts: PaidReceipt[] = [];
     let lines = await readStream(await paidGenerate(body, undefined, { gemini: gem([{ inputTokens: 120, outputTokens: 18, usd: 0.003, confidence: 'actual' }, { inputTokens: 30, outputTokens: 7, usd: 0.001, confidence: 'derived' }]) }, r => receipts.push(r)));
     assert.deepEqual(lines.map(l => l.type), ['started', 'text', 'tool', 'metrics', 'completed']);
@@ -226,12 +227,12 @@ await provesAsync({ ...C, id: ID('a_paid_tool_call_turns_receipt_carries_tokens_
     lines = await readStream(await paidGenerate(body, undefined, { gemini: gem([{ inputTokens: 40, usd: 0.001, confidence: 'actual' }, { outputTokens: 6, usd: 0.001, confidence: 'actual' }]) }));
     rec = lines.find(l => l.type === 'metrics')!.paid as PaidReceipt; assert.equal(rec.inputTokens, 40); assert.equal(rec.outputTokens, 6, 'each count is summed over the rows that have it');
     // no rows at all: nothing known
-    const bare = (async (a: Record<string, any>) => { await a.onFunctionCall('look_up', { query: 'x' }); return { text: '', streamed: true }; }) as never;
+    const bare = (async (a: Record<string, any>) => { await a.onFunctionCall('web', { action: 'search', query: 'x' }); return { text: '', streamed: true }; }) as never;
     lines = await readStream(await paidGenerate(body, undefined, { gemini: bare })); rec = lines.find(l => l.type === 'metrics')!.paid as PaidReceipt;
     assert.deepEqual([rec.inputTokens, rec.outputTokens, rec.costUsd], [null, null, null], 'no settled row: all unknown, never zero');
     // Claude's turn: the same
     const s = paidModelOf('claude-sonnet-5-5')!; setPaidChoice({ model: s.id, level: 'low', maxOutput: 2048 });
-    const cla = (async (_k: string, _m: unknown, o: Record<string, any>, onChunk: (t: string) => void) => { traced(o.trace.actionId, { inputTokens: 210, outputTokens: 33, usd: 0.012, confidence: 'actual' }, s.id); onChunk('One moment. '); await o.onClientTool('look_up', { query: 'x' }); }) as never;
+    const cla = (async (_k: string, _m: unknown, o: Record<string, any>, onChunk: (t: string) => void) => { traced(o.trace.actionId, { inputTokens: 210, outputTokens: 33, usd: 0.012, confidence: 'actual' }, s.id); onChunk('One moment. '); await o.onClientTool('web', { action: 'search', query: 'x' }); }) as never;
     lines = await readStream(await paidGenerate(body, undefined, { claude: cla })); rec = lines.find(l => l.type === 'metrics')!.paid as PaidReceipt;
     assert.equal(rec.provider, 'anthropic'); assert.equal(rec.inputTokens, 210); assert.equal(rec.outputTokens, 33); assert.ok(Math.abs(rec.costUsd! - 0.012) < 1e-9);
     // an answered turn (no tool call) still carries the engine's own usage

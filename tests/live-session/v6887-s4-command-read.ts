@@ -4,7 +4,8 @@
 // stand-in Mac command runner (what runs it is tests/live-session/v6887-s4-hands.ts). Made-up sentences and shortcut names; no
 // clock; no model; no network. $0.
 // Proves: toolOutcome and commandOfReading read each kind and refuse details they cannot use (an app with no name, a media action
-// that is not one, a shortcut that is not in his list); the read is on with the one form `simple` unless his switch is off (v6.8.8.8 s7B Gate L); the router asks the read's questions
+// that is not one, a shortcut that is not in his list); the read is off until he puts a kind on this Mac, and then is the one form
+// `simple` (v6.9.1 s1 Gate C); the router asks the read's questions
 // beside the decision only when it is on, never when a turn LocAI's rules settle or when Apple is down, and a failed read is
 // no command; the hybrid runs a decision's command through the runner, says LocAI's line, and asks neither the light seat nor
 // the deep seat; a turn LocAI Voice did not settle does not run it.
@@ -18,7 +19,9 @@ import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { macCommandOf, runDeepTool, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
-import { TURN_TOOLS, turnToolsNow } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): a deep brain's tools are the one list (turn/tools.ts spineTools).
+import { spineTools, type TurnTool } from '../../src/utils/tai/turn/tools';
+import { offeredActions } from '../../src/utils/tai/turn/spine';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
 
@@ -59,13 +62,15 @@ proves({ ...C, id: 'v6887.s4.h5.the_questions_and_the_kinds_are_what_is_built_so
   assert.ok(!turnFactsSchema(false).fields.some(f => ['first', 'then', 'command', 'act'].includes(f.name)), 'the turn facts carry no command field');
 });
 
-proves({ ...C, id: 'v6887.s4.h5.the_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow, LIVE_COMMAND_READ; router/commandRead.ts commandKindsNow, resetCommandKindsForTests (his pills, s8 R5) (v6.8.8.8 s7B Gate L)' }, () => {
+// v6.9.1 s1 (rule 19, Gate C): LIVE_COMMAND_KINDS is empty, so the read is off by default; his pills still turn it on.
+proves({ ...C, id: 'v6887.s4.h5.the_read_is_on_by_default_with_simple_and_his_switch_turns_it_off', sourceRef: 'router/commandRead.ts commandReadNow, LIVE_COMMAND_READ; router/commandRead.ts commandKindsNow, resetCommandKindsForTests (his pills, s8 R5) (v6.9.1 s1 Gate C)' }, () => {
   try {
     resetCommandKindsForTests();
-    assert.equal(LIVE_COMMAND_READ, 'simple', 'simple is live'); for (const k of ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media']) assert.ok(LIVE_COMMAND_KINDS.includes(k as never), `${k} is live (v6.8.8.9 s6 R8 added media)`); assert.ok(!LIVE_COMMAND_KINDS.includes('shortcut'), 'shortcuts are not'); assert.equal(commandReadNow(), 'simple', 'on by default');
+    assert.equal(LIVE_COMMAND_READ, 'simple', 'the one form is still simple'); assert.deepEqual([...LIVE_COMMAND_KINDS], [], 'no kind is on this Mac by default'); assert.equal(commandReadNow(), null, 'so nothing is read by default');
+    resetCommandKindsForTests(['timer', 'browser', 'open_app', 'media']); assert.equal(commandReadNow(), 'simple', 'on with the kinds he puts on this Mac');
     resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'off with his switch');
   } finally { resetCommandKindsForTests(); }
-  assert.equal(commandReadNow(), 'simple', 'and on again');
+  assert.equal(commandReadNow(), null, 'and back to the default');
 });
 
 /* ── the router ── */
@@ -163,19 +168,29 @@ await provesAsync({ ...C, id: 'v6887.s4.h.a_deep_tool_call_runs_through_the_one_
   assert.deepEqual(ran.map(([c]) => c.kind), ['open_app', 'media', 'shortcut']); assert.deepEqual(seatSaid, [], 'the seat is not asked again');
   assert.deepEqual(routes.map(r => r.deepTool?.ran).filter(Boolean), ['open_app', 'control_media', 'run_shortcut'], 'the route says which tool ran');
   // a call LocAI cannot read is no command: her words, or the seat answers as any turn
+  ran.length = 0;
+  // v6.9.1 s1: the same commands by the one list's tool run through the same runner.
+  assert.equal(await run([call('mac_hands', { action: 'open_app', app: 'Music' })]), 'Ran open_app.'); assert.equal(await run([call('mac_hands', { action: 'media', media_action: 'pause', app: 'tv' })]), 'Ran media.');
+  assert.deepEqual(ran.map(([c]) => c), [{ kind: 'open_app', name: 'Music' }, { kind: 'media', app: 'tv', action: 'pause' }]);
   ran.length = 0; assert.equal(await run([call('open_app', {})], 'Which app?'), 'Which app?'); assert.equal(await run([call('control_media', { app: 'music', action: 'stop' })]), 'seat says'); assert.deepEqual(ran, [], 'nothing ran');
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.h.the_deep_seat_gives_the_private_cloud_the_tools_of_the_turn', sourceRef: 'brains/deepSeat.ts respond (toolList default TURN_TOOLS); host.ts turnToolsNow' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.h.the_deep_seat_gives_the_private_cloud_the_tools_of_the_turn', sourceRef: 'brains/deepSeat.ts respond (toolList default spineTools); host.ts spineTools' }, async () => {
   const seen: string[][] = [];
   const pcc = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, availability: async () => ({ available: true }), close: async () => {},
     respond: async (_t: string, c: TaiResponderContext) => { seen.push((c.turnTools?.tools ?? []).map(x => (x as { function: { name: string } }).function.name)); return 'ok'; } } as unknown as TaiResponder;
   const other = { source: 'qwen-local', label: 'o', streaming: true, model: { requested: 'o', resolved: 'o' }, prepare: async () => {}, respond: async () => 'other' } as unknown as TaiResponder;
-  const build = (toolList?: () => ReturnType<typeof turnToolsNow>) => createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
+  const build = (toolList?: () => TurnTool[]) => createDeepSeat({ pcc, qwen: other, apple: other, setting: () => 'pcc', fallback: () => 'ask', limit: async () => null, cloudAllowed: () => true, offer: () => {}, tools: () => true, runTool: (async () => 'x') as never, ...(toolList ? { toolList } : {}) } as never);
   const ask = (seat: ReturnType<typeof build>) => seat.respond('Why is my mix muddy?', { onText: () => {}, onRoute: () => {}, signal: new AbortController().signal } as unknown as TaiResponderContext);
-  await ask(build()); assert.deepEqual(seen[0], [...TURN_TOOLS.map(t => t.function.name), 'calculate'], 'no list given: the five and calculate (v6.8.8.8 s1 D3)');
-  await ask(build(() => turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }))); assert.deepEqual(seen[1], ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'read_window', 'type_in_app', 'press_in_app', 'run_shortcut'], 'the five, calculate, her Mac commands (with the browser, an event and a reminder, v6.8.8.8 s3 Gate C), the timer\'s three, his shortcuts');
-  await ask(build(() => turnToolsNow())); assert.deepEqual(seen[2]!.slice(6), ['open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'read_window', 'type_in_app', 'press_in_app'], 'no shortcuts: no shortcut tool');
+  const ONE = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];
+  await ask(build()); assert.deepEqual(seen[0], ONE, 'no list given: the one list (v6.9.1 s1)');
+  const withShortcut = spineTools({ shortcuts: [{ name: 'Morning Mode' }] }), without = spineTools();
+  await ask(build(() => withShortcut)); assert.deepEqual(seen[1], ONE);
+  assert.deepEqual([...offeredActions(withShortcut, 'web')], ['search', 'calculate']);
+  assert.deepEqual([...offeredActions(withShortcut, 'mac_hands')], ['open_app', 'media', 'browser', 'read_window', 'type_text', 'press', 'shortcut'], 'her Mac commands and his shortcuts');
+  assert.deepEqual([...offeredActions(withShortcut, 'reminders_timers')], ['set_timer', 'cancel_timer', 'time_left', 'add_reminder'], 'the timer\'s three and a reminder');
+  assert.deepEqual([...offeredActions(withShortcut, 'calendar')], ['read', 'add_event']);
+  assert.ok(!offeredActions(without, 'mac_hands').includes('shortcut'), 'no shortcuts: no shortcut action');
 });
 
 finishEvidenceSuite('v6.8.8.7 s4 Gate H5: the on-device command read (toolOutcome, commandOfReading, the router\'s asks, the hybrid running it)');

@@ -40,7 +40,9 @@ import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversatio
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf, setPaidMaySee, setAllPaidSight, paidMaySee } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list for every deep brain (spineTools): his windows are actions of mac_hands.
+import { spineTools } from '../../src/utils/tai/turn/tools';
+import { ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN } from '../../src/utils/tai/brains/realtimeDeclarations';
 import { runMacCommands, resetMacCommandsForTests } from '../../src/utils/tai/mac/commands';
 import { runDeepTool, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
 import { readWindow, typeInApp, setTypingChoice, typingChoice, resetAppHandsForTests, addNeverTouch, neverTouchBundles, TYPING_REVIEW_TOOL, typingStepSize } from '../../src/utils/tai/hands/appHands';
@@ -106,13 +108,13 @@ const reset = () => { resetAppHandsForTests(); setAllPaidSight(false); resetPaid
 /* ── the turn path, to the engine's seam (as v6888-s6-gate-t.ts): the private cloud's fetch and the paid engine capture what they are handed ── */
 type Script = { call?: { name: string; args: Record<string, unknown> }; text?: string };
 interface Turn { handsOn?: boolean; seat: 'pcc' | 'claude'; say: string; script: (n: number) => Script; deskOn?: boolean; privateSeat?: boolean }
-interface Ran { reply: string; pcc: Array<Record<string, any>>; claude: Array<{ turns: Array<Record<string, any>>; tools: string[] }>; routes: Array<Record<string, any>>; said: string[]; toolNames: string[] }
+interface Ran { reply: string; pcc: Array<Record<string, any>>; claude: Array<{ turns: Array<Record<string, any>>; tools: string[]; mac: string }>; routes: Array<Record<string, any>>; said: string[]; toolNames: string[] }
 async function converse(o: Turn): Promise<Ran> {
   const ran: Ran = { reply: '', pcc: [], claude: [], routes: [], said: [], toolNames: [] };
   let pccN = 0, claudeN = 0;
   const engines: PaidEngines = {
     claude: (async (_key: string, turns: unknown, opts: { clientTools?: Array<{ name: string }>; onClientTool?: (n: string, a: Record<string, unknown>) => Promise<unknown> }, onChunk: (t: string) => void) => {
-      ran.claude.push({ turns: JSON.parse(JSON.stringify(turns)) as Array<Record<string, any>>, tools: (opts.clientTools ?? []).map(t => t.name) });
+      ran.claude.push({ turns: JSON.parse(JSON.stringify(turns)) as Array<Record<string, any>>, tools: (opts.clientTools ?? []).map(t => t.name), mac: JSON.stringify((opts.clientTools ?? []).find(t => t.name === 'mac_hands') ?? null) });
       const s = o.script(claudeN++); if (s.call && opts.onClientTool) { try { await opts.onClientTool(s.call.name, s.call.args); } catch { /* LocAI ends the paid turn at her tool call */ } return; }
       onChunk(s.text ?? 'Okay.');
     }) as never,
@@ -136,7 +138,7 @@ async function converse(o: Turn): Promise<Ran> {
     const seatOf = createDeepSeat({ pcc, qwen, paid, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null,
       paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
       // host.ts's own (s9A D3): the paid brain is handed his screen's text only with "your desk and screen descriptions" on
-      toolList: (_c, brain) => { const t = turnToolsFor(brain === 'paid' ? 'full' : 'short', { screen: brain !== 'paid' || paidMaySee('desk') }); if (brain !== 'paid') ran.toolNames = t.map(x => x.function.name); return t; },
+      toolList: (_c, brain) => { const t = spineTools({ screen: brain !== 'paid' || paidMaySee('desk') }); if (brain !== 'paid') ran.toolNames = t.map(x => x.function.name); return t; },
       toolDeps: { privateSeat: () => pcc as unknown as TaiResponder } });
     const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
     const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
@@ -151,7 +153,7 @@ async function converse(o: Turn): Promise<Ran> {
   } finally { setArrangementForRun(null); setPaidChoice(null); setAllPaidSight(false); resetPaidBrainForTests(); }
   return ran;
 }
-const readCall = (app?: string): Script => ({ call: { name: 'on_this_mac', args: { kind: 'read_window', ...(app ? { app } : {}) } } });
+const readCall = (app?: string): Script => ({ call: { name: 'mac_hands', args: { action: 'read_window', ...(app ? { app } : {}) } } });
 /** The private cloud's turn: the first request makes the call, the second (the answer from the window) says ANSWER. */
 const ANSWER = 'Your note lists oat milk, lemons and a key.';
 const pccRead = (app?: string) => (n: number): Script => (n === 0 ? readCall(app) : { text: ANSWER });
@@ -163,8 +165,8 @@ await withLauncher([], async L => {
   await provesAsync({ ...C, id: 'v6888.s9.h1.6a.a_front_window_is_read_and_the_private_clouds_request_carries_its_text_as_data_and_the_instruction', sourceRef: 'deepTools.ts runDeepTool (windowCall) → appHands.ts readWindow → launcher → hands.readFront; qwenResponder.ts body; screenInstruction, screenData' }, async () => {
     const r = await converse({ seat: 'pcc', say: 'What is on the window in front of me?', script: pccRead() });
     assert.equal(r.pcc.length, 2, 'the seat was asked twice: the call, then the answer from the window');
-    assert.ok(r.toolNames.includes('on_this_mac'), `the private cloud was handed on_this_mac (${r.toolNames.join(', ')})`);
-    assert.ok(JSON.stringify(r.pcc[0].tools).includes('read_window'), 'its first request offers read_window as a kind of on_this_mac');
+    assert.ok(r.toolNames.includes('mac_hands'), `the private cloud was handed mac_hands (${r.toolNames.join(', ')})`);
+    assert.ok(JSON.stringify(r.pcc[0].tools).includes('read_window'), 'its first request offers read_window as an action of mac_hands');
     assert.ok(!bodyText(r.pcc[0]).includes(TEXTEDIT_TEXT), 'the first request has no window text');
     const second = bodyText(r.pcc[1]);
     assert.ok(second.includes(TEXTEDIT_TEXT), 'the second request carries the front window\'s text');
@@ -191,16 +193,16 @@ await withLauncher([], async L => {
     assert.equal(r.reply, ANSWER);
   });
 
-  await provesAsync({ ...C, id: 'v6888.s9.h1.6a2.the_full_lists_read_window_with_a_none_for_an_app_reads_the_one_in_front_and_a_stand_in_for_none_is_not_an_app', sourceRef: 'deepTools.ts macCommandOf/windowCall absentValue; turn/tools.ts READ_WINDOW_TOOL' }, async () => {
+  await provesAsync({ ...C, id: 'v6888.s9.h1.6a2.the_full_lists_read_window_with_a_none_for_an_app_reads_the_one_in_front_and_a_stand_in_for_none_is_not_an_app', sourceRef: 'deepTools.ts macCommandOf/windowCall absentValue; turn/tools.ts spineTools (mac_hands read_window)' }, async () => {
     L.native.length = 0;
     const calls = (name: string, args: Record<string, unknown>): DeepToolCall[] => [{ id: 'c1', name, arguments: JSON.stringify(args) }];
     const seats: string[] = [];
     const seat = { respond: async (_t: string, c: TaiResponderContext) => { seats.push(`${c.hostRead}\n${c.hostData?.text}`); return 'From the window.'; } } as unknown as TaiResponder;
-    for (const [name, args] of [['read_window', { app: 'none' }], ['read_window', {}], ['on_this_mac', { kind: 'read_window', app: 'null' }]] as const) {
+    for (const [name, args] of [['read_window', { app: 'none' }], ['read_window', {}], ['on_this_mac', { kind: 'read_window', app: 'null' }], ['mac_hands', { action: 'read_window', app: 'null' }]] as const) {
       const out = await runDeepTool({ text: 'what is on my screen', words: '', calls: calls(name, args), context: { turnIndex: 1, origin: 'typed', currentTurnId: 't', sessionId: 's' } as never, seat });
       assert.equal(out, 'From the window.', `${name} ${JSON.stringify(args)}`);
     }
-    assert.deepEqual(L.native.filter(n => n.key === 'hands.readFront').map(n => n.args.app), [undefined, undefined, undefined], 'a "none" is not an app: the one in front each time');
+    assert.deepEqual(L.native.filter(n => n.key === 'hands.readFront').map(n => n.args.app), [undefined, undefined, undefined, undefined], 'a "none" is not an app: the one in front each time');
     assert.ok(seats.every(s => s.includes(TEXTEDIT_TEXT) && s.includes(INSTRUCTION_HEAD)), 'the seat, handed the instruction and the data');
   });
 });
@@ -250,27 +252,29 @@ await withLauncher(['no-accessibility'], async () => {
 
 /* ── (e) the paid brain, at the paid engine's request ── */
 await withLauncher([], async L => {
-  await provesAsync({ ...C, id: 'v6888.s9.h1.6e.the_paid_brain_is_not_handed_read_window_with_desk_and_screen_descriptions_off_and_is_handed_it_with_the_switch_on', sourceRef: 'host.ts toolList (screen: brain !== paid || both desk and hands); turn/tools.ts turnToolsFor handsTools; paidBrain.ts paidGenerate clientTools' }, async () => {
-    const off = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'private_cloud_reads_window', args: {} } } : { text: 'unused' }), deskOn: false });
-    const t0 = off.claude[0]!.tools;
-    assert.ok(t0.includes('private_cloud_reads_window'), `off: the paid engine's request has the private cloud's read (${t0.join(', ')})`);
-    assert.ok(!t0.includes('read_window'), 'off: and not read_window');
-    assert.ok(t0.includes('type_in_app'), 'off: typing is a command, not his screen: still offered');
-    const noScreen = turnToolsFor('short', { screen: false }).map(t => t.function.name);
-    assert.ok(noScreen.includes('on_this_mac') && !JSON.stringify(turnToolsFor('short', { screen: false })).includes('read_window'), 'off, on the short list: on_this_mac without read_window');
-    assert.equal(ON_THIS_MAC_NO_SCREEN.function.name, 'on_this_mac'); assert.ok(JSON.stringify(ON_THIS_MAC_TOOL).includes('read_window'), 'with it on the short list has read_window');
-    const on = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'read_window', args: {} } } : { text: ANSWER }), deskOn: true });
-    const t1 = on.claude[0]!.tools;
-    assert.ok(t1.includes('read_window'), `on: the paid engine's request has read_window (${t1.join(', ')})`); assert.ok(!t1.includes('private_cloud_reads_window'), 'on: and not the private cloud\'s read');
+  await provesAsync({ ...C, id: 'v6888.s9.h1.6e.the_paid_brain_is_not_handed_read_window_with_desk_and_screen_descriptions_off_and_is_handed_it_with_the_switch_on', sourceRef: 'host.ts toolList (screen: brain !== paid || both desk and hands); turn/tools.ts spineTools (screen); paidBrain.ts paidGenerate clientTools' }, async () => {
+    const off = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'mac_hands', args: { action: 'private_cloud_reads_window' } } } : { text: 'unused' }), deskOn: false });
+    const t0 = off.claude[0]!.mac;
+    assert.ok(t0.includes('"private_cloud_reads_window"'), `off: the paid engine's request has the private cloud's read (${off.claude[0]!.tools.join(', ')})`);
+    assert.ok(!t0.includes('"read_window"'), 'off: and not read_window');
+    assert.ok(t0.includes('"type_text"'), 'off: typing is a command, not his screen: still offered');
+    const noScreen = spineTools({ screen: false });
+    assert.ok(noScreen.some(t => t.function.name === 'mac_hands') && !JSON.stringify(noScreen).includes('"read_window"'), 'off: mac_hands without read_window');
+    assert.ok(JSON.stringify(spineTools()).includes('"read_window"'), 'with it on mac_hands has read_window');
+    // the realtime voices keep their own declaration of the two forms (brains/realtimeDeclarations.ts)
+    assert.equal(ON_THIS_MAC_NO_SCREEN.function.name, 'on_this_mac'); assert.ok(!JSON.stringify(ON_THIS_MAC_NO_SCREEN).includes('read_window') && JSON.stringify(ON_THIS_MAC_TOOL).includes('read_window'), 'theirs: read_window only with the screen');
+    const on = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'mac_hands', args: { action: 'read_window' } } } : { text: ANSWER }), deskOn: true });
+    const t1 = on.claude[0]!.mac;
+    assert.ok(t1.includes('"read_window"'), `on: the paid engine's request has read_window (${on.claude[0]!.tools.join(', ')})`); assert.ok(!t1.includes('"private_cloud_reads_window"'), 'on: and not the private cloud\'s read');
     // s9A D3 (Ty 12-13): "your desk and screen descriptions" alone decides; what Hands is doing does not
     const half = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: () => ({ text: 'x' }), deskOn: true, handsOn: false });
-    assert.ok(half.claude[0]!.tools.includes('read_window') && !half.claude[0]!.tools.includes('private_cloud_reads_window'), 'desk on and hands off: read_window all the same (desk alone decides)');
+    assert.ok(half.claude[0]!.mac.includes('"read_window"') && !half.claude[0]!.mac.includes('"private_cloud_reads_window"'), 'desk on and hands off: read_window all the same (desk alone decides)');
     assert.equal(paidMaySee('desk'), false, 'the switch is put back off after the run');
   });
 
   await provesAsync({ ...C, id: 'v6888.s9.h1.6e2.with_the_switch_off_the_private_cloud_reads_and_answers_and_no_paid_request_holds_the_window', sourceRef: 'deepTools.ts runDeepTool privately (privateSeat); paidGenerate; sourcePolicy desk' }, async () => {
     // the paid engine calls the private cloud's read; the private cloud (pccRead's second request) is handed the window
-    const r = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'private_cloud_reads_window', args: {} } } : { text: ANSWER }), deskOn: false });
+    const r = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'mac_hands', args: { action: 'private_cloud_reads_window' } } } : { text: ANSWER }), deskOn: false });
     assert.equal(r.pcc.length, 1, 'the private cloud answered once, from the window');
     assert.ok(bodyText(r.pcc[0]).includes(TEXTEDIT_TEXT) && bodyText(r.pcc[0]).includes(INSTRUCTION_HEAD), 'its request holds the window as data and the instruction');
     assert.ok(!JSON.stringify(r.claude).includes(TEXTEDIT_TEXT), 'no request the paid engine was handed holds the window\'s text');
@@ -278,7 +282,7 @@ await withLauncher([], async L => {
   });
 
   await provesAsync({ ...C, id: 'v6888.s9.h1.6e3.with_the_switch_on_the_paid_engine_is_handed_the_window_to_answer_from', sourceRef: 'deepTools.ts runDeepTool (read_window, paid seat); paidState withheld readFrom hands and desk' }, async () => {
-    const r = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'read_window', args: {} } } : { text: ANSWER }), deskOn: true });
+    const r = await converse({ seat: 'claude', say: "What's on the page in front of me?", script: (n) => (n === 0 ? { call: { name: 'mac_hands', args: { action: 'read_window' } } } : { text: ANSWER }), deskOn: true });
     assert.equal(r.pcc.length, 0, 'the private cloud was not asked');
     assert.ok(r.claude.length >= 2, `the paid engine was asked again with the window (${r.claude.length} requests)`);
     assert.ok(JSON.stringify(r.claude.at(-1)!.turns).includes(TEXTEDIT_TEXT), 'its last request holds the window\'s text as data');
@@ -465,13 +469,13 @@ await withLauncher([], async L => {
     typeIn: (async (app: string | null, text: string, c2: object) => { order.push(`typeIn:${app}`); return typeInApp(app, text, c2, { pauseMs: 0 }); }) as never });
   await provesAsync({ ...C, id: 'v6888.s9.h2.7j.runDeepTool_type_in_app_and_on_this_mac_type_text_both_reach_typeInApp', sourceRef: 'deepTools.ts runDeepTool (type_in_app; on_this_mac kind type_text) → macCommandOf → runMacCommands step → typeInApp' }, async () => {
     const before = await readNow('TextEdit');
-    for (const [name, args] of [['type_in_app', { app: 'TextEdit', text: 'First made-up line.' }], ['on_this_mac', { kind: 'type_text', app: 'TextEdit', text: ' Second made-up line.' }]] as const) {
+    for (const [name, args] of [['type_in_app', { app: 'TextEdit', text: 'First made-up line.' }], ['on_this_mac', { kind: 'type_text', app: 'TextEdit', text: ' Second made-up line.' }], ['mac_hands', { action: 'type_text', app: 'TextEdit', text: ' Third made-up line.' }]] as const) {
       order.length = 0; L.native.length = 0;
       const out = await runDeepTool({ text: 'write it in TextEdit', words: '', calls: [{ id: 'c', name, arguments: JSON.stringify(args) }], context: base, seat, deps: { mac, browsers: () => [] } });
       assert.equal(out, 'Typed it in TextEdit.', name); assert.deepEqual(order, ['typeIn:TextEdit'], name);
       assert.equal(L.native.find(n => n.key === 'handsExecutor.insert')!.args.value, args.text, `${name}: the exact text`);
     }
-    assert.equal(await readNow('TextEdit'), `${before}First made-up line. Second made-up line.`, 'both are in the document');
+    assert.equal(await readNow('TextEdit'), `${before}First made-up line. Second made-up line. Third made-up line.`, 'all are in the document');
     // a type_text with no text is not a command
     order.length = 0; const none = await runDeepTool({ text: 'x', words: 'Okay.', calls: [{ id: 'c', name: 'type_in_app', arguments: JSON.stringify({ app: 'TextEdit', text: '  ' }) }], context: base, seat: { respond: async () => 'Answered.' } as never, deps: { mac, browsers: () => [] } });
     assert.deepEqual(order, [], 'no text: nothing runs'); assert.equal(typeof none, 'string');

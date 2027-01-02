@@ -2,7 +2,7 @@
 // Real at every layer of the turn path: brains/hybridBrain.ts createHybridBrain (deep brain first), brains/deepSeat.ts
 // createDeepSeat (the standing choice read by the real loadDeepBrainChoice), qwenResponder.ts createQwenResponder over the
 // private cloud's transport, the paid transport (brains/paidBrain.ts paidGenerate) and Cloud Pro's (brains/cloudPro.ts
-// cloudProGenerate, which flattens the body into the one text its shortcut is handed), turn/tools.ts turnToolsFor, turn/deepTools.ts
+// cloudProGenerate, which flattens the body into the one text its shortcut is handed), turn/tools.ts spineTools, turn/deepTools.ts
 // runDeepTool, hands/events.ts (the stage's work line), brains/pccAccount.ts and sessionProtocol.ts reduceTaiSession. The stand-ins
 // obey the real gates (rule 22): the launcher's account is its own accountOf over the rows each call logs; the shortcut run
 // refuses what senses/shortcuts.ts runRefusal refuses and anything over SHORTCUT_LIMITS.maxInputChars; the paid engine and the
@@ -25,7 +25,8 @@ import { setPccAccountTransportForTests, resetPccAccountForTests, invalidatePccA
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { turnToolsFor, LOOK_UP_RULE, PRIVATE_READ_TOOL } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list for every deep brain; search is `web` (action search), the two window reads are actions of mac_hands.
+import { spineTools, LOOK_UP_RULE } from '../../src/utils/tai/turn/tools';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
 import type { WindowRead } from '../../src/utils/tai/hands/appHands';
 import { runRefusal, SHORTCUT_LIMITS, ShortcutRunError, type ShortcutRunResult, type runShortcut } from '../../src/utils/tai/senses/shortcuts';
@@ -78,13 +79,13 @@ const pccFetch = (async (url: string, init?: RequestInit) => {
   if (String(url).endsWith('/status')) return new Response(JSON.stringify({ state: 'ready', pccCheck: { available: true } }));
   const body = JSON.parse(String(init?.body)); bodies.push(body); const w = currentWork(); workAtPcc.push(w ? { id: w.id, caption: w.caption } : null); logRow({ ok: true, route: 'pcc' });
   const next = script.shift() ?? 'text';
-  return new Response(next === 'tool' ? nd(body.requestId, { type: 'started', identity: PCC_IDENTITY }, { type: 'tool', id: `call_${bodies.length}`, name: 'calculate', arguments: JSON.stringify({ expression: '12 * 7' }) }, { type: 'completed' })
+  return new Response(next === 'tool' ? nd(body.requestId, { type: 'started', identity: PCC_IDENTITY }, { type: 'tool', id: `call_${bodies.length}`, name: 'web', arguments: JSON.stringify({ action: 'calculate', expression: '12 * 7' }) }, { type: 'completed' })
     : nd(body.requestId, { type: 'started', identity: PCC_IDENTITY }, { type: 'text', text: PCC_ANSWER }, { type: 'completed' }), { status: 200 });
 }) as unknown as typeof fetch;
 
 /* ── the paid engine's seam: it captures what it is handed (tools with descriptions) and answers text ── */
-const paidRequests: Array<{ tools: Array<{ name: string; description?: string }> }> = [];
-const engines: PaidEngines = { claude: (async (_k: string, _t: unknown, opts: { clientTools?: Array<{ name: string; description?: string }> }, onChunk: (t: string) => void) => { paidRequests.push({ tools: (opts.clientTools ?? []).map(t => ({ name: t.name, description: t.description })) }); onChunk(PAID_ANSWER); }) as never };
+const paidRequests: Array<{ tools: Array<{ name: string; description?: string; json: string }> }> = [];
+const engines: PaidEngines = { claude: (async (_k: string, _t: unknown, opts: { clientTools?: Array<{ name: string; description?: string }> }, onChunk: (t: string) => void) => { paidRequests.push({ tools: (opts.clientTools ?? []).map(t => ({ name: t.name, description: t.description, json: JSON.stringify(t) })) }); onChunk(PAID_ANSWER); }) as never };
 
 function app(o: { commandFirst?: (text: string) => unknown } = {}) {
   setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
@@ -97,7 +98,7 @@ function app(o: { commandFirst?: (text: string) => unknown } = {}) {
   // host.ts's own tool list for each brain (s9A D3: the paid brain's screen is the desk switch alone)
   const seat = createDeepSeat({ pcc, qwen, paid, cloudPro, setting: () => loadDeepBrain(), tools: () => true, cloudAllowed: () => true, limit: async () => null, fallback: () => 'cloud-pro-ask',
     paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: (_c, brain) => turnToolsFor(brain === 'paid' ? 'full' : 'short', { screen: brain !== 'paid' || paidMaySee('desk') }) });
+    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: (_c, brain) => spineTools({ screen: brain !== 'paid' || paidMaySee('desk') }) });
   const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
     respond: async () => { throw new Error('Apple is never asked under deep brain first'); } };
@@ -136,7 +137,7 @@ function fresh(choice: 'pcc' | 'cloud-pro', paidOn = false) {
   if (paidOn) { setPaidKeysForTests(() => 'made-up-key'); setPaidChoice(draftFor('anthropic')); }
 }
 const toolsOf = (b: Record<string, any>): Array<{ function: { name: string; description?: string } }> => (Array.isArray(b.tools) ? b.tools : []);
-const lookUpsIn = (b: unknown): string[] => { const found: string[] = []; const walk = (v: any) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { if ((v.name === 'look_up' || v.function?.name === 'look_up')) found.push(String(v.description ?? v.function?.description)); Object.values(v).forEach(walk); } }; walk(b); return found; };
+const lookUpsIn = (b: unknown): string[] => { const found: string[] = []; const walk = (v: any) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { if ((v.name === 'web' || v.function?.name === 'web')) found.push(String(v.description ?? v.function?.description)); Object.values(v).forEach(walk); } }; walk(b); return found; };
 
 /* ───────────────────────── D1 ───────────────────────── */
 await provesAsync({ ...C, id: 'v6888.s9a.d1.look_up_carries_the_one_rule_in_the_private_clouds_body_the_paid_requests_and_no_other_words_at_cloud_pro', sourceRef: 'turn/tools.ts LOOK_UP_RULE → qwenResponder.ts private cloud body; paidBrain.ts paidGenerate clientTools; cloudPro.ts cloudProGenerate' }, async () => {
@@ -144,18 +145,18 @@ await provesAsync({ ...C, id: 'v6888.s9a.d1.look_up_carries_the_one_rule_in_the_
   fresh('pcc');
   await converse(app(), [Q_PLAIN]);
   assert.equal(bodies.length, 1);
-  const pccLook = lookUpsIn(bodies[0]); assert.ok(pccLook.length >= 1, 'the private cloud\'s body offers look_up'); for (const d of pccLook) assert.equal(d, LOOK_UP_RULE);
+  const pccLook = lookUpsIn(bodies[0]); assert.ok(pccLook.length >= 1, 'the private cloud\'s body offers web'); for (const d of pccLook) assert.ok(d.includes(`search: ${LOOK_UP_RULE}`), 'its search line is the one rule');
   // the paid transport (the paid brain chosen)
   fresh('pcc', true);
   const [p] = await converse(app(), [Q_PLAIN]);
   assert.ok(p!.reply.endsWith(PAID_ANSWER), `the paid brain answered (${p!.reply})`); assert.equal(bodies.length, 0, 'the private cloud was not asked'); assert.equal(paidRequests.length, 1);
-  const paidLook = paidRequests[0]!.tools.filter(t => t.name === 'look_up'); assert.equal(paidLook.length, 1, 'the paid engine is handed look_up once');
-  assert.equal(paidLook[0]!.description, LOOK_UP_RULE);
+  const paidLook = paidRequests[0]!.tools.filter(t => t.name === 'web'); assert.equal(paidLook.length, 1, 'the paid engine is handed web once');
+  assert.ok(paidLook[0]!.description!.includes(`search: ${LOOK_UP_RULE}`), 'with the one rule as its search line');
   // Cloud Pro (the standing choice): its body holds no look_up under any other words
   fresh('cloud-pro');
   const [c] = await converse(app(), [Q_PLAIN]);
   assert.equal(c!.reply, PRO_ANSWER); assert.equal(proBodies.length, 1);
-  for (const d of lookUpsIn(proBodies[0])) assert.equal(d, LOOK_UP_RULE, 'any look_up in Cloud Pro\'s body is the one rule');
+  for (const d of lookUpsIn(proBodies[0])) assert.ok(d.includes(`search: ${LOOK_UP_RULE}`), 'any web tool in Cloud Pro\'s body carries the one rule');
   assert.equal(toolsOf(proBodies[0]!).length, 0, 'Cloud Pro takes no tools: its body carries none');
   setPaidChoice(null);
 });
@@ -178,7 +179,7 @@ for (const [label, variant] of [['the bare token', CLOUD_PRO_HANDOFF_TOKEN], ['t
     fresh('cloud-pro'); proText = variant; script = ['tool', 'text'];
     const [t] = await converse(app(), [Q_TOOL]);
     assert.equal(t!.proCalls, 1, 'one Cloud Pro call'); assert.equal(t!.pccCalls, 2, 'then the private cloud: its call and its call after the tool');
-    assert.ok(toolsOf(bodies[0]!).some(x => x.function.name === 'calculate'), 'the private cloud was offered its tools');
+    assert.ok(toolsOf(bodies[0]!).some(x => x.function.name === 'web'), 'the private cloud was offered its tools');
     assert.ok(!t!.said.some(d => d.includes(CLOUD_PRO_HANDOFF_TOKEN)), `the token never reached onText (${JSON.stringify(t!.said)})`);
     assert.ok(!t!.reply.includes(CLOUD_PRO_HANDOFF_TOKEN) && !t!.turn.generatedText?.includes(CLOUD_PRO_HANDOFF_TOKEN), 'nor the returned text nor the turn\'s');
     assert.equal(t!.reply, PCC_ANSWER);
@@ -211,16 +212,17 @@ proves({ ...C, id: 'v6888.s9a.d2.isHandOff_is_the_whole_reply_only_a_sentence_th
 });
 
 /* ───────────────────────── D3 ───────────────────────── */
-await provesAsync({ ...C, id: 'v6888.s9a.d3.the_paid_brain_is_handed_read_window_on_the_desk_switch_alone', sourceRef: 'host.ts toolList (screen: brain !== paid || paidMaySee desk); turn/tools.ts handsTools; paidBrain.ts paidGenerate clientTools' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s9a.d3.the_paid_brain_is_handed_read_window_on_the_desk_switch_alone', sourceRef: 'host.ts toolList (screen: brain !== paid || paidMaySee desk); turn/tools.ts spineTools; paidBrain.ts paidGenerate clientTools' }, async () => {
   fresh('pcc', true); setPaidMaySee('desk', true); setPaidMaySee('hands', false);
   assert.equal(paidMaySee('desk'), true); assert.equal(paidMaySee('hands'), false);
   await converse(app(), [Q_SCREEN]);
-  const on = paidRequests[0]!.tools.map(t => t.name);
-  assert.ok(on.includes('read_window'), `desk on, hands off: read_window (${on.join(', ')})`); assert.ok(!on.includes(PRIVATE_READ_TOOL.function.name), 'and not the private cloud\'s read');
+  const mac = () => paidRequests[0]!.tools.find(t => t.name === 'mac_hands')?.json ?? '';
+  const on = mac();
+  assert.ok(on.includes('"read_window"'), `desk on, hands off: read_window (${on})`); assert.ok(!on.includes('"private_cloud_reads_window"'), 'and not the private cloud\'s read');
   fresh('pcc', true); setPaidMaySee('desk', false); setPaidMaySee('hands', true);
   await converse(app(), [Q_SCREEN]);
-  const off = paidRequests[0]!.tools.map(t => t.name);
-  assert.ok(off.includes(PRIVATE_READ_TOOL.function.name), `desk off, hands on: the private cloud's read (${off.join(', ')})`); assert.ok(!off.includes('read_window'), 'and not read_window');
+  const off = mac();
+  assert.ok(off.includes('"private_cloud_reads_window"'), `desk off, hands on: the private cloud's read (${off})`); assert.ok(!off.includes('"read_window"'), 'and not read_window');
   setAllPaidSight(false); setPaidChoice(null);
 });
 

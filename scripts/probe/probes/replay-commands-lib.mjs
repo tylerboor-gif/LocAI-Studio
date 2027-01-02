@@ -452,6 +452,6 @@ export const runVerdict = async (ctx) => {
   say(ctx, `  not right, by reason: first set ${said('cmd')}; held set ${held ? said('cmdHeld') : 'not read in this run'}.`);
   say(ctx, `Command read, the clean kinds on both sets (right commands they hold on both sets): ${clean.join(', ') || 'none'} (${cleanRight(all, 'simple')}).`);
   const notClean = live.filter((k) => !clean.includes(k));
-  say(ctx, `  live kinds: ${live.join(', ')}; ${notClean.length ? `not clean in this run: ${notClean.join(', ')} (Ty ruled open_app and play live knowing each had one false start on the held set)` : 'all clean in this run'}.`);
+  say(ctx, !live.length ? '  live kinds: none (v6.9.1: off by default; the read runs only for a pill he lights, or where no brain has her tools).' : `  live kinds: ${live.join(', ')}; ${notClean.length ? `not clean in this run: ${notClean.join(', ')} (Ty ruled open_app and play live knowing each had one false start on the held set)` : 'all clean in this run'}.`);
   return { status: 'pass', code: 'MEASURED', metrics };
 };

@@ -90,9 +90,9 @@ export function qwenHistory(turns: readonly TaiTurnV1[], currentTurnId: string |
 export const conversationChars = (turns: readonly TaiTurnV1[]): number => turns.reduce((n, t) => n + ((t.role === 'user' ? t.text : t.generatedText) ?? '').length, 0);
 /** A message's size: its text and its calls' names and arguments. Pure. */
 export const messageChars = (m: DeepMessage): number => m.content.length + (m.tool_calls ? JSON.stringify(m.tool_calls).length : 0);
-/** The names of the tools a request carries (OpenAI's function format), or null for none. Pure. */
+/** The names of the tools a request carries (OpenAI's function format), each tool's actions beside it (`web.search`; v6.9.1 s1), or null for none. Pure. */
 export const offeredNames = (tools: readonly unknown[] | null | undefined): ReadonlySet<string> | null => {
-  const names = (tools ?? []).map(t => (t as { function?: { name?: unknown } } | null)?.function?.name).filter((n): n is string => typeof n === 'string' && !!n);
+  const names = (tools ?? []).flatMap(t => { const f = (t as { function?: { name?: unknown; parameters?: { properties?: { action?: { enum?: readonly unknown[] } } } } } | null)?.function; return typeof f?.name === 'string' && f.name ? [f.name, ...(f.parameters?.properties?.action?.enum ?? []).map(a => `${String(f.name)}.${String(a)}`)] : []; });
   return names.length ? new Set(names) : null;
 };
 

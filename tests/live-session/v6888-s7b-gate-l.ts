@@ -20,16 +20,19 @@ import { macCommandsLine } from '../../src/components/MacCommandPills';
 import type { MacCommand } from '../../src/utils/tai/mac/macCommand';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { ALONE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Call = { name: string; arguments: Record<string, unknown> };
-const KEY = 'locai.tai.commandReadKinds';
+const KEY = 'locai.tai.commandReadKinds.v2';   // v6.9.1 s1 (rule 19): a new key, so each Mac starts from the new default once
 const NAMES = ['Yurt Lights On', 'Morning Mode'], BROWSERS = ['Safari', 'Google Chrome'];
 const clock = () => { let t = 1000; return () => (t += 7); };
 // s9 (Y3, rule 19): a play is read on this Mac only with his Music library read (readKindsNow) and its name in it (libraryHas), so here
 // the library is read and holds every name; restored below (the router registers musicLibraryReady).
 setLibraryReady(() => true);
-// his pills' state before anything in this file touches it: the live kinds, and nothing kept
+// his pills' state before anything in this file touches it: the live kinds (none since v6.9.1 s1), and nothing kept
 const startedOn = [...commandKindsNow()], startedKept = localStorage.getItem(KEY);
 
 /** What each sentence is and the call a reader would make for it (every word the call holds is in the sentence). */
@@ -48,30 +51,31 @@ const deps = (call: Call | null, o: Record<string, unknown> = {}) => ({ ask: () 
 
 proves({ ...C, id: 'v6888.s7b.l1.simple_is_the_one_live_form_and_the_six_kinds_are_the_live_kinds', sourceRef: 'router/commandRead.ts COMMAND_READ_CANDIDATES, LIVE_COMMAND_READ, LIVE_COMMAND_KINDS, commandKindsNow' }, () => {
   assert.deepEqual([...COMMAND_READ_CANDIDATES], ['simple']); assert.equal(LIVE_COMMAND_READ, 'simple');
-  assert.deepEqual([...LIVE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media'], 'the six, in the order Ty named them, then media (v6.8.8.9 s6 R8)'); assert.deepEqual([...commandKindsNow()], [...LIVE_COMMAND_KINDS]);
+  assert.deepEqual([...LIVE_COMMAND_KINDS], [], 'v6.9.1 s1: no kind is live by default'); assert.deepEqual([...startedOn], [...LIVE_COMMAND_KINDS]);
+  assert.deepEqual([...ALONE_COMMAND_KINDS], ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media'], 'the six, in the order Ty named them, then media (v6.8.8.9 s6 R8)'); resetCommandKindsForTests(ALONE_COMMAND_KINDS); assert.deepEqual([...commandKindsNow()], [...ALONE_COMMAND_KINDS]);
   assert.ok(Object.isFrozen(LIVE_COMMAND_KINDS), 'data in the code, never changed at run time'); assert.ok(LIVE_COMMAND_KINDS.every(k => (READ_KINDS as readonly string[]).includes(k)));
-  assert.deepEqual(READ_KINDS.filter(k => !LIVE_COMMAND_KINDS.includes(k)), ['shortcut'], 'the one that goes to the deep brain (media went live in v6.8.8.9 s6 R8)');
-  for (const c of CASES) assert.equal(LIVE_COMMAND_KINDS.includes(c.kind), c.live, `${c.id}: live ${c.live}`);
+  assert.deepEqual(READ_KINDS.filter(k => !ALONE_COMMAND_KINDS.includes(k)), ['shortcut'], 'the one that goes to the deep brain (media went live in v6.8.8.9 s6 R8)');
+  for (const c of CASES) assert.equal(ALONE_COMMAND_KINDS.includes(c.kind), c.live, `${c.id}: live ${c.live}`);
 });
 
 proves({ ...C, id: 'v6888.s7b.l1.commandReadNow_follows_his_pills_the_live_kinds_by_default_none_on_reads_null_and_a_pill_is_kept_on_this_mac', sourceRef: 'router/commandRead.ts commandReadNow, commandKindsNow, setCommandKind, subscribeCommandKinds, commandKindsRevision, resetCommandKindsForTests (s8 R5)' }, () => {
-  assert.deepEqual(startedOn, [...LIVE_COMMAND_KINDS], 'the live kinds by default'); assert.equal(startedKept, null, 'with nothing kept');
+  assert.deepEqual(startedOn, [...LIVE_COMMAND_KINDS], 'the live kinds (none) by default'); assert.equal(startedKept, null, 'with nothing kept');
   const seen: number[] = []; const off = subscribeCommandKinds(() => seen.push(commandKindsRevision()));
   try {
-    resetCommandKindsForTests(); assert.equal(commandReadNow(), 'simple');
-    for (const k of LIVE_COMMAND_KINDS) setCommandKind(k, false);
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS); assert.equal(commandReadNow(), 'simple');
+    for (const k of ALONE_COMMAND_KINDS) setCommandKind(k, false);
     assert.deepEqual([...commandKindsNow()], []); assert.equal(commandReadNow(), null, 'every pill on the deep brain: not read at all'); assert.deepEqual(JSON.parse(localStorage.getItem(KEY)!), [], 'kept on this Mac');
     setCommandKind('timer', true); assert.equal(commandReadNow(), 'simple', 'one kind on is enough to read'); assert.deepEqual([...commandKindsNow()], ['timer']);
-    assert.equal(seen.length, LIVE_COMMAND_KINDS.length + 1, 'each change tells its listeners once'); assert.ok(seen.every((v, i) => i === 0 || v > seen[i - 1]!), 'each with a new revision');
+    assert.equal(seen.length, ALONE_COMMAND_KINDS.length + 1, 'each change tells its listeners once'); assert.ok(seen.every((v, i) => i === 0 || v > seen[i - 1]!), 'each with a new revision');
     const n = seen.length; off(); setCommandKind('timer', false); assert.equal(seen.length, n, 'a listener that left is not told');
     // a replay holding its arrangement does not change whether the read is on: the pills are the read's own
-    resetCommandKindsForTests(); setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); assert.equal(commandReadNow(), 'simple'); setArrangementForRun(null);
+    resetCommandKindsForTests(ALONE_COMMAND_KINDS); setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); assert.equal(commandReadNow(), 'simple'); setArrangementForRun(null);
     assert.deepEqual([...ALL_READ_KINDS].sort(), [...READ_KINDS].sort(), 'a pill for every kind');
-  } finally { off(); setArrangementForRun(null); resetCommandKindsForTests(); }
+  } finally { off(); setArrangementForRun(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 await provesAsync({ ...C, id: 'v6888.s7b.l1.with_the_live_pills_on_each_of_the_six_kinds_is_run_and_a_media_or_shortcut_command_is_held_back', sourceRef: 'router/router.ts readCommandsFirst (default kinds → commandKindsNow, withinKinds, heldBack); router/commandRead.ts readCommand (simple)' }, async () => {
-  resetCommandKindsForTests();
+  resetCommandKindsForTests(ALONE_COMMAND_KINDS);
   for (const c of CASES) {
     const r = await readCommandsFirst(c.said, undefined, deps(c.call));   // no `commandRead` and no `kinds` given: the app's own switch and the six live kinds
     assert.ok(r, `${c.id}: read`); assert.equal(r!.way, 'simple', `${c.id}: the live form`); assert.deepEqual(r!.named, [c.kind], `${c.id}: what it named (its read kind)`);
@@ -104,7 +108,7 @@ function rig(call: Call | null) {
 
 await provesAsync({ ...C, id: 'v6888.s7b.l1.the_turn_runs_an_app_and_a_play_without_the_deep_brain_and_goes_on_to_it_for_media_a_shortcut_or_with_every_pill_on_the_deep_brain', sourceRef: 'brains/hybridBrain.ts deep-first branch (commandFirst → macCommand | qwen.respond); router/router.ts readCommandsFirst (commandReadNow null → null)' }, async () => {
   try {
-    setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); resetCommandKindsForTests();
+    setArrangementForRun({ arrangement: 'deep-first', deepTools: true }); resetCommandKindsForTests(ALONE_COMMAND_KINDS);
     for (const id of ['an app', 'a play', 'a media control']) {
       const c = CASES.find(x => x.id === id)!, h = rig(c.call); await h.ready(); const t = await h.turn(c.said);
       assert.equal(t.out, `Ran ${c.command}.`, `${id}: LocAI's line is the answer`); assert.deepEqual(h.order, ['read', `mac:${c.command}`], `${id}: the read, then the command; the deep brain is never asked`); assert.deepEqual(h.deepCtx, []);
@@ -119,12 +123,12 @@ await provesAsync({ ...C, id: 'v6888.s7b.l1.the_turn_runs_an_app_and_a_play_with
     resetCommandKindsForTests([]); const c = CASES.find(x => x.id === 'an app')!, off = rig(c.call); await off.ready(); const ot = await off.turn(c.said);
     assert.equal(ot.out, 'Deep answers.'); assert.deepEqual(off.order, ['read', 'deep'], 'off: the default read is null, so the deep brain answers'); assert.deepEqual(off.ran, []); assert.equal(ot.last, undefined, 'and the turn records no read');
     assert.equal(await readCommandsFirst(c.said, undefined, deps(c.call)), null, 'readCommandsFirst returns null while every pill is on the deep brain');
-  } finally { setArrangementForRun(null); resetCommandKindsForTests(); }
+  } finally { setArrangementForRun(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 proves({ ...C, id: 'v6888.s7b.l1.the_pills_line_counts_the_kinds_on_this_mac_and_says_every_command_goes_to_the_deep_brain_with_none', sourceRef: 'components/MacCommandPills.tsx macCommandsLine (s8 R5)' }, () => {
-  const on = macCommandsLine(LIVE_COMMAND_KINDS); assert.match(on, new RegExp(`^${LIVE_COMMAND_KINDS.length} of 8 kinds are read on this Mac and done without asking the deep brain; the rest go to the deep brain\\.$`));
-  assert.equal(macCommandsLine([]), 'Every command goes to the deep brain.');
+  const on = macCommandsLine(ALONE_COMMAND_KINDS); assert.match(on, new RegExp(`^${ALONE_COMMAND_KINDS.length} of 8 kinds are read on this Mac first, which adds 2 to 5 seconds to most turns; the rest go straight to the deep brain\\.$`));   // v6.9.1 s1 (rule 19): the line says what the read costs now
+  assert.equal(macCommandsLine([]), 'Every command goes straight to the deep brain. “Pause” and a plain timer are done at once, with no model.');
   assert.match(macCommandsLine(['timer']), /^1 of 8 kinds are read/); assert.match(macCommandsLine(ALL_READ_KINDS), /^8 of 8 kinds are read/);
 });
 

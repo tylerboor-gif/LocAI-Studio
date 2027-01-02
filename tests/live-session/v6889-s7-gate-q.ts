@@ -17,8 +17,8 @@ import { strict as assert } from 'node:assert';
 import { readFileSync } from 'node:fs';
 import { createQwenResponder } from '../../src/utils/tai/qwenResponder';
 import { createQwenConductor } from '../../src/utils/tai/qwenConductor';
-import { LOOK_UP_RULE, turnToolsFor, wordedTools, toolRuleFor } from '../../src/utils/tai/turn/tools';
-import { deepToolList } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): one list, one wording (spineTools, spineRule): search is the `web` tool's search line; W0 and W1 are gone.
+import { LOOK_UP_RULE, spineTools, spineRule } from '../../src/utils/tai/turn/tools';
 import { nowLine } from '../../src/utils/tai/now';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared';
@@ -52,10 +52,10 @@ function launcher(answer = 'Here is my answer.') {
 const esc = (s: string) => JSON.stringify(s).slice(1, -1);
 
 /* ───────────────────────── Q1: the request body ───────────────────────── */
-await provesAsync({ ...C, id: 'v6889.s7.q1.the_request_body_carries_the_look_up_and_wait_descriptions_and_the_date_line', sourceRef: 'turn/tools.ts LOOK_UP_RULE, TURN_TOOLS wait, W1_DESCRIPTIONS → qwenResponder.respond /generate body; now.ts nowLine' }, async () => {
+await provesAsync({ ...C, id: 'v6889.s7.q1.the_request_body_carries_the_look_up_and_wait_descriptions_and_the_date_line', sourceRef: 'turn/tools.ts LOOK_UP_RULE, spineTools (web, wait) → qwenResponder.respond /generate body; now.ts nowLine' }, async () => {
   assert.match(LOOK_UP_RULE, /may have changed since you were trained/); assert.match(LOOK_UP_RULE, /today's date is in LocAI's note/);
-  for (const wording of ['W0', 'W1'] as const) {
-    const list = wordedTools(turnToolsFor(deepToolList('local'), { screen: true }), wording), rule = toolRuleFor(wording), L = launcher();
+  for (const wording of ['the one wording'] as const) {
+    const list = spineTools({ screen: true }), rule = spineRule(), L = launcher();
     const q = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => list, seatRule: () => rule } as never) as unknown as TaiResponder;
     await q.prepare!(new AbortController().signal);
     const before = nowLine();
@@ -64,10 +64,10 @@ await provesAsync({ ...C, id: 'v6889.s7.q1.the_request_body_carries_the_look_up_
     const after = nowLine();
     assert.equal(L.gens.length, 1, `${wording}: one body`);
     const b = L.gens[0]!, tools = (b.tools ?? []) as Array<{ function: { name: string; description: string } }>, d = (n: string) => tools.find(t => t.function.name === n)?.function.description ?? '';
-    assert.ok(d('look_up').startsWith(LOOK_UP_RULE), `${wording}: look_up's description carries the rule (${d('look_up').slice(0, 80)})`);
-    assert.match(d('look_up'), /anything that may have changed since you were trained/);
-    assert.ok(!/only for current or changeable facts/.test(d('look_up')), `${wording}: the old wording is gone`);
-    assert.match(d('wait'), /Not for a correction or a change to what he asked|nor for a correction or a change to what he asked/, `${wording}: wait is not for a correction (${d('wait')})`);
+    assert.ok(d('web').includes(`search: ${LOOK_UP_RULE}`), `${wording}: the web tool's search line carries the rule (${d('web').slice(0, 80)})`);
+    assert.match(d('web'), /anything that may have changed since you were trained/);
+    assert.ok(!/only for current or changeable facts/.test(d('web')), `${wording}: the old wording is gone`);
+    assert.match(d('wait'), /Never for a question, a correction or a change to what he asked/, `${wording}: wait is not for a correction (${d('wait')})`);
     const wire = JSON.stringify(b);
     assert.ok(wire.includes(esc(before)) || wire.includes(esc(after)), `${wording}: the turn's note carries today's date line (nowLine)`);
     assert.match(wire, /Right now it is [A-Za-z]+day, [A-Za-z]+ \d{1,2}, \d{4}/, `${wording}: the line names the weekday and the year`);

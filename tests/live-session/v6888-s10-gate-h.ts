@@ -29,7 +29,10 @@ import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { turnToolsFor, handsTools, PRESS_IN_APP_TOOL, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, TOOL_ACT } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): pressing is an action of the one list's mac_hands; the realtime voices keep on_this_mac.
+import { spineTools, TOOL_ACT } from '../../src/utils/tai/turn/tools';
+import { offeredActions, operationOf } from '../../src/utils/tai/turn/spine';
+import { ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN } from '../../src/utils/tai/brains/realtimeDeclarations';
 import { runDeepTool, macCommandOf, MAC_COMMAND_TOOLS, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
 import { settingsAtStart } from '../../src/utils/tai/turn/sessionSettings';
 import { MAC_CHAIN_MAX, runMacCommands, resetMacCommandsForTests, stepShown, needsStepsCard, APP_OPEN_CAPABILITY } from '../../src/utils/tai/mac/commands';
@@ -282,7 +285,7 @@ await withLauncher([], async L => {
 });
 
 /* ───────────────────────── H1: press is a command; the deep brain's calls ───────────────────────── */
-proves({ ...C, id: 'v6888.s10.h1.press_reads_from_press_in_app_and_from_on_this_mac_and_is_a_command_kind_the_tools_say_so', sourceRef: 'turn/deepTools.ts macCommandOf, MAC_COMMAND_TOOLS; mac/macCommand.ts MAC_COMMAND_KINDS, commandToolCall; turn/tools.ts PRESS_IN_APP_TOOL, handsTools, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, TOOL_ACT' }, () => {
+proves({ ...C, id: 'v6888.s10.h1.press_reads_from_press_in_app_and_from_on_this_mac_and_is_a_command_kind_the_tools_say_so', sourceRef: 'turn/deepTools.ts macCommandOf, MAC_COMMAND_TOOLS; mac/macCommand.ts MAC_COMMAND_KINDS, commandToolCall; turn/tools.ts spineTools, TOOL_ACT; brains/realtimeDeclarations.ts ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN' }, () => {
   assert.deepEqual(macCommandOf('press_in_app', { control: 'File › New', app: 'TextEdit' }), { kind: 'press', app: 'TextEdit', control: 'File › New' });
   assert.deepEqual(macCommandOf('press_in_app', { control: 'Next' }), { kind: 'press', app: null, control: 'Next' }, 'no app named: the one in front');
   assert.deepEqual(macCommandOf('press_in_app', { control: 'Next', app: 'none' }), { kind: 'press', app: null, control: 'Next' }, 'an absent value is no app');
@@ -291,17 +294,21 @@ proves({ ...C, id: 'v6888.s10.h1.press_reads_from_press_in_app_and_from_on_this_
   assert.equal(macCommandOf('on_this_mac', { kind: 'press', app: 'Mail' }), null);
   assert.equal(macCommandOf('press_in_app', { control: 'x'.repeat(300) })!.kind === 'press' && (macCommandOf('press_in_app', { control: 'x'.repeat(300) }) as { control: string }).control.length, 200, 'at most 200 characters');
   assert.ok(MAC_COMMAND_KINDS.includes('press')); assert.ok(MAC_COMMAND_TOOLS.has('press_in_app'));
-  for (const screen of [true, false]) assert.ok(handsTools(screen).some(t => t === PRESS_IN_APP_TOOL), `handsTools(${screen}) holds press_in_app`);
-  assert.equal(handsTools(true).length, 3); assert.equal(PRESS_IN_APP_TOOL.function.name, 'press_in_app'); assert.deepEqual(PRESS_IN_APP_TOOL.function.parameters.required, ['control']);
-  assert.ok(turnToolsFor('full').some(t => t.function.name === 'press_in_app'), 'the full list offers it'); assert.ok(!turnToolsFor('short').some(t => t.function.name === 'press_in_app'), 'the short list has it as on_this_mac\'s press');
+  for (const screen of [true, false]) {
+    const list = spineTools({ screen }), mac = list.find(t => t.function.name === 'mac_hands')!;
+    assert.ok(offeredActions(list, 'mac_hands').includes('press'), `the one list offers press (screen ${screen})`);
+    assert.match(mac.function.description, /\npress: press a button or a menu item by its name \(control\), in app or the one in front\./);
+    assert.match((mac.function.parameters.properties as Record<string, { description: string }>).control!.description, /a menu item as its path, like File › New/);
+  }
+  assert.deepEqual(operationOf('mac_hands', { action: 'press', control: 'Send', app: 'Mail' }), { operation: 'press_in_app', args: { control: 'Send', app: 'Mail' }, tool: 'mac_hands' });
   assert.match(ON_THIS_MAC_TOOL.function.description, /\npress: press a button or a menu item by its name \(control; a menu item as its path, like File › New\) in the app he names \(app\) or the one in front\./);
   assert.match((ON_THIS_MAC_TOOL.function.parameters.properties as Record<string, { description: string }>).kind!.description, /read_window, type_text or press\.$/);
   const noScreen = ON_THIS_MAC_NO_SCREEN.function.description; assert.match(noScreen, /\npress: press a button/); assert.doesNotMatch(noScreen, /read_window/, 'a brain that may not see his screen has no read_window');
   assert.match((ON_THIS_MAC_NO_SCREEN.function.parameters.properties as Record<string, { description: string }>).kind!.description, /type_text or press\.$/);
   assert.ok('control' in (ON_THIS_MAC_TOOL.function.parameters.properties as object));
   assert.equal(TOOL_ACT.press_in_app, 'command');
-  const offered = new Set(['press_in_app', 'on_this_mac']); assert.deepEqual(commandToolCall({ kind: 'press', app: 'TextEdit', control: 'File › New' }, offered), { name: 'press_in_app', args: { app: 'TextEdit', control: 'File › New' } }, 'her earlier call, written as the tool offered');
-  assert.deepEqual(commandToolCall({ kind: 'press', app: null, control: 'Next' }, new Set(['on_this_mac'])), { name: 'on_this_mac', args: { kind: 'press', control: 'Next' } });
+  assert.deepEqual(commandToolCall({ kind: 'press', app: 'TextEdit', control: 'File › New' }, new Set(['mac_hands'])), { name: 'mac_hands', args: { action: 'press', app: 'TextEdit', control: 'File › New' } }, 'her earlier call, written as the tool offered');
+  assert.equal(commandToolCall({ kind: 'press', app: null, control: 'Next' }, new Set(['web'])), null, 'not offered, not written as a call');
 });
 proves({ ...C, id: 'v6888.s10.h5.stepShown_and_needsStepsCard_decide_what_the_card_shows_and_when', sourceRef: 'mac/commands.ts stepShown, needsStepsCard' }, () => {
   assert.deepEqual(CHAIN.map(stepShown), [{ act: 'open', app: 'TextEdit' }, { act: 'press', app: 'TextEdit', control: 'File › New' }, { act: 'type', app: 'TextEdit', text: TYPED }]);
@@ -324,6 +331,8 @@ await provesAsync({ ...C, id: 'v6888.s10.h1.the_deep_brains_three_on_this_mac_ca
   const tool = routes.find(r => r.deepTool)!.deepTool; assert.deepEqual(tool.called, ['on_this_mac', 'on_this_mac', 'on_this_mac', 'set_timer']); assert.deepEqual(tool.notRun, ['set_timer'], 'the fourth is recorded as not run');
   const three = await runDeepTool({ text: 'x', words: '', context, seat, deps, calls: [call('open_app', { name: 'Notes' }), call('press_in_app', { control: 'New Note', app: 'Notes' }), call('type_in_app', { text: TYPED, app: 'Notes' })] });
   assert.equal(three, 'Ran open_app then press then type_text.', 'the three own tools run as three too');
+  const listed = await runDeepTool({ text: 'x', words: '', context, seat, deps, calls: [call('mac_hands', { action: 'open_app', app: 'TextEdit' }), call('mac_hands', { action: 'press', app: 'TextEdit', control: 'File › New' }), call('mac_hands', { action: 'type_text', app: 'TextEdit', text: TYPED })] });
+  assert.equal(listed, 'Ran open_app then press then type_text.'); assert.deepEqual(batches.at(-1), CHAIN, 'v6.9.1 s1: three mac_hands calls run as three');
 });
 
 /* ───────────────────────── H3: the read names the buttons; the settings carry the pill ───────────────────────── */
@@ -367,7 +376,7 @@ async function converse(o: { list: 'full' | 'short'; say: string; call?: { name:
   try {
     const pcc = createQwenResponder({ transport: 'pcc', fetchImpl, pollMs: 1 } as never);
     const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { throw new Error('Qwen is never the seat here'); } } as unknown as TaiResponder;
-    const seatOf = createDeepSeat({ pcc, qwen, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null, toolList: () => turnToolsFor(o.list, { screen: true }), toolDeps: { privateSeat: () => pcc as unknown as TaiResponder } } as never);
+    const seatOf = createDeepSeat({ pcc, qwen, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null, toolList: () => spineTools({ screen: o.list === 'full' }), toolDeps: { privateSeat: () => pcc as unknown as TaiResponder } } as never);
     const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
     const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
       respond: async () => { throw new Error('Apple is never asked under deep brain first'); } };
@@ -382,19 +391,18 @@ async function converse(o: { list: 'full' | 'short'; say: string; call?: { name:
 const toolsOf = (b: Record<string, any>): Array<{ function: { name: string; description?: string } }> => (Array.isArray(b.tools) ? b.tools : []);
 for (const list of ['full', 'short'] as const) {
   await withLauncher([], async L => {
-    await provesAsync({ ...C, id: `v6888.s10.seam.the_private_clouds_fetch_body_with_the_${list}_list_offers_press_and_a_press_the_model_calls_reaches_the_stand_in`, sourceRef: 'qwenResponder.ts private cloud body (tools); turn/tools.ts turnToolsFor; turn/deepTools.ts runDeepTool (press_in_app / on_this_mac) → mac/commands.ts → appHands.ts pressInApp → handsExecutor.press' }, async () => {
+    await provesAsync({ ...C, id: `v6888.s10.seam.the_private_clouds_fetch_body_with_the_${list}_list_offers_press_and_a_press_the_model_calls_reaches_the_stand_in`, sourceRef: 'qwenResponder.ts private cloud body (tools); turn/tools.ts spineTools; turn/deepTools.ts runDeepTool (mac_hands press) → mac/commands.ts → appHands.ts pressInApp → handsExecutor.press' }, async () => {
       reset(); setPressingChoice('free'); L.native.length = 0;
-      const call = list === 'full' ? { name: 'press_in_app', args: { app: 'Google Chrome', control: 'Next' } } : { name: 'on_this_mac', args: { kind: 'press', app: 'Google Chrome', control: 'Next' } };
+      // v6.9.1 s1 (rule 19): one list; `full` is it with his screen, `short` without (the private cloud reads the window for that brain).
+      const call = { name: 'mac_hands', args: { action: 'press', app: 'Google Chrome', control: 'Next' } };
       const r = await converse({ list, say: 'Press Next in Chrome.', call });
       const first = toolsOf(r.pcc[0]!);
-      if (list === 'full') {
-        const t = first.find(x => x.function.name === 'press_in_app'); assert.ok(t, `the body carries press_in_app (${first.map(x => x.function.name).join(', ')})`);
-        assert.equal(t!.function.description, PRESS_IN_APP_TOOL.function.description, 'with its own words'); assert.ok(first.some(x => x.function.name === 'type_in_app') && first.some(x => x.function.name === 'read_window'), 'beside typing and reading');
-      } else {
-        const t = first.find(x => x.function.name === 'on_this_mac'); assert.ok(t, 'the body carries on_this_mac'); assert.ok(!first.some(x => x.function.name === 'press_in_app'));
-        assert.match(String(t!.function.description), /\npress: press a button or a menu item by its name/, 'and its description says press');
-        assert.ok('control' in ((t!.function as unknown as { parameters: { properties: object } }).parameters.properties), 'with a control argument');
-      }
+      const t = first.find(x => x.function.name === 'mac_hands'); assert.ok(t, `the body carries mac_hands (${first.map(x => x.function.name).join(', ')})`);
+      assert.deepEqual(first, JSON.parse(JSON.stringify(spineTools({ screen: list === 'full' }))), 'exactly the list, with its own words');
+      assert.match(String(t!.function.description), /\npress: press a button or a menu item by its name/, 'and its description says press');
+      const actions = offeredActions(first, 'mac_hands');
+      assert.ok(actions.includes('press') && actions.includes('type_text') && actions.includes(list === 'full' ? 'read_window' : 'private_cloud_reads_window'), 'beside typing and reading');
+      assert.ok('control' in ((t!.function as unknown as { parameters: { properties: object } }).parameters.properties), 'with a control argument');
       /* v6.8.8.9 s7 (Gate N, rule 19): the press is done, so the seat that made the call is asked once more, beside the act, for one sentence in her own words:
          that second request carries what LocAI is doing (didThis) and no tools; her sentence ("Okay.", which names nothing the receipt does not) is said and passes
          the receipt check; LocAI's own line stays in the route's steps. */

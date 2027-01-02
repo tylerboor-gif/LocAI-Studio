@@ -15,7 +15,9 @@ import { setPccAccountTransportForTests, resetPccAccountForTests, invalidatePccA
 import { createTypedRouter, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { turnToolsFor, LOOK_UP_RULE, PRIVATE_READ_TOOL } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): the window read is an action of the one list's mac_hands; the realtime voices keep on_this_mac.
+import { spineTools, LOOK_UP_RULE } from '../../src/utils/tai/turn/tools';
+import { offeredActions } from '../../src/utils/tai/turn/spine';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
 import type { WindowRead } from '../../src/utils/tai/hands/appHands';
 import { runRefusal, SHORTCUT_LIMITS, ShortcutRunError, type ShortcutRunResult, type runShortcut } from '../../src/utils/tai/senses/shortcuts';
@@ -84,7 +86,7 @@ function app(o: { commandFirst?: (text: string) => unknown } = {}) {
   // host.ts's own tool list for each brain (s9A D3: the paid brain's screen is the desk switch alone)
   const seat = createDeepSeat({ pcc, qwen, paid, cloudPro, setting: () => loadDeepBrain(), tools: () => true, cloudAllowed: () => true, limit: async () => null, fallback: () => 'cloud-pro-ask',
     paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: (_c, brain) => turnToolsFor(brain === 'paid' ? 'full' : 'short', { screen: brain !== 'paid' || paidMaySee('desk') }) });
+    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: (_c, brain) => spineTools({ screen: brain !== 'paid' || paidMaySee('desk') }) });
   const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
     respond: async () => { throw new Error('Apple is never asked under deep brain first'); } };
@@ -126,7 +128,8 @@ const toolsOf = (b: Record<string, any>): Array<{ function: { name: string; desc
 const lookUpsIn = (b: unknown): string[] => { const found: string[] = []; const walk = (v: any) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { if ((v.name === 'look_up' || v.function?.name === 'look_up')) found.push(String(v.description ?? v.function?.description)); Object.values(v).forEach(walk); } }; walk(b); return found; };
 import { commandTools, commandOutcome, readCommand, checkedLine, IN_APP_ACTS, KIND_COVERS, resetCommandKindsForTests, type CommandAsk, type CommandAskTools, type CommandReading } from '../../src/utils/tai/router/commandRead';
 import { appleToolDeclsProblem } from '../../scripts/tai-native/apple-tool-limits.mjs';
-import { WINDOW_FRESH_LINE, READ_WINDOW_TOOL, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN } from '../../src/utils/tai/turn/tools';
+import { WINDOW_FRESH_LINE } from '../../src/utils/tai/turn/tools';
+import { ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, WINDOW_FRESH_LINE as REALTIME_FRESH_LINE } from '../../src/utils/tai/brains/realtimeDeclarations';
 import { UNREAD_LINE } from '../../src/utils/tai/turn/deepTools';
 import { sentenceWords, playCandidates } from '../../src/utils/tai/mac/musicLibrary';
 import { nameFold } from '../../scripts/tai-native/music-library.mjs';
@@ -222,26 +225,29 @@ await provesAsync({ ...C, id: 'v6888.s10.a3.a_timer_that_gave_no_command_with_a_
 
 /* ───────────────────────── A4 ───────────────────────── */
 const descOf = (tools: Array<{ name?: string; description?: string; function?: { name: string; description?: string } }>, name: string) => tools.map(t => ({ name: t.function?.name ?? t.name, description: t.function?.description ?? t.description })).find(t => t.name === name)?.description;
-proves({ ...C, id: 'v6888.s10.a4.the_fresh_line_is_on_the_window_tools_and_the_no_screen_list_has_no_read_window_line', sourceRef: 'turn/tools.ts WINDOW_FRESH_LINE, READ_WINDOW_TOOL, PRIVATE_READ_TOOL, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN' }, () => {
+proves({ ...C, id: 'v6888.s10.a4.the_fresh_line_is_on_the_window_tools_and_the_no_screen_list_has_no_read_window_line', sourceRef: 'turn/tools.ts WINDOW_FRESH_LINE, spineTools; brains/realtimeDeclarations.ts ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN' }, () => {
   assert.ok(WINDOW_FRESH_LINE.length > 10);
-  assert.ok(READ_WINDOW_TOOL.function.description.includes(WINDOW_FRESH_LINE)); assert.ok(PRIVATE_READ_TOOL.function.description.includes(WINDOW_FRESH_LINE)); assert.ok(ON_THIS_MAC_TOOL.function.description.includes(WINDOW_FRESH_LINE));
-  assert.ok(!/read_window:/.test(ON_THIS_MAC_NO_SCREEN.function.description), 'no read_window line'); assert.ok(!ON_THIS_MAC_NO_SCREEN.function.description.includes(WINDOW_FRESH_LINE));
+  const mac = (screen: boolean) => descOf(spineTools({ screen }), 'mac_hands')!;
+  assert.ok(mac(true).includes(`read_window: read the text in the window in front, or in an app he names, to answer him from it. ${WINDOW_FRESH_LINE}`), 'the read holds the line');
+  assert.ok(new RegExp('private_cloud_reads_window: [^\\n]*' + WINDOW_FRESH_LINE.replace(/[.;]/g, '\\$&')).test(mac(false)), 'and so does the private cloud\'s read');
+  assert.ok(!/(^|\n)read_window:/.test(mac(false)), 'no read_window line without his screen'); assert.ok(!offeredActions(spineTools({ screen: false }), 'mac_hands').includes('read_window'));
+  assert.ok(ON_THIS_MAC_TOOL.function.description.includes(REALTIME_FRESH_LINE), 'the realtime voices\' on_this_mac holds its own'); assert.ok(!/read_window:/.test(ON_THIS_MAC_NO_SCREEN.function.description), 'no read_window line'); assert.ok(!ON_THIS_MAC_NO_SCREEN.function.description.includes(REALTIME_FRESH_LINE));
 });
 await provesAsync({ ...C, id: 'v6888.s10.a4.the_window_read_descriptions_sent_to_the_private_cloud_and_the_paid_engine_hold_the_fresh_line', sourceRef: 'qwenResponder.ts private cloud body tools; paidBrain.ts paidGenerate clientTools' }, async () => {
   fresh('pcc');
   await converse(app(), [Q_SCREEN]);
   assert.equal(bodies.length, 1);
-  const onMac = descOf(toolsOf(bodies[0]!).map(t => t.function), 'on_this_mac');
-  assert.ok(onMac && onMac.includes(WINDOW_FRESH_LINE), `the private cloud's on_this_mac holds the line (${String(onMac).slice(0, 80)})`);
+  const onMac = descOf(toolsOf(bodies[0]!).map(t => t.function), 'mac_hands');
+  assert.ok(onMac && onMac.includes(WINDOW_FRESH_LINE) && /\nread_window:/.test(onMac), `the private cloud's mac_hands holds the line (${String(onMac).slice(0, 80)})`);
   fresh('pcc', true); setPaidMaySee('desk', true); setPaidMaySee('hands', false);
   await converse(app(), [Q_SCREEN]);
-  const rw = descOf(paidRequests[0]!.tools, 'read_window');
-  assert.ok(rw && rw.includes(WINDOW_FRESH_LINE), 'the paid engine\'s read_window holds the line');
+  const rw = descOf(paidRequests[0]!.tools, 'mac_hands');
+  assert.ok(rw && /\nread_window:/.test(rw) && rw.includes(WINDOW_FRESH_LINE), 'the paid engine\'s read_window holds the line');
   fresh('pcc', true); setPaidMaySee('desk', false); setPaidMaySee('hands', true);
   await converse(app(), [Q_SCREEN]);
-  const pr = descOf(paidRequests[0]!.tools, PRIVATE_READ_TOOL.function.name);
-  assert.ok(pr && pr.includes(WINDOW_FRESH_LINE), 'the paid engine\'s private_cloud_reads_window holds the line');
-  const om = descOf(paidRequests[0]!.tools, 'on_this_mac'); if (om) assert.ok(om.includes(WINDOW_FRESH_LINE) || !/read_window:/.test(om), 'an on_this_mac sent to the paid engine either holds the line or has no read_window line');
+  const pr = descOf(paidRequests[0]!.tools, 'mac_hands');
+  assert.ok(pr && /\nprivate_cloud_reads_window:/.test(pr) && pr.includes(WINDOW_FRESH_LINE), 'the paid engine\'s private_cloud_reads_window holds the line');
+  assert.ok(!/\nread_window:/.test(pr!), 'and it is offered no read of his screen');
   setAllPaidSight(false); setPaidChoice(null);
 });
 

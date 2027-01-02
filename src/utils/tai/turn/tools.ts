@@ -186,10 +186,14 @@ export interface SpineInputs {
   /** v6.8.8.10 s4 (B4) */ webErrands?: boolean;
   /** v6.8.8.9 s9 (S9): the Governor's model advice, behind its own switch. */ extra?: readonly TurnTool[];
 }
+/** The characters his shortcuts' names may take in the list (as before this build). */
+export const SHORTCUT_NAMES_CHARS = 900;
 /** The one list: every deep brain's tools this turn. The same inputs give the same list, word for word, so what was read
  *  ahead is what is sent. Pure. */
 export function spineTools(o: SpineInputs = {}): TurnTool[] {
-  const desktop = DESKTOP_KINDS_ALL.filter(k => o.desktop?.includes(k)), shortcuts = (o.shortcuts ?? []).slice(0, 20).map(s => s.name);
+  const desktop = DESKTOP_KINDS_ALL.filter(k => o.desktop?.includes(k));
+  // his shortcuts by their exact names, at most 20 and SHORTCUT_NAMES_CHARS together, so the list always fits the private cloud's limit
+  let room = SHORTCUT_NAMES_CHARS; const shortcuts = (o.shortcuts ?? []).slice(0, 20).map(s => s.name).filter(n => (room -= n.length) >= 0 || ((room += n.length), false));
   const left: Readonly<Record<string, boolean>> = { read_window: o.screen !== false, private_cloud_reads_window: o.screen === false, recall_past: o.recall !== false, look_camera: !!o.vision, look_screen: !!o.vision,
     desktop_context: desktop.length > 0, run_shortcut: shortcuts.length > 0, document: !!o.document, locai_code: !!o.code };
   const on = (tool: string) => Object.entries(SPINE[tool]!).filter(([, op]) => left[op] !== false && !o.off?.has(op)).map(([action]) => action);

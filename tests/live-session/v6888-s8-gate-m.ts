@@ -18,7 +18,8 @@ import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): the full and short lists are gone; every deep brain is offered the one list (spineTools), and calls by its names.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { setLearnedForTests } from '../../src/utils/tai/telemetry/client';
 import { keepTeacherAsk, mayTeach, isMacToolCall, type TeacherInput } from '../../src/utils/tai/teacher/teacher';
@@ -87,7 +88,7 @@ async function paidTurn(extra: Partial<Parameters<typeof createDeepSeat>[0]> = {
     const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { throw new Error('Qwen is never the seat here'); } } as unknown as TaiResponder;
     const seat = createDeepSeat({ pcc: launcher.responder, qwen, paid, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null,
       paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-      toolList: (_c, brain) => turnToolsFor(brain === 'paid' ? 'full' : 'short'), runTool: (async () => 'It is four hundred and ninety-one.') as never, ...extra });
+      toolList: () => spineTools(), runTool: (async () => 'It is four hundred and ninety-one.') as never, ...extra });
     await seat.prepare!(new AbortController().signal);
     const reply = await seat.respond(ASKED, ctxFor());
     return { claude, launcher, reply };
@@ -106,7 +107,7 @@ await provesAsync({ ...C, id: 'v6888.s8.m5.the_paid_engines_system_prompt_carrie
 
 /* ── the dry request ── */
 await provesAsync({ ...C, id: 'v6888.s8.dry.requestOnly_hands_the_messages_the_real_send_carries_makes_no_fetch_and_leaves_the_next_real_request_as_it_was', sourceRef: 'qwenResponder.ts requestOnly; responder.ts' }, async () => {
-  const tools = turnToolsFor('short');
+  const tools = spineTools();
   const turnTools = { tools, rule: 'RULE', onCall: () => undefined };
   // a: a responder that is only ever asked for real
   const a = pccLauncher(); await a.responder.prepare!(new AbortController().signal); await a.responder.respond(ASKED, ctxFor({ turnTools } as never));
@@ -147,7 +148,7 @@ await provesAsync({ ...C, id: 'v6888.s8.dry.a_dry_request_after_a_conversation_d
 
 /* ── keepTeacherAsk and mayTeach ── */
 const input = (over: Partial<TeacherInput> & { context?: Partial<TaiResponderContext> } = {}, pcc?: TaiResponder): TeacherInput => ({ text: ASKED, context: ctxFor(over.context), model: MODEL, answer: ANSWER, calls: [], pcc: pcc ?? pccLauncher().responder,
-  pccTools: turnToolsFor('short'), toolRule: 'RULE', ...over, ...(over.context ? { context: ctxFor(over.context) } : {}) } as TeacherInput);
+  pccTools: spineTools(), toolRule: 'RULE', ...over, ...(over.context ? { context: ctxFor(over.context) } : {}) } as TeacherInput);
 
 proves({ ...C, id: 'v6888.s8.m1.mayTeach_is_false_for_a_replay_a_mac_tool_call_a_host_read_and_nothing_to_say_and_true_otherwise', sourceRef: 'teacher/teacher.ts mayTeach, isMacToolCall' }, () => {
   const may = (o: Parameters<typeof input>[0] = {}, replay = false) => mayTeach(input(o), replay);
@@ -171,12 +172,12 @@ await provesAsync({ ...C, id: 'v6888.s8.m2.keepTeacherAsk_keeps_nothing_for_a_re
   assert.equal(await keepTeacherAsk(input(), { ...deps, replay: () => true }), null); assert.equal(kept.length, 0, 'a replay');
   assert.equal(await keepTeacherAsk(input({ calls: [{ name: 'set_timer' }] }), deps), null); assert.equal(kept.length, 0, 'a Mac tool call');
   assert.equal(await keepTeacherAsk(input({ context: { hostRead: { text: 'x' } as never } }), deps), null); assert.equal(kept.length, 0, 'a host read');
-  const pccTools = turnToolsFor('short');
+  const pccTools = spineTools();
   const row = await keepTeacherAsk(input({ calls: [{ name: 'calculate' }, { name: 'look_up' }] }), deps);
   assert.ok(row); assert.equal(kept.length, 1);
   assert.equal(row!.askedTurnId, 'u1', 'the turn it answered (context.currentTurnId)');
   assert.equal(row!.sessionId, 's-m'); assert.equal(row!.at, T0); assert.equal(row!.model, MODEL);
-  assert.deepEqual(row!.reference, { text: ANSWER, tool: 'calculate' }, 'the first tool called');
+  assert.deepEqual(row!.reference, { text: ANSWER, tool: 'web' }, 'the first tool called');   // v6.9.1 s1 (rule 19): by the name the student calls it (calculate is web)
   assert.deepEqual(row!.request.tools, pccTools, 'the private cloud\'s tools as given');
   assert.ok(sysOf(row!.request.messages as never).includes('REF-line'), 'the request is the private cloud\'s own');
   assert.equal(String((row!.request.messages as any[]).at(-1).content).endsWith(ASKED), true, 'it ends with his words');
@@ -190,15 +191,15 @@ await provesAsync({ ...C, id: 'v6888.s8.m2.keepTeacherAsk_keeps_nothing_for_a_re
 await provesAsync({ ...C, id: 'v6888.s8.m2.the_deep_seat_calls_the_teacher_once_after_a_paid_answer_with_its_model_and_not_at_all_without_one', sourceRef: 'brains/deepSeat.ts askPaid (d.teacher)' }, async () => {
   const kept: Array<any> = [], pending: Array<Promise<unknown>> = [], seen: TeacherInput[] = [];
   const teacher = (i: TeacherInput) => { seen.push(i); const p = keepTeacherAsk(i, { keep: async r => { kept.push(r); }, now: () => T0, replay: () => false }); pending.push(p); return p; };
-  const r = await paidTurn({ teacher }, { name: 'calculate', args: { expression: '17*23' } });
+  const r = await paidTurn({ teacher }, { name: 'web', args: { action: 'calculate', expression: '17*23' } });
   await Promise.all(pending);
   assert.equal(r.reply.endsWith('It is four hundred and ninety-one.'), true, 'the turn went on to run her tool as before');
   assert.equal(seen.length, 1, 'once');
   assert.equal(seen[0]!.text, ASKED); assert.equal(seen[0]!.context.currentTurnId, 'u1'); assert.ok(seen[0]!.model && r.reply.startsWith(`${seen[0]!.model} is answering`), 'the model is the paid brain\'s own name'); assert.equal(kept[0]?.model, seen[0]!.model);
-  assert.deepEqual(seen[0]!.calls.map(c => c.name), ['calculate'], 'the paid brain\'s calls, in its order');
-  assert.deepEqual(seen[0]!.pccTools, turnToolsFor('short'), 'the private cloud\'s list, not the paid brain\'s');
+  assert.deepEqual(seen[0]!.calls.map(c => c.name), ['web'], 'the paid brain\'s calls, in its order');
+  assert.deepEqual(seen[0]!.pccTools, spineTools(), 'the private cloud\'s list, not the paid brain\'s');
   assert.equal(kept.length, 1);
-  assert.equal(kept[0].askedTurnId, 'u1'); assert.equal(kept[0].reference.tool, 'calculate'); assert.deepEqual(kept[0].request.tools, turnToolsFor('short'));
+  assert.equal(kept[0].askedTurnId, 'u1'); assert.equal(kept[0].reference.tool, 'web'); assert.deepEqual(kept[0].request.tools, spineTools());
   assert.equal(r.launcher.seen.generate.length, 0, 'the row cost the private cloud no request');
   // no teacher wired: nothing kept, the turn is the same
   const bare = await paidTurn({}, null);

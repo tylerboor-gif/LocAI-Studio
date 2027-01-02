@@ -4,7 +4,7 @@
 // engine was handed for the second request held, for the first: his sentence, her call, its result (LocAI's line, in the present tense),
 // that same line as her reply, and then his same sentence again; and nothing in the instructions said a request made again is a new one.
 // Fixed at the request (hostText.ts deedResult: the result is what LocAI did on that turn, in the past, with the line he heard;
-// turn/tools.ts TURN_TOOLS_RULE: a request made again is new) and held whatever a model does (capabilities/actionTruth.ts
+// turn/tools.ts SPINE_RULE: a request made again is new) and held whatever a model does (capabilities/actionTruth.ts
 // deedSentencesOf, DEED_NOT_REPEATED, the route's repeatedDeed).
 // Real here, at every layer of the app's turn path: capabilities/actionTruth.ts withActionTruth (outermost, as host.ts has it) >
 // triggers/nextConversation.ts withTriggerNotices > brains/hybridBrain.ts createHybridBrain (deep brain first) > brains/deepSeat.ts
@@ -16,7 +16,7 @@
 // no model, no network. $0.
 // Proves: T1a on the second turn the body the engine was handed (the private cloud's short list; Claude) carries the first turn's
 // result as "Done on that turn. LocAI told Ty then: "<line>"", still followed by her line, ending with his sentence, and the
-// instructions carry TURN_TOOLS_RULE's new sentence; T1b when the engine answers with the first turn's line alone and no call, what is
+// instructions carry SPINE_RULE's new sentence; T1b when the engine answers with the first turn's line alone and no call, what is
 // said is DEED_NOT_REPEATED, the route has repeatedDeed, and nothing ran twice; T1c when the engine calls the play tool again, LocAI
 // runs it again and the line stands; T1d the fault put back: with the guard bypassed or the records it reads empty, the line is said as
 // done and the shared assertion throws; with the old result (the bare line) the body assertion throws. Unit: deedSentencesOf, sameLine,
@@ -34,7 +34,8 @@ import { withActionTruth, deedSentencesOf, sameLine, DEED_NOT_REPEATED } from '.
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list (turn/tools.ts spineTools) and its one rule (SPINE_RULE) for every seat.
+import { spineTools, SPINE_RULE } from '../../src/utils/tai/turn/tools';
 import { runMacCommands, resetMacCommandsForTests, doneLine, notStarted, type MacCommand } from '../../src/utils/tai/mac/commands';
 import { SEARCH_ENGINES as ENGINES_FROM_COMMANDS } from '../../src/utils/tai/mac/commands';
 import { SEARCH_ENGINES, engineKey, withEngineFromWords, browserOfName, wholeBrowserCommands } from '../../src/utils/tai/mac/macCommand';
@@ -57,9 +58,8 @@ const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never to
 const SAYS = 'Put on the album Glass Lanterns in Music.';
 const PLAY_LINE = 'Playing “Glass Lanterns” in Music.';
 const PLAY_RESULT = `Done on that turn. LocAI told Ty then: "${PLAY_LINE}"`;   // written out, so the pin does not follow deedResult
-const NEW_SENTENCE = 'When he asks again for something done earlier in this conversation, it is a new request: call its tool again, because what was done before does not do it now.';
-const FULL_PLAY = { name: 'control_media', args: { app: 'music', action: 'play', what: 'Glass Lanterns', what_is: 'album' } };
-const SHORT_PLAY = { name: 'on_this_mac', args: { kind: 'media', app: 'music', action: 'play', what: 'Glass Lanterns', what_is: 'album' } };
+const NEW_SENTENCE = 'When he asks again for something done earlier in this conversation, it is a new request: call its tool again.';
+const PLAY_CALL = { name: 'mac_hands', args: { action: 'media', media_action: 'play', app: 'music', what: 'Glass Lanterns', what_is: 'album' } };
 
 setTimersTransportForTests((async () => new Response('{}', { status: 404 })) as typeof fetch);
 setNativeTransportForTests((async () => new Response('{}', { status: 404 })) as typeof fetch);
@@ -80,7 +80,7 @@ const nd = (id: string, ...lines: Array<Record<string, unknown>>) => lines.map(l
 async function converse(seat: Seat, o: Opts): Promise<Run> {
   const run: Run = { replies: [], session: null as never, dispatched: [], claude: [], generate: [] };
   let turnNo = 0;
-  const call = () => (seat === 'pcc' ? SHORT_PLAY : FULL_PLAY);
+  const call = () => PLAY_CALL;
   const scripted = () => (turnNo === 0 || o.second === 'again' ? call() : null);
   const engines: PaidEngines = {
     claude: (async (_key: string, turns: unknown, opts: { onClientTool?: (n: string, a: Record<string, unknown>) => Promise<unknown> }, onChunk: (t: string) => void) => {
@@ -107,7 +107,7 @@ async function converse(seat: Seat, o: Opts): Promise<Run> {
     const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { throw new Error('Qwen is never the seat here'); } } as unknown as TaiResponder;
     const seatOf = createDeepSeat({ pcc, qwen, paid, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null,
       paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-      toolList: (_c, brain) => turnToolsFor(brain === 'paid' ? 'full' : 'short'),
+      toolList: () => spineTools(),
       toolDeps: { mac: (cmds, ctx, by) => runMacCommands(cmds, ctx, by, { dispatch: dispatchOf(run.dispatched), snapshot: (async () => ({ entries: [] })) as never, now: () => T0 + 10_000 }) } });
     const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
     const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
@@ -152,14 +152,14 @@ const routeOf = (t: TaiTurnV1) => ((t as { route?: Record<string, any> }).route 
 function assertBody(seat: Seat, r: Run): void {
   if (seat === 'claude') {
     const turns = r.claude[1]!;
-    assert.deepEqual(turns.slice(0, -1), [{ role: 'user', content: SAYS }, { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-r1_0', name: 'control_media', input: FULL_PLAY.args }] },
+    assert.deepEqual(turns.slice(0, -1), [{ role: 'user', content: SAYS }, { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-r1_0', name: 'mac_hands', input: PLAY_CALL.args }] },
       { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'deed_a-r1_0', content: PLAY_RESULT }] }, { role: 'assistant', content: PLAY_LINE }], 'the first turn: his sentence, her call, what LocAI did, and her line');
     const last = turns.at(-1)!; assert.equal(last.role, 'user'); assert.ok(String(last.content).endsWith(SAYS), 'it ends with his sentence again');
     assert.ok(String(last.content).includes(NEW_SENTENCE), 'and the rule beside it says a request made again is a new one (the turn\'s tools rule rides in the last message, qwenResponder.ts blocks)');
   } else {
     const ms = r.generate[1]!.messages as Array<Record<string, any>>;
     assert.equal(ms[0]!.role, 'system');
-    assert.deepEqual(ms.slice(1, -1), [{ role: 'user', content: SAYS }, { role: 'assistant', content: '', tool_calls: [{ id: 'deed_a-r1_0', type: 'function', function: { name: 'on_this_mac', arguments: JSON.stringify(SHORT_PLAY.args) } }] },
+    assert.deepEqual(ms.slice(1, -1), [{ role: 'user', content: SAYS }, { role: 'assistant', content: '', tool_calls: [{ id: 'deed_a-r1_0', type: 'function', function: { name: 'mac_hands', arguments: JSON.stringify(PLAY_CALL.args) } }] },
       { role: 'tool', tool_call_id: 'deed_a-r1_0', content: PLAY_RESULT }, { role: 'assistant', content: PLAY_LINE }], 'the first turn: his sentence, her call, what LocAI did, and her line');
     const last = ms.at(-1)!; assert.equal(last.role, 'user'); assert.ok(String(last.content).endsWith(SAYS), 'it ends with his sentence again');
     assert.ok(String(last.content).includes(NEW_SENTENCE), 'and the rule beside it says a request made again is a new one (the turn\'s tools rule rides in the last message, qwenResponder.ts blocks)');
@@ -190,9 +190,9 @@ proves({ ...C, id: 'v6888.s6.t1.the_first_turn_really_ran_the_play_and_said_LocA
 });
 
 /* ── T1a ── */
-proves({ ...C, id: 'v6888.s6.t1a.the_second_request_carries_the_first_result_as_what_LocAI_did_then_still_followed_by_her_line_and_the_rule_says_a_request_made_again_is_new_claude_and_the_private_clouds_short_list', sourceRef: 'hostText.ts deedResult, deedCalls; brains/paidBrain.ts claudeTurns; qwenResponder.ts pcc history; turn/tools.ts TURN_TOOLS_RULE' }, () => {
+proves({ ...C, id: 'v6888.s6.t1a.the_second_request_carries_the_first_result_as_what_LocAI_did_then_still_followed_by_her_line_and_the_rule_says_a_request_made_again_is_new_claude_and_the_private_clouds_short_list', sourceRef: 'hostText.ts deedResult, deedCalls; brains/paidBrain.ts claudeTurns; qwenResponder.ts pcc history; turn/tools.ts SPINE_RULE' }, () => {
   assertBody('claude', claudeLine); assertBody('pcc', pccLine); assertBody('claude', claudeAgain); assertBody('pcc', pccAgain);
-  assert.ok(TURN_TOOLS_RULE.includes(NEW_SENTENCE), 'the rule itself');
+  assert.ok(SPINE_RULE.includes(NEW_SENTENCE), 'the rule itself');
   assert.ok(!JSON.stringify(pccLine.generate[1]).includes('projectors'), 'no sentence of his own conversation in what a model reads');
 });
 

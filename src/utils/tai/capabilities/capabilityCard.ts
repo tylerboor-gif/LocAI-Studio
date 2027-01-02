@@ -31,7 +31,7 @@ interface Item { says: string; op?: string; ids?: readonly string[] }
 interface Line { domain: string; items: readonly Item[]; limit: string; /** left out, not OFF, when nothing is shown: it is there only for a while */ passing?: boolean }
 export const CARD_HEADER = '## Capabilities (live)';
 const LINES: readonly Line[] = Object.freeze([
-  { domain: 'web', items: [{ says: 'search current facts', op: 'look_up' }, { says: 'exact math', op: 'calculate' }], limit: 'not for what you know' },
+  { domain: 'web', items: [{ says: 'search current facts', op: 'look_up' }, { says: 'exact math', op: 'calculate' }], limit: 'answer general knowledge directly' },
   { domain: 'calendar', items: [{ says: 'read, 90 days ahead', op: 'read_calendar' }, { says: 'draft an event he reviews', op: 'add_event' }], limit: 'never invent a date' },
   { domain: 'reminders_timers', items: [{ says: 'timers, 5 seconds to 24 hours', op: 'set_timer' }, { says: 'one reminder he reviews', op: 'add_reminder' }], limit: 'nothing repeating yet' },
   { domain: 'mail', items: [{ says: 'LocAI reads him recent, unread or searched mail', ids: ['sense.mail.read', 'sense.mail.message'] }], limit: 'no sending, no deleting' },

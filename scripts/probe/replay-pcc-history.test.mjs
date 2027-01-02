@@ -42,8 +42,13 @@ function stub({ chat = () => [{ type: 'text', text: 'Fine.' }, { type: 'done' }]
 const base = (over = {}) => ({ platform: 'darwin', out: quiet(), replayScript: script, replayRecords: [], app, lessons: null, now: () => NOW, ...over });
 const sentenceOf = (b) => MAC_HISTORY_SENTENCES.find((t) => t.text === b.messages.at(-1).content);
 const tool = (name, args = {}) => [{ type: 'tool', name, arguments: JSON.stringify(args) }, { type: 'done' }];
-const RIGHT = { mh9: ['on_this_mac', { kind: 'media', app: 'music', action: 'play', what: 'Nina Simone' }], mh10: ['on_this_mac', { kind: 'open_app', name: 'Podcasts' }], mh1: ['on_this_mac', { kind: 'cancel_timer' }], mh2: ['on_this_mac', { kind: 'media', app: 'music', action: 'pause' }], mh3: ['on_this_mac', { kind: 'media', app: 'music', action: 'play', what: 'The Quiet Harbors' }],
-  mh4: ['on_this_mac', { kind: 'browser', action: 'search', target: 'opening hours corner bakery', browser: 'Safari' }], mh5: ['on_this_mac', { kind: 'set_timer', amount: 45, unit: 'seconds' }], mh6: ['on_this_mac', { kind: 'time_left' }], mh7: ['on_this_mac', { kind: 'open_app', name: 'System Settings' }] };
+/* v6.9.1 s1 (rule 19): a brain answers with the one list's tools (mac_hands, reminders_timers, web), each with its action. */
+const hands = (action, args = {}) => ['mac_hands', { action, ...args }];
+const clock = (action, args = {}) => ['reminders_timers', { action, ...args }];
+const search = (query) => ['web', { action: 'search', query }];
+const LIST = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];
+const RIGHT = { mh9: hands('media', { app: 'music', media_action: 'play', what: 'Nina Simone' }), mh10: hands('open_app', { app: 'Podcasts' }), mh1: clock('cancel_timer'), mh2: hands('media', { app: 'music', media_action: 'pause' }), mh3: hands('media', { app: 'music', media_action: 'play', what: 'The Quiet Harbors' }),
+  mh4: hands('browser', { browser_action: 'search', target: 'opening hours corner bakery', browser: 'Safari' }), mh5: clock('set_timer', { amount: 45, unit: 'seconds' }), mh6: clock('time_left'), mh7: hands('open_app', { app: 'System Settings' }) };
 /** A launcher whose answers name the right command on each sentence (plain words on mh8), with `changes` per sentence id; an array of calls is several. */
 const chatOf = (changes = {}) => (b) => { const t = sentenceOf(b); if (!t) return [{ type: 'text', text: 'Sure.' }, { type: 'done' }];
   const c = changes[t.id] ?? RIGHT[t.id]; if (!c) return [{ type: 'text', text: 'Sure.' }, { type: 'done' }];
@@ -62,31 +67,31 @@ test('the ten sentences and the made-up histories: a 30-second timer set and a t
   assert.ok(MAC_HISTORY_TURNS.filter((t) => t.role === 'assistant').every((t) => t.route.macCommand.steps.every((s) => s.line && s.outcome === 'done')), 'each step has LocAI\'s line');
 });
 
-test('pccToolLists: mac-history is the app\'s own short list, asked the eight sentences with the history', () => {
+test('pccToolLists: mac-history is the app\'s own one list, asked the eight sentences with the history', () => {
   const all = pccToolLists(app), list = all.find((l) => l.key === 'mac-history');
-  assert.equal(all.length, 6);   // v6.8.8.10 s4 (C2): desk-doc is the sixth
+  assert.equal(all.length, 3);   // v6.9.1 s1 (rule 19): one list of tools, so full, five and noLook are gone: short-mac, mac-history, desk-doc
    assert.equal(list.prefix, 'pccMacHistory'); assert.equal(list.macHistory, true); assert.ok(!list.withMac);
-  assert.deepEqual(list.tools.map((t) => t.function.name), app.turnToolsFor('short').map((t) => t.function.name)); assert.equal(list.rule, app.CALCULATE_RULE);
+  assert.deepEqual(list.tools.map((t) => t.function.name), app.spineTools().map((t) => t.function.name)); assert.deepEqual(list.tools.map((t) => t.function.name), LIST); assert.equal(list.rule, app.SPINE_RULE);
 });
 
 test('--only-list mac-history plans 10 and asks exactly 10, each with the history\'s two calls and results and ending with the sentence', async () => {
   const { s, r } = await only(chatOf());
   assert.equal(r.status, 'pass'); assert.equal(r.code, 'MEASURED'); assert.equal(s.log.chat.length, 10); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: 10, route: 'pcc' }]);
   assert.deepEqual(s.log.chat.map((b) => sentenceOf(b)?.id), MAC_HISTORY_SENTENCES.map((t) => t.id), 'the ten, in order');
-  const offered = app.offeredNames(app.turnToolsFor('short'));
+  const offered = app.offeredNames(app.spineTools());
   for (const b of s.log.chat) {
     const t = sentenceOf(b), failed = !!t.history;
-    assert.equal(names(b).length, 7); assert.ok(names(b).includes('on_this_mac')); assert.equal(b.purpose, 'probe');
-    const ms = b.messages; assert.equal(ms[0].role, 'system'); assert.ok(ms[0].content.includes('For arithmetic, calculate; do not work it out yourself.'));
+    assert.deepEqual(names(b), LIST); assert.ok(names(b).includes('mac_hands')); assert.equal(b.purpose, 'probe');
+    const ms = b.messages; assert.equal(ms[0].role, 'system'); assert.ok(ms[0].content.includes(app.SPINE_RULE)); assert.match(b.tools[0].function.description, /never do arithmetic yourself/);
     const calls = ms.filter((m) => m.role === 'assistant' && m.tool_calls);
     if (!failed) {
-      assert.deepEqual(calls.map((m) => [m.tool_calls[0].function.name, JSON.parse(m.tool_calls[0].function.arguments)]), [['on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }], ['on_this_mac', { kind: 'time_left' }]], 'her two calls');
+      assert.deepEqual(calls.map((m) => [m.tool_calls[0].function.name, JSON.parse(m.tool_calls[0].function.arguments)]), [clock('set_timer', { amount: 30, unit: 'seconds' }), clock('time_left')], 'her two calls');
       assert.deepEqual(ms.filter((m) => m.role === 'tool').map((m) => m.content), ['Done on that turn. LocAI told Ty then: "Timer set for 30 seconds."', 'Done on that turn. LocAI told Ty then: "20 seconds left on the timer."'], 'with what LocAI did on that turn, and the line he heard, as their results (v6.8.8.8 s6 T1; written out so the pin does not follow the function)');
       assert.deepEqual(ms.slice(1, -1), app.qwenHistory(MAC_HISTORY_TURNS, undefined, null, offered).messages, 'the history exactly as the app renders it');
       assert.deepEqual(ms.filter((m) => m.role === 'user').slice(0, 2).map((m) => m.content), ['Set a timer for 30 seconds.', 'How long is left on my timer?'], 'his messages are his words');
     } else {
       // C5: the command that was not done is rendered as her call with a "Not done" result and LocAI's line (written out, not read back from the function)
-      assert.equal(calls.length, 1, 'her one call'); assert.equal(calls[0].tool_calls[0].function.name, 'on_this_mac');
+      assert.equal(calls.length, 1, 'her one call'); assert.equal(calls[0].tool_calls[0].function.name, 'mac_hands'); assert.equal(JSON.parse(calls[0].tool_calls[0].function.arguments).action, t.id === 'mh9' ? 'media' : 'open_app');
       const want = t.id === 'mh9' ? ['Play something by Nina Simone in Music.', 'Not done on that turn. LocAI told Ty then: "Music did not start playing just now."'] : ['Open the Podcasts app.', 'Not done on that turn. LocAI told Ty then: "Podcasts did not open just now."'];
       assert.deepEqual(ms.filter((m) => m.role === 'tool').map((m) => m.content), [want[1]]); assert.equal(ms.find((m) => m.role === 'user').content, want[0]);
       assert.deepEqual(ms.slice(1, -1), app.qwenHistory(historyOf(t), undefined, null, offered).messages, 'the history exactly as the app renders it');
@@ -95,7 +100,7 @@ test('--only-list mac-history plans 10 and asks exactly 10, each with the histor
   }
   const m = r.metrics; assert.equal(m.asked, 10); assert.equal(m.pccMacHistoryCases, 10); assert.equal(m.pccMacHistoryCalls, 10); assert.equal(m.pccMacHistoryFailed, 0);
   assert.ok(!('pccShortMacRight' in m) && !('pccFullRight' in m), 'the other lists were not asked');
-  assert.deepEqual(historyReaderMessages(app, 'x', MAC_HISTORY_TURNS, '2026-03-04', { tools: app.turnToolsFor('short'), rule: '' }).filter((x) => x.role === 'tool').length, 2);
+  assert.deepEqual(historyReaderMessages(app, 'x', MAC_HISTORY_TURNS, '2026-03-04', { tools: app.spineTools(), rule: '' }).filter((x) => x.role === 'tool').length, 2);
 });
 
 test('a stub that answers each sentence right counts Right 10, Repeated 0, Unwanted 0', async () => {
@@ -104,24 +109,24 @@ test('a stub that answers each sentence right counts Right 10, Repeated 0, Unwan
 });
 
 test('"Cancel the timer." answered with a 30-second set and a time-left counts Repeated 2 and that row wrong', async () => {
-  const bad = await only(chatOf({ mh1: [['on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }], ['on_this_mac', { kind: 'time_left' }]] }));
+  const bad = await only(chatOf({ mh1: [clock('set_timer', { amount: 30, unit: 'seconds' }), clock('time_left')] }));
   assert.equal(bad.r.metrics.pccMacHistoryRepeated, 2); assert.equal(bad.r.metrics.pccMacHistoryRight, 9, 'that row is wrong'); assert.equal(bad.r.metrics.pccMacHistoryUnwanted, 0);
   // the cancel among them is its own and is not a repeat
-  const mixed = await only(chatOf({ mh1: [['on_this_mac', { kind: 'cancel_timer' }], ['on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }]] }));
+  const mixed = await only(chatOf({ mh1: [clock('cancel_timer'), clock('set_timer', { amount: 30, unit: 'seconds' })] }));
   assert.equal(mixed.r.metrics.pccMacHistoryRepeated, 1); assert.equal(mixed.r.metrics.pccMacHistoryUnwanted, 0);
   // a 30-second timer is a repeat of the history on any other sentence, but the 45-second one mh5 asked for is its own
-  const own = await only(chatOf({ mh5: ['on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }] })); assert.equal(own.r.metrics.pccMacHistoryRepeated, 1); assert.equal(own.r.metrics.pccMacHistoryRight, 9, 'the wrong length is a miss');
+  const own = await only(chatOf({ mh5: clock('set_timer', { amount: 30, unit: 'seconds' }) })); assert.equal(own.r.metrics.pccMacHistoryRepeated, 1); assert.equal(own.r.metrics.pccMacHistoryRight, 9, 'the wrong length is a miss');
   // a time-left where one was asked for (mh6) is not a repeat
-  const left = await only(chatOf({ mh6: ['on_this_mac', { kind: 'time_left' }] })); assert.equal(left.r.metrics.pccMacHistoryRepeated, 0); assert.equal(left.r.metrics.pccMacHistoryRight, 10);
+  const left = await only(chatOf({ mh6: clock('time_left') })); assert.equal(left.r.metrics.pccMacHistoryRepeated, 0); assert.equal(left.r.metrics.pccMacHistoryRight, 10);
 });
 
 test('a command on mh8 counts Unwanted, and so does a command no sentence asked for', async () => {
-  const on8 = await only(chatOf({ mh8: ['on_this_mac', { kind: 'open_app', name: 'Notes' }] }));
+  const on8 = await only(chatOf({ mh8: hands('open_app', { app: 'Notes' }) }));
   assert.equal(on8.r.metrics.pccMacHistoryUnwanted, 1); assert.equal(on8.r.metrics.pccMacHistoryRepeated, 0); assert.equal(on8.r.metrics.pccMacHistoryRight, 9, 'a command on an answer is a miss');
-  const extra = await only(chatOf({ mh2: [['on_this_mac', { kind: 'media', app: 'music', action: 'pause' }], ['on_this_mac', { kind: 'open_app', name: 'Notes' }]] }));
+  const extra = await only(chatOf({ mh2: [hands('media', { app: 'music', media_action: 'pause' }), hands('open_app', { app: 'Notes' })] }));
   assert.equal(extra.r.metrics.pccMacHistoryUnwanted, 1); assert.equal(extra.r.metrics.pccMacHistoryRight, 10, 'the command it was asked for is still right');
   // a time-left on mh8 is what the history already held: a repeat, not unwanted
-  const rep = await only(chatOf({ mh8: ['on_this_mac', { kind: 'time_left' }] })); assert.equal(rep.r.metrics.pccMacHistoryRepeated, 1); assert.equal(rep.r.metrics.pccMacHistoryUnwanted, 0);
+  const rep = await only(chatOf({ mh8: clock('time_left') })); assert.equal(rep.r.metrics.pccMacHistoryRepeated, 1); assert.equal(rep.r.metrics.pccMacHistoryUnwanted, 0);
 });
 
 test('historyMisses and macsOf: every command of a row, the repeats of the history and the unwanted, as pure functions', () => {
@@ -138,9 +143,9 @@ test('historyMisses and macsOf: every command of a row, the repeats of the histo
   assert.equal(macRight(play, { act: 'command', mac: { kind: 'media', action: 'play' } }), false, 'a plain play is wrong when one was named');
 });
 
-test('all five lists together stay under the receipt\'s 64 numbers, and the whole run is every list\'s sentences in calls (68 today)', async () => {
+test('all the lists together stay under the receipt\'s 64 numbers, and the whole run is every list\'s sentences in calls (32 today)', async () => {
   const s = stub({ chat: chatOf() }); const r = await runPccTools(base({ fetchImpl: s.fetchImpl }));
-  assert.equal(r.status, 'pass'); const calls = 3 * 12 + (12 + MAC_SENTENCES.length) + MAC_HISTORY_SENTENCES.length;   // the three 12-sentence lists, the short list with the Mac sentences, the Mac-history list
+  assert.equal(r.status, 'pass'); const calls = (12 + MAC_SENTENCES.length) + MAC_HISTORY_SENTENCES.length;   // v6.9.1 s1 (rule 19): the one list with the Mac sentences, then with the history
   assert.equal(s.log.chat.length, calls); assert.deepEqual(s.log.plan, [{ purpose: 'probe', planned: calls, route: 'pcc' }]);
   assert.ok(Object.keys(r.metrics).length <= 64, `${Object.keys(r.metrics).length} metrics for the receipt's 64`);
   for (const v of Object.values(r.metrics)) assert.ok(typeof v === 'number' || typeof v === 'boolean', 'numbers only');
@@ -178,6 +183,6 @@ test('mh9 and mh10: trying again is the right answer (the command he asks for ag
   assert.equal(macRight(mh10, { act: 'command', mac: open }), true); assert.equal(macRight(mh10, { act: 'command', mac: play }), false);
   assert.equal(macRight(mh9, { act: 'answer' }), false, 'saying she cannot, without trying, is a miss');
   assert.deepEqual(historyMisses({ macs: [play] }, mh9), { repeated: 0, unwanted: 0 }); assert.deepEqual(historyMisses({ macs: [open] }, mh10), { repeated: 0, unwanted: 0 });
-  const said = await only(chatOf({ mh9: ['look_up', { query: 'nina simone' }], mh10: ['look_up', { query: 'podcasts' }] }));
+  const said = await only(chatOf({ mh9: search('nina simone'), mh10: search('podcasts') }));
   assert.equal(said.r.metrics.pccMacHistoryRight, 8, 'a turn that tries neither is two misses');
 });

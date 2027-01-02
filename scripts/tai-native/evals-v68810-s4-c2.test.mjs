@@ -4,7 +4,7 @@
 // Proves: an open_app Safari beside a search "google opening hours of the corner bakery" is one Safari search without "google"
 // and mh4 holds for it while the raw macsOf does not; a browser search with browser Safari passes mh4; a named play passes
 // mh3; a stand-in `what` ("none") is dropped; mac2 passes for a play with no what; usesOf; macRight and macWrongWhy for the
-// four desk and document cases name the tool; the desk-doc list offers desktop_context (all three kinds) and document and is
+// four desk and document cases name the tool; the desk-doc list offers desktop_context (all three kinds, in mac_hands) and the document actions (files) and is
 // the check-up's only; toolCases is 36 cases ending in the four on desk-doc; toolRow's expected names the tool and kind.
 import test, { before } from 'node:test';
 import assert from 'node:assert/strict';
@@ -64,14 +64,22 @@ test('the desk and document cases: right only with the tool and kind; a wrong ki
   assert.match(macWrongWhy(caseOf('dc1'), { ok: true, act: 'look_up', uses: [] }), /^act look_up, wanted answer/, 'the act is judged first');
 });
 
-test('pccToolLists: the desk-doc list is the short list with desktop_context (finder, browser_tab, clipboard) and document, the check-up\'s only', () => {
+test('pccToolLists: the desk-doc list is the one list with desktop_context (finder, browser_tab, clipboard) and the document actions, the check-up\'s only', () => {
   const all = pccToolLists(app), d = all.find(l => l.key === 'desk-doc');
   assert.ok(d && d.checkupOnly === true && d.prefix === 'pccDeskDoc'); assert.deepEqual(all.filter(l => l.checkupOnly).map(l => l.key), ['desk-doc']);
-  const names = d.tools.map(t => t.function.name), short = app.turnToolsFor('short').map(t => t.function.name);
-  assert.deepEqual(names.slice(0, short.length), short); assert.deepEqual(names.slice(short.length), ['desktop_context', 'document']);
-  const ctx = d.tools.find(t => t.function.name === 'desktop_context');
-  assert.deepEqual([...ctx.function.parameters.properties.kind.enum].sort(), ['browser_tab', 'clipboard', 'finder']);
-  assert.equal(d.rule, app.CALCULATE_RULE);
+  // v6.9.1 s1 (rule 19): desktop_context is an action of mac_hands and the document is the files tool.
+  const names = d.tools.map(t => t.function.name), live = app.spineTools().map(t => t.function.name);
+  assert.deepEqual(names.filter(n => n !== 'files'), live); assert.ok(names.includes('files') && !live.includes('files'));
+  const props = (n) => d.tools.find(t => t.function.name === n).function.parameters.properties;
+  assert.ok(props('mac_hands').action.enum.includes('desktop_context'));
+  assert.deepEqual([...props('mac_hands').desktop_kind.enum].sort(), ['browser_tab', 'clipboard', 'finder']);
+  assert.ok(['doc_read', 'doc_edit'].every(a => props('files').action.enum.includes(a)));
+  assert.equal(d.rule, app.SPINE_RULE);
+  // and a call in that shape is judged as the case wants it
+  for (const t of DESK_DOC_SENTENCES) {
+    const c = t.use.tool === 'document' ? call('files', { action: `doc_${t.use.kind}` }) : call('mac_hands', { action: t.use.tool, desktop_kind: t.use.kind });
+    assert.equal(macRight(t, { ok: true, act: t.act, uses: usesOf([app.readCall(c)]) }), true, `${t.id} by the list's tool`);
+  }
 });
 
 test('toolCases: 36 cases ending in the four desk and document ones on the desk-doc list; toolRow names the tool and kind it wanted', () => {

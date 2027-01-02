@@ -3,7 +3,7 @@
 // (runDeepTool's document tool) and brains/deepSeat.ts (the local seat's NO_WORDS_LINE) over stand-ins that record any call.
 // Made-up text, no clock read, no Mac, no model, no network. $0.
 // Proves:
-//   1 "As she is" for the local seat holds his switch (deep first with her tools, the short list) and the tables with it off; the run line says
+//   1 "As she is" for the local seat holds his switch (deep first with her tools) and the tables with it off; the run line says
 //     "tools on|off"; a run that holds those settings makes turnArrangement('local') and deepToolsOn('local') read them; null clears.
 //   2 during a replay a turn with a write command (reminder, typing, or open_app then typing) runs nothing: no create, no dispatch, no card;
 //     one step 'replay-not-run' with LocAI's line naming it. A read-only command still runs. With no replay the stand-ins are called.
@@ -33,7 +33,7 @@ proves({ ...C, id: 'v6889.s8.r1.as_she_is_for_the_local_seat_holds_his_switch_an
   try {
     qwenSeat(); const seat = replaySeat(); assert.equal(seat.brain, 'local');
     setQwenTools(true);
-    assert.deepEqual(runSettings('as-is', 'local'), { arrangement: 'deep-first', deepTools: true, toolList: 'short' });
+    assert.deepEqual(runSettings('as-is', 'local'), { arrangement: 'deep-first', deepTools: true });   // v6.9.1 s1 (rule 19): one list, so a run names none
     assert.deepEqual(liveSeatSettings('local'), { arrangement: 'deep-first', deepTools: true });
     assert.match(replayRunLine('as-is', seat), / on this Mac · As she is · tools on · silent · 0 private-cloud calls$/);
     assert.match(replayRunLine('as-is', seat, false), /· tools on · spoken · /);
@@ -42,7 +42,7 @@ proves({ ...C, id: 'v6889.s8.r1.as_she_is_for_the_local_seat_holds_his_switch_an
     assert.equal(turnArrangement('local'), 'deep-first'); assert.equal(deepToolsOn('local'), true);
     setArrangementForRun(null);
     setQwenTools(false);
-    assert.deepEqual(runSettings('as-is', 'local'), { arrangement: 'split', deepTools: false, toolList: 'short' });
+    assert.deepEqual(runSettings('as-is', 'local'), { arrangement: 'split', deepTools: false });
     assert.match(replayRunLine('as-is', seat), /· As she is · tools off · silent · /); assert.ok(!replayRunLine('as-is', seat).includes('tools on'));
     setArrangementForRun(runSettings('as-is', 'local'));
     assert.equal(turnArrangement('local'), 'split'); assert.equal(deepToolsOn('local'), false);

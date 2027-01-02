@@ -1,14 +1,14 @@
 // v6.8.8.10 session 2, Gate A: the Desktop Bridge on the page. Ty (12-20): "this page", "what I just copied", "these files" should work
 // with any brain, read only when a turn asks, each read off until he turns it on, nothing read in the background. Real here:
 // senses/desktopBridge.ts (desktopKindsOn, desktopDataText, desktopRefusedText, readDesktop, and the three executors through the real
-// dispatcher over a stand-in launcher transport), turn/tools.ts (desktopContextTool, TOOL_ACT), turn/deepTools.ts runDeepTool (the
+// dispatcher over a stand-in launcher transport), turn/tools.ts (spineTools, TOOL_ACT), turn/deepTools.ts runDeepTool (the
 // desktop_context call over a stand-in seat and a stand-in reader), sessionProtocol.paidSourcesOfRoute, sourcePolicy PAID_SEEABLE,
 // brains/paidSight, memory/observer (the real observer over a stand-in noticer), capabilities/controls.ts and declared.ts, and the source
 // of host.ts and TaiCapabilitiesView.tsx (read as text: createTaiController is too heavy to stand up). Made-up files, addresses and words.
 // No Mac, no model, no network. $0.
 // Proves: 5 each kind's data text (labelled data; the clipboard "not his own words"; Finder never claims contents; the folder marker;
 // empty, private, not-a-web-page, not-running) and a refused read; readDesktop ran -> ok text with counts, refused -> ok false; the three
-// executors keep counts only in evidence; 6 desktopContextTool offers only the kinds on and is an 'answer'; 7 runDeepTool re-asks the seat
+// executors keep counts only in evidence; 6 mac_hands offers desktop_context with only the kinds on and is an 'answer'; 7 runDeepTool re-asks the seat
 // with the read as hostRead, readFrom 'desktop', counts-only route, an off kind is refused-off (never read, the seat told), a failed read;
 // 8 the paid brain's source 'desktop' (ok only), PAID_SEEABLE, PAID_SIGHT_OF_CAPABILITY, off by default; 9 the noticer gets such a turn
 // restricted; 10 controls' camera master; 11 the declared capabilities, the Abilities group, the standing reads.
@@ -24,7 +24,7 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { desktopContextTool, DESKTOP_CONTEXT_TOOL_NAME, TOOL_ACT, turnToolsFor } from '../../src/utils/tai/turn/tools';
+import { spineTools, offersDesktop, DESKTOP_CONTEXT_TOOL_NAME, TOOL_ACT } from '../../src/utils/tai/turn/tools';
 import { runDeepTool, DESKTOP_OFF_NOTE, DESKTOP_OFF_SAID, DESKTOP_READ_SAID, DESKTOP_NOT_READ_SAID } from '../../src/utils/tai/turn/deepTools';
 import { paidSourcesOfRoute, newTaiSession, type TaiSessionV1, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { PAID_SEEABLE } from '../../src/utils/tai/sourcePolicy';
@@ -148,28 +148,30 @@ await provesAsync({ ...C, id: 'v68810.s2.a.the_three_executors_keep_counts_only_
 });
 
 /* ───────────── 6. the tool ───────────── */
-proves({ ...C, id: 'v68810.s2.a.desktopContextTool_offers_only_the_kinds_on_and_is_an_answer', sourceRef: 'turn/tools.ts desktopContextTool, TOOL_ACT' }, () => {
-  assert.equal(desktopContextTool([]), null); assert.equal(desktopContextTool(['nonsense']), null);
-  const t = desktopContextTool(['clipboard', 'finder', 'junk']) as any;
-  assert.equal(t.function.name, 'desktop_context'); assert.equal(DESKTOP_CONTEXT_TOOL_NAME, 'desktop_context');
-  assert.deepEqual(t.function.parameters.properties.kind.enum, ['finder', 'clipboard'], 'only the kinds on, in the fixed order');
-  assert.deepEqual(t.function.parameters.required, ['kind']);
-  assert.match(t.function.description, /finder:/); assert.match(t.function.description, /clipboard:/); assert.doesNotMatch(t.function.description, /browser_tab:/);
-  assert.deepEqual((desktopContextTool(['browser_tab']) as any).function.parameters.properties.kind.enum, ['browser_tab']);
+// v6.9.1 s1 (rule 19): desktop_context is an action of mac_hands (desktop_kind), in the one list every brain is offered.
+const macOf = (kinds: string[]) => spineTools({ desktop: kinds }).find(x => x.function.name === 'mac_hands') as any;
+const kindsOf = (t: any) => t.function.parameters.properties.desktop_kind?.enum;
+proves({ ...C, id: 'v68810.s2.a.desktopContextTool_offers_only_the_kinds_on_and_is_an_answer', sourceRef: 'turn/tools.ts spineTools (mac_hands desktop_context), TOOL_ACT' }, () => {
+  assert.ok(!offersDesktop(spineTools({ desktop: [] }))); assert.ok(!offersDesktop(spineTools({ desktop: ['nonsense'] })));
+  const t = macOf(['clipboard', 'finder', 'junk']);
+  assert.ok(t.function.parameters.properties.action.enum.includes('desktop_context')); assert.equal(DESKTOP_CONTEXT_TOOL_NAME, 'desktop_context');
+  assert.deepEqual(kindsOf(t), ['finder', 'clipboard'], 'only the kinds on, in the fixed order');
+  assert.deepEqual(t.function.parameters.required, ['action']);
+  const line = t.function.description.split('\n').find((l: string) => l.startsWith('desktop_context:'));
+  assert.match(line, /selected in Finder/); assert.match(line, /what he copied/); assert.doesNotMatch(line, /page he has open/);
+  assert.deepEqual(kindsOf(macOf(['browser_tab'])), ['browser_tab']);
   assert.equal(TOOL_ACT.desktop_context, 'answer');
-  // handed to the list as an extra, it is in the full list and in no list without it
-  assert.ok(turnToolsFor('full', { extra: [t] }).some((x: any) => x.function?.name === 'desktop_context'));
-  assert.ok(!turnToolsFor('full').some((x: any) => x.function?.name === 'desktop_context'), 'no prompt tokens while all are off');
-  assert.ok(!turnToolsFor('short').some((x: any) => x.function?.name === 'desktop_context'));
+  // offered while a kind is on, and in no list without one
+  assert.ok(offersDesktop(spineTools({ desktop: ['finder'] })));
+  assert.ok(!offersDesktop(spineTools()), 'no prompt tokens while all are off'); assert.doesNotMatch(JSON.stringify(spineTools()), /desktop_context|desktop_kind/);
 });
 
-proves({ ...C, evidence: 'source-static' as const, id: 'v68810.s2.a.the_seat_is_offered_desktop_context_only_with_a_kind_on_and_the_paid_brain_only_with_its_source', sourceRef: 'host.ts desktopTool (source scan: createTaiController is too heavy to stand up); paidMaySee' }, () => {
+proves({ ...C, evidence: 'source-static' as const, id: 'v68810.s2.a.the_seat_is_offered_desktop_context_only_with_a_kind_on_and_the_paid_brain_only_with_its_source', sourceRef: 'host.ts toolsFor (source scan: createTaiController is too heavy to stand up); paidMaySee' }, () => {
   const host = read('src/utils/tai/host.ts');
-  const line = host.split('\n').find(l => l.includes('const desktopTool = '))!;
-  assert.ok(line, 'desktopTool is there');
-  assert.match(line, /brain === 'paid' && !paidMaySee\('desktop'\)\) return \[\]/, 'the paid brain only with "what you have open" on');
-  assert.match(line, /desktopContextTool\(desktopKindsOn\(\)\)/, 'the kinds on, none: no tool');
-  assert.match(host, /\.\.\.desktopTool\(brain\)/, 'part of every seat\'s extra tools');
+  const line = host.split('\n').find(l => l.includes('desktop: paid'))!;
+  assert.ok(line, 'the desktop kinds are handed to the one list');
+  assert.match(line, /desktop: paid && !paidMaySee\('desktop'\) \? \[\] : desktopKindsOn\(\)/, 'the paid brain only with "what you have open" on; the kinds on, none: no action');
+  assert.match(host, /const toolsFor = [\s\S]{0,400}spineTools\(\{/, 'every seat\'s list is built there');
   assert.equal(paidMaySee('desktop'), false, 'off by default');
 });
 

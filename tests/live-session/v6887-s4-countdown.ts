@@ -34,7 +34,9 @@ import { runMacCommand, commandCall, doneLine as macDoneLine, resetMacCommandsFo
 import { timerLength, timerLabel, TIMER_MIN_MS, TIMER_MAX_MS } from '../../src/utils/tai/mac/macCommand';
 import { READ_KINDS, commandTools, toolOutcome, commandOfReading } from '../../src/utils/tai/router/commandRead';
 import { macCommandOf, runDeepTool, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
-import { TIMER_TOOLS, TOOL_ACT, turnToolsNow, TURN_TOOLS, MAC_TOOLS } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): the timer's three are actions of the one list's reminders_timers tool (turn/tools.ts spineTools).
+import { TOOL_ACT, spineTools } from '../../src/utils/tai/turn/tools';
+import { offeredActions, operationOf } from '../../src/utils/tai/turn/spine';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -342,11 +344,14 @@ proves({ ...C, id: ID('the_command_read_names_the_three_timer_commands_and_refus
   assert.equal(timerLabel('x'.repeat(60))!.length, 40); assert.equal(timerLabel('   '), null); assert.equal(timerLabel(7), null); assert.equal(timerLabel('  Tea\n timer '), 'Tea');
 });
 
-proves({ ...C, id: ID('the_deep_brains_timer_tools_are_a_shortcut_list_inside_the_launchers_bound_and_each_is_a_command'), sourceRef: 'turn/tools.ts TIMER_TOOLS, turnToolsNow, TOOL_ACT; turn/deepTools.ts macCommandOf' }, () => {
-  assert.deepEqual(TIMER_TOOLS.map(t => t.function.name), ['set_timer', 'cancel_timer', 'time_left']);
-  assert.deepEqual(TIMER_TOOLS.map(t => [...t.function.parameters.required]), [['amount', 'unit'], [], []], 'only the length is required (v6.8.8.8 s3 C1: an amount and its unit); a label is only when he said');
-  const list = turnToolsNow({ shortcuts: [{ name: 'Morning Mode', approval: 'ask' }] }), json = JSON.stringify(list);
-  assert.equal(list.length, TURN_TOOLS.length + 1 + MAC_TOOLS.length + TIMER_TOOLS.length + 3 + 1, '18 tools with a shortcut list (the five, calculate, her Mac commands now with the browser, an event and a reminder, the timer\'s three, v6.8.8.8 s3 Gate C; read_window and type_in_app, s9 Gates H1 and H2; press_in_app, s10 Gate H1)'); assert.equal(list.length, 18); assert.ok(list.length <= MAX_TOOLS, 'no more than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters`);
+proves({ ...C, id: ID('the_deep_brains_timer_tools_are_a_shortcut_list_inside_the_launchers_bound_and_each_is_a_command'), sourceRef: 'turn/tools.ts spineTools (reminders_timers), TOOL_ACT; turn/deepTools.ts macCommandOf' }, () => {
+  const list = spineTools({ shortcuts: [{ name: 'Morning Mode' }] }), json = JSON.stringify(list);
+  assert.deepEqual([...offeredActions(list, 'reminders_timers')].slice(0, 3), ['set_timer', 'cancel_timer', 'time_left']);
+  const tool = list.find(t => t.function.name === 'reminders_timers')!;
+  assert.deepEqual([...tool.function.parameters.required], ['action'], 'only the action is required by the schema; a label is only when he said, and macCommandOf (below) refuses a timer with no length');
+  assert.deepEqual([...(tool.function.parameters.properties as Record<string, { enum?: string[] }>).unit!.enum!], ['seconds', 'minutes', 'hours']);
+  assert.ok(list.length <= MAX_TOOLS, 'no more than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters`);
+  assert.deepEqual(operationOf('reminders_timers', { action: 'set_timer', amount: 10, unit: 'minutes' }), { operation: 'set_timer', args: { amount: 10, unit: 'minutes' }, tool: 'reminders_timers' });
   for (const t of ['set_timer', 'cancel_timer', 'time_left']) assert.equal(TOOL_ACT[t], 'command');
   assert.deepEqual(macCommandOf('set_timer', { amount: 10, unit: 'minutes', label: 'tea timer' }), SET(10, 'tea')); assert.deepEqual(macCommandOf('set_timer', { amount: '5' }), SET(5), 'no unit: minutes');
   assert.deepEqual(macCommandOf('set_timer', { amount: 2, unit: 'Hours' }), { kind: 'set_timer', ms: 7_200_000, amount: 2, unit: 'hours', label: null }, 'the unit as he said it');
@@ -363,6 +368,9 @@ await provesAsync({ ...C, id: ID('a_deep_tool_call_for_a_timer_runs_through_the_
   const run = (calls: DeepToolCall[], words = '') => runDeepTool({ text: 'His sentence.', words, calls, context, seat, deps: { mac } });
   assert.equal(await run([call('set_timer', { amount: 10, unit: 'minutes', label: 'tea' })]), 'Ran set_timer.'); assert.equal(await run([call('cancel_timer', { label: 'tea' })], 'Sure.'), 'Sure. Ran cancel_timer.'); assert.equal(await run([call('time_left')]), 'Ran time_left.');
   assert.deepEqual(ran, [[SET(10, 'tea'), 'conductor'], [{ kind: 'cancel_timer', label: 'tea' }, 'conductor'], [{ kind: 'time_left' }, 'conductor']]); assert.deepEqual(seatSaid, [], 'the seat is not asked again');
+  ran.length = 0;
+  // v6.9.1 s1: the same by the one list's tool.
+  assert.equal(await run([call('reminders_timers', { action: 'set_timer', amount: 10, unit: 'minutes', label: 'tea' })]), 'Ran set_timer.'); assert.deepEqual(ran, [[SET(10, 'tea'), 'conductor']]);
   ran.length = 0; assert.equal(await run([call('set_timer', { amount: 0, unit: 'minutes' })]), 'seat says', 'a timer she cannot read is no command: the seat answers as any turn'); assert.deepEqual(ran, []);
 });
 

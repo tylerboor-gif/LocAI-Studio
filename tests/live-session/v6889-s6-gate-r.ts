@@ -117,8 +117,9 @@ await provesAsync({ ...C, id: 'v6889.s6.r5.resume_reads_as_play', sourceRef: 'ro
 });
 
 proves({ ...C, id: 'v6889.s6.r8.media_is_live_and_shortcuts_are_not', sourceRef: 'router/commandRead.ts LIVE_COMMAND_KINDS (R8)' }, () => {
-  assert.ok(LIVE_COMMAND_KINDS.includes('media'), 'media is live'); assert.ok(!LIVE_COMMAND_KINDS.includes('shortcut'), 'shortcuts stay on the deep brain');
-  for (const k of ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']) assert.ok(LIVE_COMMAND_KINDS.includes(k as never), `${k} stays live`);
+  // v6.9.1 s1 (rule 19, Gate C): no kind is read on this Mac until he turns it on, so media is no longer live by default either.
+  assert.ok(!LIVE_COMMAND_KINDS.includes('shortcut'), 'shortcuts stay on the deep brain');
+  for (const k of ['media', 'timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play']) assert.ok(!LIVE_COMMAND_KINDS.includes(k as never), `${k} starts on the deep brain`);
 });
 
 finishEvidenceSuite('v6889-s6-gate-r');

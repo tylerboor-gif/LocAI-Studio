@@ -19,8 +19,8 @@ import { LOCAL_MODEL_KEY, LOCAL_MODEL_PROFILES, seatedLocalModel, type LocalMode
 import { HEARD_CLIP_LINE, HEARD_UNSURE_BELOW, noteTurnHeard, noteWordsConfidence, resetHeardForTests, setHeardPostForTests, setLocalListens, localListensOn } from '../../src/utils/tai/heard';
 import { replayStarted, replayEnded } from '../../src/utils/tai/telemetry/replayGate';
 import { paidModelOf, setPaidChoice as choosePaidModel, paidGenerate, setPaidKeysForTests, resetPaidBrainForTests, type PaidReceipt } from '../../src/utils/tai/brains/paidBrain';
-import { turnToolsFor, wordedTools, toolRuleFor } from '../../src/utils/tai/turn/tools';
-import { deepToolList, toolWordingNow } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): one list and one rule for every deep brain (spineTools, spineRule).
+import { spineTools, spineRule } from '../../src/utils/tai/turn/tools';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -33,8 +33,8 @@ const C = { claim: undefined as never, evidence: 'production-behavior' as const 
 const FILE = JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { ceilings: { contextTokens: number }; profiles: Array<LocalModelProfile & { audio?: boolean }> };
 const GEMMA = FILE.profiles.find(p => p.audio === true)!, QWEN = FILE.profiles.find(p => p.audio !== true)!;
 assert.ok(GEMMA && QWEN, 'one profile hears and one does not');
-const LIST = wordedTools(turnToolsFor(deepToolList('local'), { screen: true }), toolWordingNow('local'));
-const RULE = toolRuleFor(toolWordingNow('local'));
+const LIST = spineTools({ screen: true });
+const RULE = spineRule();
 const identityOf = (p: LocalModelProfile) => ({ id: p.id, runtime: p.runtime, runtimeVersion: p.runtimeVersion, configSha256: 'a'.repeat(64), contextTokens: p.contextTokens ?? Math.min(8192, FILE.ceilings.contextTokens), fixture: false, profile: p.key });
 
 type Body = Record<string, any>;

@@ -5,11 +5,10 @@ import { createFixtureResponder, type TaiResponder } from '../../src/utils/tai/r
 import { createAppleSpeechAdapter, type HelperEvent, type SpeechBridge } from '../../src/utils/tai/appleSpeechAdapter';
 import { replayStarted, replayEnded, replaySilent, REPLAY_SILENT } from '../../src/utils/tai/telemetry/replayGate';
 import { replayRunLine, replayRow, replaySeat } from '../../src/utils/tai/telemetry/replay';
-import { LIVE_TOOL_WORDING, toolWordingNow } from '../../src/utils/tai/router/intents';
 import { judgeTurn } from '../../scripts/probe/probes/replay-lib.mjs';
 import { provesAsync, proves, finishEvidenceSuite } from '../support/evidence';
 
-// v6.8.8.9 s3 Gate 0: W1 live for the local seat (0.1); the silent Conversation replay (0.2). Made-up data only.
+// v6.8.8.9 s3 Gate 0: the silent Conversation replay (0.2); its tool wordings (0.1) went with v6.9.1 s1. Made-up data only.
 const until = async (fn: () => boolean) => { for (let i = 0; i < 100 && !fn(); i++) await new Promise(r => setTimeout(r, 2)); assert.ok(fn()); };
 function helper() {
   let receive: (e: HelperEvent) => void = () => {}; const commands: any[] = [];
@@ -74,9 +73,6 @@ proves({ ...C, id: 'v6889s3.run_line_and_row_say_silent_or_spoken', sourceRef: '
   assert.equal('silent' in replayRow(1, p, null, 'as-is', false).metrics, false); assert.equal('silent' in replayRow(1, p, null, 'as-is').metrics, false);
 });
 
-proves({ ...C, id: 'v6889s3.local_seat_wording_is_w1_others_w0', sourceRef: 'router/intents.ts LIVE_TOOL_WORDING, toolWordingNow' }, () => {
-  assert.equal(LIVE_TOOL_WORDING.local, 'W1'); assert.equal(LIVE_TOOL_WORDING.pcc, 'W0'); assert.equal(LIVE_TOOL_WORDING.paid, 'W0');
-  assert.equal(toolWordingNow('pcc'), 'W0'); assert.equal(toolWordingNow('paid'), 'W0');
-});
+/* v6.9.1 s1 (rule 19): v6889s3.local_seat_wording_is_w1_others_w0 is deleted: the per-seat tool wordings (W0, W1) are gone; every deep brain is offered the one list in the same words. */
 
 finishEvidenceSuite('Silent replay proven at the adapter and controller boundary with a stand-in helper; audible speech needs owner Mac acceptance');

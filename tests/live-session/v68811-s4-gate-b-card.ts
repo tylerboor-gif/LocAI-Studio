@@ -24,8 +24,7 @@ import { resetPaidChoiceForTests, paidModelOf } from '../../src/utils/tai/brains
 import { paidReadiness, setPaidChoice, setPaidKeysForTests, resetPaidBrainForTests } from '../../src/utils/tai/brains/paidBrain';
 import { setPaidBrainAllowed } from '../../src/utils/tai/brains/paidBrainPrefs';
 import { setPaidMaySee } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor, toolRuleFor, RECALL_PAST_TOOL } from '../../src/utils/tai/turn/tools';
-import { deepToolList } from '../../src/utils/tai/router/intents';
+import { spineTools, spineRule } from '../../src/utils/tai/turn/tools';   // v6.9.1 s1 (rule 19): one list (recall_past is memory's action), one rule
 import { setLearnedForTests } from '../../src/utils/tai/telemetry/client';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import type { MemoryHit, TaiMemory } from '../../src/utils/tai/contracts';
@@ -146,8 +145,8 @@ function launcher() {
 }
 const settle = (ms = 5) => new Promise<void>(r => setTimeout(r, ms));
 const until = async (f: () => boolean) => { for (let i = 0; i < 600 && !f(); i++) await settle(); assert.ok(f(), 'bounded fixture condition'); };
-const TOOLS = turnToolsFor(deepToolList('local'), { extra: [RECALL_PAST_TOOL] }) as readonly unknown[];
-const RULE = toolRuleFor('W0', TOOLS as never);
+const TOOLS = spineTools() as readonly unknown[];
+const RULE = spineRule();
 const systemOf = (b: Body) => { assert.equal(b.messages[0].role, 'system'); return String(b.messages[0].content); };
 
 await provesAsync({ ...C, id: 'v68811.s4.b.the_local_seat_with_tools_ends_her_system_message_with_the_card_read_ahead_pinned_and_a_new_card_changes_only_the_end', sourceRef: 'qwenResponder.ts stableStart, prime, loadBriefing; memory/withHandoverNote.ts' }, async () => {

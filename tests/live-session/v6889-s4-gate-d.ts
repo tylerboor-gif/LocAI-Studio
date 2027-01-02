@@ -23,8 +23,8 @@ import { QWEN_TOOLS_KEY, setQwenTools, releaseKeptLocalWorker } from '../../src/
 import { paidIdentity } from '../../src/utils/tai/brains/paidBrain';
 import { paidModelOf, PAID_DEFAULT_MODEL, resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { paidMaySee, setPaidMaySee } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor, DOCUMENT_TOOL } from '../../src/utils/tai/turn/tools';
-import { deepToolList } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): the `document` tool is the doc_* actions of `files` in the one list (spineTools, document: a document in play).
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
 import { withDocuments } from '../../src/utils/tai/documents/withDocuments';
 import { documentDoneLine, documentSaidLine, writeOffLine, setDocumentTransportForTests, DOCUMENTS_FOLDER_REVIEW_TOOL, type DocumentInPlay, type DocumentPage, type DocumentResult } from '../../src/utils/tai/documents/inPlay';
@@ -74,7 +74,7 @@ const settle = (ms = 40) => new Promise<void>(r => setTimeout(r, ms));
 const until = async (f: () => boolean) => { for (let i = 0; i < 600 && !f(); i++) await settle(5); };
 const bare = (kind: Seat, out: string) => kind === 'paid' ? out.replace(/^.{1,60} is answering\. /, '') : out;
 const other = (name: string): TaiResponder => ({ source: 'qwen-local', label: name, streaming: true, model: { requested: name, resolved: name }, async availability() { return { available: true, state: 'ready' }; }, async prepare() {}, async close() {}, async respond() { throw new Error(`${name} must not be asked here`); } }) as unknown as TaiResponder;
-const toolList = (c: TaiResponderContext | undefined, brain?: 'pcc' | 'paid' | 'local') => turnToolsFor(deepToolList(brain), { screen: true, ...(c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {}) });
+const toolList = (c: TaiResponderContext | undefined, brain?: 'pcc' | 'paid' | 'local') => spineTools({ screen: true, document: !!c?.document && (brain !== 'paid' || paidMaySee('documents')) });
 
 /** Every url any stand-in is asked, in order (the engines' as `ENGINE`), so an order can be asserted. */
 const urls: string[] = [];
@@ -127,7 +127,7 @@ async function rig(kind: Seat, script: (n: number) => Frame[]): Promise<Rig> {
     if (kind === 'pcc') pcc = createQwenResponder({ transport: 'pcc', fetchImpl, pollMs: 1 } as never) as unknown as TaiResponder;
     else {
       setQwenTools(true); saveDeepBrain('qwen'); setting = 'qwen';
-      const list = turnToolsFor(deepToolList('local'), { screen: true });
+      const list = spineTools({ screen: true });
       qwen = createQwenResponder({ fetchImpl, pollMs: 1, seatTools: () => list, seatRule: () => 'Use a tool only when it helps.' } as never) as unknown as TaiResponder;
     }
   }
@@ -149,7 +149,7 @@ function turnP(r: Rig, say: string, doc: DocumentInPlay, wrap?: (s: TaiResponder
   return seat.respond(say, { turnIndex: 1, origin: 'typed', currentTurnId: 'c-1', sessionId: 's-c', history: [], signal: new AbortController().signal, behaviorText: loadTaiBehavior().text,
     onText: (t: string) => { streamed += t; }, onReceipt: () => {}, onRoute: (x: Record<string, any>) => { routes.push(x); } } as unknown as TaiResponderContext).then(out => ({ out, routes, streamed }));
 }
-const editCall = (): Frame[] => [callFrame('document', { kind: 'edit', changes: [CHANGE] })];
+const editCall = (): Frame[] => [callFrame('files', { action: 'doc_edit', changes: [CHANGE] })];
 const cardOf = () => getPendingApprovals().find(a => a.name === DOCUMENTS_FOLDER_REVIEW_TOOL);
 const answerCard = async (approved: boolean) => { await until(() => !!cardOf()); const c = cardOf()!; settleApproval(c.id, { approved, args: c.args }); return c; };
 

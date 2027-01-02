@@ -23,8 +23,8 @@ import { createDeepSeat, saveDeepBrain } from '../../src/utils/tai/brains/deepSe
 import { QWEN_TOOLS_KEY, setQwenTools, localWorkerKept, releaseKeptLocalWorker } from '../../src/utils/tai/brains/localSeat';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
 import { loadTaiBehavior } from '../../src/utils/tai/behaviorPrefs';
-import { turnToolsFor, TURN_TOOLS_RULE, toolRuleFor, wordedTools } from '../../src/utils/tai/turn/tools';
-import { deepToolList, toolWordingNow } from '../../src/utils/tai/router/intents';
+// v6.9.1 s1 (rule 19): one list and one rule for every deep brain (spineTools, spineRule); the per-seat wordings are gone.
+import { spineTools, spineRule } from '../../src/utils/tai/turn/tools';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { captureBodies } from '../support/v6889-s3-bodies';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
@@ -32,8 +32,8 @@ import { bodiesDifferOnlyInTheEditedTools } from '../support/v6889-s6-bodies-com
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
-const LIST = wordedTools(turnToolsFor(deepToolList('local'), { screen: true }), toolWordingNow('local'));   // the local seat's list in her wording, as the deep seat and the host offer it
-const RULE = toolRuleFor(toolWordingNow('local'));
+const LIST = spineTools({ screen: true });   // the one list, as the deep seat and the host offer it
+const RULE = spineRule();
 const SAY = 'Tell me something.';
 
 const PCC = { id: 'apple-private-cloud-compute', configSha256: 'fm-serve', runtime: 'fm-serve', runtimeVersion: 'macos-27', fixture: false, contextTokens: 0 };
@@ -143,7 +143,7 @@ async function lookUpTurn(script: (n: number) => Frame[]): Promise<Turn> {
   const qwen = createQwenResponder({ fetchImpl: L.fetchImpl, pollMs: 1, seatTools: () => LIST, seatRule: () => RULE } as never) as unknown as Q;
   const pcc = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, availability: async () => ({ available: true, state: 'ready' }), respond: async () => { throw new Error('the private cloud is never asked here'); } } as unknown as TaiResponder;
   const lookUp = (async (seat: TaiResponder, text: string, _q: string, ctx: TaiResponderContext) => { const out = await seat.respond(text, { ...ctx, hostRead: 'A made-up page says the studio opens at noon.' }); return { answered: true, text: out, reason: '', outcome: 'answered' }; }) as never;
-  const seat = createDeepSeat({ pcc, qwen, setting: () => 'qwen', cloudAllowed: () => true, limit: async () => null, preference: () => 'automatic', toolList: (_c: unknown, brain?: 'pcc' | 'paid' | 'local') => turnToolsFor(deepToolList(brain), { screen: true }),
+  const seat = createDeepSeat({ pcc, qwen, setting: () => 'qwen', cloudAllowed: () => true, limit: async () => null, preference: () => 'automatic', toolList: () => spineTools({ screen: true }),
     toolDeps: { lookUp, keep: (async () => { kept++; return { outcome: 'kept' }; }) as never }, idleStopMs: 1 } as never);
   await seat.prepare!(new AbortController().signal); await until(() => L.primes.length >= 1);
   const out = await seat.respond('When does the made-up studio open?', { turnIndex: 1, origin: 'typed', currentTurnId: 'c-1', sessionId: 's-c', history: [], signal: new AbortController().signal, behaviorText: loadTaiBehavior().text,
@@ -152,7 +152,7 @@ async function lookUpTurn(script: (n: number) => Frame[]): Promise<Turn> {
   return { out, L, routes, kept };
 }
 await provesAsync({ ...C, id: 'v6889.s3.a3.the_request_after_a_look_up_carries_the_same_tools_and_system_message_as_the_one_before_it', sourceRef: 'turn/deepTools.ts runDeepTool (keepTools), brains/deepSeat.ts askQwen (local seat only)' }, async () => {
-  const t = await lookUpTurn(n => n === 1 ? [callFrame('look_up', { query: 'made-up studio opening time' })] : reply('It opens at noon.'));
+  const t = await lookUpTurn(n => n === 1 ? [callFrame('web', { action: 'search', query: 'made-up studio opening time' })] : reply('It opens at noon.'));
   assert.equal(t.out, 'It opens at noon.'); assert.equal(t.L.gens.length, 2, 'the call, then the answer');
   const [a, b] = t.L.gens as [Body, Body];
   assert.deepEqual(a.tools, LIST); assert.deepEqual(b.tools, a.tools, 'the answer after the look-up carries the same tools as the request before it'); assert.equal(JSON.stringify(b.tools), JSON.stringify(a.tools), 'byte for byte');
@@ -161,7 +161,7 @@ await provesAsync({ ...C, id: 'v6889.s3.a3.the_request_after_a_look_up_carries_t
   assert.equal([...t.routes].reverse().find(r => r.deepTool)?.deepTool.ran, 'look_up'); assert.equal(t.routes.some(r => 'afterToolCalls' in r), false, 'she called nothing after it');
 });
 await provesAsync({ ...C, id: 'v6889.s3.a3.a_call_she_makes_in_the_answer_after_is_recorded_in_afterToolCalls_and_not_run', sourceRef: 'turn/deepTools.ts afterCalls (route afterToolCalls); sessionProtocol.ts TaiTurnRoute.afterToolCalls' }, async () => {
-  const t = await lookUpTurn(n => n === 1 ? [callFrame('look_up', { query: 'made-up studio opening time' })] : [...reply('It opens at noon.'), callFrame('remember', { fact: 'The made-up studio opens at noon.' }, 'call_2')]);
+  const t = await lookUpTurn(n => n === 1 ? [callFrame('web', { action: 'search', query: 'made-up studio opening time' })] : [...reply('It opens at noon.'), callFrame('memory', { action: 'remember', fact: 'The made-up studio opens at noon.' }, 'call_2')]);
   assert.equal(t.L.gens.length, 2, 'no third request: the call in the answer is not run'); assert.equal(t.kept, 0, 'the keeper was not asked');
   assert.equal(t.out, 'It opens at noon.');
   const after = t.routes.find(r => r.afterToolCalls); assert.ok(after, 'the route records it'); assert.deepEqual(after.afterToolCalls, ['remember']);
@@ -185,10 +185,10 @@ await provesAsync({ ...C, id: 'v6889.s3.a.the_private_clouds_and_the_paid_brains
   await reset();
   const then = JSON.parse(readFileSync('tests/support/v6889-s3-bodies-cbd2ad51.json', 'utf8')) as Record<string, Body[]>, now = await captureBodies();
   assert.deepEqual(Object.keys(now), Object.keys(then)); assert.deepEqual(Object.keys(then), ['pcc-plain', 'pcc-tools-note-history', 'paid-tools-note-history', 'paid-look-up']);
-  // v6.8.8.9 s6 (Gate E, rule 19): byte for byte, but the three tools that gained the optional title, day and time on purpose, which are read from the tools module
-  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['add_event', 'add_reminder', 'look_up', 'on_this_mac', 'start_errand', 'wait'], 'only the three tools of Gate E and the two descriptions of Gate Q differ from what cbd2ad51 sent');
+  // v6.9.1 s1 (rule 19): byte for byte, but the tools and their rule, which changed on purpose and are read from the tools module
+  assert.deepEqual(bodiesDifferOnlyInTheEditedTools(now, then), ['calendar', 'errand', 'mac_hands', 'memory', 'reminders_timers', 'wait', 'web'], 'only the tools and their rule (the one list, v6.9.1 s1) differ from what cbd2ad51 sent');
   assert.equal(then['paid-look-up']!.length, 2); assert.equal('tools' in then['paid-look-up']![1]!, false, 'the paid brain\'s answer after a look-up carries no tools, as before');
-  assert.ok(then['pcc-tools-note-history']![0]!.messages.at(-1).content.includes(TURN_TOOLS_RULE), 'and the rule is in the turn\'s message');
+  assert.ok(now['pcc-tools-note-history']![0]!.messages.at(-1).content.includes(RULE), 'and the rule is in the turn\'s message');
   await reset();
 });
 

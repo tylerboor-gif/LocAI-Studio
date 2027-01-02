@@ -9,7 +9,8 @@ import '../support/setup';
 import { strict as assert } from 'node:assert';
 import { LIVE_DEEP_TOOLS, LIVE_TURN_ARRANGEMENT, TURN_ARRANGEMENTS, setArrangementForRun, turnArrangement, deepToolsOn } from '../../src/utils/tai/router/intents';
 import { runDeepTool, firstKnownCall, toolArgs, type DeepToolCall, type DeepToolDeps } from '../../src/utils/tai/turn/deepTools';
-import { TURN_TOOLS, TURN_TOOLS_RULE } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): the five tools are the one list (turn/tools.ts spineTools), and the rule beside it is SPINE_RULE.
+import { spineTools, SPINE_RULE } from '../../src/utils/tai/turn/tools';
 import { resetKeepToldForTests } from '../../src/utils/tai/memory/keepTold';
 import { rangeOfDays } from '../../src/utils/tai/senses/hostFirst';
 import { createDeepSeat } from '../../src/utils/tai/brains/deepSeat';
@@ -37,7 +38,7 @@ proves({ ...C, id: 'v6887.s2.t2.both_settings_are_off_and_split_and_follow_the_r
     assert.equal(deepToolsOn(), false); assert.equal(turnArrangement(), 'deep-first');
   } finally { setArrangementForRun(null); }
   assert.equal(deepToolsOn(), true, 'back to the live setting after null'); assert.equal(turnArrangement(), 'deep-first');
-  assert.equal(TURN_TOOLS.length, 5); assert.ok(TURN_TOOLS_RULE.includes('remember'));
+  assert.equal(spineTools().length, 7, 'v6.9.1 s1 (rule 19): one tool per domain'); assert.match(SPINE_RULE, /Use a tool only when it is needed/);
 });
 
 proves({ ...C, id: 'v6887.s2.t2.rangeOfDays_one_day_a_range_a_bad_date_and_the_31_day_cap', sourceRef: 'senses/hostFirst.ts rangeOfDays' }, () => {
@@ -57,9 +58,10 @@ proves({ ...C, id: 'v6887.s2.t2.rangeOfDays_one_day_a_range_a_bad_date_and_the_3
 proves({ ...C, id: 'v6887.s2.t2.toolArgs_and_firstKnownCall', sourceRef: 'turn/deepTools.ts toolArgs, firstKnownCall' }, () => {
   assert.deepEqual(toolArgs('{"a":1}'), { a: 1 }); assert.deepEqual(toolArgs('{broken'), {}); assert.deepEqual(toolArgs('[1]'), {}); assert.deepEqual(toolArgs(''), {});
   const calls = [call('mystery'), call('remember'), call('look_up'), call('wait')];
-  assert.equal(firstKnownCall(calls)?.name, 'remember', 'the first of the five, not the first called');
+  assert.equal(firstKnownCall(calls)?.name, 'remember', 'the first one LocAI knows, not the first called');
   assert.equal(firstKnownCall([call('mystery')]), null); assert.equal(firstKnownCall([]), null);
-  for (const n of ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait']) assert.equal(firstKnownCall([call(n)])?.name, n);
+  for (const n of ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait']) assert.equal(firstKnownCall([call(n)])?.name, n);   // an operation's own name (old records, realtime)
+  for (const t of spineTools()) assert.equal(firstKnownCall([call(t.function.name)])?.name, t.function.name, `${t.function.name} is one LocAI knows`);
 });
 
 // ── runDeepTool with fake deps ──
@@ -87,6 +89,8 @@ await provesAsync({ ...C, id: 'v6887.s2.t2.look_up_uses_the_models_query_not_his
   assert.equal(out, 'From the pages: dogs.', 'the lookup\'s answer is the reply');
   assert.deepEqual(r.seen.lookUp![0], { text: 'His own sentence here.', query: 'best tea temperature' });
   assert.ok(r.routes.some(x => x.deepTool?.ran === 'look_up'));
+  const w = rig(); await w.run([call('web', { action: 'search', query: 'best tea temperature' })]);   // v6.9.1 s1: the same, by the tool of the list
+  assert.deepEqual(w.seen.lookUp![0], { text: 'His own sentence here.', query: 'best tea temperature' }); assert.ok(w.routes.some(x => x.deepTool?.ran === 'look_up' && x.deepTool?.tool === 'web'));
   const r2 = rig(); await r2.run([call('look_up', '{broken')]);
   assert.notEqual((r2.seen.lookUp![0] as { query: string }).query, '', 'with no query a query is still made from his sentence');
   const r3 = rig(); assert.equal(await r3.run([call('look_up', { query: 'x' })], 'Let me check.'), 'Let me check. From the pages: dogs.', 'her words come first');
@@ -132,7 +136,7 @@ await provesAsync({ ...C, id: 'v6887.s2.t2.start_errand_wait_and_unknown', sourc
 });
 
 // ── the deep seat ──
-const FIVE = [...TURN_TOOLS.map(t => t.function.name), 'calculate'];   // v6.8.8.8 s1 D3: the five and calculate
+const ONE_LIST = spineTools().map(t => t.function.name);   // v6.9.1 s1 (rule 19): the one list, as a brain is given it by default
 function seatRig(o: { onText?: string; callsMade?: DeepToolCall[]; runTool?: (a: any) => Promise<string>; tools?: boolean } = {}) {
   const pccCtx: TaiResponderContext[] = [], runs: Array<{ calls: DeepToolCall[]; words: string }> = [];
   const pcc = { source: 'qwen-local', label: 'pcc', streaming: true, model: { requested: 'p', resolved: 'p' }, prepare: async () => {}, availability: async () => ({ available: true }), close: async () => {},
@@ -149,7 +153,7 @@ await provesAsync({ ...C, id: 'v6887.s2.t2.deep_seat_passes_tools_only_when_on_a
   assert.equal(await off.ask(), '', 'tools off: the pcc\'s words, no tool run'); assert.equal(off.pccCtx[0]!.turnTools, undefined, 'no turnTools when off'); assert.equal(off.runs.length, 0);
   const on = seatRig({ onText: 'Let me look.', callsMade: [call('look_up', { query: 'q' })] });
   assert.equal(await on.ask(), 'Tool reply.');
-  const t = on.pccCtx[0]!.turnTools!; assert.ok(t, 'turnTools passed'); assert.deepEqual(t.tools.map(x => (x as { function: { name: string } }).function.name), FIVE); assert.equal(t.rule, TURN_TOOLS_RULE);
+  const t = on.pccCtx[0]!.turnTools!; assert.ok(t, 'turnTools passed'); assert.deepEqual(t.tools.map(x => (x as { function: { name: string } }).function.name), ONE_LIST); assert.equal(t.rule, SPINE_RULE);
   assert.equal(on.runs.length, 1); assert.deepEqual(on.runs[0]!.calls.map(c => c.name), ['look_up']); assert.equal(on.runs[0]!.words, 'Let me look.');
   const quiet = seatRig({ callsMade: [] }); assert.equal(await quiet.ask(), '', 'tools on but none called: her words'); assert.equal(quiet.runs.length, 0);
   const pic = seatRig({ callsMade: [call('wait')] }); await pic.ask({ routeIntent: 'look' });
@@ -181,7 +185,7 @@ async function pccRun(lines: Array<Record<string, unknown>>, withTools: boolean,
   const generate = async (body: Record<string, any>) => { bodies.push(body); return new Response(nd(body.requestId, ...lines), { status: 200 }); };
   const r = createQwenResponder({ fetchImpl, transport, pollMs: 1, ...(transport === 'cloud-pro' ? { cloudPro: { generate, readiness: async () => ({ ready: true }) } } : {}) } as never);
   await r.prepare!(new AbortController().signal);
-  const ctx = { onText: () => {}, ...(withTools ? { turnTools: { tools: TURN_TOOLS, rule: 'THE RULE LINE', onCall: (c: DeepToolCall) => got.push(c) } } : {}) } as unknown as TaiResponderContext;
+  const ctx = { onText: () => {}, ...(withTools ? { turnTools: { tools: spineTools(), rule: 'THE RULE LINE', onCall: (c: DeepToolCall) => got.push(c) } } : {}) } as unknown as TaiResponderContext;
   let out: string | null = null, err: unknown = null;
   try { out = await r.respond('Is it raining in Lisbon?', ctx); } catch (e) { err = e; }
   return { bodies, got, out, err };
@@ -192,7 +196,7 @@ await provesAsync({ ...C, id: 'v6887.s2.t2.pcc_responder_sends_tools_hands_a_too
   const toolOnly = await pccRun([started, { type: 'tool', name: 'look_up', arguments: '{"query":"lisbon weather"}', id: 'call_9' }, { type: 'metrics' }, { type: 'completed', finishReason: 'tool_calls', toolCalls: 1 }], true);
   assert.equal(toolOnly.err, null, 'a tool call and no text is a complete answer'); assert.equal(toolOnly.out, '');
   assert.deepEqual(toolOnly.got, [{ id: 'call_9', name: 'look_up', arguments: '{"query":"lisbon weather"}' }]);
-  const body = toolOnly.bodies.at(-1)!; assert.equal(body.tools.length, 5); assert.ok(JSON.stringify(body.messages).includes('THE RULE LINE'), 'the rule sits in the turn\'s note blocks');
+  const body = toolOnly.bodies.at(-1)!; assert.equal(body.tools.length, spineTools().length); assert.ok(JSON.stringify(body.messages).includes('THE RULE LINE'), 'the rule sits in the turn\'s note blocks');
   const none = await pccRun([started, { type: 'tool', name: 'wait', arguments: '' }, { type: 'completed' }], false);
   assert.ok(none.err instanceof Error, 'without tools a tool line is not a legal stream state'); assert.equal(none.bodies.at(-1)!.tools, undefined);
   const textless = await pccRun([started, { type: 'completed' }], true);

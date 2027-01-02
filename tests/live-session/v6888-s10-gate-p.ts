@@ -23,7 +23,9 @@ import { setPccAccountTransportForTests, resetPccAccountForTests, invalidatePccA
 import { createTypedRouter, EARLY_COMMAND_GATE, type Decide, type Facts } from '../../src/utils/tai/router/router';
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { createQwenResponder, PCC_IDENTITY } from '../../src/utils/tai/qwenResponder';
-import { turnToolsFor, LOOK_UP_RULE, PRIVATE_READ_TOOL } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): a deep brain is given the one list (turn/tools.ts spineTools).
+import { spineTools, LOOK_UP_RULE } from '../../src/utils/tai/turn/tools';
+import { offeredActions } from '../../src/utils/tai/turn/spine';
 import { runDeepTool } from '../../src/utils/tai/turn/deepTools';
 import type { WindowRead } from '../../src/utils/tai/hands/appHands';
 import { runRefusal, SHORTCUT_LIMITS, ShortcutRunError, type ShortcutRunResult, type runShortcut } from '../../src/utils/tai/senses/shortcuts';
@@ -96,7 +98,7 @@ function app(o: { commandFirst?: (text: string) => unknown } = {}) {
   // host.ts's own tool list for each brain (s9A D3: the paid brain's screen is the desk switch alone)
   const seat = createDeepSeat({ pcc, qwen, paid, cloudPro, setting: () => loadDeepBrain(), tools: () => true, cloudAllowed: () => true, limit: async () => null, fallback: () => 'cloud-pro-ask',
     paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: (_c, brain) => turnToolsFor(brain === 'paid' ? 'full' : 'short', { screen: brain !== 'paid' || paidMaySee('desk') }) });
+    cloudProState: () => cloudProReadiness({ fresh: true, list }), toolList: (_c, brain) => spineTools({ screen: brain !== 'paid' || paidMaySee('desk') }) });
   const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
   const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
     respond: async () => { throw new Error('Apple is never asked under deep brain first'); } };
@@ -173,7 +175,7 @@ await provesAsync({ ...C, id: 'v6888.s10.p2.an_asked_turn_cloud_pro_hands_off_go
   fresh('pcc'); proText = CLOUD_PRO_HANDOFF_TOKEN; script = ['tool', 'text'];
   const [t1, t2] = await converse(app(), ['Ask Cloud Pro, what is twelve times seven?', Q_PLAIN]);
   assert.equal(t1!.proCalls, 1); assert.equal(t1!.pccCalls, 2); assert.equal(t1!.runs, 1, 'Cloud Pro is not asked again');
-  assert.ok(toolsOf(bodies[0]!).some(x => x.function.name === 'calculate'), 'the private cloud was offered its tools');
+  assert.ok(offeredActions(toolsOf(bodies[0]!), 'web').includes('calculate'), 'the private cloud was offered its tools');
   assert.ok(!JSON.stringify(bodies[0]).includes('Ask Cloud Pro'), 'the private cloud got his words without the address');
   assert.ok(!t1!.said.some(d => d.includes(CLOUD_PRO_HANDOFF_TOKEN)), `the token never reached onText (${JSON.stringify(t1!.said)})`);
   assert.ok(!t1!.reply.includes(CLOUD_PRO_HANDOFF_TOKEN) && !t1!.turn.generatedText?.includes(CLOUD_PRO_HANDOFF_TOKEN));
@@ -232,7 +234,7 @@ await provesAsync({ ...C, id: 'v6888.s10.p2.the_early_yes_or_no_is_not_begun_for
   };
   try {
     for (const [text, asksOnDevice] of [['Ask Cloud Pro, why is the sky orange', false], ['Open made up studio', true]] as const) {
-      resetEarlyStartForTests(); resetCommandKindsForTests(); asked.length = 0; arrange({ arrangement: 'deep-first', deepTools: true });
+      resetEarlyStartForTests(); resetCommandKindsForTests(['timer', 'open_app']);   /* v6.9.1 s1 (rule 19): the read is off by default; his pills put it on */ asked.length = 0; arrange({ arrangement: 'deep-first', deepTools: true });
       const b = build(); await b.prepare(new AbortController().signal);
       beginEarly(text); await tick();
       const yesNo = asked.filter(a => (JSON.parse(a) as { op?: string }).op === 'decide' && a.includes('TaiMacCommandAct'));

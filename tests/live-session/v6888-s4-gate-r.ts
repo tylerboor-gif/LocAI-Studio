@@ -55,6 +55,10 @@ import { resetCalendarRequestsForTests } from '../../src/utils/tai/senses/calend
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+import { ALONE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
+// v6.9.1 s1 (rule 19): no kind is read on this Mac by default now (LIVE_COMMAND_KINDS is []); the read is kept, so it is proven with the
+// kinds lit, as when he puts them on this Mac (ALONE_COMMAND_KINDS is the same seven, in the same order, that were live before).
+resetCommandKindsForTests(ALONE_COMMAND_KINDS);
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 type Values = Record<string, unknown>;
@@ -208,12 +212,12 @@ proves({ ...C, id: 'v6888.s4.r2.KIND_COVERS_covers_every_tool_every_kind_the_too
   const covered = (ns: string[], map: Readonly<Record<string, readonly string[]>>) => new Set(ns.flatMap(n => [...(map[n] ?? [])]));
   assert.deepEqual([...covered(commandTools(CHOICES).map(t => t.name), KIND_COVERS)].sort(), [...sample].sort(), 'tools: every read kind is reachable');
   // the read is live (Gate L): simple, on six kinds, until his switch turns it off; every live kind is one the tools reach
-  assert.equal(LIVE_COMMAND_READ, 'simple'); for (const k of ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media']) assert.ok(LIVE_COMMAND_KINDS.includes(k as never), `${k} is live (v6.8.8.9 s6 R8 added media)`); assert.ok(!LIVE_COMMAND_KINDS.includes('shortcut' as never)); assert.ok(LIVE_COMMAND_KINDS.every(k => sample.has(k)));
-  try { resetCommandKindsForTests(); assert.equal(commandReadNow(), 'simple'); resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'off with his switch'); } finally { resetCommandKindsForTests(); }
+  assert.equal(LIVE_COMMAND_READ, 'simple'); for (const k of ['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media']) assert.ok(ALONE_COMMAND_KINDS.includes(k as never), `${k} is a kind the read may act on (v6.8.8.9 s6 R8 added media)`); assert.ok(!ALONE_COMMAND_KINDS.includes('shortcut' as never)); assert.ok(ALONE_COMMAND_KINDS.every(k => sample.has(k))); assert.deepEqual([...LIVE_COMMAND_KINDS], [], 'v6.9.1 s1: none of them is on this Mac until he lights it');
+  try { resetCommandKindsForTests(ALONE_COMMAND_KINDS); assert.equal(commandReadNow(), 'simple'); resetCommandKindsForTests([]); assert.equal(commandReadNow(), null, 'off with his switch'); } finally { resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 await provesAsync({ ...C, id: 'v6888.s4.r2.readCommandsFirst_is_null_while_his_switch_is_off', sourceRef: 'router/router.ts readCommandsFirst (commandReadNow)' }, async () => {
-  try { resetCommandKindsForTests([]); assert.equal(await readCommandsFirst('A made-up sentence.', undefined, {}), null, 'off: not asked, nothing sent'); } finally { resetCommandKindsForTests(); }
+  try { resetCommandKindsForTests([]); assert.equal(await readCommandsFirst('A made-up sentence.', undefined, {}), null, 'off: not asked, nothing sent'); } finally { resetCommandKindsForTests(ALONE_COMMAND_KINDS); }
 });
 
 /* ── Rule 22: the tools route's limits, from one file ── */

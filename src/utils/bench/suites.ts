@@ -1167,6 +1167,9 @@ const V688_REGRESSIONS: readonly string[] = [
   // v6.9 s7 (money, action truth): a site is only his own word for it; a detail she asked for goes to the booking; a message grown while the browser opens joins, changes or stops it; a booking only promised is not left standing; what an errand waits on rides in the turn's note
   'tests/live-session/v69-s7-errands-needs-cache-and-working.ts',
   'tests/mounted-ui/v69-s7-stage-cards-hud-and-badge.tsx',
+  // v6.9.1 s1 (privacy, consent, action truth): a warm read never runs beside a turn and stops in the worker when one begins (the worker's half: scripts/locai-qwen-worker-spine.test.mjs); one list of nine tools in the same words for every brain, read into the operations LocAI governs; the Capability Card in the kept start; whole sentences done with no model, and the command read off by default
+  'tests/live-session/v691-s1-gate-0-prime.ts',
+  'tests/live-session/v691-s1-unified-spine.ts',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [

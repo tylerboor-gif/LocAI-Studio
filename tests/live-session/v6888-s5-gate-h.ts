@@ -6,7 +6,7 @@
 // Real here, at every layer of the app's turn path: triggers/nextConversation.ts withTriggerNotices, brains/hybridBrain.ts
 // createHybridBrain (under deep brain first, router/intents.ts setArrangementForRun), brains/deepSeat.ts createDeepSeat (the private
 // cloud's seat and the paid seat), qwenResponder.ts createQwenResponder over both transports, turn/deepTools.ts runDeepTool, turn/tools.ts
-// (the short and the full list), mac/commands.ts runMacCommands (the route it reports, with steps), hostText.ts, turn/deepHistory.ts
+// (the one list), mac/commands.ts runMacCommands (the route it reports, with steps), hostText.ts, turn/deepHistory.ts
 // (qwenHistory, plainDeeds), brains/paidBrain.ts paidGenerate (claudeTurns, plainDeeds) and brains/paidChoice.ts, and
 // sessionProtocol.ts reduceTaiSession itself (the session's turns are what the reducer makes of the events localTextAdapter.ts emits
 // for a reply: response.started, response.route, response.local-receipt, response.generated, response.completed; nothing is merged
@@ -35,7 +35,8 @@ import { withTriggerNotices } from '../../src/utils/tai/triggers/nextConversatio
 import { createQwenResponder, PCC_IDENTITY, QWEN_OWNER_LABEL } from '../../src/utils/tai/qwenResponder';
 import { paidGenerate, paidReadiness, paidName, draftFor, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests, type PaidEngines } from '../../src/utils/tai/brains/paidBrain';
 import { withheldOf } from '../../src/utils/tai/brains/paidSight';
-import { turnToolsFor } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): one list (turn/tools.ts spineTools) for every seat; her calls are its tools and actions.
+import { spineTools } from '../../src/utils/tai/turn/tools';
 import { runMacCommands, resetMacCommandsForTests } from '../../src/utils/tai/mac/commands';
 import { modelHistory, deedLine } from '../../src/utils/tai/hostText';
 import { newTaiSession, reduceTaiSession, type TaiSessionV1, type TaiSessionEvent, type TaiTurnV1, type TaiLocalGenerationReceipt } from '../../src/utils/tai/sessionProtocol';
@@ -51,19 +52,18 @@ const C = { claim: undefined as never, evidence: 'production-behavior' as const 
 const T0 = Date.UTC(2031, 0, 6, 9, 0, 0);   // a made-up fixed morning (never today)
 
 /* ── the made-up conversation: his six sentences, what the engine does for each, and what LocAI says ── */
-const SAYS = ['Start a thirty second timer for me.', 'Roughly how long until it rings?', 'Never mind, stop that timer.', 'Put on Velvet Harbor Quartet in Music.', 'Hold the music for a second.', 'Which of those would suit a long train ride?'];
+// v6.9.1 s1 (rule 19, Gate C): "Start a thirty second timer for me." is a reflex now (done with no brain), so the first sentence is one she reads.
+const SAYS = ['Could you get a thirty second timer going?', 'Roughly how long until it rings?', 'Never mind, stop that timer.', 'Put on Velvet Harbor Quartet in Music.', 'Hold the music for a second.', 'Which of those would suit a long train ride?'];
 const LINES = ['Timer set for 30 seconds.', '20 seconds left on the timer.', 'Cancelled the timer.', 'Playing “Velvet Harbor Quartet” in Music.', 'Paused Music.'];
 const ANSWER = 'Anything slow and steady would suit it.';
 /** v6.8.8.8 s6 (T1, rule 19): the result a deed carries is what LocAI did on that turn, with the line he heard (hostText.ts deedResult), no longer the bare line;
  *  written out here so the pin does not follow the function. Her own line after it stays the bare line. */
 const RESULTS = LINES.map(l => `Done on that turn. LocAI told Ty then: "${l}"`);
-/** The calls the engine makes, by the list it was given: the full list's own tools, or the short list's on_this_mac. */
-const FULL_CALLS: Array<{ name: string; args: Record<string, unknown> }> = [
-  { name: 'set_timer', args: { amount: 30, unit: 'seconds' } }, { name: 'time_left', args: {} }, { name: 'cancel_timer', args: {} },
-  { name: 'control_media', args: { app: 'music', action: 'play', what: 'Velvet Harbor Quartet', what_is: 'artist' } }, { name: 'control_media', args: { app: 'music', action: 'pause' } }];
-const SHORT_CALLS: Array<{ name: string; args: Record<string, unknown> }> = [
-  { name: 'on_this_mac', args: { kind: 'set_timer', amount: 30, unit: 'seconds' } }, { name: 'on_this_mac', args: { kind: 'time_left' } }, { name: 'on_this_mac', args: { kind: 'cancel_timer' } },
-  { name: 'on_this_mac', args: { kind: 'media', app: 'music', action: 'play', what: 'Velvet Harbor Quartet', what_is: 'artist' } }, { name: 'on_this_mac', args: { kind: 'media', app: 'music', action: 'pause' } }];
+/** The calls the engine makes: the one list's tools (v6.9.1 s1), the same for every seat. */
+const CALLS: Array<{ name: string; args: Record<string, unknown> }> = [
+  { name: 'reminders_timers', args: { action: 'set_timer', amount: 30, unit: 'seconds' } }, { name: 'reminders_timers', args: { action: 'time_left' } }, { name: 'reminders_timers', args: { action: 'cancel_timer' } },
+  { name: 'mac_hands', args: { action: 'media', media_action: 'play', app: 'music', what: 'Velvet Harbor Quartet', what_is: 'artist' } }, { name: 'mac_hands', args: { action: 'media', media_action: 'pause', app: 'music' } }];
+const OFFERED = spineTools().map(t => t.function.name);
 
 /* the launcher's timers answer: one timer, 30 seconds from T0; the clock is 10 seconds in. The native transport has nothing else. */
 setTimersTransportForTests((async (url: string) => String(url).endsWith('/standing/timers') ? new Response(JSON.stringify({ timers: [{ id: 'tm-1', label: '', setAt: T0, endsAt: T0 + 30_000 }] })) : new Response('{}', { status: 404 })) as typeof fetch);
@@ -89,7 +89,7 @@ const nd = (id: string, ...lines: Array<Record<string, unknown>>) => lines.map(l
 async function converse(seat: Seat, oldWrapper = false): Promise<Run> {
   const run: Run = { replies: [], session: null as never, dispatched: [], claude: [], gemini: [], generate: [], toolsOffered: [] };
   let turnNo = 0;   // 0-based: which of his six sentences is being answered (the script of the engine and the stub's records follow it)
-  const calls = seat === 'pcc' ? SHORT_CALLS : FULL_CALLS;
+  const calls = CALLS;
   const scripted = () => turnNo < calls.length ? calls[turnNo]! : null;
   /* the two paid engines: they capture what they are handed, then answer through the engine's own tool callback or by text */
   const engines: PaidEngines = {
@@ -123,7 +123,7 @@ async function converse(seat: Seat, oldWrapper = false): Promise<Run> {
     const qwen = { source: 'qwen-local', label: 'q', streaming: true, model: { requested: 'q', resolved: 'q' }, prepare: async () => {}, respond: async () => { throw new Error('Qwen is never the seat here'); } } as unknown as TaiResponder;
     const seatOf = createDeepSeat({ pcc, qwen, paid, setting: () => 'pcc', tools: () => true, cloudAllowed: () => true, limit: async () => null,
       paidState: (c) => { const r = paidReadiness(); return { chosen: !!paidName(), name: paidName(), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },
-      toolList: (_c, brain) => turnToolsFor(brain === 'paid' ? 'full' : 'short'),
+      toolList: () => spineTools(),
       toolDeps: { mac: (cmds, ctx, by) => runMacCommands(cmds, ctx, by, { dispatch: dispatchOf(run.dispatched), snapshot: (async () => ({ entries: [] })) as never, now: () => T0 + 10_000 }) } });
     const decide: Decide = (async () => ({ values: {}, ms: 1 })) as unknown as Decide, facts: Facts = (async () => ({ values: { request: 'none' }, ms: 1 })) as Facts;
     const apple = { prepare: async () => {}, prewarm: async () => {}, close: async () => {}, offeredToolNames: () => [], summarize: async () => ({ summary: '', ms: 0 }), lastReplyRef: () => ({ id: 'r' }), discardReply: () => {},
@@ -165,13 +165,13 @@ const toolUse = (i: number, name: string, input: Record<string, unknown>) => ({ 
 /** Claude: his sentence, her call as a tool_use block, LocAI's line as a tool_result, her line; five times, then his sixth sentence. */
 function assertClaudeBody(turns: ReadonlyArray<Record<string, any>>, lead: string): void {
   const expected: Array<Record<string, unknown>> = [];
-  FULL_CALLS.forEach((c, i) => expected.push({ role: 'user', content: SAYS[i] }, { role: 'assistant', content: [toolUse(i, c.name, c.args)] },
+  CALLS.forEach((c, i) => expected.push({ role: 'user', content: SAYS[i] }, { role: 'assistant', content: [toolUse(i, c.name, c.args)] },
     { role: 'user', content: [{ type: 'tool_result', tool_use_id: `deed_a-r${i + 1}_0`, content: RESULTS[i] }] }, { role: 'assistant', content: toldOf(i, lead) }));
   assert.deepEqual(turns.slice(0, -1), expected, 'his five sentences, each followed by her call, LocAI\'s line as its result, and her line');
   const last = turns.at(-1)!; assert.equal(last.role, 'user'); assert.ok(String(last.content).endsWith(SAYS[5]!), 'it ends with his sixth sentence');
   const blocks = turns.flatMap(t => Array.isArray(t.content) ? t.content : []);
   assert.equal(blocks.filter(b => b.type === 'tool_use').length, 5, '5 tool_use blocks'); assert.equal(blocks.filter(b => b.type === 'tool_result').length, 5, '5 tool_result blocks');
-  assert.deepEqual(blocks.filter(b => b.type === 'tool_use').map(b => b.name), ['set_timer', 'time_left', 'cancel_timer', 'control_media', 'control_media'], 'the full list\'s own tools');
+  assert.deepEqual(blocks.filter(b => b.type === 'tool_use').map(b => b.name), CALLS.map(c => c.name), 'the one list\'s tools');
 }
 const counts = (turns: ReadonlyArray<Record<string, any>>) => ({ toolUse: turns.flatMap(t => Array.isArray(t.content) ? t.content : []).filter(b => b.type === 'tool_use').length, assistant: turns.filter(t => t.role === 'assistant').length });
 
@@ -204,7 +204,7 @@ proves({ ...C, id: 'v6888.s5.h1.the_turns_handed_to_the_claude_engine_on_turn_6_
   assert.equal(leadOf(claudeRun), `${paidAnsweringLine('Claude Sonnet 5.6')} `, 'the first paid turn did say its own words first (the record carries the lead), and the next request does not');
   assertClaudeBody(turns, leadOf(claudeRun)); assert.equal(turns.length, 21);
   assert.deepEqual(counts(turns), { toolUse: 5, assistant: 10 });
-  assert.deepEqual(claudeRun.toolsOffered[5], turnToolsFor('full').map(t => t.function.name), 'the full list went with it');
+  assert.deepEqual(claudeRun.toolsOffered[5], OFFERED, 'the one list went with it');
   // from turn 3 on, the same: what LocAI did is in every request after it
   assert.deepEqual(counts(claudeRun.claude[2]!), { toolUse: 2, assistant: 4 }); assert.deepEqual(counts(claudeRun.claude[1]!), { toolUse: 1, assistant: 2 }); assert.deepEqual(counts(claudeRun.claude[0]!), { toolUse: 0, assistant: 0 });
   assert.deepEqual(claudeRun.claude[2]!.slice(0, 8).map(t => t.role), ['user', 'assistant', 'user', 'assistant', 'user', 'assistant', 'user', 'assistant']);
@@ -220,7 +220,7 @@ proves({ ...C, id: 'v6888.s5.h2.the_contents_handed_to_the_gemini_engine_on_turn
   assert.ok(contents.every(c => c.parts.every((p: Record<string, unknown>) => !('functionCall' in p) && !('functionResponse' in p) && typeof p.text === 'string')), 'no function-call part');
   assert.equal(contents.filter(c => c.role === 'model').length, 5);
   for (const [i, line] of LINES.entries()) assert.ok(contents[2 * i + 1]!.parts[0].text.startsWith('On that turn LocAI told ') && contents[2 * i + 1]!.parts[0].text.endsWith(`${line}"`), `deed ${i + 1}`);
-  assert.deepEqual(geminiRun.toolsOffered[5], turnToolsFor('full').map(t => t.function.name));
+  assert.deepEqual(geminiRun.toolsOffered[5], OFFERED);
 });
 
 /* ── the status line is LocAI's, never hers ── */
@@ -235,20 +235,22 @@ proves({ ...C, id: 'v6888.s5.h2.no_assistant_or_model_turn_handed_to_an_engine_o
 });
 
 /* ── H3: the private cloud ── */
-proves({ ...C, id: 'v6888.s5.h3.the_body_posted_to_the_private_clouds_generate_on_turn_6_carries_five_on_this_mac_calls_with_LocAIs_lines_as_results_and_ends_with_his_sixth_sentence', sourceRef: 'qwenResponder.ts transport pcc (qwenHistory, offeredNames); turn/tools.ts turnToolsFor short' }, () => {
+/** A call message with its arguments read, so that the order of their keys does not matter. */
+const read = (m: Record<string, any>) => (m.tool_calls ? { ...m, tool_calls: m.tool_calls.map((t: Record<string, any>) => ({ ...t, function: { name: t.function.name, arguments: JSON.parse(t.function.arguments) } })) } : m);
+proves({ ...C, id: 'v6888.s5.h3.the_body_posted_to_the_private_clouds_generate_on_turn_6_carries_five_on_this_mac_calls_with_LocAIs_lines_as_results_and_ends_with_his_sixth_sentence', sourceRef: 'qwenResponder.ts transport pcc (qwenHistory, offeredNames); turn/tools.ts spineTools' }, () => {
   const body = pccRun.generate[5]!, ms = body.messages as Array<Record<string, any>>;
   assert.equal(ms[0]!.role, 'system'); const hist = ms.slice(1, -1);
   const expected: Array<Record<string, unknown>> = [];
-  SHORT_CALLS.forEach((c, i) => expected.push({ role: 'user', content: SAYS[i] }, { role: 'assistant', content: '', tool_calls: [{ id: `deed_a-r${i + 1}_0`, type: 'function', function: { name: 'on_this_mac', arguments: JSON.stringify(c.args) } }] },
+  CALLS.forEach((c, i) => expected.push({ role: 'user', content: SAYS[i] }, { role: 'assistant', content: '', tool_calls: [{ id: `deed_a-r${i + 1}_0`, type: 'function', function: { name: c.name, arguments: c.args } }] },
     { role: 'tool', tool_call_id: `deed_a-r${i + 1}_0`, content: RESULTS[i] }, { role: 'assistant', content: LINES[i] }));
-  assert.deepEqual(hist, expected, 'his five sentences, each followed by her on_this_mac call, its result and her line');
+  assert.deepEqual(hist.map(read), expected, 'his five sentences, each followed by her call, its result and her line');
   const calls = hist.filter(m => m.role === 'assistant' && m.tool_calls).flatMap(m => m.tool_calls as Array<{ function: { name: string; arguments: string } }>);
-  assert.equal(calls.length, 5); assert.ok(calls.every(c => c.function.name === 'on_this_mac'));
-  assert.deepEqual(calls.map(c => JSON.parse(c.function.arguments).kind), ['set_timer', 'time_left', 'cancel_timer', 'media', 'media']);
-  assert.deepEqual(JSON.parse(calls[3]!.function.arguments), { kind: 'media', app: 'music', action: 'play', what: 'Velvet Harbor Quartet', what_is: 'artist' }); assert.deepEqual(JSON.parse(calls[4]!.function.arguments), { kind: 'media', app: 'music', action: 'pause' });
+  assert.equal(calls.length, 5); assert.deepEqual(calls.map(c => c.function.name), CALLS.map(c => c.name));
+  assert.deepEqual(calls.map(c => JSON.parse(c.function.arguments).action), ['set_timer', 'time_left', 'cancel_timer', 'media', 'media']);
+  assert.deepEqual(JSON.parse(calls[3]!.function.arguments), CALLS[3]!.args); assert.deepEqual(JSON.parse(calls[4]!.function.arguments), CALLS[4]!.args);
   assert.deepEqual(hist.filter(m => m.role === 'tool').map(m => m.content), RESULTS, 'what LocAI did and told him, exactly');
   const last = ms.at(-1)!; assert.equal(last.role, 'user'); assert.ok(last.content.endsWith(`${QWEN_OWNER_LABEL}${SAYS[5]}`) || last.content.endsWith(SAYS[5]!), 'it ends with his sixth sentence');
-  assert.deepEqual(body.tools.map((t: { function: { name: string } }) => t.function.name), turnToolsFor('short').map(t => t.function.name), 'the short list went with it'); assert.equal(body.tools.length, 7);
+  assert.deepEqual(body.tools.map((t: { function: { name: string } }) => t.function.name), OFFERED, 'the one list went with it'); assert.equal(body.tools.length, 7);
 });
 
 /* ── H4: the receipt ── */

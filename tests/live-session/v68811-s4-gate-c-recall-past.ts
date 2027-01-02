@@ -12,7 +12,10 @@ import { setMemoryTransportForTests, memoryPut, memoryList, memoryUpdateLink, me
 import { recallPast, RECALL_PAST_CHARS, RECALL_FOUND_NOTE, RECALL_EMPTY_NOTE, RECALL_EMPTY_SAID, RECALL_OFF_NOTE, type RecallLane } from '../../src/utils/tai/memory/recallPast';
 import { takeRecall } from '../../src/utils/tai/memory/usage';
 import { replayStarted, replayEnded } from '../../src/utils/tai/telemetry/replayGate';
-import { turnToolsFor, toolRuleFor, TOOL_ACT, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, RECALL_RULE_LINE, LOOK_TOOLS, DOCUMENT_TOOL, desktopContextTool } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): recall_past is the `memory` tool's action; its words stand in the tool and the Capability Card's memory line, and
+// the one rule beside the tools has no line for it.
+import { spineTools, SPINE_RULE, TOOL_ACT } from '../../src/utils/tai/turn/tools';
+import { offersOperation } from '../../src/utils/tai/turn/spine';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { REALTIME_TOOL_MAX, realtimeToolsProblem } from '../../scripts/tai-native/realtime-tools.mjs';
@@ -190,22 +193,21 @@ await provesAsync({ ...C, id: 'v68811.s4.c.in_a_replay_the_linked_titles_name_no
 });
 
 /* ───────── who is offered it ───────── */
-await provesAsync({ ...C, id: 'v68811.s4.c.the_host_offers_it_to_this_mac_and_the_private_cloud_and_to_the_paid_brain_only_with_memory_on', sourceRef: 'host.ts recallTool, toolsFor' }, async () => {
+await provesAsync({ ...C, id: 'v68811.s4.c.the_host_offers_it_to_this_mac_and_the_private_cloud_and_to_the_paid_brain_only_with_memory_on', sourceRef: 'host.ts toolsFor' }, async () => {
   localStorage.clear(); setQwenTools(true); createTaiController({});
   const seat = teacherSeat()!;
-  const offered = () => (['local', 'pcc', 'paid'] as const).map(b => names(seat.toolsFor(undefined, b)).includes('recall_past'));
+  const offered = () => (['local', 'pcc', 'paid'] as const).map(b => offersOperation(seat.toolsFor(undefined, b), 'recall_past'));
   assert.deepEqual(offered(), [true, true, false]);
-  assert.ok(seat.localRule!().includes(RECALL_RULE_LINE));
+  assert.match(seat.ruleFor!(seat.toolsFor(undefined, 'local'), 'local'), /look up past talks/);
   setPaidMaySee('memory', true); assert.deepEqual(offered(), [true, true, true]);
   setPaidMaySee('memory', false); assert.deepEqual(offered(), [true, true, false]);
-  setQwenTools(false); assert.ok(!names(seat.toolsFor(undefined, 'local')).includes('recall_past'), 'no tools, no recall_past');
+  setQwenTools(false); assert.ok(!offersOperation(seat.toolsFor(undefined, 'local'), 'recall_past'), 'no tools, no recall_past');
 });
 
-proves({ ...C, id: 'v68811.s4.c.the_rule_line_rides_only_while_the_tool_is_offered', sourceRef: 'turn/tools.ts toolRuleFor' }, () => {
-  for (const w of ['W0', 'W1', 'W2'] as const) {
-    assert.equal(toolRuleFor(w, [RECALL_PAST_TOOL]), `${toolRuleFor(w)} ${RECALL_RULE_LINE}`);
-    assert.ok(!toolRuleFor(w, turnToolsFor('short')).includes('recall_past'));
-  }
+proves({ ...C, id: 'v68811.s4.c.the_rule_line_rides_only_while_the_tool_is_offered', sourceRef: 'turn/tools.ts spineTools (memory), SPINE_RULE' }, () => {
+  const memory = (recall: boolean) => spineTools({ recall }).find(t => t.function.name === 'memory')!.function.description;
+  assert.match(memory(true), /^recall_past: .*Answer from what it finds, with its date; never guess\./m); assert.doesNotMatch(memory(false), /recall_past/);
+  assert.ok(!SPINE_RULE.includes('recall_past')); assert.ok(!JSON.stringify(spineTools({ recall: false })).includes('recall_past'));
 });
 
 const src = (o: Partial<RealtimeToolSources> = {}): RealtimeToolSources => ({ tools: true, look: false, vision: true, maySee: () => false, desktopKinds: [], ...o }) as RealtimeToolSources;
@@ -217,25 +219,26 @@ proves({ ...C, id: 'v68811.s4.c.a_realtime_voice_is_offered_it_only_with_tools_a
   assert.ok(full.length <= REALTIME_TOOL_MAX, `${full.length} of ${REALTIME_TOOL_MAX}`); assert.equal(realtimeToolsProblem(full), null);
 });
 
-// v6.9 s6 (A1): a waiting errand adds no tool (start_errand carries the question).
-const longest = (list: 'short' | 'full') => {
+// v6.9 s6 (A1): a waiting errand adds no tool (the errand tool takes the answer). v6.9.1 s1 (rule 19): every brain, and the replay's
+// deep-first run too, is handed the one list; its longest forms are with his screen readable and with it not, and the web errand wording.
+const longest = (screen: boolean) => {
   const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `A made-up scene with a long name to fill the list out, number ${i} of twenty`, approval: 'ask' as const }));
-  const tools = turnToolsFor(list, { shortcuts: twenty, errandQuestion: 'W'.repeat(300), screen: true,
-    extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...LOOK_TOOLS, RECALL_PAST_TOOL, /* v6.8.8.13 s5 (Gate A, rule 19) */ LOCAI_CODE_TOOL, ...governorAdviceTools(true)] });
-  for (const n of ['document', 'desktop_context', 'look_camera', 'look_screen', 'recall_past', 'locai_code', 'model_advice', 'start_errand', 'run_shortcut']) assert.ok(names(tools).includes(n), n);
+  const tools = spineTools({ shortcuts: twenty, screen, vision: true, document: true, code: true, webErrands: true, desktop: ['finder', 'browser_tab', 'clipboard'], extra: governorAdviceTools(true) as never });
+  for (const n of ['document', 'desktop_context', 'look_camera', 'look_screen', 'recall_past', 'locai_code', 'start_errand', 'run_shortcut']) assert.ok(offersOperation(tools, n), n);
+  assert.ok(names(tools).includes('model_advice'));
   assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS, `${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
-  assert.ok(tools.length <= MAX_TOOLS, `${list} list: ${tools.length} of ${MAX_TOOLS}: ${names(tools).join(' ')}`);
+  assert.ok(tools.length <= MAX_TOOLS, `${tools.length} of ${MAX_TOOLS}: ${names(tools).join(' ')}`);
   assert.ok(tools.length <= Number(/^TOOLS_MAX = (\d+)/m.exec(readFileSync('scripts/locai-qwen-worker.py', 'utf8'))![1]), 'and the local worker\'s count');
 };
-proves({ ...C, id: 'v68811.s4.c.the_private_clouds_longest_live_list_with_it_fits_the_service_bound', sourceRef: 'scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => longest('short'));
-// The conversation replay's deep-first run hands every deep brain, the private cloud included, the full list (telemetry/replay.ts).
-proves({ ...C, id: 'v68811.s4.c.the_private_clouds_longest_full_list_with_it_fits_the_service_bound', sourceRef: 'telemetry/replay.ts (deep-first: full); scripts/locai-pcc-service.mjs MAX_TOOLS' }, () => longest('full'));
+proves({ ...C, id: 'v68811.s4.c.the_private_clouds_longest_live_list_with_it_fits_the_service_bound', sourceRef: 'scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => longest(true));
+proves({ ...C, id: 'v68811.s4.c.the_private_clouds_longest_full_list_with_it_fits_the_service_bound', sourceRef: 'telemetry/replay.ts; scripts/locai-pcc-service.mjs MAX_TOOLS' }, () => longest(false));
 
 /* ── each request body ── */
 const PROFILE = (JSON.parse(readFileSync('scripts/local-models.json', 'utf8')) as { profiles: Array<{ key: string; id: string; runtime: string; runtimeVersion: string; contextTokens: number }> }).profiles.find(p => p.key === 'qwen3.5-4b')!;
 const IDENTITY = { id: PROFILE.id, runtime: PROFILE.runtime, runtimeVersion: PROFILE.runtimeVersion, configSha256: 'a'.repeat(64), contextTokens: PROFILE.contextTokens, fixture: false };
 const frames = (id: string, who: unknown) => new Response([{ type: 'started', identity: who }, { type: 'text', text: 'Done.' }, { type: 'metrics', outputTokens: 2 }, { type: 'completed', metrics: {} }].map(f => JSON.stringify({ ...f, requestId: id })).join('\n') + '\n', { headers: { 'Content-Type': 'application/x-ndjson' } });
 async function bodyOf(transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', tools: readonly unknown[]): Promise<string> {
+  const rule = teacherSeat()!.ruleFor!(tools, transport === 'qwen-local' ? 'local' : transport === 'paid' ? 'paid' : 'pcc');
   await releaseKeptLocalWorker(); saveDeepBrain(transport === 'qwen-local' ? 'qwen' : 'pcc');
   const sent: Body[] = [];
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -250,7 +253,7 @@ async function bodyOf(transport: 'qwen-local' | 'pcc' | 'cloud-pro' | 'paid', to
     ...(transport === 'paid' ? { paid: { readiness: paidReadiness, generate: async (b: Body) => { sent.push(b); return frames(String(b.requestId), { id: `paid-${paid.id}`, fixture: false }); } } } : {}) } as never) as unknown as TaiResponder;
   await q.prepare!(new AbortController().signal);
   await q.respond('Hello.', { turnIndex: 1, origin: 'typed', currentTurnId: `b-${transport}`, sessionId: 'b', history: [], signal: new AbortController().signal, behaviorText: loadTaiBehavior().text,
-    turnTools: { tools, rule: toolRuleFor('W0', tools as never), onCall: () => {} }, onText: () => {}, onRoute: () => {}, onReceipt: () => {} } as unknown as TaiResponderContext);
+    turnTools: { tools, rule, onCall: () => {} }, onText: () => {}, onRoute: () => {}, onReceipt: () => {} } as unknown as TaiResponderContext);
   await q.close!(); await releaseKeptLocalWorker();
   assert.equal(sent.length, 1); return JSON.stringify(sent[0]);
 }
@@ -260,13 +263,14 @@ await provesAsync({ ...C, id: 'v68811.s4.c.each_brains_request_body_holds_it_and
   setQwenTools(true); const seat = teacherSeat()!;
   for (const [transport, brain] of [['qwen-local', 'local'], ['pcc', 'pcc']] as const) {
     const body = await bodyOf(transport, seat.toolsFor(undefined, brain)!);
-    assert.ok(body.includes('"name":"recall_past"'), transport); assert.ok(body.includes('call recall_past'), `${transport}: the rule`);
+    assert.ok(body.includes('"recall_past"'), transport); assert.ok(body.includes('recall_past: look up what you two said'), `${transport}: its words`); assert.ok(body.includes('look up past talks'), `${transport}: the card`);
   }
   setPaidMaySee('memory', true);
   const on = await bodyOf('paid', seat.toolsFor(undefined, 'paid')!);
-  assert.ok(on.includes('"recall_past"') && on.includes('call recall_past'), 'paid, memory on');
+  assert.ok(on.includes('"recall_past"') && on.includes('recall_past: look up what you two said') && on.includes('look up past talks'), 'paid, memory on');
   setPaidMaySee('memory', false);
-  assert.ok(!(await bodyOf('paid', seat.toolsFor(undefined, 'paid')!)).includes('recall_past'), 'paid, memory off: nowhere');
+  const off = await bodyOf('paid', seat.toolsFor(undefined, 'paid')!);
+  assert.ok(!off.includes('recall_past') && !off.includes('look up past talks'), 'paid, memory off: nowhere');
   assert.ok(!(await bodyOf('cloud-pro', seat.toolsFor(undefined, 'pcc')!)).includes('recall_past'), 'Cloud Pro: never');
   localStorage.clear(); resetPaidBrainForTests(); setPaidKeysForTests(null);
 });

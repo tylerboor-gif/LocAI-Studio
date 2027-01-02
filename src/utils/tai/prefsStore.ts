@@ -81,7 +81,7 @@ export function taiPrefChangedElsewhere(key: string, value: string | null): void
 }
 /** His choices that the page read from localStorage itself until v6.8.8.13 s3 (Deep brain, the local model, its tools and hearing,
  *  which Mac commands are read here). They are preferences like the rest; macStore.ts brings the browser's copy over once. */
-export const LATE_CHOICE = /^(?:locai:tai:(?:deep-brain|local-model|qwen-tools|local-tools:[\w.-]+|local-listens:[\w.-]+):v1|locai\.tai\.commandRead(?:Kinds|OnThisMac))$/;
+export const LATE_CHOICE = /^(?:locai:tai:(?:deep-brain|local-model|qwen-tools|local-tools:[\w.-]+|local-listens:[\w.-]+):v1|locai\.tai\.commandRead(?:Kinds(?:\.v2)?|OnThisMac))$/;   // v6.9.1 s1: and its new key
 /** Every `locai:tai:*` and `locai.tai.*` preference the browser holds (for the one-time import). */
 export function browserTaiPrefs(): Record<string, string> {
   const out: Record<string, string> = {};

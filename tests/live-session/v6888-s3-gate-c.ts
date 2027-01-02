@@ -1,7 +1,7 @@
 // v6.8.8.8 session 3, Gate C (C1 to C6): what she can do, added. Real mac/macCommand.ts (timerLength, lengthWords, playWhat),
 // mac/commands.ts (browserTarget, commandCall, doneLine, runMacCommands, the two new executors through the real governed
 // dispatcher and its resolver), router/commandRead.ts (toolOutcome, commandOfReading), turn/deepTools.ts (macCommandOf),
-// turn/tools.ts (the tools), capabilities/declared.ts, senses/calendarIntent.ts and senses/reminderCreate.ts (the wrappers and
+// turn/tools.ts (the one list), capabilities/declared.ts, senses/calendarIntent.ts and senses/reminderCreate.ts (the wrappers and
 // addEventFromWords / addReminderFromWords), hostText.ts (hostDeed, deedLine) and qwenResponder.ts (qwenHistory), over a stub
 // dispatch (made-up results), a stub launcher transport (made-up Music and browser answers) and stub drafts. Made-up titles,
 // artists and addresses; a fixed clock for the drafts (never today). No Mac, no model, no network. $0.
@@ -26,7 +26,10 @@ import { timerLength, lengthWords, playWhat, amountOf, TIMER_MIN_MS, TIMER_MAX_M
 import { browserTarget, commandCall, doneLine, runMacCommands, resetMacCommandsForTests, MEDIA_PLAY_CAPABILITY, BROWSER_CAPABILITY, APP_OPEN_CAPABILITY, MEDIA_CAPABILITY, TIMER_SET_CAPABILITY, SEARCH_ENGINES } from '../../src/utils/tai/mac/commands';
 import { commandOfReading, commandTools, toolOutcome, type CommandReading, type ReadChoices } from '../../src/utils/tai/router/commandRead';
 import { macCommandOf, MAC_COMMAND_TOOLS } from '../../src/utils/tai/turn/deepTools';
-import { MAC_TOOLS, ON_THIS_MAC_TOOL, ON_THIS_MAC_KINDS, TIMER_TOOLS, TOOL_ACT } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): her Mac commands, timers, events and reminders are actions of the one list's tools; the realtime voices keep on_this_mac.
+import { spineTools, TOOL_ACT } from '../../src/utils/tai/turn/tools';
+import { offeredActions, offersOperation } from '../../src/utils/tai/turn/spine';
+import { ON_THIS_MAC_TOOL } from '../../src/utils/tai/brains/realtimeDeclarations';
 import { DECLARED_CAPABILITIES } from '../../src/utils/tai/capabilities/declared';
 import { dispatchSnapshot, dispatchCapability, setDispatchInputsForTests, resetDispatcherForTests } from '../../src/utils/tai/capabilities/dispatch';
 import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
@@ -61,6 +64,9 @@ const TIMER = (amount: number, unit: 'seconds' | 'minutes' | 'hours', label: str
 const timerValue = (label?: string) => ({ timer: { setAt: T0, endsAt: T0 + 30_000, ...(label ? { label } : {}) } });
 
 /* ── C1: a timer of any length he says ── */
+const toolOf = (name: string) => spineTools().find(t => t.function.name === name)!;
+const propsOf = (name: string) => toolOf(name).function.parameters.properties as Record<string, unknown>;
+
 proves({ ...C, id: 'v6888.s3.c1.a_timer_is_5_seconds_to_24_hours_in_his_unit', sourceRef: 'mac/macCommand.ts timerLength, lengthWords' }, () => {
   assert.equal(TIMER_MIN_MS, 5000); assert.equal(TIMER_MAX_MS, 24 * 3_600_000);
   assert.equal(timerLength(4, 'seconds'), null, '4 seconds is too short'); assert.equal(timerLength(0, 'minutes'), null); assert.equal(timerLength(-3, 'minutes'), null);
@@ -93,7 +99,7 @@ await provesAsync({ ...C, id: 'v6888.s3.c1.thirty_seconds_is_one_command_whichev
   const m = stub(timerValue('tea')); assert.equal(await runMacCommands([TIMER(90, 'seconds', 'tea')], ctx().c, 'owner-intent', { dispatch: m.dispatch, snapshot: noSnapshot }), 'Tea timer set for 90 seconds.'); assert.deepEqual(m.seen[0]!.args, { seconds: 90, label: 'tea' });
   assert.equal(commandCall(TIMER(1.5, 'hours')).asked, 'Set a timer for 1.5 hours?', 'the question is in his unit too'); assert.equal(commandCall(TIMER(1.5, 'hours')).args.seconds, 5400);
   // the tool lists name amount and unit, never minutes
-  const ts = TIMER_TOOLS.find(t => t.function.name === 'set_timer')!.function.parameters.properties as Record<string, unknown>; assert.deepEqual(Object.keys(ts).sort(), ['amount', 'label', 'unit']);
+  const ts = propsOf('reminders_timers'); assert.ok('amount' in ts && 'unit' in ts && 'label' in ts); assert.ok(!('minutes' in ts), 'reminders_timers takes amount and unit, not minutes');
   const om = (ON_THIS_MAC_TOOL.function.parameters as { properties: Record<string, unknown> }).properties; assert.ok('amount' in om && 'unit' in om); assert.ok(!('minutes' in om), 'on_this_mac no longer takes minutes');
 });
 
@@ -111,7 +117,7 @@ await provesAsync({ ...C, id: 'v6888.s3.c2.a_named_play_is_one_play_command_from
   assert.deepEqual(macCommandOf('control_media', { app: 'music', action: 'play' }), { kind: 'media', app: 'music', action: 'play' }); assert.deepEqual(macCommandOf('control_media', { app: 'music', action: 'play', what: '  ' }), { kind: 'media', app: 'music', action: 'play' });
   assert.deepEqual(macCommandOf('control_media', { app: 'music', action: 'pause', what: 'Made-Up Band' }), { kind: 'media', app: 'music', action: 'pause' }, 'only a play carries what he named');
   assert.equal(playWhat('  Two\nLines \u0007 here  '), 'Two Lines here'); assert.equal(playWhat('x'.repeat(300))!.length, 120); assert.equal(playWhat('   '), null); assert.equal(playWhat(7), null);
-  const cc = MAC_TOOLS.find(t => t.function.name === 'control_media')!.function.parameters as { properties: Record<string, unknown>; required: string[] }; assert.ok('what' in cc.properties && 'what_is' in cc.properties); assert.ok(!cc.required.includes('what'), 'what is optional');
+  const cc = toolOf('mac_hands').function.parameters as { properties: Record<string, unknown>; required: readonly string[] }; assert.ok('what' in cc.properties && 'what_is' in cc.properties); assert.ok(!cc.required.includes('what'), 'what is optional');
 });
 
 proves({ ...C, id: 'v6888.s3.c2.she_says_playing_only_when_music_says_it_plays', sourceRef: 'mac/commands.ts doneLine, commandCall (play)' }, () => {
@@ -295,9 +301,11 @@ await provesAsync({ ...C, id: 'v6888.s3.c5.add_event_and_add_reminder_reach_the_
   assert.equal(commandOfReading(readingOf('calendar_event', {})!, '', TODAY), null); assert.equal(commandOfReading(readingOf('reminder', {})!, '   ', TODAY), null);
   assert.equal(commandOfReading(readingOf('calendar_event', {})!, `${SAID} ${'x'.repeat(900)}`, TODAY)!.kind, 'add_event'); assert.equal((commandOfReading(readingOf('reminder', {})!, `${REMIND} ${'y'.repeat(900)}`, TODAY) as { said: string }).said.length, 500, 'bounded');
   for (const name of ['open_in_browser', 'add_event', 'add_reminder']) { assert.ok(MAC_COMMAND_TOOLS.has(name), `${name} is a Mac command tool`); assert.equal(TOOL_ACT[name], 'command'); }
-  for (const k of ['browser', 'add_event', 'add_reminder']) assert.ok((ON_THIS_MAC_KINDS as readonly string[]).includes(k), `on_this_mac has ${k}`);
-  assert.deepEqual(['open_in_browser', 'add_event', 'add_reminder'].filter(n => !MAC_TOOLS.some(t => t.function.name === n)), [], 'the three are in the Mac tools');
-  { const p = MAC_TOOLS.find(t => t.function.name === 'add_event')!.function.parameters as { properties: Record<string, unknown>; required?: string[] }; assert.deepEqual(Object.keys(p.properties), ['title', 'day', 'time'], 'v6.8.8.9 s6 E1: add_event has the three optional fields (title, day, time), no other argument'); assert.deepEqual(p.required ?? [], [], 'and none is required'); }
+  const kinds = (ON_THIS_MAC_TOOL.function.parameters.properties as Record<string, { description: string }>).kind!.description;
+  for (const k of ['browser', 'add_event', 'add_reminder']) assert.ok(kinds.includes(k), `on_this_mac has ${k}`);
+  assert.deepEqual(['open_in_browser', 'add_event', 'add_reminder'].filter(n => !offersOperation(spineTools(), n)), [], 'the three are in the one list');
+  assert.ok(offeredActions(spineTools(), 'mac_hands').includes('browser') && offeredActions(spineTools(), 'calendar').includes('add_event') && offeredActions(spineTools(), 'reminders_timers').includes('add_reminder'));
+  { const p = toolOf('calendar').function.parameters as { properties: Record<string, unknown>; required: readonly string[] }; for (const f of ['title', 'day', 'time']) assert.ok(f in p.properties, `add_event has ${f}`); assert.deepEqual([...p.required], ['action'], 'and none of the three is required'); }
 
   // the runner: his words go to the stub, done only when it was made
   const events: string[] = [], reminders: string[] = [];

@@ -29,8 +29,13 @@ import { commandToolCall } from '../../src/utils/tai/mac/macCommand';
 import { runMacCommands, withMacCommands, resetMacCommandsForTests, BROWSER_CAPABILITY } from '../../src/utils/tai/mac/commands';
 import { hostDeed, deedLine } from '../../src/utils/tai/hostText';
 import { qwenHistory, offeredNames, plainDeeds, type DeepMessage } from '../../src/utils/tai/turn/deepHistory';
-import { macCommandOf, runDeepTool, TIMER_CONFLICT_LINE, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
-import { turnToolsFor, ON_THIS_MAC_TOOL, ON_THIS_MAC_KINDS } from '../../src/utils/tai/turn/tools';
+import { macCommandOf, asOperation, toolArgs, runDeepTool, TIMER_CONFLICT_LINE, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
+// v6.9.1 s1 (rule 19): one list for every deep brain (turn/tools.ts spineTools), so her earlier calls are written as its tools and
+// actions. `short` below is the list with his screen, `full` the one without (a paid brain that may not see it). The realtime
+// voices keep on_this_mac (brains/realtimeDeclarations.ts).
+import { spineTools } from '../../src/utils/tai/turn/tools';
+import { offeredActions } from '../../src/utils/tai/turn/spine';
+import { ON_THIS_MAC_TOOL } from '../../src/utils/tai/brains/realtimeDeclarations';
 import { createQwenResponder, PCC_IDENTITY, QWEN_OWNER_LABEL } from '../../src/utils/tai/qwenResponder';
 import { claudeTurns, paidGenerate, paidModelOf, setPaidChoice as choosePaidModel, setPaidKeysForTests, resetPaidBrainForTests } from '../../src/utils/tai/brains/paidBrain';
 import { sendClaudeMessage } from '../../src/utils/anthropic';
@@ -72,7 +77,10 @@ const ran = async (cmd: MacCommand, value: unknown) => { const { c, routes, said
 const setRan = await ran(TIMER(30, 'seconds'), { timer: { setAt: T0, endsAt: T0 + 30_000 } });
 const leftRan = await ran({ kind: 'time_left' }, {});
 const HISTORY = [user('u-set', 'Set a timer for 30 seconds.'), turn('a-set', setRan.line, setRan.route), user('u-left', 'How long is left on my timer?'), turn('a-left', leftRan.line, leftRan.route)];
-const SHORT = offeredNames(turnToolsFor('short')), FULL = offeredNames(turnToolsFor('full'));
+const LIST = { short: spineTools(), full: spineTools({ screen: false }) };
+const SHORT = offeredNames(LIST.short), FULL = offeredNames(LIST.full);
+const ON_THIS_MAC_KINDS = ['open_app', 'media', 'set_timer', 'cancel_timer', 'time_left', 'browser', 'add_event', 'add_reminder'] as const;
+const SET_ARGS = { action: 'set_timer', amount: 30, unit: 'seconds' }, LEFT_ARGS = { action: 'time_left' };
 const OWN_WORDS = ['Set a timer for 30 seconds.', 'How long is left on my timer?'];
 const noNote = (ms: readonly DeepMessage[]) => ms.every(m => !m.content.includes('[LocAI') && !m.content.includes('did this on that turn') && !m.content.includes('not TIA'));
 
@@ -122,18 +130,18 @@ await provesAsync({ ...C, id: 'v6888.s4.x1.two_commands_in_one_turn_are_two_step
 /* ── X1: the history ── */
 proves({ ...C, id: 'v6888.s4.x1.with_the_short_list_offered_the_history_is_her_two_on_this_mac_calls_with_their_results_and_his_messages_are_his_words', sourceRef: 'turn/deepHistory.ts qwenHistory (offered), hostText.ts deedCalls' }, () => {
   const h = qwenHistory(HISTORY, undefined, null, SHORT);
-  assert.deepEqual(h.messages, expected('on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }, 'on_this_mac', { kind: 'time_left' }));
+  assert.deepEqual(h.messages, expected('reminders_timers', SET_ARGS, 'reminders_timers', LEFT_ARGS));
   assert.deepEqual(h.messages.filter(m => m.role === 'user').map(m => m.content), OWN_WORDS, 'his messages are his words only'); assert.ok(noNote(h.messages), 'no bracket, no note'); assert.equal(h.trailingNote, null);
   assert.equal(h.ids.length, h.messages.length); assert.deepEqual([...new Set(h.ids)], ['u-set', 'a-set', 'u-left', 'a-left']);
   const calls = h.messages.flatMap(m => m.role === 'assistant' && m.tool_calls ? m.tool_calls : []);
-  assert.deepEqual(calls.map(c => JSON.parse(c.function.arguments)), [{ kind: 'set_timer', amount: 30, unit: 'seconds' }, { kind: 'time_left' }]); assert.ok(calls.every(c => c.function.name === 'on_this_mac' && c.type === 'function'));
+  assert.deepEqual(calls.map(c => JSON.parse(c.function.arguments)), [SET_ARGS, LEFT_ARGS]); assert.ok(calls.every(c => c.function.name === 'reminders_timers' && c.type === 'function'));
   const sameAgain = qwenHistory(HISTORY, undefined, null, SHORT); assert.deepEqual(sameAgain.messages, h.messages, 'the same history every time (the prefix cache)');
 });
 
 proves({ ...C, id: 'v6888.s4.x1.with_the_full_list_offered_the_same_calls_are_set_timer_and_time_left', sourceRef: 'turn/deepHistory.ts qwenHistory; mac/macCommand.ts commandToolCall (own tools)' }, () => {
   const h = qwenHistory(HISTORY, undefined, null, FULL);
-  assert.deepEqual(h.messages, expected('set_timer', { amount: 30, unit: 'seconds' }, 'time_left', {})); assert.ok(noNote(h.messages));
-  assert.deepEqual(h.messages.flatMap(m => m.role === 'assistant' && m.tool_calls ? m.tool_calls.map(c => c.function.name) : []), ['set_timer', 'time_left']);
+  assert.deepEqual(h.messages, expected('reminders_timers', SET_ARGS, 'reminders_timers', LEFT_ARGS)); assert.ok(noNote(h.messages));
+  assert.deepEqual(h.messages.flatMap(m => m.role === 'assistant' && m.tool_calls ? m.tool_calls.map(c => c.function.name) : []), ['reminders_timers', 'reminders_timers']);
 });
 
 proves({ ...C, id: 'v6888.s4.x1.with_no_tools_each_deed_is_one_plain_line_in_that_turns_own_reply_and_nothing_is_added_to_his_messages', sourceRef: 'turn/deepHistory.ts qwenHistory (offered null); hostText.ts deedLine' }, () => {
@@ -141,8 +149,8 @@ proves({ ...C, id: 'v6888.s4.x1.with_no_tools_each_deed_is_one_plain_line_in_tha
   assert.deepEqual(h.messages, [{ role: 'user', content: OWN_WORDS[0] }, { role: 'assistant', content: deedLine(SET_LINE) }, { role: 'user', content: OWN_WORDS[1] }, { role: 'assistant', content: deedLine(LEFT_LINE) }]);
   assert.ok(noNote(h.messages)); assert.ok(h.messages.every(m => !('tool_calls' in m && m.tool_calls) && m.role !== 'tool')); assert.equal(h.trailingNote, null);
   assert.deepEqual(qwenHistory(HISTORY, undefined, null).messages, h.messages, 'no argument is no tools');
-  // a list that offers neither on_this_mac nor the six's own tool for a command is the plain line too
-  assert.deepEqual(qwenHistory(HISTORY, undefined, null, new Set(['look_up', 'remember'])).messages, h.messages);
+  // a list that does not offer the command's tool is the plain line too
+  assert.deepEqual(qwenHistory(HISTORY, undefined, null, new Set(['web', 'memory'])).messages, h.messages);
   // her words first when she spoke too
   const her = turn('a-both', `${SET_LINE} Good luck with the pasta.`, { ...setRan.route, answeredBy: 'qwen', host: { kind: 'status', leadChars: SET_LINE.length } });
   assert.deepEqual(qwenHistory([user('u1', 'Set a timer and wish me luck'), her, user('u2', 'Thanks')], undefined, null, null).messages.map(m => m.content), ['Set a timer and wish me luck', `Good luck with the pasta.\n\n${deedLine(SET_LINE)}`, 'Thanks']);
@@ -155,8 +163,8 @@ proves({ ...C, id: 'v6888.s4.x1.a_turn_recorded_before_x1_has_no_steps_and_is_th
   // a keep and an errand are written as the tools that ask for them when those are offered, and plain when they are not
   const keep = turn('a-keep', 'Got it, I\'ll remember that.', { answeredBy: 'none', host: { kind: 'status', whole: true }, kept: { outcome: 'kept' } });
   const k = qwenHistory([user('u1', 'Remember my locker is 14'), keep, user('u2', 'Thanks')], undefined, null, SHORT).messages;
-  assert.deepEqual(k.map(m => m.role), ['user', 'assistant', 'tool', 'assistant', 'user']); assert.deepEqual(JSON.parse((k[1] as { tool_calls: Array<{ function: { arguments: string } }> }).tool_calls[0]!.function.arguments), { fact: 'Remember my locker is 14' });
-  assert.deepEqual(qwenHistory([user('u1', 'Remember my locker is 14'), keep, user('u2', 'Thanks')], undefined, null, new Set(['look_up'])).messages.map(m => m.role), ['user', 'assistant', 'user'], 'remember not offered: the plain line');
+  assert.deepEqual(k.map(m => m.role), ['user', 'assistant', 'tool', 'assistant', 'user']); assert.deepEqual(JSON.parse((k[1] as { tool_calls: Array<{ function: { arguments: string } }> }).tool_calls[0]!.function.arguments), { action: 'remember', fact: 'Remember my locker is 14' }); assert.equal((k[1] as { tool_calls: Array<{ function: { name: string } }> }).tool_calls[0]!.function.name, 'memory');
+  assert.deepEqual(qwenHistory([user('u1', 'Remember my locker is 14'), keep, user('u2', 'Thanks')], undefined, null, new Set(['web'])).messages.map(m => m.role), ['user', 'assistant', 'user'], 'memory not offered: the plain line');
 });
 
 proves({ ...C, id: 'v6888.s4.x1.trimming_drops_a_whole_turn_never_a_result_without_its_call_or_a_call_without_his_message', sourceRef: 'turn/deepHistory.ts qwenHistory (dropOldest), QWEN_HISTORY_BUDGET_CHARS' }, () => {
@@ -181,26 +189,30 @@ proves({ ...C, id: 'v6888.s4.x1.commandToolCall_then_macCommandOf_gives_back_the
     { kind: 'read_window', app: null }, { kind: 'read_window', app: 'Notes' }, { kind: 'type_text', app: null, text: 'A made-up line.' }, { kind: 'type_text', app: 'TextEdit', text: 'Another made-up line.' },
     { kind: 'press', app: null, control: 'Save' }, { kind: 'press', app: 'Notes', control: 'File › New Note' }];   // s9 (H1, H2), s10 (H1)
   assert.deepEqual([...new Set(cmds.map(c => c.kind))].sort(), [...MAC_COMMAND_KINDS].sort(), 'every kind is tried');
-  const withShortcut = { shortcuts: [{ name: 'Yurt Lights On', approval: 'free' as const }] };
-  const offers = { short: offeredNames(turnToolsFor('short', withShortcut)), full: offeredNames(turnToolsFor('full', withShortcut)) }, noShortcuts = { short: SHORT, full: FULL };
+  const withShortcut = [{ name: 'Yurt Lights On' }];
+  const offers = { short: offeredNames(spineTools({ shortcuts: withShortcut })), full: offeredNames(spineTools({ shortcuts: withShortcut, screen: false })) };
+  const back = (call: { name: string; args: Record<string, unknown> }, said = '') => { const c = asOperation({ id: 'c', name: call.name, arguments: JSON.stringify(call.args) }); return macCommandOf(c.name, toolArgs(c.arguments), said); };
+  const TOOL_OF = { open_app: 'mac_hands', media: 'mac_hands', play: 'mac_hands', shortcut: 'mac_hands', set_timer: 'reminders_timers', cancel_timer: 'reminders_timers', time_left: 'reminders_timers', browser: 'mac_hands', add_event: 'calendar', add_reminder: 'reminders_timers', read_window: 'mac_hands', type_text: 'mac_hands', press: 'mac_hands' } as const;
   for (const list of ['short', 'full'] as const) for (const cmd of cmds) {
     const said = cmd.kind === 'add_event' ? SAID : cmd.kind === 'add_reminder' ? SAID2 : '';
-    const call = commandToolCall(cmd, offers[list]); assert.ok(call, `${list}: ${cmd.kind} can be written`);
-    const own = { open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_in_app', press: 'press_in_app' }[cmd.kind];
-    assert.equal(call!.name, cmd.kind === 'shortcut' ? 'run_shortcut' : list === 'short' ? 'on_this_mac' : own, `${list}: ${cmd.kind} is written as the tool that list offers`);
-    assert.deepEqual(macCommandOf(call!.name, call!.args, said), cmd, `${list}: ${cmd.kind} comes back the same`);
+    const call = commandToolCall(cmd, offers[list]!);
+    // v6.9.1 s1 (rule 19): `full` is a brain that may not see his screen (screen: false): it is never shown a window read of its own, only the plain line
+    if (list === 'full' && cmd.kind === 'read_window') { assert.equal(call, null, 'an action this brain is not offered is not written as its call'); continue; }
+    assert.ok(call, `${list}: ${cmd.kind} can be written`);
+    assert.equal(call!.name, TOOL_OF[cmd.kind], `${list}: ${cmd.kind} is written as the tool that list offers`);
+    assert.deepEqual(back(call!, said), cmd, `${list}: ${cmd.kind} comes back the same`);
     assert.ok(offers[list]!.has(call!.name), 'and it is a tool the request carries');
     // JSON survives the request: the arguments are plain data
     assert.deepEqual(JSON.parse(JSON.stringify(call!.args)), call!.args);
   }
-  // a shortcut is written only as run_shortcut: with none offered it cannot be written under either list
-  for (const list of ['short', 'full'] as const) assert.equal(commandToolCall({ kind: 'shortcut', name: 'Yurt Lights On', input: null }, noShortcuts[list]!), null, `${list}: no run_shortcut offered, no call`);
   // nothing offered: null
-  for (const cmd of cmds) { assert.equal(commandToolCall(cmd, new Set()), null, cmd.kind); assert.equal(commandToolCall(cmd, new Set(['look_up', 'remember', 'calculate'])), null, cmd.kind); }
-  // v6.8.8.8 s5 (H7): on_this_mac carries what_is as control_media does, so a named play keeps its type under both lists
+  for (const cmd of cmds) { assert.equal(commandToolCall(cmd, new Set()), null, cmd.kind); assert.equal(commandToolCall(cmd, new Set(['web', 'memory', 'errand'])), null, cmd.kind); }
+  // v6.9.1 s1: with no approved shortcut offered, an earlier shortcut is not written as a call she could make again
+  assert.equal(commandToolCall({ kind: 'shortcut', name: 'Yurt Lights On', input: null }, offeredNames(spineTools())!), null, 'a shortcut with none offered');
+  // v6.8.8.8 s5 (H7): a named play keeps its type, by the one list's tool and by the realtime voices' on_this_mac
   const song: MacCommand = { kind: 'play', app: 'music', what: 'Made-Up Song', whatIs: 'song' };
-  const shortSong = commandToolCall(song, SHORT)!; assert.deepEqual(macCommandOf(shortSong.name, shortSong.args), song);
-  assert.deepEqual(macCommandOf(commandToolCall(song, FULL)!.name, commandToolCall(song, FULL)!.args), song);
+  assert.deepEqual(back(commandToolCall(song, SHORT!)!), song);
+  assert.deepEqual(macCommandOf('on_this_mac', { kind: 'media', app: 'music', action: 'play', what: 'Made-Up Song', what_is: 'song' }), song);
   // the kinds on_this_mac can write are the kinds it is asked for
   for (const k of ON_THIS_MAC_KINDS) assert.ok(cmds.some(c => (c.kind === 'play' ? 'media' : c.kind) === k), `${k} is covered`);
 });
@@ -222,8 +234,9 @@ async function pccAsk(text: string, history: readonly TaiTurnV1[], tools: readon
 }
 const SEND = [...HISTORY, user('t-cur', 'Cancel the timer.')];
 await provesAsync({ ...C, id: 'v6888.s4.x1.the_private_clouds_request_for_cancel_the_timer_carries_the_two_completed_calls_and_ends_with_his_words_and_the_service_takes_it', sourceRef: 'qwenResponder.ts transport pcc (qwenHistory with offeredNames(turnTools)); scripts/locai-pcc-service.mjs cleanMessages, fitMessages' }, async () => {
-  const { body, out } = await pccAsk('Cancel the timer.', SEND, turnToolsFor('short'));
-  assert.equal(out, 'Done.'); assert.equal(body.tools.length, 7, 'the short list went with it');
+  const { body, out } = await pccAsk('Cancel the timer.', SEND, LIST.short);
+  assert.equal(out, 'Done.'); assert.equal(body.tools.length, LIST.short.length, 'the one list went with it');
+  assert.ok(offeredActions(body.tools, 'reminders_timers').includes('cancel_timer'));
   const ms = body.messages as DeepMessage[];
   assert.equal(ms[0]!.role, 'system'); assert.deepEqual(ms.slice(1, -1), qwenHistory(HISTORY, undefined, null, SHORT).messages, 'the two completed calls with their results, exactly');
   assert.deepEqual(ms.slice(1, -1).filter(m => m.role === 'tool').map(m => m.content), [SET_RESULT, LEFT_RESULT]);
@@ -246,8 +259,8 @@ await provesAsync({ ...C, id: 'v6888.s4.x1.the_private_clouds_request_for_cancel
 });
 
 await provesAsync({ ...C, id: 'v6888.s4.x1.the_responders_request_with_the_full_list_or_with_no_tools_is_written_for_what_it_carries', sourceRef: 'qwenResponder.ts transport pcc (offeredNames(turnTools?.tools))' }, async () => {
-  const full = await pccAsk('Cancel the timer.', SEND, turnToolsFor('full')); const f = full.body.messages as DeepMessage[];
-  assert.deepEqual(f.flatMap(m => m.role === 'assistant' && m.tool_calls ? m.tool_calls.map(c => c.function.name) : []), ['set_timer', 'time_left']); assert.ok(noNote(f));
+  const full = await pccAsk('Cancel the timer.', SEND, LIST.full); const f = full.body.messages as DeepMessage[];
+  assert.deepEqual(f.flatMap(m => m.role === 'assistant' && m.tool_calls ? m.tool_calls.map(c => c.function.name) : []), ['reminders_timers', 'reminders_timers']); assert.ok(noNote(f));
   const none = await pccAsk('Cancel the timer.', SEND, null); const n = none.body.messages as DeepMessage[];
   assert.equal(none.body.tools, undefined); assert.ok(n.every(m => m.role !== 'tool' && !('tool_calls' in m && m.tool_calls)), 'no call where no tool is carried');
   assert.deepEqual(n.slice(1, -1), qwenHistory(HISTORY, undefined, null, null).messages); assert.ok(noNote(n));
@@ -262,11 +275,11 @@ proves({ ...C, id: 'v6888.s4.x1.claudeTurns_writes_her_calls_as_tool_use_blocks_
   assert.equal(t.length, 9, 'the system message is taken apart; two user turns of results are one each');
   assert.deepEqual(t, [
     { role: 'user', content: OWN_WORDS[0] },
-    { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-set_0', name: 'on_this_mac', input: { kind: 'set_timer', amount: 30, unit: 'seconds' } }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-set_0', name: 'reminders_timers', input: SET_ARGS }] },
     { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'deed_a-set_0', content: SET_RESULT }] },
     { role: 'assistant', content: SET_LINE },
     { role: 'user', content: OWN_WORDS[1] },
-    { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-left_0', name: 'on_this_mac', input: { kind: 'time_left' } }] },
+    { role: 'assistant', content: [{ type: 'tool_use', id: 'deed_a-left_0', name: 'reminders_timers', input: LEFT_ARGS }] },
     { role: 'user', content: [{ type: 'tool_result', tool_use_id: 'deed_a-left_0', content: LEFT_RESULT }] },
     { role: 'assistant', content: LEFT_LINE },
     { role: 'user', content: 'Cancel the timer.' },
@@ -288,7 +301,7 @@ await provesAsync({ ...C, id: 'v6888.s4.x1.the_production_claude_sender_puts_the
   } finally { globalThis.fetch = original; }
   assert.equal(bodies.length, 1); const wire = bodies[0]!.messages as Array<{ role: string; content: unknown }>;
   const blocks = (r: string, type: string) => wire.filter(m => m.role === r && Array.isArray(m.content)).flatMap(m => (m.content as Array<Record<string, unknown>>).filter(b => b.type === type));
-  assert.deepEqual(blocks('assistant', 'tool_use').map(b => [b.id, b.name, b.input]), [['deed_a-set_0', 'on_this_mac', { kind: 'set_timer', amount: 30, unit: 'seconds' }], ['deed_a-left_0', 'on_this_mac', { kind: 'time_left' }]], 'her calls are on the wire (they were dropped before)');
+  assert.deepEqual(blocks('assistant', 'tool_use').map(b => [b.id, b.name, b.input]), [['deed_a-set_0', 'reminders_timers', SET_ARGS], ['deed_a-left_0', 'reminders_timers', LEFT_ARGS]], 'her calls are on the wire (they were dropped before)');
   assert.deepEqual(blocks('user', 'tool_result').map(b => [b.tool_use_id, b.content]), [['deed_a-set_0', SET_RESULT], ['deed_a-left_0', LEFT_RESULT]], 'and their results');
   assert.equal(wire.length, 9); assert.equal(wire.at(-1)!.role, 'user'); assert.ok(JSON.stringify(wire.at(-1)).includes('Cancel the timer.'));
   assert.ok(!JSON.stringify(wire).includes('[LocAI') && !JSON.stringify(wire).includes('did this on that turn'));
@@ -342,6 +355,8 @@ await provesAsync({ ...C, id: 'v6888.s4.x2.two_calls_for_the_same_command_run_it
   // the same command by the six's own tool and by on_this_mac is the same command
   const m = deepRig(); await m.run([call('set_timer', { amount: 30, unit: 'seconds' }), onMac(SET30), onMac({ ...SET30, label: '' })]);
   assert.equal(m.given.length, 1); assert.deepEqual(m.given[0]![0], [TIMER(30, 'seconds')]); assert.equal(deepToolOf(m).repeated, 2); assert.equal(deepToolOf(m).notRun, undefined);
+  // v6.9.1 s1: and by the one list's reminders_timers
+  const t = deepRig(); await t.run([call('reminders_timers', { action: 'set_timer', amount: 30, unit: 'seconds' }), onMac(SET30)]); assert.equal(t.given[0]![0].length, 1); assert.equal(deepToolOf(t).repeated, 1);
   // a different length is a different command
   const d = deepRig(); await d.run([onMac(SET30), onMac({ kind: 'set_timer', amount: 45, unit: 'seconds' })]);
   assert.deepEqual(d.given[0]![0].map(c => (c as { amount: number }).amount), [30, 45]); assert.equal(deepToolOf(d).repeated, undefined); assert.equal(deepToolOf(d).also, 'on_this_mac');
@@ -358,6 +373,7 @@ await provesAsync({ ...C, id: 'v6888.s4.x2.a_set_and_a_cancel_of_the_same_timer_
   const w = deepRig(), withWords = await w.run([call('set_timer', { amount: 30, unit: 'seconds' }), call('cancel_timer')], 'Sure.');
   assert.equal(withWords, `Sure. ${TIMER_CONFLICT_LINE}`); assert.equal(w.given.length, 0); assert.deepEqual(w.said, [` ${TIMER_CONFLICT_LINE}`], 'only LocAI\'s part is said after her words');
   assert.deepEqual(w.routes.find(x => x.host)!.host, { kind: 'status', tailChars: TIMER_CONFLICT_LINE.length + 1 }); assert.equal(deepToolOf(w).conflict, 'set-and-cancel-timer');
+  const one = deepRig(); assert.equal(await one.run([call('reminders_timers', { action: 'set_timer', amount: 30, unit: 'seconds' }), call('reminders_timers', { action: 'cancel_timer' })]), TIMER_CONFLICT_LINE, 'by the one list\'s tool too'); assert.equal(one.given.length, 0);
   // in either order, and the cancel names the same label
   const rev = deepRig(); assert.equal(await rev.run([onMac({ kind: 'cancel_timer', label: 'Tea' }), onMac({ kind: 'set_timer', amount: 3, unit: 'minutes', label: 'tea' })]), TIMER_CONFLICT_LINE); assert.equal(rev.given.length, 0);
   // a third command alongside does not rescue the pair
@@ -379,7 +395,7 @@ await provesAsync({ ...C, id: 'v6888.s4.x2.a_set_and_a_cancel_of_different_timer
 
 /* ── X3: on_this_mac says each kind plainly; the short list still fits ── */
 const readJson = (p: string) => JSON.parse(readFileSync(p, 'utf8')) as Record<string, any>;
-proves({ ...C, id: 'v6888.s4.x3.on_this_macs_description_says_each_of_the_eight_kinds_with_its_details', sourceRef: 'turn/tools.ts ON_THIS_MAC_TOOL' }, () => {
+proves({ ...C, id: 'v6888.s4.x3.on_this_macs_description_says_each_of_the_eight_kinds_with_its_details', sourceRef: 'brains/realtimeDeclarations.ts ON_THIS_MAC_TOOL' }, () => {
   const text = ON_THIS_MAC_TOOL.function.description, lines = text.split('\n');
   assert.equal(ON_THIS_MAC_KINDS.length, 8);
   const DETAIL: Record<string, string[]> = { open_app: ['app', 'name'], media: ['play', 'pause', 'next', 'previous', 'what'], set_timer: ['new timer', 'amount', 'unit'], cancel_timer: ['stop', 'label'], time_left: ['how long is left'], browser: ['action', 'target', 'open', 'search'], add_event: ['calendar'], add_reminder: ['reminder'] };
@@ -393,15 +409,15 @@ proves({ ...C, id: 'v6888.s4.x3.on_this_macs_description_says_each_of_the_eight_
   for (const f of ['amount', 'unit', 'label', 'target', 'browser', 'engine', 'what', 'action', 'app', 'name']) assert.ok(f in props, `${f} is a field`);
 });
 
-proves({ ...C, id: 'v6888.s4.x3.the_short_list_with_on_this_macs_new_wording_still_fits_the_private_clouds_bound', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS_CHARS' }, () => {
-  assert.ok(JSON.stringify(turnToolsFor('short')).length <= MAX_TOOLS_CHARS, `${JSON.stringify(turnToolsFor('short')).length} of ${MAX_TOOLS_CHARS}`);
-  assert.ok(JSON.stringify(turnToolsFor('full')).length <= MAX_TOOLS_CHARS, 'and the full list too');
-  const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-Up Shortcut ${i + 1}`, approval: 'free' as const }));
-  assert.ok(JSON.stringify(turnToolsFor('short', { shortcuts: twenty, errandQuestion: 'Which day do you leave for the made-up cabin?' })).length <= MAX_TOOLS_CHARS, 'with twenty shortcuts and an errand question');
+proves({ ...C, id: 'v6888.s4.x3.the_short_list_with_on_this_macs_new_wording_still_fits_the_private_clouds_bound', sourceRef: 'turn/tools.ts spineTools; scripts/locai-pcc-service.mjs MAX_TOOLS_CHARS' }, () => {
+  assert.ok(JSON.stringify(LIST.short).length <= MAX_TOOLS_CHARS, `${JSON.stringify(LIST.short).length} of ${MAX_TOOLS_CHARS}`);
+  assert.ok(JSON.stringify(LIST.full).length <= MAX_TOOLS_CHARS, 'and the list without his screen too');
+  const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-Up Shortcut ${i + 1}` }));
+  assert.ok(JSON.stringify(spineTools({ shortcuts: twenty })).length <= MAX_TOOLS_CHARS, 'with twenty shortcuts');
 });
 
-proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s4.x3.no_sentence_of_the_probes_samples_or_the_replay_is_in_the_tool', sourceRef: 'turn/tools.ts ON_THIS_MAC_TOOL; scripts/probe/command-samples.json, replay-script.json' }, () => {
-  const all = JSON.stringify(ON_THIS_MAC_TOOL).toLowerCase(), norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
+proves({ claim: undefined as never, evidence: 'source-static', id: 'v6888.s4.x3.no_sentence_of_the_probes_samples_or_the_replay_is_in_the_tool', sourceRef: 'brains/realtimeDeclarations.ts ON_THIS_MAC_TOOL; turn/tools.ts spineTools; scripts/probe/command-samples.json, replay-script.json' }, () => {
+  const all = JSON.stringify([ON_THIS_MAC_TOOL, ...spineTools()]).toLowerCase(), norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim();
   const samples = readJson('scripts/probe/command-samples.json'), replay = readJson('scripts/probe/replay-script.json');
   const sentences = [...samples.commands.map((c: { text: string }) => c.text), ...samples.stays.map((c: { text: string }) => c.text), ...samples.pairs.map((c: { text: string }) => c.text), ...replay.turns.map((t: { text: string }) => t.text)].map(norm).filter(Boolean);
   assert.ok(sentences.length > 30, 'the samples were read');

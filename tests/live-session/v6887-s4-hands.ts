@@ -7,7 +7,7 @@
 // choice; Asks first asks in one line, runs nothing, and his next yes runs exactly that command once (a second yes, another
 // answer, a lapse or a no run nothing); On her own runs at once; Activity (the dispatcher's log) and the route record say what
 // happened and who read it; a refused or denied run is said, never claimed; she never quits (the ledger refuses it);
-// H3 his shortcuts are one tool with their names and choices, only the approved ones in the folder, and a named one asks
+// H3 his shortcuts are one action of mac_hands with their names (v6.9.1 s1), only the approved ones in the folder, and a named one asks
 // first every time through the existing Ask-first path; the tool list stays inside the launcher's bound; H4 the ledger always
 // adds his left-out calendars to a read, `calendars` needs no consent, and the twin never returns a left-out calendar's events.
 import '../support/setup';
@@ -28,7 +28,9 @@ import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, recordShortcutListing, resetShortcutPrefsForTests, setCapabilityAsksFirst, setShortcutApproval, setShortcutSwitch, setShortcutToolCard, capabilityAsksFirst, capabilityOnHerOwn } from '../../src/utils/tai/shortcutPrefs';
 import { shortcutsForTools } from '../../src/utils/tai/senses/shortcuts';
 import { askShortcutRun, pendingShortcutQuestion, resetOwnerShortcutsForTests } from '../../src/utils/tai/ownerShortcuts';
-import { MAC_TOOLS, TIMER_TOOLS, TURN_TOOLS, CALCULATE_TOOL, READ_WINDOW_TOOL, TYPE_IN_APP_TOOL, PRESS_IN_APP_TOOL, TOOL_ACT, shortcutTool, turnToolsNow } from '../../src/utils/tai/turn/tools';
+// v6.9.1 s1 (rule 19): her Mac commands and his shortcuts are actions of the one list's tools (turn/tools.ts spineTools).
+import { TOOL_ACT, spineTools, type TurnTool } from '../../src/utils/tai/turn/tools';
+import { offeredActions, operationOf } from '../../src/utils/tai/turn/spine';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -174,8 +176,14 @@ proves({ ...C, id: 'v6887.s4.h12.names_are_cleaned_and_each_command_has_its_own_
 
 /* ── H3: his shortcuts as a tool, and every run asked ── */
 fresh();
-await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_present_switched_on_non_file_ones_and_the_tool_names_them_with_his_choice', sourceRef: 'senses/shortcuts.ts shortcutsForTools; turn/tools.ts shortcutTool, turnToolsNow, TOOL_ACT' }, async () => {
-  assert.equal(shortcutTool([]), null, 'no shortcut, no tool'); assert.deepEqual(turnToolsNow().map(t => t.function.name), [...TURN_TOOLS, CALCULATE_TOOL, ...MAC_TOOLS, ...TIMER_TOOLS, READ_WINDOW_TOOL, TYPE_IN_APP_TOOL, PRESS_IN_APP_TOOL].map(t => t.function.name), 'without shortcuts (s9 H1, H2: and read_window and type_in_app): the five, calculate, her Mac commands (v6.8.8.8 s3 Gate C: with the browser, an event and a reminder) and the timer\'s three');
+const ONE = ['web', 'calendar', 'reminders_timers', 'mac_hands', 'memory', 'errand', 'wait'];
+const macOf = (list: TurnTool[]) => list.find(t => t.function.name === 'mac_hands')!;
+const shortcutEnum = (list: TurnTool[]): string[] => [...((macOf(list).function.parameters.properties as Record<string, { enum?: readonly string[] }>).shortcut?.enum ?? [])];
+await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_present_switched_on_non_file_ones_and_the_tool_names_them_with_his_choice', sourceRef: 'senses/shortcuts.ts shortcutsForTools; turn/tools.ts spineTools, TOOL_ACT' }, async () => {
+  assert.ok(!offeredActions(spineTools({ shortcuts: [] }), 'mac_hands').includes('shortcut'), 'no shortcut, no shortcut action');
+  assert.deepEqual(spineTools().map(t => t.function.name), ONE, 'without shortcuts: the one list');
+  assert.deepEqual([...offeredActions(spineTools(), 'mac_hands')], ['open_app', 'media', 'browser', 'read_window', 'type_text', 'press'], 'her Mac commands, reading a window, typing and pressing');
+  assert.deepEqual([...offeredActions(spineTools(), 'reminders_timers')], ['set_timer', 'cancel_timer', 'time_left', 'add_reminder']);
   recordShortcutListing(['Yurt Lights On', 'Yurt Lights Off', 'Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing'], false, 1);
   for (const n of ['Yurt Lights On', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing']) setShortcutApproval(n, 'free'); setShortcutApproval('Yurt Lights Off', 'ask');
   setShortcutToolCard('Takes A File', { input: 'file', output: 'nothing', effect: 'read', at: 1 }); setShortcutSwitch('Switched Off', false);
@@ -184,23 +192,27 @@ await provesAsync({ ...C, id: 'v6887.s4.h3.shortcuts_for_tools_are_his_approved_
   recordShortcutListing(['Yurt Lights On', 'Yurt Lights Off', 'Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud'], false, 2);   // Went Missing is no longer in the folder
   assert.deepEqual(shortcutsForTools(), [{ name: 'Yurt Lights On', approval: 'free' }, { name: 'Yurt Lights Off', approval: 'ask' }], 'approved, present, on, not file input, not one of her lanes; with his choice');
   setShortcutToolCard('Yurt Lights On', null); assert.deepEqual(shortcutsForTools().map(x => [x.name, x.approval]), [['Yurt Lights On', 'ask'], ['Yurt Lights Off', 'ask']], 'his "Run freely" with no tool card is listed as ask first (it still asks every time)'); setShortcutToolCard('Yurt Lights On', { input: 'none', output: 'nothing', effect: 'send' }); assert.equal(shortcutsForTools()[0]!.approval, 'ask', 'a card that sends asks too'); setShortcutToolCard('Yurt Lights On', { input: 'none', output: 'nothing', effect: 'create' });
-  const tool = shortcutTool(shortcutsForTools())!; assert.equal(tool.function.name, 'run_shortcut'); assert.match(tool.function.description, /Yurt Lights On \(run freely\); Yurt Lights Off \(ask first\)/);
-  assert.match(tool.function.description, /Those marked run freely run at once; LocAI asks him to confirm the others/); assert.deepEqual(tool.function.parameters.required, ['name'], 'the name is required, the input is not'); assert.deepEqual(Object.keys(tool.function.parameters.properties), ['name', 'input']);
-  for (const hidden of ['Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing']) assert.doesNotMatch(tool.function.description, new RegExp(hidden), `${hidden} is not offered`);
-  assert.deepEqual(turnToolsNow({ shortcuts: shortcutsForTools() }).map(t => t.function.name), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate', 'open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'read_window', 'type_in_app', 'press_in_app', 'run_shortcut']);
-  assert.deepEqual(MAC_TOOLS.map(t => [t.function.name, [...t.function.parameters.required]]), [['open_app', ['name']], ['control_media', ['app', 'action']], ['open_in_browser', ['action', 'target']], ['add_event', []], ['add_reminder', []]], 'v6.8.8.8 s3 Gate C: what he named to play, the browser engine and the browser are optional');
+  // v6.9.1 s1 (rule 19): the one list names the shortcuts; which of them ask first is not written for the model (LocAI still asks: the test below).
+  const list = spineTools({ shortcuts: shortcutsForTools() });
+  assert.deepEqual(shortcutEnum(list), ['Yurt Lights On', 'Yurt Lights Off'], 'exactly the offered ones, by their exact names');
+  assert.match(macOf(list).function.description, /shortcut: run one of his approved shortcuts when what he asks for is what it does|shortcut: run one of .+ approved shortcuts/);
+  assert.deepEqual([...macOf(list).function.parameters.required], ['action']);
+  for (const hidden of ['Untrusted One', 'Takes A File', 'Switched Off', 'TAI Cloud', 'Went Missing']) assert.ok(!JSON.stringify(list).includes(hidden), `${hidden} is not offered`);
+  assert.deepEqual(list.map(t => t.function.name), ONE); assert.ok(offeredActions(list, 'mac_hands').includes('shortcut'));
+  assert.equal(operationOf('mac_hands', { action: 'shortcut', shortcut: 'Yurt Lights On' }).operation, 'run_shortcut');
   for (const t of ['open_app', 'control_media', 'run_shortcut']) assert.equal(TOOL_ACT[t], 'command', `${t} is a command, not an answer`);
-  assert.match(MAC_TOOLS[0]!.function.description, /Never to quit, hide or close one/, 'the tool says she never quits');
+  assert.match(macOf(list).function.description, /never to quit or close one/, 'the tool says she never quits');
 });
 
-await provesAsync({ ...C, id: 'v6887.s4.h3.twenty_shortcuts_keep_the_tool_list_inside_the_launchers_bound', sourceRef: 'turn/tools.ts turnToolsNow (20 shortcuts shown, names under 900 characters); scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, async () => {
+await provesAsync({ ...C, id: 'v6887.s4.h3.twenty_shortcuts_keep_the_tool_list_inside_the_launchers_bound', sourceRef: 'turn/tools.ts spineTools (20 shortcuts named); scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, async () => {
   assert.equal(MAX_TOOLS, 26, 'v6.8.8.11 s4 Gate C: recall_past joins the longest list there is (was 24, 19, 18, 16, 13)'); assert.equal(MAX_TOOLS_CHARS, 16384);
-  const many = Array.from({ length: 30 }, (_, i) => ({ name: `Scene ${String(i).padStart(2, '0')}`, approval: (i % 2 ? 'free' : 'ask') as 'free' | 'ask' }));
-  const list = turnToolsNow({ shortcuts: many }), json = JSON.stringify(list);
-  assert.equal(list.length, 18, 'the five, calculate, five Mac commands, the timer\'s three, read_window, type_in_app and press_in_app (s9 H1, H2; s10 H1) and one shortcut tool: one tool, however many shortcuts'); assert.ok(list.length <= MAX_TOOLS, 'no more tools than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters, under ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);
-  const names = shortcutTool(many)!.function.description; assert.ok(names.includes('Scene 19 ('), 'twenty are named'); assert.ok(!names.includes('Scene 20'), 'the twenty-first is not');
-  const wide = shortcutTool(Array.from({ length: 20 }, (_, i) => ({ name: `${'W'.repeat(120)}${i}`, approval: 'ask' as const })))!;
-  assert.ok(JSON.stringify([...turnToolsNow({ extra: [wide] })]).length <= MAX_TOOLS_CHARS, 'even twenty very long names fit (the names are cut at 900 characters)');
+  const many = Array.from({ length: 30 }, (_, i) => ({ name: `Scene ${String(i).padStart(2, '0')}` }));
+  const list = spineTools({ shortcuts: many }), json = JSON.stringify(list);
+  assert.deepEqual(list.map(t => t.function.name), ONE, 'one list, however many shortcuts'); assert.ok(list.length <= MAX_TOOLS, 'no more tools than the launcher passes on'); assert.ok(json.length <= MAX_TOOLS_CHARS, `${json.length} characters, under ${MAX_TOOLS_CHARS}, or the launcher drops every tool`);
+  const names = shortcutEnum(list); assert.ok(names.includes('Scene 19'), 'twenty are named'); assert.ok(!names.includes('Scene 20'), 'the twenty-first is not');
+  // 255 characters is the longest name his shortcut list keeps (shortcutPrefs.ts); everything else switched on beside them.
+  const wide = spineTools({ shortcuts: Array.from({ length: 20 }, (_, i) => ({ name: `${'W'.repeat(253)}${String(i).padStart(2, '0')}` })), vision: true, desktop: ['finder', 'browser_tab', 'clipboard'], document: true, code: true, webErrands: true });
+  assert.ok(JSON.stringify(wide).length <= MAX_TOOLS_CHARS, `even twenty of the longest names fit (${JSON.stringify(wide).length})`);
 });
 
 fresh();
