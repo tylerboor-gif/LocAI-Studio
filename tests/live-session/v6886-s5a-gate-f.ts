@@ -40,7 +40,8 @@ proves({ ...C, id: 'v6886.s5a.f2_resolveDay_reads_days_the_way_he_says_them', so
   assert.equal(r('2026-12-12'), '2026-12-12', 'an ISO day');
   assert.equal(r('Dec 12'), '2026-12-12', 'month then day'); assert.equal(r('12 December'), '2026-12-12', 'day then month'); assert.equal(r('december 12th'), '2026-12-12', 'an ordinal');
   assert.equal(r('jan 3', null, '2026-12-20'), '2027-01-03', 'a month already past this year is next year');
-  assert.equal(r('Dec 12', '2027-01-04'), '2027-12-12', 'near a day in 2027, the month is that year');
+  // v6.9 s6 (A2): the nearest such day still to come from today (12-06-2026), so a correction across the new year is this December.
+  assert.equal(r('Dec 12', '2027-01-04'), '2026-12-12', 'near a day in January, the December that is nearest it');
   assert.equal(r('feb 30'), null, 'a day the month does not have is no day');
   assert.equal(r('today'), TODAY); assert.equal(r('tomorrow'), '2026-12-07'); assert.equal(r('tomorrow', null, '2026-12-31'), '2027-01-01', 'tomorrow rolls the year');
   // a weekday is the one nearest the day it corrects (±3), else the next from today. 2026-12-11 is a Friday.
@@ -121,7 +122,7 @@ proves({ ...C, id: 'v6886.s5a.f2_an_answer_confirms_or_changes_and_keeps_the_rev
   const changed = withAnswer(asking, { answer: 'change', changes: { leaves: { value: '2026-12-12', day: '2026-12-12' } }, now: NOW + 2 });
   assert.equal(changed.fields.leaves!.day, '2026-12-12'); assert.equal(changed.fields.leaves!.from, 'ty', 'a day he gave is his own'); assert.ok(changed.fields.leaves!.confirmed);
   assert.ok(changed.fields.returns!.confirmed, 'he corrected one thing and let the other stand'); assert.equal(changed.state, 'ready');
-  assert.equal(changed.revisions.length, 1); assert.deepEqual({ field: changed.revisions[0]!.field, from: changed.revisions[0]!.from, to: changed.revisions[0]!.to }, { field: 'leaves', from: sayDay('2026-12-11'), to: sayDay('2026-12-12') });
+  assert.equal(changed.revisions.length, 1); assert.deepEqual({ field: changed.revisions[0]!.field, from: changed.revisions[0]!.from, to: changed.revisions[0]!.to }, { field: 'leaves', from: sayDay('2026-12-11', NOW), to: sayDay('2026-12-12', NOW) });
   assert.equal(asking.fields.leaves!.day, '2026-12-11', 'the input record is not mutated');
   const both = withAnswer(asking, { answer: 'change', changes: { leaves: { value: '2026-12-12', day: '2026-12-12' }, returns: { value: '2026-12-14', day: '2026-12-14' } }, now: NOW });
   assert.deepEqual(both.revisions.map(r => r.field), ['leaves', 'returns']);
@@ -267,7 +268,7 @@ await provesAsync({ ...C, id: 'v6886.s5a.f2_startErrand_finds_the_trip_says_each
   const d = world({ decide: () => null }); assert.equal(await startErrand('x', turnCtx('t5'), d.deps), null, 'Apple unavailable: null');
   const t = world(); t.deps.decide = async () => { throw new Error('model down'); }; assert.equal(await startErrand('x', turnCtx('t6'), t.deps), null, 'a throwing decision is null, never an error');
   // the schemas and the readyLine
-  assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'place', 'wants_booking', 'plate', 'site', 'lot', 'in_time', 'out_time'], '5B G1 added the booking wish and the plate to the request read; session 6 Gate H the site, lot and times'); assert.deepEqual(REVISE_SCHEMA.fields.map(f => f.name), ['about_errand', 'answer', 'destination', 'leaves', 'returns', 'plate', 'site', 'lot'], '5B G1 added the plate to the reply read; session 6 Gate H the site and lot');
+  assert.deepEqual(ERRAND_SCHEMA.fields.map(f => f.name), ['goal', 'needs_trip', 'leaves', 'returns', 'place', 'wants_booking', 'plate', 'site', 'lot', 'in_time', 'out_time'], 'v6.9 s6 A2 added leaves and returns; 5B G1 added the booking wish and the plate to the request read; session 6 Gate H the site, lot and times'); assert.deepEqual(REVISE_SCHEMA.fields.map(f => f.name), ['about_errand', 'answer', 'destination', 'leaves', 'returns', 'plate', 'site', 'lot'], '5B G1 added the plate to the reply read; session 6 Gate H the site and lot');
   assert.match(readyLine({ ...e, fields: { ...e.fields, leaves: { ...e.fields.leaves!, confirmed: true } } }), /^Got it: Chicago · .* I won't book or press anything\.$/);
 });
 
@@ -312,11 +313,12 @@ await provesAsync({ ...C, id: 'v6886.s5a.f1_followsErrand_her_question_waits_in_
 });
 
 await provesAsync({ ...C, id: 'v6886.s5a.f1_reviseErrand_confirm_cancel_other_unclear_day_and_return_before_leaving', sourceRef: 'errands/errand.ts reviseErrand' }, async () => {
-  const run = async (answer: Record<string, unknown> | null | Error, o: Parameters<typeof world>[0] = {}) => {
+  // v6.9 s6 (A2): a day Apple's read gives counts only when it is in his words, so each case's message holds its days.
+  const run = async (answer: Record<string, unknown> | null | Error, o: Parameters<typeof world>[0] = {}, said = 'his words') => {
     resetErrandsForTests(); const w = world(o); await startErrand('Find my Chicago trip', turnCtx('t1'), w.deps);
     const routes: Array<Record<string, any>> = []; const rev0 = (w.store.list()[0] as Errand).rev;
     const decide: ErrandDeps['decide'] = async () => { if (answer instanceof Error) throw answer; return answer; };
-    const line = await reviseErrand('his words', turnCtx('t2', [user('t1')], routes), { ...w.deps, decide });
+    const line = await reviseErrand(said, turnCtx('t2', [user('t1')], routes), { ...w.deps, decide });
     return { w, line, routes, rev0, e: w.store.list()[0] as Errand };
   };
   // yes
@@ -332,17 +334,17 @@ await provesAsync({ ...C, id: 'v6886.s5a.f1_reviseErrand_confirm_cancel_other_un
   }
   assert.equal((await run(new Error('model down'))).line, null, 'a throwing decision is null');
   // a day that cannot be read: she asks again, nothing is saved, and his next answer is still read against it
-  const unclear = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'whenever works for me', returns: '' });
+  const unclear = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'whenever works for me', returns: '' }, {}, 'Whenever works for me.');
   assert.match(unclear.line!, /^Which day is that\? Say the date, like Friday, December 11\.$/); assert.equal(unclear.e.rev, unclear.rev0, 'nothing changed'); assert.equal(unclear.e.fields.leaves!.day, '2026-12-11', 'the day she found stays as it was');
   assert.equal(unclear.e.revisions.length, 0); assert.equal(followsErrand(turnCtx('t3', [user('t2')]), NOW), true, 'her new question is open for his next turn');
   // a return before the departure is refused, unsaved
-  const bad = await run({ about_errand: true, answer: 'change', destination: '', leaves: '', returns: 'Dec 10' });
+  const bad = await run({ about_errand: true, answer: 'change', destination: '', leaves: '', returns: 'Dec 10' }, {}, 'Coming back Dec 10.');
   assert.match(bad.line!, /^That would put coming back, Thursday, December 10, before leaving, Friday, December 11\./); assert.equal(bad.e.rev, bad.rev0, 'not saved'); assert.equal(bad.e.fields.returns!.day, '2026-12-13'); assert.equal(bad.e.revisions.length, 0);
   assert.equal(followsErrand(turnCtx('t3', [user('t2')]), NOW), true, 'she asked which he meant');
   // a leaving day after the return is refused the same way
-  const late = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'Dec 20', returns: '' }); assert.match(late.line!, /before leaving/); assert.equal(late.e.rev, late.rev0);
+  const late = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'Dec 20', returns: '' }, {}, 'Leaving Dec 20.'); assert.match(late.line!, /before leaving/); assert.equal(late.e.rev, late.rev0);
   // a change he made to both days at once is one correction with two revisions
-  const both = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'Dec 12', returns: 'Dec 14' }); assert.equal(both.e.revisions.length, 2); assert.equal(both.e.state, 'ready'); assert.equal(both.w.store.list().length, 1);
+  const both = await run({ about_errand: true, answer: 'change', destination: '', leaves: 'Dec 12', returns: 'Dec 14' }, {}, 'Leaving Dec 12, back Dec 14.'); assert.equal(both.e.revisions.length, 2); assert.equal(both.e.state, 'ready'); assert.equal(both.w.store.list().length, 1);
   // an expired question is not asked of the model at all
   resetErrandsForTests(); const w = world(); await startErrand('Find my Chicago trip', turnCtx('t1'), w.deps); let asked = 0;
   assert.equal(await reviseErrand('yes', turnCtx('t2', [user('t1')]), { ...w.deps, decide: async () => { asked++; return null; } }), null); assert.equal(asked, 1, 'a live question asks the model once');

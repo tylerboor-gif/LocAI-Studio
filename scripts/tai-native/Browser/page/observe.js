@@ -13,18 +13,58 @@ const isExcluded = (el) => {
   return t === 'password' || t === 'file' || ac.startsWith('cc-') || ac.split(/\s+/).some(w => w.startsWith('cc-')) || ac.includes('one-time-code');
 };
 const byId = (id) => { try { return document.getElementById(id); } catch (e) { return null; } };
-const nameOf = (el) => {
-  const aria = el.getAttribute('aria-label'); if (aria) return clean(aria, 80);
-  const lb = el.getAttribute('aria-labelledby');
-  if (lb) { const t = lb.split(/\s+/).map(id => byId(id)).filter(Boolean).map(n => n.textContent).join(' '); if (clean(t, 80)) return clean(t, 80); }
-  if (el.id) { try { const l = document.querySelector(`label[for="${String(el.id).replace(/"/g, '\\"')}"]`); if (l && clean(l.textContent, 80)) return clean(l.textContent, 80); } catch (e) {} }
-  const wrap = el.closest && el.closest('label'); if (wrap && clean(wrap.textContent, 80)) return clean(wrap.textContent, 80);
-  if (el.tagName === 'INPUT' && ['submit', 'button', 'reset'].includes(lower(el, 'type')) && el.getAttribute('value')) return clean(el.getAttribute('value'), 80);
-  if (el.tagName === 'INPUT' && lower(el, 'type') === 'image' && el.getAttribute('alt')) return clean(el.getAttribute('alt'), 80);
-  const img = el.querySelector && el.querySelector('img[alt]');
-  const text = clean(el.textContent, 80) || (img ? clean(img.getAttribute('alt'), 80) : '');
-  return text || clean(el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('name'), 80);
+/* v6.9 session 6 (0.1). Cause: a control had one name, and a label for screen readers (aria-label) was taken for it without a look at what is written
+   on the control, so a button that shows "Pay $480" and is labeled "Continue" was "Continue" to the commit rules, to her words, to the Mac's card and to
+   the iPhone's. A control has two names now: what he sees on it (`seenOn`) and what it is labeled (`labelOf`). Where they agree, or one holds the other's
+   words, it has one name, as before; where they differ, `name` says both, what he sees first, and each also goes along by itself (visibleName, ariaLabel),
+   for the rules to judge (commit-rules.mjs). */
+const NAME = 80;
+/** What the page draws of an element's text. A style's capitals are not the page's own words, so the source's are kept where only they differ. */
+const drawnText = (el) => {
+  const all = String(el.textContent || ''), seen = layout && typeof el.innerText === 'string' ? el.innerText : all;
+  return clean(seen, 400).toLowerCase() === clean(all, 400).toLowerCase() ? all : seen;
 };
+/** Words a style writes before or after a control (never an icon font's sign). */
+const styled = (el, at) => {
+  if (!layout || !window.getComputedStyle) return '';
+  try { const m = /^"((?:[^"\\]|\\.)*)"/.exec(String(window.getComputedStyle(el, at).content || '')); return m && /[\p{L}\p{N}]/u.test(m[1]) ? m[1] : ''; } catch (e) { return ''; }
+};
+const labelText = (el) => {
+  if (el.id) { try { const l = document.querySelector(`label[for="${String(el.id).replace(/"/g, '\\"')}"]`); if (l && clean(l.textContent, NAME)) return clean(l.textContent, NAME); } catch (e) {} }
+  const wrap = el.closest && el.closest('label');
+  return wrap ? clean(wrap.textContent, NAME) : '';
+};
+const inputKind = (el) => (el.tagName === 'INPUT' ? lower(el, 'type') || 'text' : '');
+/** A field shows its value; the words beside it, its label, are what he sees it called. */
+const isField = (el) => ['SELECT', 'TEXTAREA'].includes(el.tagName) || (el.tagName === 'INPUT' && !['submit', 'button', 'reset', 'image'].includes(inputKind(el)));
+const seenOn = (el) => {
+  if (isField(el)) return labelText(el);
+  if (el.tagName === 'INPUT') return clean(el.getAttribute(inputKind(el) === 'image' ? 'alt' : 'value'), NAME);
+  const text = clean(`${styled(el, '::before')} ${drawnText(el)} ${styled(el, '::after')}`, NAME);
+  if (text) return text;
+  const img = el.querySelector && el.querySelector('img[alt]');
+  return img ? clean(img.getAttribute('alt'), NAME) : '';
+};
+const labelOf = (el) => {
+  const aria = clean(el.getAttribute('aria-label'), NAME), by = el.getAttribute('aria-labelledby');
+  const named = by ? clean(by.split(/\s+/).map(id => byId(id)).filter(Boolean).map(n => n.textContent).join(' '), NAME) : '';
+  if (aria && named && sameWords(aria) !== sameWords(named)) return clean(`${aria}, ${named}`, NAME);
+  return aria || named || (isField(el) ? '' : labelText(el));
+};
+/** A name's words, for comparing two: case, spaces, punctuation and characters nobody sees aside. */
+const sameWords = (s) => String(s || '').replace(/[\p{Cf}\u034f\u115f\u1160\u3164]/gu, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+const holds = (a, b) => ` ${a} `.includes(` ${b} `);
+/** { name, visibleName?, ariaLabel? }: the two are given only where they differ. */
+const namesOf = (el) => {
+  const seen = seenOn(el), label = labelOf(el), s = sameWords(seen), l = sameWords(label);
+  if (!s && !l) return { name: seen || label || clean(el.getAttribute('title') || el.getAttribute('placeholder') || el.getAttribute('name'), NAME) };
+  if (!s || holds(l, s)) return { name: label };   // nothing readable on it (an icon), or the label says it and more
+  if (!l || holds(s, l)) return { name: seen };
+  // Both, short enough to be read whole: at NAME characters a name counts as cut off, and only one that was cut may read so.
+  const room = NAME - 1 - seen.length - ' (labeled )'.length;
+  return { name: room >= label.length ? `${seen} (labeled ${label})` : room >= 12 ? `${seen} (labeled ${label.slice(0, room - 1)}…)` : seen, visibleName: seen, ariaLabel: label };
+};
+const nameOf = (el) => namesOf(el).name;
 const roleOf = (el) => {
   const r = lower(el, 'role'); if (r) return r;
   const t = el.tagName.toLowerCase();
@@ -82,7 +122,7 @@ for (const el of all) {
   const ref = `e${elements.length + 1}`;
   refs[ref] = el;
   const tag = el.tagName.toLowerCase(), excluded = isExcluded(el);
-  const item = { ref, role: roleOf(el), name: nameOf(el), tag, enabled: !el.disabled && lower(el, 'aria-disabled') !== 'true', excluded };
+  const item = { ref, role: roleOf(el), ...namesOf(el), tag, enabled: !el.disabled && lower(el, 'aria-disabled') !== 'true', excluded };
   if (tag === 'input') item.inputType = lower(el, 'type') || 'text';
   if (tag === 'input' && el.getAttribute('autocomplete')) item.autocomplete = lower(el, 'autocomplete');
   if ((tag === 'input' || tag === 'textarea') && el.getAttribute('placeholder')) item.placeholder = clean(el.getAttribute('placeholder'), 60);

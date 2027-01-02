@@ -36,6 +36,10 @@ Each page has **one column structure from top to bottom**; no layout switch half
 - A page either uses both columns all the way down or a single column all the way down.
 - A block is as tall as its content. A short block doesn't stretch to match a tall neighbour, and it never sits alone in a wide pane.
 
+**A page's own views stand in its header row, beside the title.** A page with views of its own (Squad, Global Ledger, Decision Lab, Check-up, About, Test Bench) publishes them with `LocalSurfaceHeader`; nothing floats over the page's body and no page draws a second bar.
+- The chosen view is the accent-tinted pill, `.page-header-nav button.on`, the same on every one of these pages. It is defined once, in `78-ui-blocks.css`. The black pill is for a `ChipFilter` over a list, never for a page's views.
+- Tabs that switch a part of a page stay in the body (`Tabs`): Abilities' four rooms, Memory's under its key numbers, the second row inside Check-up, and a Hub job's own.
+
 Floating TAI (the Mini orb) never covers page controls. While it's docked, workspace pages reserve space at the bottom so every control can be scrolled clear of it.
 
 ## Copy is for Ty, not for builders
@@ -53,7 +57,7 @@ The reference for TIA's content areas is [`docs/reference/tia-design/README.md`]
 - **Visual first.** Open a page with something the eye lands on (a small chart, a big number, a status card), then the words. Colour means something: red failed, amber needs Ty, green verified or on; normal states are grey.
 - **No long scrolling lists or menus.** Filters are one row of chips with counts, groups are tabs, history folds into one summary line per day, and a long collection opens in a scrollable popover.
 - **Toggles and pills, never checkboxes.**
-- **One selected style:** the black pill.
+- **Two selected styles, by what is chosen.** A list's filter (`ChipFilter`, `.ui-chip.is-selected`): the black pill. A page's views in its header row (below): the accent-tinted pill.
 - **No caret folds.** Detail opens on demand (a popover, an inspector or a tab); an inspector appears only when something is picked.
 - Actions are labelled pill buttons in one row, visible, not hidden behind hover or a caret.
 - Descriptions wrap at their card's width (`text-wrap: pretty`); no narrow hard-coded widths.

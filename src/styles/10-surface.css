@@ -60,10 +60,6 @@
    Welcome looked still. Strength and cell size live here; the ambient mapping
    (drift, standing subdivision, rest brightness) lives in the shader and is
    gated on u_ambient, which is 0 everywhere except Welcome. */
-.app-shell[data-welcome="on"] { --sf-strength: 1.05; --sf-cell: 34px; }
-@media (prefers-color-scheme: dark) {
-  .app-shell[data-welcome="on"] { --sf-strength: 0.92; }
-}
 
 /* ── Field tuning ──────────────────────────────────────────────────────────
    Two numbers, read once per space/theme change by `surface/palette.ts`.
@@ -257,8 +253,7 @@
    Matched specificity, later in the cascade. The two v3.4 accent washes go with
    it, and good riddance: they were mixed from `--accent`, which is near-black
    in the light theme, so they were the grey smudge that trap describes. */
-.app-shell .main-content,
-body.locai-welcome .app-shell .main-content {
+.app-shell .main-content {
   background: transparent;
 }
 
@@ -343,6 +338,3 @@ body.locai-welcome .app-shell .main-content {
 
 /* Welcome is the front door and holds almost no body text, so it can afford to
    be the most alive surface in the app — see `--sf-ambient` below. */
-.app-shell[data-welcome="on"] {
-  --sf-ambient: 1;
-}

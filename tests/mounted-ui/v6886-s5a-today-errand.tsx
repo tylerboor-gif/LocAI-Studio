@@ -1,7 +1,7 @@
 // v6.8.8.6 session 5A, Gate F — an errand on Today. The real TaiToday and the real TaiErrands on a stubbed standing transport
 // whose errand routes are the launcher's own store (scripts/tai-standing/errands.mjs on a temp dir), so a Cancel really closes
 // the record there. Made-up errands only; the page's clock is fixed; nothing depends on today's date. $0, no model, no network.
-//   · errands are listed first under "TIA is working on", before her own loops, each with a status pill, the goal, its steps
+//   · an errand that waits for him is in Needs you (v6.9 S1), one she is finding is first under "TIA is working on", each with a status pill, the goal, its steps
 //     (done / now / ahead), the terms line, Review and Cancel it, and nothing else (she presses nothing),
 //   · "TIA is doing" counts an errand she is finding as running and every other open one as waiting on him,
 //   · Review lists each field with its source and whether he confirmed it, the evidence with source badges, what she tried
@@ -86,15 +86,17 @@ const row = (h: Element, id: string) => q(h, `[data-tai-errand="${id}"]`)!;
 const steps = (el: Element) => qa(el, '[data-tai-work-steps] li').map(li => `${li.getAttribute('data-step-state')}:${text(li)}`);
 
 try {
-  await provesAsync({ ...C, id: 'v6886.s5a.f1_errands_come_first_under_working_with_status_goal_steps_terms_and_two_controls', sourceRef: 'TaiToday ← TaiErrands useOpenErrands, ErrandRow, record.errandSteps, errandStatus, termsLine' }, async () => {
+  await provesAsync({ ...C, id: 'v6886.s5a.f1_waiting_errands_are_in_needs_you_and_the_rest_first_under_working_with_status_steps_terms_and_two_controls', sourceRef: 'TaiToday ← TaiErrands useOpenErrands, ErrandRow, record.errandSteps, errandStatus, termsLine' }, async () => {
     seed([CLOSED, ASKING, READY, FINDING]); state = { ...state, loops: [HER_LOOP] };
     const m = await mount();
     try {
+      // v6.9 S1 (Gate B): an errand that waits for him is shown whole in Needs you; what she is still finding stays under "TIA is working on".
       const list = q(m.host, '[data-tai-today-working] [data-tai-jobs-list]')!; assert.ok(list, 'the working list is there');
-      const items = qa(list, ':scope > li');
-      assert.equal(items.filter(li => li.hasAttribute('data-tai-errand')).length, 3, 'three open errands (the closed one is not listed)'); assert.equal(q(m.host, '[data-tai-errand="errand-shut0001"]'), null);
-      assert.ok(items.slice(0, 3).every(li => li.hasAttribute('data-tai-errand')), 'errands are listed first'); assert.equal(items[3]!.getAttribute('data-tai-loop'), 'minutes:1', 'her own loop comes after them');
-      assert.deepEqual(items.slice(0, 3).map(li => li.getAttribute('data-tai-errand')), ['errand-find0001', 'errand-ready001', 'errand-ask00001'], 'newest first, as the launcher lists them');
+      const items = qa(list, ':scope > li'), waits = qa(q(m.host, '[data-tai-today-needs-list]')!, '[data-tai-errand]');
+      assert.deepEqual(items.map(li => li.getAttribute('data-tai-errand') ?? li.getAttribute('data-tai-loop')), ['errand-find0001', 'minutes:1'], 'the one she is finding first, her own loop after it');
+      assert.deepEqual(waits.map(li => li.getAttribute('data-tai-errand')).sort(), ['errand-ask00001', 'errand-ready001'], 'the two that wait for him');
+      assert.equal(qa(m.host, '[data-tai-errand]').length, 3, 'three open errands, none twice (the closed one is not listed)'); assert.equal(q(m.host, '[data-tai-errand="errand-shut0001"]'), null);
+      assert.equal(text(q(m.host, '[data-tai-today-needs] .ui-stat-value')), '2', 'the two waiting errands are the number');
       // the finding errand
       const a = row(m.host, 'errand-find0001');
       assert.equal(text(q(a, '[data-tai-errand-state]')), 'Running'); assert.match(text(a), /Find my Chicago trip/); assert.equal(a.getAttribute('data-state'), 'finding');
@@ -112,7 +114,7 @@ try {
       // two controls and nothing that acts
       for (const r of [a, b, c]) { assert.deepEqual(qa(r, 'button').map(x => text(x)), ['Review', 'Cancel it'], 'Review and Cancel it, nothing else (she presses nothing)'); assert.ok(q(r, '[data-tai-errand-review]') && q(r, '[data-tai-errand-cancel]')); }
       // the readout
-      const doing = text(q(m.host, '[data-tai-today-doing]')); assert.match(doing, /4 things/, 'three errands and her one loop'); assert.match(doing, /2 running · 2 waiting on you/, 'the errand she is finding and her loop are running; the two waiting on his answer or ready to act are waiting on him');
+      const doing = text(q(m.host, '[data-tai-today-doing]')); assert.match(doing, /2 things/, 'the errand she is finding and her one loop'); assert.match(doing, /2 running · 0 waiting on you/, 'the two that wait on his answer or are ready to act are counted under Needs you, and not here again');
     } finally { await m.unmount(); }
   });
 
@@ -148,7 +150,7 @@ try {
     seed([FINDING, ASKING]); closes.length = 0; state = { ...state, loops: [] };
     const m = await mount();
     try {
-      assert.match(text(q(m.host, '[data-tai-today-doing]')), /2 things.*1 running · 1 waiting on you/);
+      assert.match(text(q(m.host, '[data-tai-today-doing]')), /1 thing.*1 running · 0 waiting on you/);
       failClose = true;
       await click(q(row(m.host, 'errand-find0001'), '[data-tai-errand-cancel]'));
       assert.deepEqual(closes, ['errand-find0001'], 'the close was asked for that errand'); assert.ok(row(m.host, 'errand-find0001'), 'a failed cancel keeps the row');
@@ -159,7 +161,7 @@ try {
       assert.equal(q(m.host, '[data-tai-errand="errand-find0001"]'), null, 'the row leaves the page');
       const kept = store.get('errand-find0001')!; assert.deepEqual([kept.state, kept.outcome, kept.closedBy], ['closed', 'cancelled', 'ty'], 'at the launcher it is closed, cancelled by Ty');
       assert.ok(row(m.host, 'errand-ask00001'), 'the other errand is untouched'); assert.equal(store.get('errand-ask00001')!.state, 'asking');
-      assert.match(text(q(m.host, '[data-tai-today-doing]')), /doing1 thing0 running · 1 waiting on you/, 'the readout follows');
+      assert.match(text(q(m.host, '[data-tai-today-doing]')), /doingNothing0 running · 0 waiting on you/, 'the readout follows; the one that waits is under Needs you');
     } finally { await m.unmount(); }
   });
 

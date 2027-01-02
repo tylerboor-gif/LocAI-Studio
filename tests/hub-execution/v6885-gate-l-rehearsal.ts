@@ -42,6 +42,7 @@ import { integrationJob } from '../../src/utils/modelIntake';
 import { needsYou } from '../../src/utils/hubShell';
 import { verificationDecision } from '../../src/utils/hubNextStep';
 import { getLedger } from '../../src/utils/ledger';
+import { exactTextPrice } from '../../src/utils/exactPricing';
 import { deriveJobPhase, isJobRunning, isJobPlanning } from '../../src/utils/hub';
 import { makeRunRoundtableSpeaker } from '../../src/utils/senders';
 import { requiredChecksFor } from '../../src/utils/hubCiLane';
@@ -174,8 +175,9 @@ interface ProviderOptions {
   scripts: Script[];
   /** Session 3: report the re-sent part of a chained round as cached input (default: no cached tokens). */
   cacheUsage?: boolean;
-  /** Usage multiplier, to make a reply cost a lot (case e). */
-  usageScale?: number;
+  /** What the first reply of a task costs, in dollars (case e): its usage is worked out from LocAI's own price for the model, so a price that changes on a
+   *  date changes nothing here (v6.9 s7: a fixed usage doubled in cost on 1 January 2027, with Gemini 3.8 Flash's price, and the case failed). */
+  firstReplyUsd?: number;
   /** Seats that make no reply but throw at the wire (not used) */
   onSeat?: (w: Wire) => void;
   /** Gate R case: the whole provider is this handler (the scripted seats are not used). */
@@ -265,7 +267,8 @@ function provider(o: ProviderOptions) {
       reply = { text: `Notes so far: the contract file lists the sibling Gemini 4 models; temperatureFor and effortFor are per-model rules, and the next file I need to read is src/utils/gemin`, cut: true };
     }
     void notDone;
-    const inTok = Math.round(tokensOf(eff) * (a.rounds === 1 ? o.usageScale ?? 1 : 1)), outTok = outTokens(reply);
+    const costly = a.rounds === 1 && o.firstReplyUsd ? o.firstReplyUsd * 1e6 / exactTextPrice(prov === 'openai' ? 'gpt' : 'gemini', String(body.model), { inputTokens: 1_000_000 })!.input : 0;
+    const inTok = Math.round(costly || tokensOf(eff)), outTok = outTokens(reply);
     a.inTok += inTok; a.outTok += outTok;
     const id = `l7-${prov === 'openai' ? 'o' : 'g'}${n}`;
     st.cum = eff + (reply.calls?.length ? 60 * 3.5 : (reply.text ?? '').length); st.id = id;
@@ -583,12 +586,13 @@ try {
     } finally { await r.cleanup(); }
   });
 
-  /* e. THE SPEND LIMIT: a job whose limit is set hard at $2 and a scripted usage that would pass it: the next request is refused before it is sent;
-        the task's work is kept. */
-  await provesAsync({ claim: undefined as never, id: 'v6885.l7.a_hard_spend_limit_refuses_the_request_that_would_pass_it_before_it_is_sent', evidence: ['production-callsite', 'wire-request', 'production-behavior'],
+  /* e. THE SPEND LIMIT: a job whose limit is set hard at $2 and a first reply that costs more: the next request is refused before it is sent; the task's
+        work is kept. One press of the raise finishes it, also when the next choice ($5) has no room left for that request (v6.9 s7). */
+  for (const [id, firstReplyUsd, raised] of [['a_hard_spend_limit_refuses_the_request_that_would_pass_it_before_it_is_sent', 2.5, 5], ['a_raise_from_the_stop_has_room_for_the_request_it_refused', 4.99, 10]] as const)
+  await provesAsync({ claim: undefined as never, id: `v6885.l7.${id}`, evidence: ['production-callsite', 'wire-request', 'production-behavior'],
     sourceRef: 'updateJobLimit (jobCeilingUsd, hard posture) → the broker reservation → "Spend policy blocked this task before the provider request was sent"' }, async () => {
     const files = files8.slice(0, 6);
-    const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files), usageScale: 1000, scripts: [{ calls: [...files.map(READ), ...looseSearches(8)], report: a => reportFor('Gemini area', a) }] });
+    const r = rig({ plan: miniPlan(BRIEF(), 'Read the Gemini area', files), firstReplyUsd, scripts: [{ calls: [...files.map(READ), ...looseSearches(8)], report: a => reportFor('Gemini area', a) }] });
     try {
       const id = await plan(r);
       await approve(r, id, 2);
@@ -610,7 +614,7 @@ try {
       console.log(`REHEARSAL case e: the hard spend limit (2 USD) stopped "${t.title}" after ${r.prov.seat().length} request and ${(t.spendUsd ?? 0).toFixed(2)} USD of scripted usage; kept: ${t.turnCarry!.calls.length} call on its carry (${t.turnCarry!.why}); stop choices ${stops[0].choices.map(c => c.id).join(', ')}`);
       /* raise-spend raises the limit and the wallets, clears the block and continues from the carry: nothing the interrupted turn read is read again */
       const res = r.commands.resolveStop(id, t.id, 'raise-spend'); assert.equal(res.ok, true, res.reason);
-      assert.equal(jobLimits(J(id)).spendUsd, 5, 'the limit is raised to the next choice');
+      assert.equal(jobLimits(J(id)).spendUsd, raised, 'the limit is raised to the next choice with room for the request');
       await until2(r, id, 'the task finished', () => finished(id));
       const next = r.prov.seat()[1]; assert.match(flat(next.body), /CONTINUING THIS TASK: this is turn 2/); assert.match(flat(next.body), /TOOL CALLS ALREADY MADE \(1\):/);
       assert.equal(r.heal.tool.n, 14, `six reads and eight searches ran once each (the interrupted turn's call was not repeated): ${r.heal.tool.n}`);

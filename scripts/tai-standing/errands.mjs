@@ -53,6 +53,18 @@ function sanitizeRevision(r) {
   return { at: num(r.at) ?? 0, field: r.field, from: str(r.from, 80), to: str(r.to, 80) };
 }
 
+/** v6.9 session 6 (A3): the question she last asked him about the errand, or about its booking (`digest`: the exact step she read), with when and in which
+ *  conversation, so that his answer finds it after a reload, a restart or from a new conversation. */
+export const QUESTION_KINDS = Object.freeze(['errand', 'yes', 'values', 'signed-in', 'paid']);
+const NEED = /^[a-zA-Z-]{1,20}$/;
+export function sanitizeQuestion(q) {
+  if (!q || typeof q !== 'object') return null;
+  const kind = pick(q.kind, QUESTION_KINDS, null), line = str(q.line, 900), at = num(q.at), bookingId = str(q.bookingId, 120), digest = str(q.digest, 64);
+  if (!kind || !line || at == null || (kind !== 'errand' && !bookingId)) return null;
+  return { kind, line, at, turnId: str(q.turnId, 120), sessionId: str(q.sessionId, 120), ...(bookingId ? { bookingId } : {}), ...(digest ? { digest } : {}),
+    needs: Array.isArray(q.needs) ? q.needs.filter((n) => typeof n === 'string' && NEED.test(n)).slice(0, 10) : [] };
+}
+
 /** A record as it is kept, or null when it is not one. Pure. */
 export function sanitizeErrand(raw) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
@@ -73,6 +85,7 @@ export function sanitizeErrand(raw) {
     ...(raw.booking && typeof raw.booking === 'object' ? { booking: { wanted: raw.booking.wanted === true, ...(PLATE.test(str(raw.booking.vehicle, 16)) ? { vehicle: str(raw.booking.vehicle, 16) } : {}),
       ...(['practice', 'parkrdu'].includes(raw.booking.site) ? { site: raw.booking.site } : {}), ...(/^[\p{L}\p{N}][\p{L}\p{N} '&-]{0,39}$/u.test(str(raw.booking.lot, 40)) ? { lot: str(raw.booking.lot, 40) } : {}),
       ...(clockOf(raw.booking.inTime) ? { inTime: clockOf(raw.booking.inTime) } : {}), ...(clockOf(raw.booking.outTime) ? { outTime: clockOf(raw.booking.outTime) } : {}) } } : {}),
+    ...(state !== 'closed' && sanitizeQuestion(raw.question) ? { question: sanitizeQuestion(raw.question) } : {}),
   };
 }
 const PLATE = /^[A-Z0-9][A-Z0-9 -]{0,15}$/;
@@ -106,8 +119,19 @@ export function createErrandStore({ dir, now = () => Date.now() }) {
     const prev = get(rec.id), base = num(body?.baseRev);
     if (prev && base != null && base !== prev.rev) return { ok: false, code: 409, error: 'The errand changed since it was read.', errand: prev };
     if (prev?.state === 'closed' && rec.state !== 'closed') return { ok: false, code: 409, error: 'A closed errand never reopens.', errand: prev };
-    const next = { ...rec, createdAt: prev?.createdAt ?? (rec.createdAt || now()), updatedAt: now(), rev: (prev?.rev ?? 0) + 1 };
+    // The question is written by `ask` alone: a page saving the record it read a moment ago neither brings an old one back nor takes a new one away.
+    const { question: _, ...own } = rec, next = { ...own, createdAt: prev?.createdAt ?? (rec.createdAt || now()), updatedAt: now(), rev: (prev?.rev ?? 0) + 1, ...(prev?.question && rec.state !== 'closed' ? { question: prev.question } : {}) };
     write([...load().filter((e) => e.id !== rec.id), next]);
+    return { ok: true, errand: next };
+  }
+  /** v6.9 s6 (A3): what waits for his answer about this errand now, or null. It is not a change to the errand, so its revision and its time stay. */
+  function ask(id, question) {
+    const prev = get(String(id ?? '')), q = question == null ? null : sanitizeQuestion(question);
+    if (!prev) return { ok: false, code: 404, error: 'No such errand.' };
+    if (question != null && !q) return { ok: false, code: 422, error: 'Not kept: a question needs its kind, its words and when it was asked.' };
+    if (q && prev.state === 'closed') return { ok: false, code: 409, error: 'The errand is closed.', errand: prev };
+    const { question: _, ...rest } = prev, next = q ? { ...rest, question: q } : rest;
+    write([...load().filter((e) => e.id !== prev.id), next]);
     return { ok: true, errand: next };
   }
   /** Closes an open errand (`by` ty or tia). Closed stays closed; closing twice is the first close. */
@@ -115,9 +139,9 @@ export function createErrandStore({ dir, now = () => Date.now() }) {
     const prev = get(String(id ?? ''));
     if (!prev) return { ok: false, code: 404, error: 'No such errand.' };
     if (prev.state === 'closed') return { ok: true, errand: prev };
-    const t = now(), next = { ...prev, state: 'closed', outcome: pick(outcome, ERRAND_OUTCOMES, 'cancelled'), closedAt: t, closedBy: by === 'tia' ? 'tia' : 'ty', updatedAt: t, rev: prev.rev + 1 };
+    const t = now(), { question: _, ...rest } = prev, next = { ...rest, state: 'closed', outcome: pick(outcome, ERRAND_OUTCOMES, 'cancelled'), closedAt: t, closedBy: by === 'tia' ? 'tia' : 'ty', updatedAt: t, rev: prev.rev + 1 };
     write([...load().filter((e) => e.id !== prev.id), next]);
     return { ok: true, errand: next };
   }
-  return { list, get, save, close, file };
+  return { list, get, save, ask, close, file };
 }

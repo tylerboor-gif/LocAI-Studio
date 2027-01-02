@@ -4,7 +4,7 @@
 // Stand-ins: the push service (`pushFetch` / `fetchImpl`: nothing leaves this process), the LocAI window, the phone, and Remote access's clock, held still.
 import { test, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createServer, request } from 'node:http';
+import { createServer } from 'node:http';
 import { createDecipheriv, createECDH, createHash, createPublicKey, hkdfSync, randomBytes, verify } from 'node:crypto';
 import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -16,7 +16,7 @@ import { LINK, requestText } from './tia-link-protocol.mjs';
 import { ingressDecision } from '../launcher-boundary.mjs';
 import { guardRequest } from '../locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../zero-egress.mjs';
-import { OWNER, PHONE_HOST, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
+import { askHttp, OWNER, PHONE_HOST, helloBody, makeDevice, openLine, pairDevice, phoneHeaders, phoneLine } from '../../tests/support/linkClient.mjs';
 
 const CONTACT = 'https://mac-mini.tailnet-1234.ts.net', OLD_CONTACT = 'mailto:tia@locai.local';
 const START = Date.UTC(2031, 0, 5, 12), PAGE = 'http://localhost:5173';
@@ -26,10 +26,7 @@ const tmp = () => mkdtempSync(join(tmpdir(), 'tia-push-'));
 const sha = (s) => createHash('sha256').update(s).digest('hex');
 const until = async (f, what) => { for (let i = 0; i < 2000; i++) { if (f()) return; await new Promise((r) => setTimeout(r, 2)); } throw new Error(`never: ${what}`); };
 const freePort = () => new Promise((r) => { const s = createServer(); s.listen(0, '127.0.0.1', () => { const { port } = s.address(); s.close(() => r(port)); }); });
-const http = (port, path, { method = 'GET', headers = {}, body } = {}) => new Promise((resolve, reject) => {
-  const req = request({ host: '127.0.0.1', port, path, method, headers }, (res) => { const c = []; res.on('data', (d) => c.push(d)); res.on('end', () => { let json = null; try { json = JSON.parse(Buffer.concat(c)); } catch { /* not JSON */ } resolve({ status: res.statusCode, json }); }); });
-  req.on('error', reject); req.end(body);
-});
+const http = askHttp;
 
 /* ── the receiving side, written apart from the sender ── */
 /** A phone's browser as far as notices go: its key pair, its secret, and the address a push service gave it. */

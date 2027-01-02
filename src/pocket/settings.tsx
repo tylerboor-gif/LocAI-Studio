@@ -3,8 +3,11 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { usePocket, lineWords } from './app';
 import { Choice, clock, Hers, HoldToConfirm, Icon, money, Row, Sure, Switch, Top } from './parts';
 import { whereAmI } from './prefs';
+import { beginPasskey, makePasskey, noPasskeys, passkeyOff, passkeyState, type PasskeyState } from './passkey';
 import { NoticeProblem, noNotices, noticesOff, noticesOn, readNotices, testNotice, type NoticeView } from './notices';
 import { APP_BUILD, reloadApp } from './update';
+import { addClip, BUILT_IN, builtIn, ClipProblem, listClips, MAX_CAPTION, readClip, removeClip, RENDER_COMMAND, type WelcomeClip } from './welcomeClips';
+import { PIANO_CREDIT } from '../../scripts/remote/first-light-files.mjs';
 import { CHECK_NAMES, checkLine, lineNowWords, type LineNow, checkMicrophone, checkNotices, checkPasskey, judgeSealed, reportText, type CheckResult, type SealedReport } from './checks';
 
 /* ── who answers ── */
@@ -60,6 +63,58 @@ function Notices() {
     {why ? <p className="error" role="alert"><span>{why}</span></p> : null}</>;
 }
 
+/* ── Face ID for bookings (v6.9 s5) ── */
+/** One passkey, for one thing. It is made in the second tap, with everything it needs already here, and counts after his yes at the Mac. */
+function FaceBookings() {
+  const p = usePocket(), { link } = p, ready = p.view.line.state === 'ready', cannot = noPasskeys(), [s, setS] = useState<PasskeyState | null>(null), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false), [open, setOpen] = useState(false), [make, setMake] = useState<CredentialCreationOptions | null>(null), state = s?.state;
+  const run = async (f: () => Promise<PasskeyState>) => { setBusy(true); setWhy(null); try { setS(await f()); return true; } catch (e) { setWhy((e as Error).message); return false; } finally { setBusy(false); } };
+  useEffect(() => { if (!ready || cannot) return; let on = true; const look = () => void passkeyState(link).then(x => { if (on) setS(x); }, () => undefined); look(); if (state !== 'waiting') return () => { on = false; }; const t = setInterval(look, 2000); return () => { on = false; clearInterval(t); }; }, [ready, cannot, link, state]);
+  const begin = async () => { setOpen(true); setMake(null); setWhy(null); try { setMake(await beginPasskey(link)); } catch (e) { setOpen(false); setWhy((e as Error).message); } };
+  const press = () => { if (state === 'off') void begin(); else void run(() => passkeyOff(link)).then(ok => { if (ok) p.say('Off. Bookings are answered at your Mac.'); }); };
+  return <><h2>Bookings</h2><Switch label="Approve bookings with Face ID" on={state === 'on'} disabled={busy || !ready || !!cannot || !s} onPress={press}
+      sub={cannot ?? (state === 'on' ? 'She presses a booking’s button on your yes here. Payments stay at your Mac' : state === 'waiting' ? 'Waiting for your yes at your Mac: TIA › Settings › System & Remote' : 'Off: a booking’s button is pressed only on a yes at your Mac')} />
+    {open && state === 'off' ? <div className="sure" role="group" aria-label="Face ID for bookings"><p>This iPhone makes a passkey for your Mac’s address. iOS asks with Face ID, or with your passcode if Face ID does not work, so whoever knows your passcode could confirm too. It works for bookings only, and only after you say yes at your Mac.</p>
+      <div><button type="button" className="act small" disabled={!make || busy} onClick={() => { const m = make!; setMake(null); void run(() => makePasskey(link, m)).then(() => setOpen(false)); }}>{make ? 'Set it up' : 'One moment…'}</button><button type="button" className="quiet" onClick={() => setOpen(false)}>Not now</button></div></div> : null}
+    {state === 'waiting' ? <p className="fine left" role="status">Say yes at your Mac within five minutes. Until then nothing has changed.</p> : s?.refused && state === 'off' ? <p className="fine left" role="status">You said no at your Mac, so nothing was turned on.</p> : null}
+    {why ? <p className="error" role="alert"><span>{why}</span></p> : null}</>;
+}
+
+/* ── First Light and the ways she welcomes him (v6.9 s4, Gate B3) ── */
+type Picked = Awaited<ReturnType<typeof readClip>>;
+/** Plays one clip at a time, from the tap itself, with the ring switch on silent too. */
+function usePreview() {
+  const [playing, setPlaying] = useState<string | null>(null), now = useRef<{ a: HTMLAudioElement; url: string } | null>(null), session = (type: string, only?: string) => { const s = (navigator as { audioSession?: { type: string } }).audioSession; if (s && (!only || s.type === only)) try { s.type = type; } catch { /* an older iOS */ } };
+  const stop = () => { const n = now.current; now.current = null; if (n) { n.a.onended = n.a.onerror = null; n.a.pause(); URL.revokeObjectURL(n.url); session('auto', 'playback'); } setPlaying(null); };
+  useEffect(() => { const off = () => { if (document.visibilityState === 'hidden') stop(); }; document.addEventListener('visibilitychange', off); return () => { document.removeEventListener('visibilitychange', off); stop(); }; }, []);
+  return { playing, stop, play(id: string, bytes: ArrayBuffer, type: string) { stop(); session('playback'); const url = URL.createObjectURL(new Blob([bytes], { type })), a = new Audio(url); now.current = { a, url }; a.onended = a.onerror = stop; setPlaying(id); void a.play().catch(stop); } };
+}
+function FirstLight() {
+  const p = usePocket(), [clips, setClips] = useState<WelcomeClip[]>([]), [hers, setHers] = useState<ArrayBuffer | null>(null), [picked, setPicked] = useState<Picked | null>(null), [caption, setCaption] = useState(''), [asking, setAsking] = useState<string | null>(null), [why, setWhy] = useState<string | null>(null), [busy, setBusy] = useState(false), file = useRef<HTMLInputElement>(null), pre = usePreview();
+  const words = (e: unknown) => (e instanceof ClipProblem ? e.message : `That did not work: ${String((e as Error)?.message ?? e).slice(0, 120)}`), look = () => listClips().then(setClips, e => setWhy(words(e)));
+  useEffect(() => { void look(); void builtIn.bytes().then(setHers, () => undefined); }, []);
+  const choose = async (f: File | undefined) => { if (file.current) file.current.value = ''; if (!f) return; setWhy(null); setBusy(true); pre.stop(); try { setPicked(await readClip(f)); setCaption(''); } catch (e) { setPicked(null); setWhy(words(e)); } setBusy(false); };
+  const keep = async () => { if (!picked) return; setBusy(true); try { await addClip(picked, caption); setPicked(null); setCaption(''); await look(); p.say('Added. She takes them in turn.'); } catch (e) { setWhy(words(e)); } setBusy(false); };
+  const drop = async (c: WelcomeClip) => { setAsking(null); if (pre.playing === c.id) pre.stop(); try { await removeClip(c.id); } catch (e) { setWhy(words(e)); } await look(); };
+  const hear = (id: string, name: string, bytes: ArrayBuffer | null, type: string) => <button type="button" className="undo" disabled={!bytes} aria-label={pre.playing === id ? `Stop ${name}` : `Play ${name}`} onClick={() => (pre.playing === id ? pre.stop() : pre.play(id, bytes!, type))}><Icon name={pre.playing === id ? 'stop' : 'play'} /></button>;
+  const long = (s: number) => `${s.toFixed(1)} seconds`;
+  return <><h2>First Light</h2>
+    <Row icon="play" title="Replay First Light" sub="The opening, with its sound. By itself it plays once a day" end={<Icon name="go" />} onClick={p.replay} />
+    <h2>Welcome voice clips</h2><p className="none">What she says at the end of First Light, one after the other and never the same twice running. Clips stay on this iPhone.</p>
+    <div className="clips" role="group" aria-label="Welcome voice clips">
+      <div className="row"><span className="row-main"><b>{BUILT_IN.line}</b><small>Built in · {long(BUILT_IN.seconds)}</small></span><span className="end">{hear(BUILT_IN.id, 'the built-in line', hers, 'audio/mpeg')}</span></div>
+      {clips.map(c => { const name = c.caption || c.name; return asking === c.id ? <Sure key={c.id} ask={`Delete “${name}” from this iPhone?`} yes="Delete it" onYes={() => void drop(c)} onNo={() => setAsking(null)} /> : <div className="row" key={c.id}><span className="row-main"><b>{name}</b><small>{c.caption ? `${long(c.seconds)} · ${c.name}` : `${long(c.seconds)} · no caption`}</small></span><span className="end">{hear(c.id, `“${name}”`, c.bytes, c.type)}<button type="button" className="undo" aria-label={`Delete “${name}”`} onClick={() => setAsking(c.id)}><Icon name="x" /></button></span></div>; })}
+    </div>
+    <input ref={file} type="file" accept="audio/mpeg,audio/mp3,audio/wav,audio/x-wav,audio/mp4,audio/x-m4a,audio/aac,.mp3,.wav,.m4a" className="sr" tabIndex={-1} aria-hidden="true" onChange={e => void choose(e.target.files?.[0])} />
+    {picked ? <div className="sure" role="group" aria-label="The new clip"><p><b>{picked.name}</b> · {long(picked.seconds)}</p><label className="field">Her words, shown as she says them. You can leave this empty.<textarea rows={2} maxLength={MAX_CAPTION} value={caption} placeholder="Ready when you are, boss." onChange={e => setCaption(e.target.value)} /></label>
+      <div><button type="button" className="act small" disabled={busy} onClick={() => void keep()}>Add it</button>{hear('picked', 'the new clip', picked.bytes, picked.type)}<button type="button" className="quiet" onClick={() => { pre.stop(); setPicked(null); }}>Leave it</button></div></div>
+      : <button type="button" className="act alt" disabled={busy} onClick={() => file.current?.click()}>{busy ? 'One moment…' : 'Add a clip from Files'}</button>}
+    {why ? <p className="error" role="alert"><span>{why}</span></p> : null}
+    <p className="fine left">An MP3, WAV or M4A of at most 2 MB and 12 seconds. Have her say one on your Mac, in Terminal, then put the file in iCloud Drive:</p>
+    <code className="command" tabIndex={0} aria-label="The command for your Mac">{RENDER_COMMAND}</code>
+    <button type="button" className="act alt" onClick={async () => { try { await navigator.clipboard.writeText(RENDER_COMMAND); p.say('Copied. Paste it into Terminal on your Mac.'); } catch { p.say('Not copied by itself: select the command above.'); } }}>Copy the command</button>
+    <p className="fine left">{PIANO_CREDIT}</p></>;
+}
+
 /* ── this phone ── */
 export function ThisPhone() {
   const p = usePocket(), { view: v } = p, l = lineWords(v), at = whereAmI(window), stop = p.prefs.hardStop ?? (p.prefs.hardStop === null ? null : v.composer?.limits.hardStopUsd?.start), [asking, setAsking] = useState(false), [busy, setBusy] = useState(false), making = Object.values(v.works).some(w => !w.done);
@@ -68,12 +123,14 @@ export function ThisPhone() {
     <Row icon="key" title="Its own key" sub="Made here, and it cannot leave. Your Mac keeps the public half." />
     {!at.standalone ? <Row icon="warn" tone="warn" title="This is a browser page" sub="The Home Screen app has a key and storage of its own." /> : null}
     <Notices />
+    <FaceBookings />
     <h2>Microphone</h2><p className="none">So that iOS stops asking each time: in Safari, on this Mac’s <b>ts.net</b> address, open Website Settings and set Microphone to Allow, once.</p>
     <h2>The app</h2><Row icon="redo" title="Reload app" sub={making ? 'What is being made goes on at your Mac; look for it in the Gallery' : `Takes the newest one from your Mac${APP_BUILD ? ` · now ${APP_BUILD.slice(0, 6)}` : ''}`} end={<Icon name="go" />} onClick={() => { p.say('Getting the newest one…'); void reloadApp(); }} />
     <h2>How she looks here</h2>
     <Choice label="Light" value={p.prefs.sky} options={[['auto', 'As iOS'], ['night', 'Night'], ['day', 'Day']]} onPick={sky => p.setPrefs({ sky })} />
     <Switch label="Calm" sub="No bounce, no shimmer. Reduce Motion in iOS goes further" on={p.prefs.calm} onPress={() => p.setPrefs({ calm: !p.prefs.calm })} />
     <Switch label="Bloops" sub={p.prefs.calm ? 'Calm keeps them quiet' : 'The composer’s drops of water. Your music goes on'} on={p.prefs.bloops && !p.prefs.calm} disabled={p.prefs.calm} onPress={() => p.setPrefs({ bloops: !p.prefs.bloops })} />
+    <FirstLight />
     <h2>What one send may cost</h2>
     <Switch label="Hard Stop" sub={stop === null ? 'Off. Only this iPhone’s daily limit holds' : stop === undefined ? 'On, at the amount LocAI starts with' : `Nothing over ${money(stop)} leaves this phone. Set the amount in the composer, by the price`} on={stop !== null} onPress={() => p.setPrefs({ hardStop: stop === null ? v.composer?.limits.hardStopUsd?.start ?? 1 : null })} />
     <h2>Checks</h2><Row icon="gauge" title="Phone checks (5 hardware tests)" sub="What this iPhone really lets a Home Screen app do" end={<Icon name="go" />} onClick={() => p.go('checks')} />

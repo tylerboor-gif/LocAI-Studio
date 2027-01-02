@@ -37,17 +37,28 @@ export function stopOf(job: StopJob, t: HubTask): OwnerStop | null {
   if (!stop || !ended) return stop;
   return { ...stop, text: stop.text.includes(ended) ? stop.text : `${stop.text} ${ended}`, choices: [RENEW_GRANT_CHOICE, ...stop.choices.filter(c => c.id === 'stop-job')] };
 }
-function stopOfTask(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']; tasks?: HubJob['tasks']; build?: HubJob['build']; codeJob?: HubJob['codeJob'] }, t: HubTask): OwnerStop | null {
+type SpendJob = Pick<HubJob, 'settings'> & { totalUsd?: number; spendByRole?: HubJob['spendByRole'] };
+/** The raise a spend stop offers: the first of his choices above the limit that also has room for the request it refused, over what is spent and held.
+ *  v6.9 s7. Cause (CI run 53218887551, the first days of Gemini 3.8 Flash's 2027 price): only the limit was looked at, so with $4.89 spent "Raise the
+ *  limit to $5" was offered for a request of $0.11; it was pressed and the job stopped again at once. With no such choice, `needs` says what it takes. */
+function raiseFor(job: SpendJob, t: HubTask, limit: number): { to?: number; needs: number } {
+  const p = t.spendPolicy, seat = /:role:(.+)$/.exec(p?.budgetId ?? '')?.[1];
+  const taken = Math.max(job.totalUsd ?? 0, seat ? job.spendByRole?.[seat] ?? 0 : 0, p ? p.ceilingUsd - p.remainingUsd : 0), needs = taken + (p?.estimatedUsd ?? 0);
+  return { to: LIMIT_CHOICES.jobCeilingUsd.find(c => c > limit && c + 1e-9 >= needs), needs };
+}
+/** Said when none of the listed limits is enough; "Review spend ceiling" takes any amount. */
+const noRoom = (limit: number, needs: number) => (needs > limit ? ` It needs a limit of $${(Math.ceil(needs * 100 - 1e-6) / 100).toFixed(2)}, more than the choices here: set it in Review spend ceiling.` : '');
+function stopOfTask(job: SpendJob & { roles?: HubJob['roles']; tasks?: HubJob['tasks']; build?: HubJob['build']; codeJob?: HubJob['codeJob'] }, t: HubTask): OwnerStop | null {
   const stopJob: StopChoice = { id: 'stop-job', label: 'Stop the job', hint: 'Nothing more runs. What was done and spent stays on the record.' };
   /* A spend limit refused the next request (the job's or a seat's wallet): the owner's limit, so a stop with a raise. */
   if (t.status === 'blocked' && t.blockerClass === 'spend-policy' && t.spendPolicy?.kind === 'ceiling-exceeded') {
     const lim = jobLimits(job);
     const seat = /:role:/.test(t.spendPolicy.budgetId ?? '');
-    const more = next(LIMIT_CHOICES.jobCeilingUsd, Math.max(lim.spendUsd, seat ? lim.seatUsd : 0));
+    const from = Math.max(lim.spendUsd, seat ? lim.seatUsd : 0), { to: more, needs } = raiseFor(job, t, from);
     const what = seat ? "its seat's wallet" : "the job's spend limit";
     return {
       taskId: t.id, title: t.title,
-      text: `"${t.title}" would pass ${what} ($${(seat ? lim.seatUsd : lim.spendUsd).toFixed(2)}). Nothing was sent; what it read is kept and it continues from there.`,
+      text: `"${t.title}" would pass ${what} ($${(seat ? lim.seatUsd : lim.spendUsd).toFixed(2)}). Nothing was sent; what it read is kept and it continues from there.${more ? '' : noRoom(from, needs)}`,
       choices: [...(more ? [{ id: 'raise-spend' as const, label: `Raise the limit to $${more}`, hint: `Sets the job's spend limit${seat ? " and every seat's wallet" : ''} to $${more} and continues.`, value: more }] : []), stopJob],
     };
   }
@@ -71,10 +82,10 @@ function stopOfTask(job: Pick<HubJob, 'settings'> & { roles?: HubJob['roles']; t
   const l = jobLimits(job);
   if (/turns per task|no progress/i.test(reason)) return turnStop(job, t, reason, stopJob);
   if (t.holdpoint.kind === 'waiting-spend' || /spend|ceiling|budget/i.test(t.holdpoint.reason)) {
-    const more = next(LIMIT_CHOICES.jobCeilingUsd, l.spendUsd);
+    const { to: more, needs } = raiseFor(job, t, l.spendUsd);
     return {
       taskId: t.id, title: t.title,
-      text: `"${t.title}" would pass the job's spend limit of $${l.spendUsd.toFixed(2)}. Nothing was sent; the work so far is kept.`,
+      text: `"${t.title}" would pass the job's spend limit of $${l.spendUsd.toFixed(2)}. Nothing was sent; the work so far is kept.${more ? '' : noRoom(l.spendUsd, needs)}`,
       choices: [...(more ? [{ id: 'raise-spend' as const, label: `Raise the limit to $${more}`, hint: `Sets the job's spend limit to $${more} and continues.`, value: more }] : []), stopJob],
     };
   }
@@ -145,6 +156,6 @@ function turnStop(job: StopJob, t: HubTask, reason: string, stopJob: StopChoice)
   };
 }
 
-export function ownerStops(job: Pick<HubJob, 'settings' | 'tasks'> & { roles?: HubJob['roles'] }): OwnerStop[] {
+export function ownerStops(job: SpendJob & Pick<HubJob, 'tasks'> & { roles?: HubJob['roles'] }): OwnerStop[] {
   return job.tasks.map(t => stopOf(job, t)).filter((s): s is OwnerStop => !!s);
 }

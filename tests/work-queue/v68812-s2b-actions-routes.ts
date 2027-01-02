@@ -1,4 +1,4 @@
-// v6.8.8.12 session 2B (Gate B): the launcher's /github/actions/* routes. Protects: the four reads need the client header and a
+// v6.8.8.12 session 2B (Gate B): the launcher's /github/actions/* routes. Protects: the six reads (two added in v6.9 s3) need the client header and a
 // loopback host; a start and a cancel go through only as a POST from the app's own origin with a live capability, and a refused one
 // reaches GitHub with nothing; and githubClient's wrappers ask exactly these routes. Real routes, service and client; stand-in
 // GitHub. $0, no network.
@@ -10,7 +10,8 @@ import { tmpdir } from 'node:os';
 import { Readable } from 'node:stream';
 import { createGitHubService, API_ROOT } from '../../scripts/github/service.mjs';
 import { createGitHubRoutes } from '../../scripts/github/routes.mjs';
-import { setGitHubTransportForTests, listActionsWorkflows, listActionsRuns, readActionsJobs, readActionsLogTail, startActionsWorkflow, cancelActionsRun, GitHubClientError } from '../../src/utils/githubClient';
+import { createBenchmarks } from '../../scripts/github/benchmarks.mjs';
+import { setGitHubTransportForTests, listActionsWorkflows, listActionsRuns, readActionsJobs, readActionsLogTail, startActionsWorkflow, cancelActionsRun, readActionsBenchmarks, readActionsPlan, GitHubClientError } from '../../src/utils/githubClient';
 import { provesAsync, finishEvidenceSuite } from '../support/evidence';
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
@@ -29,11 +30,12 @@ function rig() {
       if (url.startsWith('https://pipelines.')) return new Response('one\n##[error]broke\nafter\n');
       if (method === 'POST') return new Response(deny ? '{}' : null, { status: deny ? 403 : 204 });
       if (path.startsWith('/actions/workflows?')) return new Response('{"workflows":[]}');
+      if (path.includes('/artifacts')) return new Response('{"artifacts":[]}');
       if (path.includes('/jobs')) return new Response(JSON.stringify({ jobs: [{ id: 7, name: 'j', steps: [] }] }));
       return new Response(JSON.stringify({ workflow_runs: [{ id: 5, path: '.github/workflows/go.yml', status: 'queued' }] }));
     }) as never,
   });
-  const routes = createGitHubRoutes({ service, credentialStore: {}, now: () => clock } as never);
+  const routes = createGitHubRoutes({ service, credentialStore: {}, now: () => clock, benchmarks: createBenchmarks({ service, file: join(dir, 'kept', 'actions-benchmarks.json') }) } as never);
   const send = async (method: string, path: string, headers: Record<string, string | undefined>, body?: string) => {
     const req = Readable.from(body === undefined ? [] : [Buffer.from(body)]) as never as { headers: unknown; method: string };
     req.headers = Object.fromEntries(Object.entries(headers).filter(([, v]) => v !== undefined)); req.method = method;
@@ -50,7 +52,7 @@ function rig() {
   return { gh, asked, send, transport, tick: (ms: number) => { clock += ms; }, deny: () => { deny = true; } };
 }
 const GOOD = { host: '127.0.0.1:8890', 'x-locai-client': 'locai-app', origin: 'http://localhost:5173' };
-const READS = ['actions/workflows', 'actions/runs?per_page=5', 'actions/runs/5/jobs', 'actions/jobs/7/tail'];
+const READS = ['actions/workflows', 'actions/runs?per_page=5', 'actions/runs/5/jobs', 'actions/jobs/7/tail', 'actions/benchmarks?workflow=go.yml', 'actions/runs/5/plan'];   // the last two: v6.9 s3
 
 await provesAsync({ ...C, id: 'v68812.s2b.actions_routes.reads_need_the_client_header_and_a_loopback_host', sourceRef: 'routes.mjs githubGuard on GET actions/*' }, async () => {
   const r = rig();
@@ -100,9 +102,11 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions_routes.the_clients_wrappers_as
     assert.equal((await listActionsRuns({ perPage: 25, branch: 'claude/x', workflow: 'go.yml' }))[0].id, '5');
     assert.equal((await readActionsJobs('5'))[0].id, '7');
     assert.deepEqual((await readActionsLogTail('7')).lines, ['one', 'broke']);
+    assert.deepEqual(await readActionsBenchmarks('go.yml'), { runs: [], pending: 0 });
+    assert.equal((await readActionsPlan('5')).files, null);
     assert.equal((await startActionsWorkflow({ workflow: 'go.yml', ref: 'main', inputs: { sha: 'abc' } })).started, true);
     assert.deepEqual(await cancelActionsRun('5'), { asked: true, run: '5' });
-    assert.deepEqual(r.asked, ['GET actions/workflows', 'GET actions/runs?per_page=25&branch=claude%2Fx&workflow=go.yml', 'GET actions/runs/5/jobs', 'GET actions/jobs/7/tail', 'GET session', 'POST actions/dispatch', 'POST actions/runs/5/cancel']);
+    assert.deepEqual(r.asked, ['GET actions/workflows', 'GET actions/runs?per_page=25&branch=claude%2Fx&workflow=go.yml', 'GET actions/runs/5/jobs', 'GET actions/jobs/7/tail', 'GET actions/benchmarks?workflow=go.yml', 'GET actions/runs/5/plan', 'GET session', 'POST actions/dispatch', 'POST actions/runs/5/cancel']);
     assert.ok(r.gh.includes('GET /actions/workflows/go.yml/runs?per_page=25&branch=claude%2Fx'));
     r.deny();
     await assert.rejects(() => startActionsWorkflow({ workflow: 'go.yml', ref: 'main', inputs: { sha: 'abc' } }), (e: unknown) => e instanceof GitHubClientError && e.code === 'actions_scope' && /“workflow” scope/.test(e.message));

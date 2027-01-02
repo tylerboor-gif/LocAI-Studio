@@ -11,6 +11,7 @@
 import { clipSpanMs, noteTurnHeard, noteWordsConfidence } from './heard';   // v6.8.8.9 s8 (Gate A); s10 (Z7)
 import { beginTurnTimings, markTurn, noteTurnAck, noteTurnAckFact, noteTurnAckState, noteTurnCutOff, noteTurnFinish, noteTurnWait, noteUnheardCause, noteVoiceStart, noteVoiceRoute, timedWait } from './telemetry/turnTimings';
 import { noteNativeHop, startLagMeter, widenResourceTimings } from './telemetry/pageLoad';
+import { hasWords } from '../../../scripts/tai-native/has-words.mjs';   // v6.9 s6 (B3)
 import { taiJobs } from './jobs/client';
 import type { UnheardReason } from './telemetry/types';
 import { beginTurnFloor, endTurnFloor } from './floor/turnFloor';
@@ -44,7 +45,7 @@ export function smartCloseUnfinished(v: unknown): boolean | null {
 export const FIRST_BREAK_MIN_CHARS = 24;
 import { loadInterruptionPolicy, type LocalInterruptionPolicy } from './interruptionPolicy';
 import type { TaiInterruptionMark, TaiVoiceTiming, TaiVoiceUnsure } from './sessionProtocol';
-import { ON_HIS_PHONE, SPEECH_EVENTS_LOST, quietEndLine, replyTurnIdOf, voiceSilenceOf } from './sessionProtocol';
+import { ON_HIS_PHONE, SPEECH_EVENTS_LOST, quietEndLine, replyTurnIdOf, turnsBefore, voiceSilenceOf } from './sessionProtocol';
 export { ON_HIS_PHONE };
 import { voiceExitLine, voiceExitOf } from './voiceStartFailure';   // v6.8.8.9 s5 (0.1)
 import { lookState } from './senses/look';
@@ -269,8 +270,8 @@ export function echoOfHerReply(text: string, beganAt: number, heard: HeardReply 
    before it is shown, routed or answered (a partial is not shown either), and recorded by code with numbers only. A later
    result for the same audio that has words is judged afresh as a first result. Typed turns do not come this way (the
    session controller's typed path, sendText). */
-/** v6.8.8 close (F13): does this text hold a word (a letter or a digit in any script)? */
-export const hasWords = (text: string): boolean => /[\p{L}\p{N}]/u.test(text);
+/** v6.8.8 close (F13): does this text hold a word (a letter or a digit in any script)? One answer for everyone who hears him (v6.9 s6, B3). */
+export { hasWords };
 /** Counts only: finals with no words dropped since LocAI started (F13). */
 export const wordlessFinalStats = { dropped: 0 };
 /** v6.8.8.4 A5: the voice layer's marks that say a turn may not be Ty's at all: such a turn is never answered. The other
@@ -962,7 +963,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
     };
     try {
       bindSignalToTurn(j.abort.signal, turnId);   // v6.8.6.3 Stage 3 F0.2: this reply's signal belongs to this turn's origin
-      const text = await responder.respond(userText, { turnIndex, origin, spokenReply: true /* Gate A (item 8): this adapter speaks every reply, typed turns too */, signal: j.abort.signal, currentTurnId: turnId, replyTurnId: replyTurnIdOf(j.id), sessionId: c.sessionId, ...(continues ? { continues } : {}), ...(facts.turnSettled !== undefined ? { turnSettled: facts.turnSettled } : {}), ...(facts.closeUnfinished ? { closeUnfinished: true } : {}), ...(facts.resumedHold ? { resumedHold: true } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: c.getConversation?.(), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
+      const text = await responder.respond(userText, { turnIndex, origin, spokenReply: true /* Gate A (item 8): this adapter speaks every reply, typed turns too */, signal: j.abort.signal, currentTurnId: turnId, replyTurnId: replyTurnIdOf(j.id), sessionId: c.sessionId, ...(continues ? { continues } : {}), ...(facts.turnSettled !== undefined ? { turnSettled: facts.turnSettled } : {}), ...(facts.closeUnfinished ? { closeUnfinished: true } : {}), ...(facts.resumedHold ? { resumedHold: true } : {}), onDelivery: (text, delivered) => { (j.deliveries ??= []).push({ text, delivered, done: false }); }, history: turnsBefore(c.getConversation?.(), replyTurnIdOf(j.id)), behaviorText: (c.getBehavior?.() ?? c.behavior)?.text,
         ...(responder.streaming ? { onText: (delta: string) => { if (!current(j)) return; j.firstTextAt ??= now(); emit({ type: 'response.generated', at: now(), responseId: j.id, text: delta, cumulative: false }); enqueue(buffer.push(delta)); } } : {}),
         onThought: (delta: string) => { if (current(j) && delta) emit({ type: 'response.thought', at: now(), responseId: j.id, text: delta }); },   // v6.8.8.10 s1 (A3): shown, never spoken (not enqueued)
         onReceipt: receipt => { if (current(j)) emit({ type: 'response.local-receipt', at: now(), responseId: j.id, receipt }); },
@@ -1473,7 +1474,7 @@ export function createAppleSpeechAdapter(opts: { /** v6.8.8.13 s3: her replies a
       return;
     }
     switch (e.type) {
-      case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; turnBoundaries = e.turnBoundary === 1; break;
+      case 'ready': runtime = e.fixture ? 'fixture' : 'apple-speech'; transcriberReady = e.transcriberAvailable === true; turnBoundaries = e.turnBoundary === 1; if (e.tuning && typeof e.tuning === 'object') noteTuned(e.tuning as Record<string, unknown>); break;   // v6.9 s6 (B1): his delays, from the first moment
       case 'permission': emit({ type: 'permission.result', at, microphone: e.microphone === 'granted' ? 'granted' : e.microphone === 'requested' ? 'requested' : 'denied' }); break;
       case 'micStarted':
         // v6.8.6 Gate E: what LocAI Voice actually captured from (and whether echo cancellation could be combined with it).

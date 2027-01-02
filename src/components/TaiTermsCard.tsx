@@ -7,9 +7,12 @@
  * Shown where TIA's approvals show and under the errand on Today. Built from the shared blocks (house rule 9).
  * v6.8.8.6 session 6C (K3e, K3g): no internal id on the card (the booking is "the same booking", never its id), and each
  * value's source sits beside the value, in one voice ("from the page", "from Calendar, confirmed by you", "from you").
+ * v6.9 session 7 (B1; Ty): a card that opened by itself can be hidden. Hidden, the booking goes on waiting as a small pill
+ * in the stage's corner or beside Mini TIA ("Booking waiting · practice site"); the pill opens the card again, and so does
+ * anything new about the booking (`termsNow`): a hidden card never hides news. The card under an errand on Today has no Hide.
  */
-import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Badge, Button, ButtonRow, Field, Surface, Toggle } from './ui';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
+import { Badge, Button, ButtonRow, Field, IconButton, Surface, Toggle } from './ui';
 import { bookingCheck, bookingGoOn, bookingPaid, bookingProvide, bookingShow, bookingStop, bookingYes, bookingsList, standingPrefsGet, standingPrefsSave, subscribeErrands, TERM_KEYS, type Booking, type BookingNeed, type Errand, type TermKey } from '../utils/tai/standing/client';
 import { momentOf, NEED_WORD, PURPOSE_WORDS, termSource, whyWords, WAITING_MOMENTS, type CardMoment } from '../utils/tai/errands/booking';
 
@@ -50,7 +53,7 @@ export function useBookings(beat: unknown): { bookings: Booking[]; reload: () =>
   return { bookings, reload };
 }
 
-export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Errand | null; onChanged?: () => void }) {
+export function TermsCard({ b, errand, onChanged, onHide }: { b: Booking; errand?: Errand | null; onChanged?: () => void; /** a card that floats can be hidden (B1); one on a page cannot */ onHide?: () => void }) {
   const [busy, setBusy] = useState(false), [note, setNote] = useState('');
   const m = momentOf(b);
   if (!m) return null;
@@ -63,7 +66,8 @@ export function TermsCard({ b, errand, onChanged }: { b: Booking; errand?: Erran
   };
   return (
     <Surface level={2} as="section" className="ui-terms-card" aria-label="Exact terms" data-tai-terms-card={b.id} data-tai-terms-moment={m}>
-      <div className="ui-list-title"><Badge tone={pill.tone} data-tai-terms-pill>{pill.word}</Badge> <span className="ui-list-meta">Parking for your trip · {siteLabel(b)}</span></div>
+      <div className="ui-list-title ui-terms-head"><Badge tone={pill.tone} data-tai-terms-pill>{pill.word}</Badge> <span className="ui-list-meta">Parking for your trip · {siteLabel(b)}</span>
+        {onHide && <IconButton icon="minimize" className="ui-terms-hide" data-tai-terms-hide onClick={onHide} label="Hide this card" title={WAITING_MOMENTS.includes(m) ? 'Hide this card; the booking goes on waiting for you' : 'Hide this card'} />}</div>
       <h3 className="ui-terms-headline" data-tai-terms-headline>{words.headline}</h3>
       <p className="ui-list-meta">{words.sub}</p>
       {m === 'step' && <StepRows b={b} />}
@@ -207,8 +211,28 @@ export function useTermsShown(bookings: readonly Booking[], replyActive: boolean
 
 /** The cards themselves, for the bookings `useTermsShown` chose (the host reads the bookings once and passes them down,
  *  so a card in Mini or on the stage makes no launcher call of its own). */
-export function TaiTermsCards({ bookings, onChanged }: { bookings: readonly Booking[]; onChanged?: () => void }) {
+export function TaiTermsCards({ bookings, onChanged, onHide }: { bookings: readonly Booking[]; onChanged?: () => void; onHide?: (b: Booking) => void }) {
   const shown = (Array.isArray(bookings) ? bookings : []).filter(b => momentOf(b));
   if (!shown.length) return null;
-  return <div data-tai-terms-cards>{shown.map(b => <TermsCard key={b.id} b={b} onChanged={onChanged} />)}</div>;
+  return <div data-tai-terms-cards>{shown.map(b => <TermsCard key={b.id} b={b} onChanged={onChanged} onHide={onHide ? () => onHide(b) : undefined} />)}</div>;
+}
+
+/** B1: what a card says now, as a key: its state, the exact terms his yes would be for, what she needs, why it stopped. Another key is news. Pure. */
+export const termsNow = (b: Booking): string => JSON.stringify([b.state, b.digest ?? '', b.askedAt ?? 0, b.code ?? '', b.needs ?? [], b.control?.name ?? '']);
+/** The bookings he sees as cards, and those he hid (by what the card said when he hid it, so news shows it again). */
+export function useTermsHidden(bookings: readonly Booking[]): { cards: Booking[]; hidden: Booking[]; hide: (b: Booking) => void; show: (b: Booking) => void } {
+  const [at, setAt] = useState<Readonly<Record<string, string>>>({}), next = useRef<string | null>(null);
+  const isHidden = (b: Booking) => at[b.id] === termsNow(b);
+  // The button he pressed is gone: his keyboard goes on at what took its place, the pill or the card's own Hide.
+  useEffect(() => { const to = next.current; next.current = null; if (to) document.querySelector<HTMLElement>(to)?.focus({ preventScroll: true }); }, [at]);
+  return { cards: bookings.filter(b => !isHidden(b)), hidden: bookings.filter(isHidden), 
+    hide: useCallback(b => { next.current = `[data-tai-terms-hidden="${CSS.escape(b.id)}"]`; setAt(was => ({ ...was, [b.id]: termsNow(b) })); }, []),
+    show: useCallback(b => { next.current = `[data-tai-terms-card="${CSS.escape(b.id)}"] [data-tai-terms-hide]`; setAt(({ [b.id]: _gone, ...rest }) => rest); }, []) };
+}
+const HIDDEN_WORD: Readonly<Record<CardMoment, string>> = { ask: 'Booking waiting', changed: 'Booking waiting', step: 'Booking waiting', needs: 'Booking waiting', 'sign-in': 'Booking waiting', pay: 'Yours to pay', unsure: 'Booking not sure yet', done: 'Reserved', stopped: 'Booking stopped' };
+export const hiddenWords = (b: Booking): { state: string; site: string } => ({ state: HIDDEN_WORD[momentOf(b) ?? 'stopped'], site: b.site === 'parkrdu' ? 'ParkRDU' : 'Practice site' });
+/** A hidden card's pill: on the stage's corner, or beside Mini TIA. A click opens the card again. */
+export function TaiTermsPills({ bookings, onShow }: { bookings: readonly Booking[]; onShow: (b: Booking) => void }) {
+  return <div className="tai-terms-hidden" role="group" aria-label="Hidden booking cards">{bookings.map(b => { const w = hiddenWords(b); return <button key={b.id} type="button" className="tai-terms-hidden-pill" data-tai-terms-hidden={b.id} aria-label={`${w.state}, ${w.site}. Open its card`} title="Open the booking’s card" onClick={() => onShow(b)}>
+    <span className="tai-terms-hidden-dot" data-tone={PILL[momentOf(b) ?? 'stopped'].tone} aria-hidden="true" /><span>{w.state}<i aria-hidden="true"> ·</i>{' '}<b>{w.site}</b></span></button>; })}</div>;
 }

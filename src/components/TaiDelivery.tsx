@@ -47,7 +47,7 @@ import { TAI_BASE_COLOR } from './tai/taiModel';
 import { findingsNow, findingsRevision, loadAnalyst, reopenSnoozed, snoozeFinding, subscribeFindings } from '../utils/tai/analyst/store';
 import { openProposals, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
 import { actOnProposal, liveActionHost } from '../utils/tai/analyst/actions';
-import { sleepChanges, sleepSeen, sleepUndo, type SleepChange } from '../utils/tai/sleep/client';
+import { sleepChanges, sleepSeen, sleepUndo, subscribeSleepChanges, type SleepChange } from '../utils/tai/sleep/client';
 import { taiJobs, unseenJobs } from '../utils/tai/jobs/client';
 import { STATE_WORD } from './BrowserLiveView';
 import { transcriptLines, type TaiSessionV1 } from '../utils/tai/sessionProtocol';
@@ -59,8 +59,11 @@ import { desktopLink, dismissAway, subscribeDesktopLink } from '../utils/tai/lin
 import type { ThoughtNow } from '../utils/tai/turn/thoughtNow';
 import { BACKGROUND_LABEL } from './tai/backgroundLook';
 import { setWaitingLabel, registerWaitingOpener } from '../utils/tai/delivery/waiting';
+import { BUCKET_WORD } from '../utils/tai/standing/todayTruth';
 
 export const RIBBON_FADE_MS = 8000;
+/** v6.9 S1 (Gate B): the two neurons are lights, not a list of what he must do. Each says which part of Today it is, by the name it has there (todayTruth.ts). */
+export const NODE_ON_TODAY: Readonly<Record<OpenNodeKind, string>> = { ideas: `“${BUCKET_WORD.ideas}” on Today. Nothing here is waiting for a decision.`, changes: `“${BUCKET_WORD.away}” on Today. Nothing here is waiting for a decision.` };
 /** The room kept from the screen's edge. */
 export const EDGE = 8;
 /** E2: the drawer's width and its gap from the orb (or from the pill on the same side). v6.8.8.4 Gate B (5): the transcript
@@ -146,11 +149,12 @@ export function changePitch(c: SleepChange): { pitch: string; why: string } {
 }
 const DO_IT: FindingAction[] = ['open-in-work-queue', 'make-draft-job', 'file-as-ticket'];
 
-function useSleepChanges(firstReadMs: number): [SleepChange[], () => void] {
+function useSleepChanges(firstReadMs: number): SleepChange[] {
   const [changes, setChanges] = useState<SleepChange[]>([]);
   const read = useCallback(() => { void sleepChanges({ unseen: true }).then(c => setChanges(Array.isArray(c) ? c : []), () => setChanges([])); }, []);
   useEffect(() => { let i: ReturnType<typeof setInterval> | undefined; const t = setTimeout(() => { read(); i = setInterval(read, SLEEP_POLL_MS); }, firstReadMs); return () => { clearTimeout(t); if (i) clearInterval(i); }; }, [read, firstReadMs]);
-  return [changes, read];
+  useEffect(() => subscribeSleepChanges(read), [read]);   // v6.9 S1 (Gate B): kept or undone, here or on Today, or from his phone
+  return changes;
 }
 
 export interface Box { left: number; top: number; right: number; bottom: number; width: number; height: number }
@@ -178,9 +182,9 @@ export function miniNode(orb: Box, kind: MiniNodeKind): { x: number; y: number }
   return { x: cx + rh * at.r * Math.cos(a), y: cy + rh * at.r * Math.sin(a) };
 }
 /** E3: the popover on the right side of the stage, clear of the ring (TIA) and above the composer. Pure. */
-export function stagePopover(ring: { cx: number; cy: number; rh: number }, o: { w: number; vw: number; vh: number; composerTop?: number | null }): { x: number; y: number; maxH: number } {
+export function stagePopover(ring: { cx: number; cy: number; rh: number }, o: { w: number; vw: number; vh: number; composerTop?: number | null; /** the stage's top: what opens beside her never covers the page's header row (v6.9 s7) */ stageTop?: number | null }): { x: number; y: number; maxH: number } {
   const x = Math.min(Math.max(ring.cx + ring.rh + 24, EDGE), Math.max(EDGE, o.vw - o.w - 16));
-  const floor = (o.composerTop ?? o.vh) - 12, y = Math.max(16, Math.min(ring.cy - ring.rh, floor - 200));
+  const floor = (o.composerTop ?? o.vh) - 12, y = Math.max(16, o.stageTop ?? 16, Math.min(ring.cy - ring.rh, floor - 200));
   return { x, y, maxH: Math.max(160, floor - y) };
 }
 /** E2: her current action line: a simulation, a job or lookup she is doing, or the browser task's state. Pure. */
@@ -248,6 +252,8 @@ function orbAnchor(): Anchor | null {
 }
 const anchorKey = (a: Anchor | null) => !a ? '' : a.mini ? `m${Math.round(a.orb.left)},${Math.round(a.orb.top)},${Math.round(a.orb.width)}` : `r${Math.round(a.ring.cx)},${Math.round(a.ring.cy)},${Math.round(a.ring.rh)}`;
 
+/** Her composer on the stage. (It was looked for under names nothing in the page has, so what opens beside her ran down over it and its Send: found by a review.) */
+const STAGE_COMPOSER = '.tai-panel[data-taui] .taui-composer';
 const NO_WORK: readonly WorkNode[] = [];
 export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsCard = null, work = NO_WORK, thought = null }: { session: TaiSessionV1; /** v6.8.8.11 s5 (Gate A): the newest reply's thinking, or null (the host reads it) */ thought?: ThoughtNow | null; /** v6.8.8.11 s2 (Gate A): her background work now (the host reads it) */ work?: readonly WorkNode[]; /** tests only */ firstReadMs?: number;
   /** v6.8.8.6 session 6 (H9): the exact-terms card(s) the host chose (useTermsShown). On the stage they open as a popover where
@@ -256,7 +262,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   /** E2: a running simulation's line ("Simulation · acting"), from the host. */ hands?: string | null; /** U4: the browser task's live view is in Mini TIA's conversation (MiniConversation) now; kept for callers */ liveView?: ReactNode }) {
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
   const still = useSyncExternalStore(subscribeHorizon, horizonStill, horizonStill);   // v6.8.8.7 s5 (U4): Calm motion or reduced motion, for the countdown's rim
-  const [changes, rereadChanges] = useSleepChanges(firstReadMs);
+  const changes = useSleepChanges(firstReadMs);
   const [jobs, setJobs] = useState(() => unseenJobs(taiJobs));
   useEffect(() => taiJobs.subscribe(() => { setJobs(unseenJobs(taiJobs)); }), []);
   useEffect(() => { void loadAnalyst(); }, []);
@@ -324,7 +330,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   useEffect(() => {
     const read = () => {
       for (const kind of NODE_KINDS) { const el = nodeEls.current[kind]?.querySelector<HTMLElement>('.tai-open-node-label'); if (el) labelSize.current[kind] = { w: el.offsetWidth, h: el.offsetHeight }; else delete labelSize.current[kind]; }
-      const box = document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect(), t = document.querySelector<HTMLElement>('[data-tai-countdowns="stage"]');
+      const box = document.querySelector<HTMLElement>(STAGE_COMPOSER)?.getBoundingClientRect(), t = document.querySelector<HTMLElement>('[data-tai-countdowns="stage"]');
       stageEdges.current = { floor: box && box.height > 0 ? box.top - 8 : undefined, timers: t ? { w: t.offsetWidth, h: t.offsetHeight } : null };
     };
     /* v6.8.8.12 s2A (0.5). Cause of the frame dropped when "Thought" first lit: this ran in the commit that had just added the
@@ -373,8 +379,15 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   const doIt = (p: Finding) => act(p.id, async () => { const a = DO_IT.find(x => p.actions.includes(x)); if (!a) return 'Nothing to run for this one.'; return (await actOnProposal(p, a, await liveActionHost())).text; });
   const dismiss = (p: Finding) => act(p.id, async () => (await actOnProposal(p, 'dismiss', await liveActionHost())).text);
   const later = (p: Finding) => act(p.id, async () => { await snoozeFinding(p.id); return 'It will be back at your next conversation.'; });
-  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); rereadChanges(); const learned = c.kind === 'routing-pin' || c.kind === 'decision-lesson'; if (c.kind === 'working-habit') return r.ok ? 'Undone: the habit is gone, and TIA won’t pick it up again.' : 'Not undone.'; return r.ok ? (learned ? 'Undone: routing is back as it was, and TIA won’t learn that again.' : 'Undone: the memory is back as it was.') : r.code === 'changed-since' ? (learned ? 'Not undone: you pinned that yourself since.' : 'Not undone: that memory changed since.') : 'Not undone.'; });
-  const keep = (c: SleepChange) => act(c.id, async () => { await sleepSeen([c.id]); rereadChanges(); });
+  const undo = (c: SleepChange) => act(c.id, async () => { const r = await sleepUndo(c.id); const learned = c.kind === 'routing-pin' || c.kind === 'decision-lesson'; if (c.kind === 'working-habit') return r.ok ? 'Undone: the habit is gone, and TIA won’t pick it up again.' : 'Not undone.'; return r.ok ? (learned ? 'Undone: routing is back as it was, and TIA won’t learn that again.' : 'Undone: the memory is back as it was.') : r.code === 'changed-since' ? (learned ? 'Not undone: you pinned that yourself since.' : 'Not undone: that memory changed since.') : 'Not undone.'; });
+  const keep = (c: SleepChange) => act(c.id, async () => { await sleepSeen([c.id]); });
+
+  // v6.9 s7: what opens beside her ends above the composer, which grows as he types: placed again with it.
+  const [, composerGrew] = useState(0), standsOpen = !!anchor && !anchor.mini && (!!open || !!termsCard);
+  useEffect(() => {
+    const box = standsOpen ? document.querySelector<HTMLElement>(STAGE_COMPOSER) : null; if (!box || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => composerGrew(n => n + 1)); ro.observe(box); return () => ro.disconnect();
+  }, [standsOpen]);
 
   if (typeof document === 'undefined' || !anchor) return null;
   const style = { ['--tai-ring' as string]: ring };
@@ -382,11 +395,11 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
   /* v6.8.8.12 s2A (0.5): where a popover may open is read only when one is open. It was read on every render, so each piece of
      her thinking (and the one that mounts the pill) laid the page out again for a popover nobody had opened. */
   const opens = !anchor.mini && (!!open || !!termsCard);
-  const composerTop = opens ? (document.querySelector<HTMLElement>('[data-tai-stage] [data-composer], .tai-stage .tl-composer')?.getBoundingClientRect().top ?? null) : null;
+  const composerTop = opens ? (document.querySelector<HTMLElement>(STAGE_COMPOSER)?.getBoundingClientRect().top ?? null) : null;
   /* v6.8.8.11 s5 (Gate A): a pinned side rail stands over the right of the window, so what opens beside her ends before it (her
      ideas, changes and terms opened half under it too). */
   const railBox = opens ? document.querySelector<HTMLElement>('.srail-zone .srail')?.getBoundingClientRect() : undefined, right = railBox && railBox.width > 0 && railBox.left > vw / 2 && railBox.left < vw ? railBox.left : vw;
-  const pop = opens && !anchor.mini ? stagePopover(anchor.ring, { w: termsCard ? 380 : 340, vw: right, vh, composerTop }) : null;
+  const pop = opens && !anchor.mini ? stagePopover(anchor.ring, { w: termsCard ? 380 : 340, vw: right, vh, composerTop, stageTop: document.querySelector<HTMLElement>('.taui-center')?.getBoundingClientRect().top ?? null }) : null;
   const drawerStyle = anchor.mini ? (({ x, y }) => ({ left: x, top: y }))(miniDrawer(anchor.orb, { vw, hard: hardAtOpen })) : pop ? { left: pop.x, top: pop.y, ['--tai-drawer-max' as string]: `${pop.maxH}px` } : undefined;
   const where = anchor.mini ? 'mini' : 'ring';
   const showChanges = open === 'all' || open === 'changes', showIdeas = open === 'all' || open === 'ideas';
@@ -400,7 +413,7 @@ export function TaiDelivery({ session, firstReadMs = FIRST_READ_DELAY_MS, termsC
     <TaiCountdowns anchor={anchor} still={still} />
     {(['ideas', 'changes'] as const).map(kind => nodeLabel[kind] && (
       <button key={kind} ref={el => { nodeEls.current[kind] = el; }} type="button" className="tai-open-node" data-tai-open-node={kind} data-anchor={where} style={style}
-        aria-expanded={open === kind} aria-label={`${nodeLabel[kind]}. Open ${kind === 'ideas' ? 'her ideas' : 'what changed'}`} onClick={() => toggle(kind)}>
+        aria-expanded={open === kind} aria-label={`${nodeLabel[kind]}. Open ${kind === 'ideas' ? 'her ideas' : 'what changed'}`} title={NODE_ON_TODAY[kind]} onClick={() => toggle(kind)}>
         <span className="tai-open-node-hit" aria-hidden="true"><span className="tai-open-node-dot" /></span><span className="tai-open-node-label">{nodeLabel[kind]}</span>
       </button>
     ))}

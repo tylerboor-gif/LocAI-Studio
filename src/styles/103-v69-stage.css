@@ -1,0 +1,64 @@
+/* ── 103-v69-stage.css (v6.9 session 7) — the Companion's stage on a small window: her words clear of her, her readout in the header row ── */
+/* B3: where the transcript stands is planned from the stage's own size (tai/stageLayout.ts stagePlan): beside her where there is room for it, else under her, and she is as
+   large as what is left over it. The fade at its top never lies on the first line: that line starts under it. */
+.tai-panel[data-taui] .taui-stage[data-transcript] .tai-streamer { left: var(--taui-dock-left); width: var(--taui-dock-w); height: var(--taui-dock-h); max-height: none; box-sizing: border-box; padding-top: 22px;
+  -webkit-mask-image: linear-gradient(transparent, #000 22px); mask-image: linear-gradient(transparent, #000 22px); scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--text) 24%, transparent) transparent; }
+.tai-panel[data-taui] .taui-stage[data-transcript="below"] .tai-stage-frame { height: var(--taui-orb-h); align-self: start; }
+.tai-panel[data-taui] .taui-stage[data-transcript="below"] { padding-bottom: max(150px, var(--taui-dock-pad, 0px)); }
+.tai-panel[data-taui] .taui-stage[data-transcript] .taui-live-pop { --live-pop-bottom: calc(max(32px, var(--taui-composer-clear, 0px)) + 8px + var(--taui-dock-h)); width: min(18rem, var(--taui-card-w)); }
+
+/* B4: her readout in the header row, at its right end. Figures keep their widths whatever they say (the row never moves), and its handle hangs under it. */
+.stage-readout-seat { grid-column: 3; grid-row: 1; justify-self: end; align-self: center; position: relative; z-index: 6; min-width: 0; }
+.stage-readout-seat .tai-hud { position: static; inset: auto; transform: none; display: flex; flex-wrap: nowrap; gap: 0; margin: 0; padding: 1px 5px; max-width: none; border-radius: 11px; color: var(--text); font-size: 11.5px; line-height: 1.2;
+  background: color-mix(in srgb, var(--bg2) 84%, transparent); border: 0.5px solid color-mix(in srgb, var(--border) 75%, var(--accent) 12%); pointer-events: auto; }
+.stage-readout-seat .tai-hud div { display: grid; gap: 0; padding: 1px 6px; min-width: 0; }
+.stage-readout-seat .tai-hud dt { font-size: 10px; line-height: 1.15; letter-spacing: 0; text-transform: uppercase; white-space: nowrap; color: var(--text-dim); }
+.stage-readout-seat .tai-hud dd { max-width: none; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stage-readout-seat .tai-hud [data-hud="quality"] dd { min-width: 11.7ch; }
+.stage-readout-seat .tai-hud [data-hud="fps"] dd { min-width: 7ch; }
+.stage-readout-seat .tai-hud [data-hud="energy"] dd { min-width: 4ch; }
+.stage-readout-seat .tai-hud [data-hud="focus"] dd { width: 10ch; overflow: hidden; text-overflow: ellipsis; }
+.stage-readout-seat .tai-hud [data-hud="bloom"] dd { min-width: 3ch; }
+.stage-readout-seat .taui-readout-dock[data-figures="on"] .taui-drawer-handle { position: absolute; top: calc(100% + 4px); right: 0; z-index: 1; background: var(--bg2); pointer-events: none; }
+.stage-readout-seat .taui-readout-dock:is(:hover, [data-taui-readout-dock="open"]) .taui-drawer-handle, .stage-readout-seat .taui-drawer-handle:focus-visible { pointer-events: auto; }
+/* the way from the readout down to its handle is part of the readout, so the handle does not fade as the mouse goes there */
+.stage-readout-seat .taui-readout-dock[data-figures="on"]:hover::after { content: ''; position: absolute; top: 100%; right: 0; width: 7rem; height: 5px; }
+.stage-readout-seat .taui-readout-dock[data-figures="off"] .taui-drawer-handle { opacity: 1; transform: none; }
+.studio-pagehead-row[data-readout-short="true"] .stage-readout-seat .tai-hud { display: none; }
+.studio-pagehead-row[data-readout-short="true"] .stage-readout-seat .taui-drawer-handle { position: static; opacity: 1; transform: none; pointer-events: auto; }
+@media (max-width: 900px) { .stage-readout-seat { grid-column: 1; } }
+
+/* B1: a booking's card that opened by itself has Hide in its head; hidden, a pill says it still waits: in the stage's upper right corner, or beside Mini TIA. */
+.tai-terms-hidden { display: grid; gap: 6px; justify-items: end; }
+.tai-dock .tai-terms-hidden { justify-items: center; max-width: 100%; }
+.tai-terms-hidden-pill :is(i, b) { font: inherit; }
+.tai-dock .tai-terms-hidden-pill { line-height: 1.3; border-radius: 14px; padding: 5px 10px; font-size: 11.5px; text-align: left; }
+.tai-dock .tai-terms-hidden-pill b { display: block; }
+.tai-dock .tai-terms-hidden-pill i { display: none; }
+.tai-dock .tai-terms-hidden-dot { flex: none; }
+.taui-terms-corner { position: absolute; top: 0; right: 0; z-index: 5; }
+.tai-terms-hidden-pill { display: inline-flex; align-items: center; gap: 7px; min-height: 28px; padding: 3px 12px 3px 10px; border-radius: 999px; border: 1px solid var(--ui-glass-border, var(--border)); background: color-mix(in srgb, var(--bg2) 92%, transparent);
+  color: var(--text); font: inherit; font-size: 12px; font-weight: 600; white-space: nowrap; cursor: pointer; }
+.tai-terms-hidden-pill:hover { border-color: color-mix(in srgb, var(--text) 34%, transparent); }
+.tai-terms-hidden-pill:focus-visible { outline: none; box-shadow: var(--ui-focus); }
+.tai-terms-hidden-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--text-dim); }
+.tai-terms-hidden-dot[data-tone="warn"] { background: var(--ui-warn, #e0b25a); }
+.tai-terms-hidden-dot[data-tone="good"] { background: var(--ui-good, #58c08a); }
+/* Mini TIA's stack is as tall as the room beside her: a waiting card scrolls in it, and her composer under it keeps its height. */
+.tai-whisper:has(> .tai-mini-approvals) { display: flex; flex-direction: column; max-height: var(--tai-stack-max, calc(100vh - 32px)); }
+.tai-whisper:has(> .tai-mini-approvals) > * { flex: none; }
+.tai-whisper > .tai-mini-approvals { flex: 0 1 auto; min-height: 96px; overflow: auto; overscroll-behavior: contain; }
+
+/* B5: LocAI's version after First Light: a light crosses it once, and its edge catches it. The quiet top bar of the front door comes up for that moment. */
+.studio-version[data-shimmer] { --light: var(--accent-text-bright, var(--accent)); position: relative; overflow: hidden; isolation: isolate; animation: version-edge 1.4s .7s cubic-bezier(.3, 0, .2, 1) both; }
+.studio-version[data-shimmer="sweep"]::after { content: ''; position: absolute; inset: -1px; pointer-events: none; transform: translateX(-130%) skewX(-18deg);
+  background: linear-gradient(90deg, transparent 8%, color-mix(in srgb, var(--light) 45%, transparent) 30%, rgb(255 255 255 / 92%) 50%, color-mix(in srgb, var(--light) 45%, transparent) 70%, transparent 92%);
+  animation: version-sweep 1.4s .7s cubic-bezier(.35, 0, .2, 1) both; }
+.app-shell[data-front-door="on"] > .topbar:has(.studio-version[data-shimmer]) { opacity: 1; }
+@keyframes version-sweep { to { transform: translateX(130%) skewX(-18deg); } }
+@keyframes version-edge { 35%, 55% { color: var(--text); border-color: var(--light); background: color-mix(in srgb, var(--light) 26%, transparent); box-shadow: 0 0 18px color-mix(in srgb, var(--light) 65%, transparent); } }
+@keyframes version-glow { 0%, 100% { opacity: 1; } 45% { opacity: .35; } }
+.studio-version[data-shimmer="glow"] { animation: version-glow 1.4s .7s ease-in-out both; }
+@media (prefers-reduced-motion: reduce) { .studio-version[data-shimmer="sweep"] { animation: version-glow 1.4s .7s ease-in-out both; } .studio-version[data-shimmer="sweep"]::after { content: none; } }
+/* Her frame is lifted by whole pixels: a fraction of one left a hairline across the stage at its edges. */
+.tai-panel[data-taui][data-tai-mode="full"] .tai-stage-frame { translate: 0 round(-3%, 1px); }

@@ -61,8 +61,14 @@ func looksLikeEcho(_ heard: String, spoken: String) -> Bool {
     return false
 }
 
-/// Same RMS/200 ms qualification, retained briefly for asynchronous recognition of that utterance.
-let interruptionRecognitionWindowMs: Double = 1500
+/// Same RMS/200 ms qualification, retained for asynchronous recognition of that utterance.
+/// v6.9 S1 (A1). Cause: on Ty's Mac (12-24) SpeechAnalyzer's words came 2,731 ms after the sound that qualified, and 1,500 ms
+/// had already thrown that sound away ("energy-expired"). How late words may come is this window; how long he counts as
+/// speaking after his last words is the next one, and that has not changed.
+let interruptionRecognitionWindowMs: Double = 3500
+/// How recent the recognizer's last words must be for him to count as speaking now, or for a sound that qualifies after
+/// them to be the same utterance. Words cannot come before their own sound, so this side never waits on a late recognizer.
+let recentRecognitionMs: Double = 1500
 func interruptionDecision(enabled: Bool, playback: Bool, wordCount: Int, stopCommand: Bool, echo: Bool, energyAgeMs: Double?) -> String {
     if !enabled { return "disabled" }
     if !playback { return "playback-inactive" }
@@ -285,7 +291,7 @@ final class Listener: @unchecked Sendable {
                     // Recognition can also arrive before the energy window qualifies. Join both facts,
                     // without promoting a provisional result unless the original echo/word/energy gates pass.
                     let candidate = [finalized, volatile].filter { !$0.isEmpty }.joined(separator: " ")
-                    if turnPlaybackId == id, !candidate.isEmpty, now - lastResultAt <= interruptionRecognitionWindowMs {
+                    if turnPlaybackId == id, !candidate.isEmpty, now - lastResultAt <= recentRecognitionMs {
                         maybeBargeIn(text: candidate, echo: !isStopCommand(candidate) && looksLikeEcho(candidate, spoken: turnPlaybackText))
                     }
                 }

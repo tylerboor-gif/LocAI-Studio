@@ -173,12 +173,6 @@
   "toolcard-val",
   "ttune-card",
   "ttune-card-head",
-  "ttune-diag-card",
-  "wl-card",
-  "wl-card-cta",
-  "wl-card-facts",
-  "wl-card-iso",
-  "wl-card-meta",
-  "wl-card-prompt"
+  "ttune-diag-card"
  ]
 }

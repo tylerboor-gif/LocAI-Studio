@@ -15,9 +15,10 @@ import { join } from 'node:path';
 import { LINK, canonicalJson, commonVersion, parseMessage, proofText, readBody, readIntent } from './tia-link-protocol.mjs';
 import { acceptUpgrade, refuseUpgrade, upgradeProblem } from './ws-frame.mjs';
 import { signedBy } from './link-identity.mjs';
-import { brainsFor, classifyControl, phoneBrain, pickApplies } from './link-rules.mjs';
+import { brainsFor, classifyControl, phoneBrain, pickApplies, SHELF_GROUP, SHELF_SWITCHES } from './link-rules.mjs';
 import { createIntentTable } from './link-intents.mjs';
 import { createLinkApprovals } from './link-approvals.mjs';
+import { createBookingApprovals } from './link-bookings.mjs';
 import { createTickets, kindOfFile, typeOfFile, TICKET_PATH } from './link-tickets.mjs';
 import { createLinkVoice } from './link-voice.mjs';
 import { createPhoneEars } from './link-ears.mjs';
@@ -29,9 +30,13 @@ import { createAlerts } from './link-push.mjs';
 const CLOSE = LINK.close, WHY = LINK.closeReasons;
 const PUBLISHED = new Set(LINK.published), STATE = new Set(LINK.state), LOCAL_ONLY = new Set(LINK.localOnly.intents);
 /** What a client loses when its version cannot be spoken any more (the `upgrade` answer). */
-const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files']);
+const FEATURES = Object.freeze(['say', 'stop', 'approvals', 'needs', 'today', 'brains', 'controls', 'composer', 'review', 'voice', 'files', 'resume', 'spend', 'voice-words', 'voice-aloud', 'make', 'ask', 'gallery', 'look', 'notices', 'files-recent', 'review-files', 'gallery-add', 'table', 'booking-approval', 'booking-details', 'working']);
 /** In the contract for v6.8.8.14's phone and answered honestly until then: nothing is started for them. */
 export const NOT_YET = Object.freeze(['voice.token', 'voice.tool', 'handover']);
+/** v6.9 session 6 (B2): how long her answer may have sounded, and how long ago it may have ended, for his next words to belong to the message before. The Mac's own two numbers
+ *  (src/utils/tai/appleSpeechAdapter.ts CONTINUATION_MS, LATE_JOIN_MS; a test holds them equal). */
+export const GOES_ON_MS = 1500, GOES_ON_LATE_MS = 4000;
+
 /** A hello and a proof are small; nothing larger is read from someone who has not said who they are. */
 const FIRST_BYTES = 8192;
 const TAB_ASLEEP = 'LocAI tab isn’t awake on your Mac';
@@ -72,14 +77,19 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
    *  now, however long the answer took; `last`: the one answer that says Zero-egress is on. */
   const tell = (c, type, body, { last = false } = {}) => { if (isRemote(c) && !last && !remoteAllowed()) { enforceRemote(); return false; } return c.ws.send(JSON.stringify(wrap(type, body))); };
 
-  const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, ...(T.approval ? { ttlMs: T.approval } : {}) });
+  const approvals = createLinkApprovals({ now, random, emit: (t, b) => emit(t, b), clearNeed: (id) => { for (const k of ['window', 'home']) needsOf[k] = needsOf[k].filter((n) => n.id !== id); tellNeeds(); }, passkeyUsed: (d, count) => remote?.passkey.used(d.id, count), ...(T.approval ? { ttlMs: T.approval } : {}) });
   /* v6.8.8.14 s1: his spoken words are that phone's message, by the same rules as one he typed there, and her answer is said where he spoke. */
-  const speech = createLinkSpeech({ synthesize, log });
-  const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords, firstWordMs: T.lastWords } : {}), now, submit: (c, text, { aloud }) => {
+  const speech = createLinkSpeech({ synthesize, log, now });
+  const ears = createPhoneEars({ ...(T.settle ? { settleMs: T.settle } : {}), ...(T.lastWords ? { lastWordsMs: T.lastWords, firstWordMs: T.lastWords } : {}), now,
+    /* v6.9 s6 (B2): the Mac's one rule (appleSpeechAdapter.ts continuesTurn, CONTINUATION_MS and LATE_JOIN_MS), by what is known here: until her answer has sounded on his phone for that long, what he
+       goes on to say belongs to the message he began; so it does while she is still working it out. Once her whole answer is there and nothing of it is to be heard, only the
+       very sentence LocAI Voice opened again does, for a moment: he may be reading the answer, and asking the next thing. */
+    mayGoOn: (c, turn, { same }) => { const t = remote?.messageOf(turn), ms = speech.soundedMs(turn); return !!t && t.deviceId === c.deviceId && (ms === null || ms < GOES_ON_MS) && (t.live || (t.answeredMsAgo !== null && t.answeredMsAgo <= GOES_ON_LATE_MS && (same || ms !== null || speech.awaited(turn)))); },
+    submit: (c, text, { aloud, goesOn = null }) => {
     speech.hush(c);   // he went on talking: she does not talk on over him
     const d = liveDevice(c.deviceId); if (!d || !remoteAllowed()) return no('refused', 'Your phone’s line to your Mac ended.');
     if (!mindReady()) return nobodyHome();
-    const r = remote.say(d, text, { paid: paidNow() }); if (r.ok && aloud) speech.expect(r.turn, c); return r;
+    const r = remote.say(d, text, { paid: paidNow(), spoken: true, goesOn }); if (r.ok && aloud) speech.expect(r.turn, c); return r;
   } });
   const voice = createLinkVoice({ invoke: invokeVoice, timeoutMs: T.voice, log, ears, ...(macListening ? { macListening: async () => { const m = await macListening(); return m ? { ambient: m.ambient === true, input: ears.mac.input } : null; } } : {}), floor: (holder, device) => { floor = { holder, ...(device ? { device } : {}) }; emit('floor', floor); } });
   const tickets = createTickets({ now, readFile: (id, rel) => shelf.read(id, rel), deviceOk: (id) => !!remote && remoteAllowed() && !!liveDevice(id),
@@ -119,6 +129,15 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   function noteTurn(id, patch) { const t = { ...(turns.get(id) ?? { id, role: 'assistant', text: '', at: now(), where: 'window' }), ...patch }; turns.set(id, t); while (turns.size > TURNS) turns.delete(turns.keys().next().value); return t; }
   const replyId = (responseId) => `reply:${responseId}`;
 
+  /* v6.9 S1 (C2): the Shelf's two switches for phones are the launcher's own, so they are added to the ones her mind says. */
+  let mindControls = null;
+  const shelfMay = () => shelf?.phone?.() ?? { pictures: false, spotlight: false };
+  function tellControls(b, but) {
+    mindControls = b; const may = shelfMay(), all = shelf?.phone ? { ...b, switches: [...b.switches, ...Object.entries(SHELF_SWITCHES).map(([id, s]) => ({ id, label: s.label, on: may[s.key] === true, group: SHELF_GROUP }))] } : b;
+    if (state.has('controls') && canonicalJson(state.get('controls')) === canonicalJson(all)) return;
+    state.set('controls', all); emit('controls', all, but);
+  }
+
   /** What a mind says happened. `who`: {id, primary, conn, live, settle}. Checked against the contract like anything else. */
   function published(who, type, raw) {
     if (!PUBLISHED.has(type)) return `${String(type).slice(0, 40)} is not said by a mind`;
@@ -129,6 +148,8 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (STATE.has(type)) {
       if (!who.primary()) return null;   // several windows: the one he looks at says how things stand
       if (type === 'needs') { needsOf[who.id === 'home' ? 'home' : 'window'] = b.needs; tellNeeds(); return null; }
+      if (type === 'controls') { tellControls(b, who.conn); return null; }
+      if (type === 'mind.working') { const { voice: _voice, cue: _cue, ...shown } = b; speech.event(type, b); if (canonicalJson(state.get(type) ?? { label: null }) !== canonicalJson(shown)) { state.set(type, shown); emit(type, shown, who.conn); } return null; }   // v6.9 s7 (B2): her line for a phone is Home's alone
       if (type === 'composer') { const { contract, ...rest } = b; if (sha256(canonicalJson(rest)) !== contract) return 'the composer contract is not what its hash says'; }
       if (state.has(type) && canonicalJson(state.get(type)) === canonicalJson(b)) return null;
       state.set(type, b); emit(type, b, who.conn); return null;
@@ -149,7 +170,11 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     speech.event(type, b);
     return null;
   }
-  const snapshot = () => ({ turns: [...turns.values()], needs, approvals: approvals.pending(), notices: notices.slice(-20), chrome, floor, composer: state.get('composer')?.contract ?? null, state: Object.fromEntries([...state].filter(([k]) => k !== 'composer')) });
+  /** v6.9 s5: a booking's step is in the picture of the one phone that can answer it. An app from before it cannot read one, and would read nothing else of the picture either. */
+  const pendingFor = (c) => approvals.pending().filter((a) => a.tier !== 'booking' || (isRemote(c) && a.device === c.deviceId));
+  /** v6.9 s7 (B2): the mind that said what she is doing is gone: nobody will say that it is over. */
+  const notWorking = () => { if (state.get('mind.working')?.label) { state.set('mind.working', { label: null }); emit('mind.working', { label: null }); } };
+  const snapshot = (c) => ({ ...(isRemote(c) && booked ? { details: booked.details() } : {}), turns: [...turns.values()], needs, approvals: pendingFor(c), notices: notices.slice(-20), chrome, floor, composer: state.get('composer')?.contract ?? null, state: Object.fromEntries([...state].filter(([k]) => k !== 'composer')) });
 
   /* ── her mind: the window he looks at, else TIA Home ── */
   const windows = () => [...conns].filter((c) => c.local && c.ready && c.window && !c.asleep);
@@ -204,7 +229,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   function enforceRemote() {
     const phones = [...conns].filter(isRemote), code = egress() !== null ? CLOSE.zeroEgress : !remote?.enabled() ? CLOSE.off : null;
     for (const c of phones) { const why = code ?? (c.ready && !liveDevice(c.deviceId) ? CLOSE.revoked : null); if (why) shut(c, why); }
-    if (code) { tickets.dropDevice(null); looks.dropDevice(null); remote?.cut(); }
+    if (code) { tickets.dropDevice(null); looks.dropDevice(null); booked?.cancel(); remote?.cut(); }
   }
   /** `cut`: what is still waiting to go out to it does not go (Zero-egress, a removed phone, access turned off). */
   const CUT = new Set([CLOSE.zeroEgress, CLOSE.revoked, CLOSE.off]);
@@ -216,7 +241,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     for (const w of [...waitingFor.values()]) if (w.c === c) w.done(w.begun ? no('failed', 'LocAI’s window closed before it said how that ended.') : no('tab-not-awake', TAB_ASLEEP));
     // A line that only broke is back in a moment, with the same window at its end, which went on meanwhile (`welcome` gives it its works back).
     for (const [id, w] of [...work]) if (w.conn === c) { w.conn = null; const t = setTimeout(() => { if (!w.conn) workLost(id, 'LocAI’s window on your Mac closed before this was finished. What was made may still be billed; look in the Gallery there.'); }, T.windowBack); t.unref?.(); }
-    if (c.local && c.window) { if (c.window.mind) approvals.dropMind(c.key); chromeIs(); if (mindWindow()) askNextToSay(); else tellNeeds(); }
+    if (c.local && c.window) { if (c.window.mind) { approvals.dropMind(c.key); if (c.ready === false || !mindWindow()) notWorking(); } chromeIs(); if (mindWindow()) askNextToSay(); else tellNeeds(); }
     if (isRemote(c)) { if (c.wasReady) { if (![...conns].some((o) => isRemote(o) && o.ready && o.deviceId === c.deviceId)) alerts.lost(c.deviceId); tellPhones(); } approvals.dropDevice(c.deviceId); for (const [k, f] of files) if (f.deviceId === c.deviceId) files.delete(k); }
   }
   /** v6.8.8.14 s3 (0.2): the windows know whether a phone is there: what a phone alone began at the Mac settles once it has gone (remote/phoneSettle.ts). */
@@ -251,7 +276,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const first = kept.length ? kept[0].seq : seq + 1, delta = hello.epoch === epoch && hello.lastSeq !== null && hello.lastSeq <= seq && hello.lastSeq >= first - 1;
     if (c.window) for (const w of work.values()) if (!w.conn && w.window === c.window.id) w.conn = c;
     tell(c, 'welcome', { ...(isRemote(c) && hello.works?.length ? { works: worksOf(c, hello.works) } : {}), protocol: LINK.version, home: { version, epoch }, features: [...FEATURES], resume: delta ? 'delta' : 'snapshot', device: c.name, pingEveryMs: T.pingEvery, pongWithinMs: T.pongWithin });
-    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send((e.type === 'brains' && pickOf(c)) || e.type === 'make.done' ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
+    if (delta) { for (const e of kept) if (e.seq > hello.lastSeq) c.ws.send((e.type === 'brains' && pickOf(c)) || e.type === 'make.done' ? asToldTo(c, e.type, JSON.parse(e.text).body, e.seq, e.at) ?? e.text : e.text); } else { const s = snapshot(c); tell(c, 'snapshot', s.state.brains ? { ...s, state: { ...s.state, brains: brainsFor(s.state.brains, pickOf(c)) } } : s); }
     // A phone's own brain is told with no number, so what it missed of it is not among the kept events: it is told again.
     if (delta && isRemote(c) && state.get('brains')) tell(c, 'brains', brainsFor(state.get('brains'), pickOf(c)));
     const composer = state.get('composer'); if (composer && hello.composer !== composer.contract) tell(c, 'composer', composer);
@@ -356,12 +381,16 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
       case 'approval.challenge': return d ? approvals.challenge(d, body.requestId) : no('refused', 'Answer her card in LocAI.');
       case 'approve': return d ? approvals.approve(d, body) : no('refused', 'Answer her card in LocAI.');
       case 'decline': return approvals.decline(d ?? { name: 'your Mac' }, body.requestId);
+      case 'booking.provide': return d ? booked?.provide(body, d.id) ?? no('not-found', 'Bookings run on a Mac launcher only.') : no('refused', 'Give it on its card in LocAI.');   // v6.9 s7 (0.2)
+      case 'booking.stop': return d ? await booked?.stop(body.bookingId) ?? no('not-found', 'Bookings run on a Mac launcher only.') : no('refused', 'Stop it on its card in LocAI.');
+      case 'passkey': return d ? remote.passkey.ask(d, body, c.origin) : no('refused', 'A passkey is a phone’s.');   // v6.9 s5
       case 'control.set': return control(c, body);
       case 'brain.pick': return d ? pickForPhone(c, d, body) : askMind('brain.pick', { ...body, remote: false });
       case 'memory.edit': case 'memory.remove': case 'sleep.undo': case 'errand.close': return askMind(type, body);
       case 'verdict': return askWindow(windows().find((w) => w.window.capabilities.includes('hub-review')) ?? null, 'verdict', { ...body, remote: !c.local });
       case 'make': case 'ask': return spending(c, d, type, id, body);
       case 'gallery.days': case 'gallery.thumbs': case 'gallery.redo': case 'gallery.find': case 'gallery.unlock': return askWindow(galleryWindow(), type, { ...body, device: d?.id ?? null }, type === 'gallery.find' ? 30_000 : 15_000);
+      case 'gallery.add': return d ? addPicture(c, d, body) : no('refused', 'Add it in LocAI’s Gallery here.');
       case 'gallery.open': return d ? openPicture(c, d, body) : no('refused', 'Open it on this Mac.');
       case 'look': return d ? lookAt(c, d, body) : no('refused', 'Show her that here.');
       case 'voice.start': return d ? voice.start(c, body) : no('refused', 'The Mac has its own microphone.');
@@ -393,6 +422,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const r = classifyControl(name, value, { capUsd: remote.spend.view().capUsd });
     if (!r.ok) { remote.refused(`control:${r.code}`); return no(r.code, r.reason); }
     if (r.by === 'mind') return askMind('control', { control: name, value });
+    if (Object.hasOwn(SHELF_SWITCHES, name)) { if (!shelf?.turnOff || shelf.turnOff(SHELF_SWITCHES[name].key).code !== 200) return no('failed', 'That could not be turned off.'); return { ok: true, result: { control: name, value: false } }; }
     if (name === 'zero-egress') { await setZeroEgress(); return { ok: true, result: { control: name, value: true } }; }   // `prefChanged` then ends every phone's line
     if (name === 'phone-spend-cap') { if (!remote.spend.setCap(r.value)) return no('invalid', 'That limit cannot be set.'); return { ok: true, result: { control: name, value: r.value } }; }
     if (name === 'remote-look') remote.stopLooking();
@@ -416,7 +446,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     const sources = []; for (const s of Array.isArray(body.request?.sources) ? body.request.sources.slice(0, 16) : []) { if (typeof s?.picture !== 'string') { sources.push(s); continue; } const p = d && looks.take(s.picture, d.id, 'composer'); if (!p) return no('gone', 'A picture did not arrive in time. Send it again.'); sources.push({ dataUri: p.dataUri, width: p.width, height: p.height }); }
     if (halted.delete(id)) return no('refused', 'Stopped. Nothing was sent.');
     if (hold) { const over = remote.spend.admit(hold, usd); if (over) { remote.refused('spend-cap'); return no('spend-cap', over); } }
-    const timer = setTimeout(() => workLost(id, 'That took too long, so nobody waits for it any more. Look in LocAI on your Mac.'), T.work); timer.unref?.();
+    const timer = setTimeout(() => workLost(id, 'That took too long, so nobody waits for it any more. Look in LocAI on your Mac.'), T.work * (type === 'ask' && body.surface === 'roundtable' ? 3 : 1)); timer.unref?.();   // a table answers in turn
     work.set(id, { hold, conn: w, window: w.window.id, device: d?.id ?? null, type, timer });
     const r = await askWindow(w, type, { ...body, request: { ...body.request, ...(sources.length ? { sources } : {}) }, id, device: d?.id ?? null });
     // Refused before it began: nothing was billed. One whose window did not say (it never answered after it had begun) is counted as held; one whose
@@ -431,18 +461,28 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     if (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id)) return no('refused', 'Your phone’s line to your Mac ended meanwhile.');
     return { ok: true, result: { ...rest, type: m[1], ...tickets.bytes({ deviceId: d.id, address: c.address, data: Buffer.from(m[2], 'base64'), type: m[1], name: String(rest.name ?? 'picture').slice(0, 120), check: true }) } };
   }
+  /** v6.9 S2 (A3): a picture of his own for the Gallery. Its bytes are here already, in the slot they were announced for (hash, size, kind, no EXIF); it is taken out of it once, and only
+   *  while the Gallery is open to this phone: a refusal leaves it there, so that after his PIN he need not send it again. "Added" is the window's word, once the record is there. */
+  async function addPicture(c, d, { picture, prompt = '' }) {
+    const w = galleryWindow(); if (!w) return no('tab-not-awake', TAB_ASLEEP);
+    const open = await askWindow(w, 'gallery.may', { device: d.id }, 10_000); if (!open.ok) return open;
+    if (!conns.has(c) || !remoteAllowed() || !liveDevice(d.id)) return no('refused', 'Your phone’s line to your Mac ended meanwhile. Nothing was added.');
+    const p = looks.take(picture, d.id, 'gallery'); if (!p) return no('gone', 'That picture did not arrive in time. Add it again.');
+    return askWindow(w, 'gallery.add', { device: d.id, prompt, dataUri: p.dataUri, width: p.width, height: p.height }, 30_000);
+  }
   /** Gate B2: he pressed the shutter. Home says where exactly that picture may be written, once. */
   function lookAt(c, d, body) {
     if (body.source !== 'phone') return no('not-in-this-build', 'Ask her to look, and she uses your Mac’s own screen or camera if you let her.');
     const to = body.for ?? 'her'; if (!body.sha256 || !body.bytes || !body.type || !body.width || !body.height) return no('invalid', 'That picture did not say what it is.');
     if (to === 'her') { if (!mindReady()) return nobodyHome(); const sees = brainsFor(state.get('brains'), pickOf(c))?.sees; if (sees && !sees.ready) return no('refused', sees.why ?? 'She cannot see pictures now.'); }
+    if (to === 'gallery' && !galleryWindow()) return no('tab-not-awake', TAB_ASLEEP);   // before he sends it for nothing
     const r = looks.issue({ deviceId: d.id, address: c.address, sha256: body.sha256, bytes: body.bytes, type: body.type, width: body.width, height: body.height, text: body.text ?? '', to });
     return r.ok ? { ok: true, result: { id: r.id, url: r.url, expiresAt: r.expiresAt } } : no(r.code, r.reason);
   }
   /** The picture itself, written to that address (remote-tai.mjs has read it and judged who asks). For her: it becomes that phone's message, with the picture. */
   function pictureCame(id, data, address) {
     const got = looks.receive(id, data, address); if (!got.ok) return got;
-    const { deviceId, to } = got.slot; if (to === 'composer') return { ok: true, result: { picture: id } };
+    const { deviceId, to } = got.slot; if (to !== 'her') return { ok: true, result: { picture: id } };
     const d = liveDevice(deviceId), p = looks.take(id, deviceId, 'her'); if (!d || !p) return { ...no('refused', 'Your phone’s line to your Mac ended.'), status: 409 };
     if (!mindReady()) return { ...nobodyHome(), status: 503 };
     const r = remote.say(d, p.text.trim() || 'What is this?', { paid: paidNow(), picture: { dataUri: p.dataUri, sha256: p.sha256, width: p.width, height: p.height } });
@@ -450,11 +490,18 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   }
   async function find(d, { query, limit = 20 }) {
     if (!shelf) return no('not-found', 'No Shelf folder is set up on your Mac.');
-    const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = [];
-    for (const f of shelf.folders()) { const s = await shelf.scan(f.id); if (s.code !== 200) continue; for (const x of s.body.files) { const name = x.rel.split('/').pop(); if (words.every((w) => x.rel.toLowerCase().includes(w))) found.push({ shelfId: f.id, rel: x.rel, name, folder: f.name, size: x.size, mtimeMs: x.mtimeMs }); } }
-    const out = found.sort((a, b) => b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ shelfId, rel, mtimeMs, ...x }) => { const fileId = `file-${random(12).toString('hex')}`; files.set(fileId, { deviceId: d.id, shelfId, rel, name: x.name }); return { fileId, ...x, modifiedAt: mtimeMs, kind: kindOfFile(x.name) }; });
+    const words = query.toLowerCase().split(/\s+/).filter(Boolean), found = [], may = shelfMay(), ask = may.spotlight && words.length > 0; let missed = false;
+    /* v6.9 S1 (C2): with his standing yes, Spotlight looks in each of the same folders too. What it names is only ever a file the scan lists, and a file whose name
+       has his words is found by its name, as before. */
+    await Promise.all(shelf.folders().map(async (f) => {
+      const [s, hits] = await Promise.all([shelf.scan(f.id), ask ? shelf.search(f.id, words) : null]); if (s.code !== 200) return;
+      if (hits && hits.code !== 200) missed = true;
+      const inside = new Set(hits?.code === 200 ? hits.body.rels : []);
+      for (const x of s.body.files) { const named = words.every((w) => x.rel.toLowerCase().includes(w)); if (named || inside.has(x.rel.normalize('NFC'))) found.push({ shelfId: f.id, rel: x.rel, name: x.rel.split('/').pop(), folder: f.name, size: x.size, mtimeMs: x.mtimeMs, matchedBy: named ? 'name' : 'spotlight' }); }
+    }));
+    const out = found.sort((a, b) => Number(a.matchedBy === 'spotlight') - Number(b.matchedBy === 'spotlight') || b.mtimeMs - a.mtimeMs).slice(0, limit).map(({ shelfId, rel, mtimeMs, ...x }) => { const fileId = `file-${random(12).toString('hex')}`; files.set(fileId, { deviceId: d.id, shelfId, rel, name: x.name }); return { fileId, ...x, modifiedAt: mtimeMs, kind: kindOfFile(x.name) }; });
     while (files.size > 1000) files.delete(files.keys().next().value);
-    return { ok: true, result: { files: out, folders: shelf.folders().length, ...(found.length > out.length ? { more: found.length - out.length } : {}) } };   // names and ids of this device's own, never a path
+    return { ok: true, result: { files: out, folders: shelf.folders().length, may, ...(missed ? { spotlightMissed: true } : {}), ...(found.length > out.length ? { more: found.length - out.length } : {}) } };   // names and ids of this device's own, never a path
   }
   async function openFile(c, d, { fileId, run, check }) {
     if (check) return { ok: true, result: { ...tickets.run({ deviceId: d.id, address: c.address, html: CHECK_PAGE, name: 'Phone check', check: true }), kind: 'run' } };
@@ -473,7 +520,7 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     }
     const f = fileId ? files.get(fileId) : null;
     if (!f || f.deviceId !== d.id) return no('not-found', 'Look for that file again.');
-    return { ok: true, result: { ...tickets.file({ deviceId: d.id, address: c.address, shelfId: f.shelfId, rel: f.rel, name: f.name }), kind: 'file', name: f.name, as: kindOfFile(f.name) } };
+    return { ok: true, result: { ...tickets.file({ deviceId: d.id, address: c.address, shelfId: f.shelfId, rel: f.rel, name: f.name, ...(kindOfFile(f.name) === 'image' ? { still: () => shelfMay().pictures } : {}) }), kind: 'file', name: f.name, as: kindOfFile(f.name) } };
   }
 
   /* ── the two doors ── */
@@ -496,12 +543,12 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
     open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxLocalMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: true });
   }
   /** 127.0.0.1:8891, what Tailscale Serve forwards. `authorize` (remote-tai.mjs) has judged login, funnel, Zero-egress and that access is on. */
-  function handleRemoteUpgrade(req, socket, head, address) {
+  function handleRemoteUpgrade(req, socket, head, address, origin = null) {
     const wrong = upgradeProblem(req); if (wrong) return refuseUpgrade(socket, wrong.code, { error: wrong.why });
     if (intentsError) return refuseUpgrade(socket, 503, { error: intentsError });
     if ([...conns].filter(isRemote).length >= 16) return refuseUpgrade(socket, 429, { error: 'Too many lines are open.' });
     if (!subprotocols(req).includes(LINK.subprotocol)) return refuseUpgrade(socket, 400, { error: 'Speak TIA Link.' });
-    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxRemoteMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: false, address });
+    open(acceptUpgrade(req, socket, head, { subprotocol: LINK.subprotocol, maxMessageBytes: LINK.maxRemoteMessageBytes, firstMessageBytes: FIRST_BYTES }), { local: false, address, origin });
   }
   function handleLocal(url, req, json) {
     if (!url.pathname.startsWith('/tai/link/')) return false;
@@ -518,20 +565,44 @@ export function createTiaLink({ dir, version = '0', now = () => Date.now(), rand
   const view = () => ({ protocol: LINK.version, epoch, seq, windows: windows().length, holder: mindWindow() ? 'window' : home?.available() ? 'home' : 'none', chrome,
     phones: [...conns].filter((c) => isRemote(c) && c.ready).map((c) => c.deviceId), composer: state.get('composer')?.contract ?? null, error: intentsError });
 
+  /* v6.9 session 5: a booking's step comes up on his iPhone, and is done on his yes there (link-bookings.mjs says how). `desk`: the launcher's booking service. */
+  let booked = null;
+  const attachBookings = (desk) => (booked = createBookingApprovals({ bookings: desk, approvals, now, random, log, moved: (id) => bookingMoved(id),
+    may: (id) => remoteAllowed() && !!liveDevice(id)?.passkey, raised: (requestId) => alerts.raise(requestId, 'approval'),
+    told: ({ requestId, bookingId, device, state: how, line, did, control: button, site }) => {
+      emit('approval.result', { requestId, state: how, line });
+      const note = { id: `${requestId}:done`, text: line, at: now() }; notices.push(note); if (notices.length > 50) notices.shift(); emit('notice', note);   // for a phone that was put away meanwhile
+      if (did) void Promise.resolve(activity({ kind: 'booking', name: [button, site].filter(Boolean).join(' · '), device: remote?.device(device)?.name ?? 'phone', reason: line })).catch((e) => log(`[link] the Activity row was not written: ${e?.message ?? e}`));
+      bookingMoved(bookingId);
+    },
+    /* v6.9 s7 (0.2): what waits for a detail of his, to everyone who is looking; and what came of one he gave from his phone. */
+    waiting: (details) => emit('booking.details', { details }),
+    given: ({ bookingId, device, line, did, site }) => {
+      const note = { id: `detail-${random(9).toString('hex')}`, text: line, at: now() }; notices.push(note); if (notices.length > 50) notices.shift(); emit('notice', note);
+      if (did) void Promise.resolve(activity({ kind: 'booking', name: site ?? 'booking', device: remote?.device(device)?.name ?? 'phone', reason: line })).catch((e) => log(`[link] the Activity row was not written: ${e?.message ?? e}`));
+      bookingMoved(bookingId);
+    } }));
+  /** Her card and her next question follow. */
+  const bookingMoved = (id) => { if (mindReady()) void askMind('booking.moved', { id }, 10_000); };
+
   return {
-    attachRemote(r) { remote = r; }, handleLocalUpgrade, handleRemoteUpgrade, handleLocal, view, enforceRemote, mindReady, paidNow, askMind, epoch, pickCounts: (pick) => pickApplies(state.get('brains'), pick),
+    attachBookings, attachRemote(r) { remote = r; }, handleLocalUpgrade, handleRemoteUpgrade, handleLocal, view, enforceRemote, mindReady, paidNow, askMind, epoch, pickCounts: (pick) => pickApplies(state.get('brains'), pick),
     /** What TIA Home says happened; and that it ended. */
     fromHome(type, body) { const wrong = published(homeMind, type, body); if (wrong) log(`[link] not passed on from TIA Home: ${wrong}`); },
-    homeEnded() { approvals.dropMind('home'); needsOf.home = []; tellNeeds(); },
+    homeEnded() { approvals.dropMind('home'); if (!mindWindow()) notWorking(); needsOf.home = []; tellNeeds(); },
     /** One event of LocAI Voice. True: it was a phone's, and the window is not told (link-ears.mjs). */
     voiceEvent: (e) => ears.event(e),
     /** A phone's message got no answer: its lines are told, or it would wait for ever. */
     turnFailed(deviceId, asked, reason, cancelled = false) { for (const c of conns) if (isRemote(c) && c.ready && c.deviceId === deviceId) tell(c, 'turn.failed', { asked, reason: String(reason ?? 'TIA did not answer that.').slice(0, 400), ...(cancelled ? { cancelled: true } : {}) }); },
     /** A preference changed anywhere: the windows follow at once, and Zero-egress ends every phone's line. */
+    /** v6.9 S1 (C2): one of the Shelf's switches for phones moved, here or from a phone. */
+    shelfChanged() { if (mindControls) tellControls(mindControls); },
     prefChanged(key, value) { for (const c of windows()) tell(c, 'tab.pref', { key: String(key), value: value ?? null }); setImmediate(() => { enforceRemote(); if (remoteAllowed()) alerts.allowed(); }); },
     /** Remote access was turned on. */ remoteOpened() { alerts.allowed(); },
-    closeRemote(code = CLOSE.off) { for (const c of [...conns]) if (isRemote(c)) shut(c, code); tickets.dropDevice(null); looks.dropDevice(null); },
-    closeDevice(id) { alerts.forget(id); looks.dropDevice(id); for (const c of [...conns]) if (isRemote(c) && c.deviceId === id) shut(c, CLOSE.revoked); tickets.dropDevice(id); },
+    closeRemote(code = CLOSE.off) { for (const c of [...conns]) if (isRemote(c)) shut(c, code); tickets.dropDevice(null); looks.dropDevice(null); booked?.cancel(); },
+    /** v6.9 s5: that phone's passkey does not count any more: neither does a yes given with it that is still on its way. */
+    passkeyEnded(id) { booked?.cancel(id); },
+    closeDevice(id) { alerts.forget(id); looks.dropDevice(id); booked?.cancel(id); for (const c of [...conns]) if (isRemote(c) && c.deviceId === id) shut(c, CLOSE.revoked); tickets.dropDevice(id); },
     serveTicket(req, res, path, address) { const m = TICKET_PATH.exec(path); return m ? tickets.serve(req, res, m[1], m[2], address) : null; },
     /** An address for one picture: is it waiting for one now, and here it is. */
     lookWaits: (path, address) => { const m = LOOK_PATH.exec(path); return m ? looks.waits(m[1], address) : null; }, pictureCame: (path, data, address) => pictureCame(LOOK_PATH.exec(path)?.[1] ?? '', data, address),

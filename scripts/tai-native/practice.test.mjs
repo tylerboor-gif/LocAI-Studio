@@ -291,7 +291,7 @@ test('Gate F format: target.labels passes playbookProblems; selector-like names 
   assert.ok(refused(['']) && refused(['   ']) && refused([7]) && refused(['x'.repeat(61)]) && refused('Start date') && refused({}), 'empty, non-string, too long, not a list');
   assert.ok(!refused(['x'.repeat(60)]), '60 characters is the limit');
   assert.ok(playbookProblems(pbOf(lblStep(['ok']), step({ intent: '' }))).includes('step 2: no intent') && !refused(['ok']), 'the step number is named and the rest still reads');
-  assert.deepEqual(DEFAULT_LABELS, { search: 'Find parking', choose: 'Choose this lot', review: 'Review booking', confirm: 'Check these details', pay: 'Pay and book' }, 'the confirm button is not "Confirm details": the commit rules read "confirm" as Commit (v6.8.8.6 5B)');
+  assert.deepEqual(DEFAULT_LABELS, { search: 'Find parking', choose: 'Choose this lot', review: 'Review the details', confirm: 'Check these details', pay: 'Pay and book' }, 'the confirm button is not "Confirm details": the commit rules read "confirm" as Commit (v6.8.8.6 5B)');
   assert.ok(Object.isFrozen(DEFAULT_LABELS));
   for (const s of seeds) for (const [k, v] of Object.entries(practiceRun(s).variation.labels)) assert.ok(typeof v === 'string' && v, `${s} ${k}`);
   assert.deepEqual(stepLabels(PARKING_PLAYBOOK.steps[2], practiceRun(1), false), ['Find parking'], 'a labelKey is its default name when the run\'s names are not known');

@@ -7,7 +7,7 @@
 //                        under the date guard;
 //   remember(fact)       the in-turn keep (memory/keepTold.ts keepThisTurn): shown in TIA › Memory, correctable on his next
 //                        turn as today;
-//   start_errand(request) errands/errand.ts startErrand; its line is LocAI's, host-marked;
+//   start_errand(request) errands/errand.ts: what waits for his answer first, then something new; its line is LocAI's, host-marked;
 //   wait()               her hold line (floor/holdLine.ts).
 //   calculate(expression) v6.8.8.8 s1 (D3): LocAI works the sum out exactly (turn/calculate.ts, no eval) and hands the result
 //                        back; the seat says it (a second call, as a look-up's answer is), never her own arithmetic.
@@ -17,7 +17,7 @@
 // v6.8.8.7 s5 (F6): when the first is a Mac command (open an app, media, a timer, a shortcut), up to two Mac commands it
 // called run, in the order called, each through the dispatcher with its own pill, said in one marked line
 // (mac/commands.ts runMacCommands); any other call is recorded as not run (`deepTool.notRun`).
-// v6.8.8.7 s5 (F4): answer_errand(): his message answers the question an errand waits on; the errand reads it.
+// v6.8.8.7 s5 (F4), v6.9 s6 (A1): start_errand is also his answer to the question an errand waits on; `answer_errand` is read from old records only.
 // v6.8.8.7 s5 (F9): remember carries his explicit ask to the keeper; a keep not kept gets LocAI's own line saying why (at
 // the reply's end, host-marked), and the same fact is not carried to the keeper again in that conversation. (F10): wait
 // always sets the hold, with or without her words.
@@ -49,8 +49,14 @@ import { askDocumentsFolder, documentsFolderFor, askNewWordCopy, askPdfCopy } fr
 import { whileWorking } from '../hands/events';   // v6.8.8.9 s4 (D5)
 import { replayRunning } from '../telemetry/replayGate';   // v6.8.8.9 s8 (0.3)
 import { groundCheck } from '../router/commandRead';   // v6.8.8.9 s9 (0.3)
+import { repeatsEvery, timerRepeats } from '../senses/reminderDraft';   // v6.9 s5 (B1)
+import { noteTurnDoing, type TurnDoing } from '../floor/turnFloor';   // v6.9 s7 (B2)
 import { runGovernorAdvice, GOVERNOR_ADVICE_TOOL_NAME, GOVERNOR_OFF_NOTE } from '../capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
 
+/** v6.9 s6 (A1): told to her when her errand tool was called and LocAI read no errand in his message. */
+export const ERRAND_NOT_READ_NOTE = 'LocAI looked for an errand it can do in his message and found none: nothing was started, booked or changed. Say so only if he asked for one, and ask what he wants done and for which days; otherwise just answer him.';
+/** Said when she then says nothing. */
+export const ERRAND_NOT_READ_LINE = 'I couldn’t tell what errand you want from that. What would you like me to do, and for which days?';
 export interface DeepToolCall { id: string; name: string; arguments: string }
 export interface DeepToolDeps {
   lookUp?: typeof lookUp; readCalendar?: typeof hostReadCalendarDays; answerFromRead?: typeof answerFromHostRead; senses?: HybridSenses;
@@ -146,6 +152,10 @@ export const NO_WORDS_LINE = "I don't have an answer for that. Say it another wa
 /** The call LocAI runs: the first one that is one of the five. Pure. */
 export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | null => calls.find(c => Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name)) ?? null;
 
+/** v6.9 session 7 (B2): what she is doing while a tool of hers runs, for whoever is waiting. A search, an errand and a document say it themselves, step by step. */
+const TOOL_DOING: Readonly<Record<string, readonly [TurnDoing, string?]>> = Object.freeze({ read_calendar: ['calendar'], look_camera: ['looking'], look_screen: ['looking', 'Looking at your screen…'], read_window: ['looking', 'Reading your screen…'], private_cloud_reads_window: ['looking', 'Reading your screen…'],
+  [RECALL_PAST_TOOL_NAME]: ['working', 'Looking back at what we said…'], [DESKTOP_CONTEXT_TOOL_NAME]: ['working', 'Looking at what you have open…'], [LOCAI_CODE_TOOL_NAME]: ['working', 'Reading LocAI’s code…'] });
+
 /**
  * Run the deep brain's tool call for this turn and return the reply. `words` is what the model already said in the same
  * turn (already shown and spoken); `seat` is the private cloud's own responder, asked again only when the result has to be
@@ -204,6 +214,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     return line;
   };
   const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  { const doing = TOOL_DOING[call.name]; if (doing) noteTurnDoing(context.currentTurnId, ...doing); }   // v6.9 s7 (B2): told until her answer begins
   /* v6.8.8.9 s3 (D3): her document tool. LocAI applies what she asked to the document in play (never a path she names)
      through the launcher's document service.
      v6.8.8.9 s4 (D1). Cause (Ty's first try of 12-14: a refused write became "Let me shorten it."): every result went back
@@ -476,13 +487,16 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       context.onText?.(hers ? ` ${why}` : why);
       return hers ? `${hers} ${why}` : why;
     }
-    case 'start_errand': {
-      const line = await (d.startErrand ?? startErrand)(str(args.request, 300) || text, context).catch(() => null);
-      if (line == null) return words || seat.respond(text, again);   // no errand she could read: answered as any turn
-      if (words) return words;   // her words are the reply; the errand shows on Today
-      route({ host: { kind: 'status', whole: true }, reason: 'The deep brain started an errand: LocAI said so.' });
-      context.onText?.(line);
-      return line;
+    /* v6.9 session 6 (A1). Cause, three faults in one place: what she wrote in the call was read in place of his message, so his days and his site were lost in it; an errand
+       that waited for his answer was never looked at, so his answer began it again; and when she had said something beside the call, LocAI's line (the question, the
+       terms) was dropped, so he heard "I'm on it" and never what was asked of him. His message is what is read, whole; what waits is asked first; LocAI's line is always said. */
+    case 'start_errand': case 'answer_errand': {
+      const answers = await (d.reviseErrand ?? errandHooks.revise)(text, context).catch(() => null);
+      const line = answers ?? (call.name === 'answer_errand' ? null : await (d.startErrand ?? startErrand)(text, context, {}, { hint: str(args.request, 300), waited: !!context.errandQuestion }).catch(() => null));
+      if (line == null) return words || orLine(seat.respond(text, { ...again, tried: ERRAND_NOT_READ_NOTE }), ERRAND_NOT_READ_LINE, 'Her errand tool was called, LocAI read no errand in his message, and she said nothing.');   // no errand she could read: answered as any turn, told so
+      context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: answers ? 'His message was about an errand that waited for him: LocAI went on with it and said how it stands.' : 'The deep brain read an errand in his message: LocAI took it on and said how it stands.' } as TaiTurnRoute);
+      context.onText?.(words ? ` ${line}` : line);
+      return words ? `${words} ${line}` : line;
     }
     /* v6.8.8.9 s9 (S9) [Ty, 12-18]: the Governor's model advice returns behind his switch (off by default): a tool she may call,
        its evidence card as before; never a word match. What it says is LocAI's advisory answer; refused or declined, she is told. */
@@ -644,14 +658,6 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       const line = sayMacSteps(context, finished ? all : [...first.steps.filter(x => x !== stopped), ...second.steps, ...(second.steps.length ? [] : [stopped])], 'conductor', second.notRun, finished ? doneLine : triedLine([...first.steps.filter(x => x !== stopped), ...(second.steps.length ? second.steps : [stopped])]));
       return words ? `${words} ${line}` : line;
     }
-    case 'answer_errand': {
-      // F4: the deep brain read his message as his answer to the errand's question; the errand reads its details. When
-      // it cannot use them, the errand keeps waiting and the turn is answered as any turn.
-      const line = await (d.reviseErrand ?? errandHooks.revise)(text, context).catch(() => null);
-      if (line == null) return words || seat.respond(text, again);
-      context.onText?.(line);
-      return words ? `${words} ${line}` : line;
-    }
     default: return words;
   }
 }
@@ -707,7 +713,9 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
     if (what) return app === 'tv' ? null : { kind: 'play', app: app as 'music' | 'spotify', what, whatIs: (PLAY_KINDS as readonly string[]).includes(is) ? is as PlayKind : 'unsure' };
     return { kind: 'media', app: app as MediaApp, action: action as MediaAction };
   }
-  if (name === 'set_timer') { const len = timerLength(args.amount, String(args.unit ?? '').trim().toLowerCase()); return len ? { kind: 'set_timer', ...len, label: timerLabel(args.label) } : null; }
+  if (name === 'set_timer') { const len = timerLength(args.amount, String(args.unit ?? '').trim().toLowerCase());
+    if (said.trim() && timerRepeats(said, len?.ms ?? null)) return { kind: 'add_reminder', said: str(said, 500) };   // v6.9 s5 (B1): a repeat he asked for is said to be one she cannot set
+    return len ? { kind: 'set_timer', ...len, label: timerLabel(args.label) } : null; }
   if (name === 'cancel_timer') return { kind: 'cancel_timer', label: timerLabel(args.label) };
   if (name === 'time_left') return { kind: 'time_left' };
   if (name === 'run_shortcut') { const n = str(args.name, 120); return n ? { kind: 'shortcut', name: n, input: str(args.input, 2000) || null } : null; }
@@ -725,6 +733,7 @@ export function macCommandOf(name: string, args: Record<string, unknown>, said =
   // C5: no arguments: LocAI drafts from his words, as the word rule and the read do.
   // v6.8.8.9 s6 (E1): and the title, day and time she read, as fields (each checked against his words in the draft).
   if (name === 'add_event' || name === 'add_reminder') { const w = str(said, 500), f = { title: str(args.title, 200) || null, day: str(args.day, 60) || null, time: str(args.time, 30) || null };
-    return w ? { kind: name, said: w, ...(f.title || f.day || f.time ? { fields: f } : {}) } : null; }
+    const again = name === 'add_reminder' && !!repeatsEvery(w);   // v6.9 s5 (B1): the refusal is from his words alone, so it is one command however it was called
+    return w ? { kind: name, said: w, ...(!again && (f.title || f.day || f.time) ? { fields: f } : {}) } : null; }
   return null;
 }

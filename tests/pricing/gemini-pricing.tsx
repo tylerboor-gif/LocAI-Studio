@@ -73,7 +73,14 @@ proves({ claim: 'pricing.gemini_audio', id: 'v6666.f.audio_settles_from_tokens',
   assert.equal(estimateNormalizedUsage({ textInputTokens: 0, textOutputTokens: 0, audioInputSeconds: 60 }, snap).usd, null, 'PREFLIGHT from seconds alone stays Unknown');
   const settled = estimateNormalizedUsage({ textInputTokens: 0, textOutputTokens: 0, audioInputTokens: 1_000_000 }, snap, 'derived').usd!;
   assert.ok(Math.abs(settled - 0.50) < 1e-9, 'reported audio tokens settle at the published rate');
-  assert.equal(requestPricingSnapshot({ provider: 'gemini', model: 'gemini-3.7-flash', textRate: [0.75, 3.75] }).audioInputPerMTok, 0.75, '3.7 Flash audio uses its published input rate');
+  /* The snapshot prices at the day it is taken, and 3.7 Flash's rate changes on 2027-01-01: both days are this check's own. */
+  const realNow = Date.now;
+  try {
+    for (const [at, rate] of [[Date.UTC(2026, 8, 23), [0.75, 3.75]], [Date.UTC(2027, 0, 1), [1.50, 7.50]]] as const) {
+      Date.now = () => at;
+      assert.equal(requestPricingSnapshot({ provider: 'gemini', model: 'gemini-3.7-flash', textRate: [...rate] }).audioInputPerMTok, rate[0], '3.7 Flash audio uses its published input rate');
+    }
+  } finally { Date.now = realNow; }
 });
 
 proves({ claim: 'pricing.creative_units', id: 'v6666.f.billing_units', evidence: 'production-behavior', sourceRef: 'exactPricing.exactCreativePrice' }, () => {

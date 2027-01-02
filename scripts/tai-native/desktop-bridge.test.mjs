@@ -13,7 +13,7 @@ import {
   DESKTOP_BROWSERS, DESKTOP_SECRET_PATTERNS, desktopClipboardRefusal, desktopWebUrl, desktopLine,
   DESKTOP_PAGE_DEADLINE_MS, DESKTOP_EVENT_TIMEOUT_S, DESKTOP_FIRST_GRANT_EVENT_TIMEOUT_S, DESKTOP_FIRST_GRANT_SCRIPT_DEADLINE_MS,
   DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_FINDER_ID, desktopReadBudget, desktopConfirmedAfter,
-  DESKTOP_WINDOWS_MAX, DESKTOP_OWN_TAB_REASON, desktopIsOwnTab, desktopNextPage,
+  DESKTOP_WINDOWS_MAX, DESKTOP_OWN_TAB_REASON, desktopIsOwnTab, desktopFindPage, DESKTOP_TABS_EACH_SIDE, DESKTOP_FOUND,
 } from './desktop-bridge.mjs';
 import { STANDING_READS, CONSENT_CAPABILITIES, capabilityFor, createConsentLedger } from './consent.mjs';
 import { NATIVE_OPERATIONS, operationsOf } from './native-operations.mjs';
@@ -218,7 +218,6 @@ test('AutomationGrants.swift keeps the answered apps per build, owner-only; the 
   for (const [name, src] of [['bridge', bridge], ['media', media]]) { assert.match(src, /grants\.confirmed/, name); assert.match(src, /grants\.note\(/, name); assert.doesNotMatch(src, /loadConfirmed|"build": mark/, `${name} keeps no copy of its own`); }
 });
 
-/* ── v6.8.8.13 s1 (A2): LocAI's own page is never the answer ── */
 test('desktopIsOwnTab: this Mac by its loopback names on any port, and nothing that only looks like it', () => {
   for (const u of ['http://localhost', 'http://localhost/', 'http://localhost:5173/tai', 'https://127.0.0.1:8443/x', 'http://[::1]:5173', 'HTTP://LOCALHOST:5173/', '  http://localhost?x=1  ', 'http://localhost#a'])
     assert.equal(desktopIsOwnTab(u), true, u);
@@ -226,36 +225,88 @@ test('desktopIsOwnTab: this Mac by its loopback names on any port, and nothing t
     assert.equal(desktopIsOwnTab(u), false, String(u));
 });
 
-test('desktopNextPage: the first real web page front to back, LocAI\'s own and internal pages passed over', () => {
-  assert.deepEqual(desktopNextPage('http://localhost:5173/\tLocAI\nchrome://newtab/\tNew Tab\nhttps://example.com/a\tTide\ttimes\nhttps://example.org\tSecond'), { url: 'https://example.com/a', title: 'Tide times' });
-  for (const lines of ['', null, 'http://localhost:5173/\tLocAI\nhttp://127.0.0.1:8081/\tLocAI', 'chrome://settings\tSettings\nabout:blank\t']) assert.equal(desktopNextPage(lines), null, String(lines));
-  assert.deepEqual(desktopNextPage('https://example.com'), { url: 'https://example.com', title: '' });
+/* ── v6.9 S1 (A2): the page behind LocAI's own, or beside it ── */
+/** One tab's line: window front to back, 1 when minimized, steps from the active tab, address, title. */
+const tab = (window, minimized, steps, address, title = '') => [window, minimized, steps, address, title].join('\t');
+const found = (rows, port) => desktopFindPage(rows.join('\n'), port);
+const OWN = 'http://localhost:5173/';
+
+test('desktopFindPage: the next window first, then the nearest other tab (right side first), then a minimized window', () => {
+  assert.deepEqual([...DESKTOP_FOUND], ['next-window', 'other-tab', 'minimized-window']);
+  const mini = tab(1, 1, 0, 'https://mini.example/', 'Mini'), left = tab(1, 0, -1, 'https://left.example/', 'Left'), right = tab(1, 0, 1, 'https://right.example/', 'Right');
+  const near = tab(3, 0, 0, 'https://third.example/', 'Third'), second = tab(2, 0, 0, 'https://second.example/', 'Second');
+  // whatever order the lines come in
+  for (const rows of [[mini, left, right, near, second], [second, near, right, left, mini]])
+    assert.deepEqual(found(rows), { url: 'https://second.example/', title: 'Second', reason: 'next-window', others: 1 });
+  assert.deepEqual(found([mini, left, right]), { url: 'https://right.example/', title: 'Right', reason: 'other-tab', others: 1 });
+  assert.equal(found([tab(1, 0, 2, 'https://two.example/'), left]).url, 'https://left.example/', 'nearer beats the right side');
+  assert.equal(found([tab(2, 0, 1, 'https://w2.example/'), tab(1, 0, -3, 'https://w1.example/')]).url, 'https://w1.example/', 'the front window\'s tabs before the next one\'s');
+  assert.deepEqual(found([mini, tab(2, 1, 0, 'https://mini2.example/')]), { url: 'https://mini.example/', title: 'Mini', reason: 'minimized-window', others: 1 });
 });
 
-test('the own-tab rule in Swift: the same constants and pattern; the windows script skips incognito and never separates with `tab`', () => {
+test('desktopFindPage: own and non-web pages passed over, bad lines ignored, a title with tabs, others, the port', () => {
+  const real = tab(3, 0, 0, 'https://example.com/a', 'Tide\ttimes');
+  const rows = [tab(1, 0, 0, OWN, 'LocAI'), tab(1, 0, 1, 'http://127.0.0.1:5173/tia'), tab(2, 0, 0, 'chrome://newtab/', 'New Tab'), tab(2, 0, 1, 'devtools://x'), real];
+  assert.deepEqual(found(rows), { url: 'https://example.com/a', title: 'Tide times', reason: 'next-window', others: 0 });
+  for (const lines of ['', null, undefined, rows.slice(0, 4).join('\n')]) assert.equal(desktopFindPage(lines), null, String(lines));
+  const bad = ['https://bare.example/', 'x\t0\t0\thttps://a.example/\tA', '1\t\t0\thttps://b.example/', '1\t0\t1.5\thttps://c.example/', '1\t0\thttps://d.example/', '1234567\t0\t0\thttps://e.example/', '1\t0\t0', ''];
+  assert.equal(found(bad), null);
+  assert.deepEqual(found([...bad, '2\t0\t0\thttps://example.org']), { url: 'https://example.org', title: '', reason: 'next-window', others: 0 });
+  // others counts only the pages as near as the one taken
+  assert.equal(found([tab(1, 1, 0, 'https://m.example/'), tab(1, 0, 1, 'https://t.example/'), tab(2, 0, 0, 'https://w.example/'), tab(3, 0, 0, 'https://x.example/'), tab(4, 0, 0, 'https://y.example/')]).others, 2);
+  // a page of his own on another port is a page like any other; with no port said, any port is LocAI's
+  const two = [tab(1, 0, 0, 'http://localhost:3000/', 'Mine'), real];
+  assert.equal(found(two, '5173').url, 'http://localhost:3000/');
+  assert.equal(found(two).url, 'https://example.com/a');
+});
+
+test('the page-elsewhere rule in Swift: the same constants and pattern, and the module asks it when the front window has no page', () => {
   const rules = read('scripts/tai-native/Senses/DesktopBridgeRules.swift'), module = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
   assert.equal(Number(/let DESKTOP_WINDOWS_MAX = (\d+)/.exec(rules)?.[1]), DESKTOP_WINDOWS_MAX);
+  assert.equal(Number(/let DESKTOP_TABS_EACH_SIDE = (\d+)/.exec(rules)?.[1]), DESKTOP_TABS_EACH_SIDE);
   assert.equal(/let DESKTOP_OWN_TAB_REASON = "([^"]+)"/.exec(rules)?.[1], DESKTOP_OWN_TAB_REASON);
+  assert.deepEqual([...(/let DESKTOP_FOUND = \[([^\]]*)\]/.exec(rules)?.[1] ?? '').matchAll(/"([^"]+)"/g)].map((m) => m[1]), [...DESKTOP_FOUND]);
   // the two readings themselves are run side by side, on every port, in tests/live-session/v68810-s2-gate-a-swift.ts
   for (const src of [rules, read('scripts/tai-native/desktop-bridge.mjs')]) assert.ok(src.includes('(?:localhost|127\\\\.0\\\\.0\\\\.1|'), 'the same loopback names');
+  assert.match(module, /if lines\.first == "no-page" \{ self\.pageElsewhere\(/, 'a minimized or utility window');
+  assert.match(module, /guard let url, !desktopIsOwnTab\(url, port: port\) else \{ self\.pageElsewhere\(/, 'LocAI, or not a web page');
+  assert.match(module, /guard bundleId == "com\.google\.Chrome" else \{ call\.finish\(none\)/, 'no other window of Safari is read');
+  assert.match(module, /desktopFindPage\(o\.text, port: port\)/);
+  for (const src of [module, read('scripts/tai-native/fixture-senses.mjs')]) assert.ok(!src.includes('Abilities › This Mac'));
+  assert.ok(module.includes('press Test permission in Abilities › Permissions & Sources.'));
+});
+
+test('the Chrome scripts: the mode is looked at before any address, incognito skipped, a minimized window gives its active tab only', () => {
+  const module = read('scripts/tai-native/Senses/DesktopBridgeModule.swift');
   const windows = /static func windowsScript[\s\S]*?""" \}/.exec(module)?.[0] ?? '';
   assert.match(windows, /tell application id "com\.google\.Chrome"/);
   assert.match(windows, /if mode of w is not "incognito" then/);
-  assert.ok(windows.indexOf('mode of w') < windows.indexOf('URL of t'), 'looked at before its address is read');
+  assert.ok(windows.indexOf('mode of w') >= 0 && windows.indexOf('mode of w') < windows.indexOf('URL of'), 'looked at before any address is read');
   assert.match(windows, /if k > \\\(DESKTOP_WINDOWS_MAX\) then exit repeat/);
-  assert.match(windows, /\(character id 9\)/);
+  assert.match(windows, /stepsAway >= -\\\(DESKTOP_TABS_EACH_SIDE\) and stepsAway <= \\\(DESKTOP_TABS_EACH_SIDE\)/);
+  const minimized = windows.slice(windows.indexOf('if isMinimized is true then'), windows.indexOf('else', windows.indexOf('if isMinimized is true then')));
+  assert.match(minimized, /active tab of w/); assert.doesNotMatch(minimized, /tabs of w/);
+  assert.match(windows, /set sep to \(character id 9\)/);
   assert.doesNotMatch(windows, /&\s*tab\b|\btab\s*&/, 'in Chrome\'s own words `tab` is a browser tab');
-  assert.match(module, /if let url, desktopIsOwnTab\(url, port: port\) \{ self\.pageBehind\(/, 'the front tab is asked about first');
-  assert.match(module, /guard bundleId == "com\.google\.Chrome" else \{ call\.finish\(own\)/, 'no other window of Safari is read');
-  assert.ok(module.includes('press Test permission in Abilities › Permissions & Sources.') && !module.includes('Abilities › This Mac'));
+  // the first script, for the window in front: a minimized one is passed over, and incognito is said before any address
+  const start = module.indexOf('if (count of windows) is 0 then return "no-window"');
+  const front = module.slice(start, module.indexOf('end timeout', start));
+  assert.ok(start >= 0);
+  assert.match(front, /if isMinimized is not true then/);
+  assert.ok(front.indexOf('if mode of w is "incognito" then return "private"') < front.indexOf('URL of t'));
+  assert.match(front, /return "no-page"/);
 });
 
-test('the stand-in, LocAI in front: the page behind it is the answer (behindLocAI); only LocAI open is locai-tab with no address', () => {
-  const behind = ask(twinOf('desktop-browser-locai'), 'browserTab')[1];
-  assert.deepEqual([behind.url, behind.title, behind.behindLocAI], ['https://example.com/tides?day=1', 'Tide times for the week', true]);
-  const only = ask(twinOf('desktop-browser-only-locai'), 'browserTab')[1];
-  assert.deepEqual([only.browser, only.reason, only.url, only.title], ['Google Chrome', DESKTOP_OWN_TAB_REASON, undefined, undefined]);
-  assert.equal(ask(twinOf(), 'browserTab')[1].behindLocAI, undefined);
+test('the stand-in: each arrangement of windows and tabs gives the real rule\'s answer; with none, no address', () => {
+  const answer = (...b) => { const { fixture, browser, bundleId, ...said } = ask(twinOf(...b), 'browserTab')[1]; assert.equal(browser, 'Google Chrome'); return said; };
+  const page = { url: 'https://example.com/tides?day=1', title: 'Tide times for the week' };
+  assert.deepEqual(answer('desktop-browser-locai'), { ...page, reason: 'next-window', others: 0, behindLocAI: true });
+  assert.deepEqual(answer('desktop-browser-only-locai'), { reason: DESKTOP_OWN_TAB_REASON });
+  assert.deepEqual(answer('desktop-browser-locai-tabs'), { ...page, reason: 'other-tab', others: 2, behindLocAI: true });
+  assert.deepEqual(answer('desktop-browser-utility'), { ...page, reason: 'next-window', others: 0 });
+  assert.deepEqual(answer('desktop-browser-minimized'), { ...page, reason: 'minimized-window', others: 0, behindLocAI: true });
+  assert.deepEqual(answer('desktop-browser-internal'), { reason: 'not-a-web-page' });
+  assert.deepEqual(answer(), page, 'a page in front has no reason');
 });
 
 /** One stand-in kept across reads, its behaviour changed as he changes it in macOS; `last` is the script's budget. */

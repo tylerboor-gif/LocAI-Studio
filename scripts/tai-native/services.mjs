@@ -136,7 +136,7 @@ export async function lookReadyFor(brain, { qwenReady, pccStatus } = {}) {
   return { ...(await qwenReady()), brain: 'qwen' };
 }
 
-export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null, egress = () => null } = {}) {
+export function createNativeServices({ selfRoot, envValue = () => '', log = () => {}, platform = process.platform, supervisorOptions = {}, lookSink = null, egress = () => null, /** v6.9 s6 (B1): what an app is told each time it has started, before anyone uses it */ onReady = null } = {}) {
   const fixture = envValue('LOCAI_TAI_NATIVE_FIXTURE') === '1' || envValue('LOCAI_TAI_SPEECH_FIXTURE') === '1';
   const mode = fixture ? 'fixture' : 'native';
   const supervisor = createNativeSupervisor({ selfRoot, mode, log, platform, browserLoopback: envValue('LOCAI_BROWSER_FIXTURES') === '1', ...supervisorOptions });
@@ -210,7 +210,9 @@ export function createNativeServices({ selfRoot, envValue = () => '', log = () =
         if (!r.ok || appFreshness(app) !== 'fresh') throw new NativeError('build-failed', `${APPS[app].bundle} did not build. ${r.reason ?? r.apps?.[app]?.error ?? ''}`.trim());
       }
     }
-    return supervisor.ensure(app);
+    const state = await supervisor.ensure(app);
+    await onReady?.(app);
+    return state;
   }
 
   /** Single gate for browser-originated calls. M1: known apps and modules from the live manifest only. */

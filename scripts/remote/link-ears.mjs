@@ -10,12 +10,20 @@
 // said into the phone is never heard by the window, however late the recognizer settles it. LocAI Voice numbers its sentences for as long as it runs, so
 // a sentence's number says whose it is.
 //
+// v6.9 session 6 (B2). Cause (Ty's iPhone, 12-30: `turnsReopened` 10, `provisionalCloses` 6; "… and coming back" and then "January 14th." as a message of its own, which stopped
+// the answer to the first): two rules here were not the Mac's. A sentence closed on a pause was taken after 900 ms, while LocAI Voice itself settles it after 1,400 ms of
+// quiet; and when he went on, only the new words were sent, as another message. Now LocAI Voice alone says when a sentence is over, as for its own
+// microphone, and what he goes on to say before her answer has been heard belongs to the message he had begun: it is sent again whole, as one that takes the
+// place of the first (`goesOn`; src/utils/tai/appleSpeechAdapter.ts keeps the same rule at the Mac, CONTINUATION_MS).
+//
 // What is not about his words (her own speech on the Mac, a device that changed) goes to the window as before. Nothing is kept or logged.
+import { hasWords } from '../tai-native/has-words.mjs';
 
 /** The events that say what he said. */
 const WORDS = new Set(['speechStarted', 'partial', 'final', 'turnReopened', 'echoSuppressed', 'wordsConfidence', 'lateResultAbsorbed']);
-/** A sentence closed on a pause is settled by the recognizer a moment later; one that never is, is taken as it stands after this. */
-export const SETTLE_MS = 900;
+/** A sentence closed on a pause is settled by LocAI Voice (BargeIn.swift settleWhenQuiet: after 1,400 ms of quiet, 4 s at most). This is only for one that stopped
+ *  answering: longer than it can take. */
+export const SETTLE_MS = 5000;
 /** After he presses Done the last sentence is waited for this long, then what was heard of it is taken. */
 export const LAST_WORDS_MS = 3000;
 /** He had just been speaking and no word of it has come yet: its first word is waited for this long. */
@@ -25,8 +33,9 @@ const LOUD = 330, JUST_NOW_MS = 2000, REMEMBERED = 400;
 const wordsOf = (s) => s.split(/\s+/).filter(Boolean);
 const keepIn = (set, id) => { set.add(id); if (set.size > REMEMBERED) set.delete(set.values().next().value); };
 
-/** `submit(c, text)`: this phone's message; { ok, turn } or { ok: false, code, reason }. */
-export function createPhoneEars({ submit, settleMs = SETTLE_MS, lastWordsMs = LAST_WORDS_MS, firstWordMs = FIRST_WORD_MS, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
+/** `submit(c, text, { aloud, goesOn })`: this phone's message; { ok, turn } or { ok: false, code, reason }. `goesOn`: the message these words take the place of (`text` is then all of it).
+ *  `mayGoOn(c, turn, { same })`: is her answer to that message still so young that his words, beginning now, belong to it? `same`: LocAI Voice opened that very sentence again. */
+export function createPhoneEars({ submit, mayGoOn = () => false, settleMs = SETTLE_MS, lastWordsMs = LAST_WORDS_MS, firstWordMs = FIRST_WORD_MS, now = () => Date.now(), setTimer = setTimeout, clearTimer = clearTimeout }) {
   let h = null, remoteCapture = false;
   const mac = { listening: false, ambient: false, input: null }, macs = new Set(), phones = new Set();   // whose each sentence is
   const stopTimer = () => { clearTimer(h?.timer); if (h) h.timer = null; };
@@ -40,25 +49,37 @@ export function createPhoneEars({ submit, settleMs = SETTLE_MS, lastWordsMs = LA
     if (text.startsWith(was.text) && !/^[\p{L}\p{N}]/u.test(text.slice(was.text.length))) return text.slice(was.text.length).trim();
     return was.reopened ? wordsOf(text).slice(wordsOf(was.text).length).join(' ') : '';   // the same words heard better are not said twice
   }
+  /** He began, or went on with, this sentence: whether it belongs to his last message is decided now, not when he has finished it. By then her answer may long have been said. */
+  function begins(id) {
+    const last = h.last; if (h.joins?.id === id && !h.joins.done) return;
+    h.joins = { id, done: false, ok: !!last && !h.check && mayGoOn(h.c, last.turn, { same: last.id === id }) === true };
+  }
+  /** His last message with these words in it: the sentence again, better heard and longer, or the next one after it. */
+  const wholeOf = (t, more) => { const last = h.last; return last.id === t.id && last.whole ? [last.lead, t.text].filter(Boolean).join(' ') : `${last.text} ${more}`; };
   function take() {
     stopTimer();
     const mine = h, t = h.turn; h.turn = null; h.loudAt = 0;
     if (t) {
-      const text = unsaid(t.id, t.text);
+      begins(t.id); const joins = h.joins.ok, first = !h.said.has(t.id), more = unsaid(t.id, t.text); h.joins.done = true;
       h.said.set(t.id, { text: t.text, reopened: false }); while (h.said.size > 50) h.said.delete(h.said.keys().next().value);
-      if (!text) h.c.send('voice.heard', { text: '', final: false });
-      else if (h.check) h.c.send('voice.heard', { text, final: true, code: 'check' });
-      else { const r = submit(h.c, text, { aloud: h.aloud }); h.c.send('voice.heard', { text, final: true, ...(r.ok ? { turn: r.turn } : { code: r.code, why: String(r.reason ?? '').slice(0, 400) }) }); }
+      if (!hasWords(more)) h.c.send('voice.heard', { text: '', final: false });
+      else if (h.check) h.c.send('voice.heard', { text: more, final: true, code: 'check' });
+      else {
+        const last = h.last, text = joins ? wholeOf(t, more) : more, r = submit(h.c, text, { aloud: h.aloud, ...(joins ? { goesOn: last.turn } : {}) });
+        if (r.ok) h.last = { id: t.id, turn: r.turn, text, lead: joins ? (last.id === t.id ? last.lead : last.text) : '', whole: first || (joins && last.id === t.id && last.whole) };
+        h.c.send('voice.heard', { text, final: true, ...(r.ok ? { turn: r.turn, ...(joins ? { instead: last.turn } : {}) } : { code: r.code, why: String(r.reason ?? '').slice(0, 400) }) });
+      }
     }
     changed(mine);
   }
   function heard(e) {
-    const id = String(e.turnId ?? ''), text = typeof e.text === 'string' ? e.text.trim() : '', mine = h;
+    // B3: a result with no letter and no digit ("." for a breath) is never a message; one that closes a sentence with words leaves his words as they were.
+    const id = String(e.turnId ?? ''), said = typeof e.text === 'string' && hasWords(e.text) ? e.text.trim() : '', text = said || (e.type === 'final' && h.turn?.id === id ? h.turn.text : ''), mine = h;
     switch (e.type) {
-      case 'partial': if (!text) return; stopTimer(); h.turn = { id, text }; h.c.send('voice.heard', { text: unsaid(id, text), final: false }); break;
-      case 'turnReopened': { stopTimer(); const was = h.said.get(id); if (was) was.reopened = true; return; }
+      case 'partial': if (!text) return; stopTimer(); begins(id); h.turn = { id, text }; h.c.send('voice.heard', { text: unsaid(id, text), final: false }); break;
+      case 'turnReopened': { stopTimer(); const was = h.said.get(id); if (was) { was.reopened = true; begins(id); } return; }
       case 'echoSuppressed': if (h.turn?.id === id) { stopTimer(); h.turn = null; h.loudAt = 0; h.c.send('voice.heard', { text: '', final: false }); } break;
-      case 'final': if (!text) return; h.turn = { id, text }; stopTimer(); if (e.provisional === true) h.timer = setTimer(take, settleMs); else take(); break;
+      case 'final': if (!text) return; h.turn = { id, text }; stopTimer(); if (e.provisional === true && !h.done) h.timer = setTimer(take, settleMs); else take(); break;   // he pressed Done: nothing more of it is coming
       default:
     }
     changed(mine);
@@ -68,13 +89,13 @@ export function createPhoneEars({ submit, settleMs = SETTLE_MS, lastWordsMs = LA
     /** What the Mac's own microphone is doing, as LocAI Voice last said. */
     get mac() { return { ...mac }; },
     /** A new talk. The one before it, if he only just ended it, gives its last sentence first. */
-    begin(c, { check = false, aloud = false } = {}) { if (h) { if (h.turn) take(); finish(h); } h = { c, check, aloud, turn: null, timer: null, loudAt: 0, over: false, said: new Map(), looks: new Set() }; },
+    begin(c, { check = false, aloud = false } = {}) { if (h) { if (h.turn) take(); finish(h); } h = { c, check, aloud, last: null, joins: null, done: false, turn: null, timer: null, loudAt: 0, over: false, said: new Map(), looks: new Set() }; },
     /** A piece of his sound was taken: was he speaking just now? */
     sound(c, pcm) { if (h?.c !== c) return; const b = Buffer.from(pcm, 'base64'); let sum = 0, n = 0; for (let i = 0; i + 1 < b.length; i += 8) { const v = b.readInt16LE(i); sum += v * v; n++; } if (n && Math.sqrt(sum / n) > LOUD) h.loudAt = now(); },
     /** He is done: resolves once his last sentence was taken. */
     async lastWords(c) {
       if (h?.c !== c) return;
-      const mine = h; mine.aloud = false;   // he put the phone down: her answer is in the conversation, not said to nobody
+      const mine = h; mine.aloud = false; mine.done = true;   // he put the phone down: her answer is in the conversation, not said to nobody
       if (!mine.turn && mine.loudAt && now() - mine.loudAt < JUST_NOW_MS) await until(mine, () => !!mine.turn || !mine.loudAt, firstWordMs);
       if (mine.turn) await until(mine, () => !mine.turn, lastWordsMs);
       if (h === mine && mine.turn) take();

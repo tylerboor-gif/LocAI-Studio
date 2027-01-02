@@ -215,7 +215,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      booking on a real site. Cause: only the previews did, so the night's sleep pass sent conversations to Apple's private cloud
      with Zero-egress on. */
   const egressWhy = zeroEgressReader(() => taiStore().prefs());
-  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink, egress: egressWhy, ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
+  const native = createNativeServices({ selfRoot, envValue, log, platform, lookSink, egress: egressWhy, onReady: (app) => (app === 'voice' ? voiceSetUp() : undefined), ...(fixtureBehave ? { supervisorOptions: { fixtureArgs: ['--behave', fixtureBehave] } } : {}) });
   /* v6.8.5 M4 — TAI telemetry store, opened on first use (node:sqlite). */
   let telemetry = null;
   const telemetryDir = () => envValue('LOCAI_TAI_TELEMETRY_DIR') || (native.mode === 'fixture' ? mkdtempSync(join(tmpdir(), 'locai-tai-telemetry-')) : telemetryDirFor(selfRoot));
@@ -543,6 +543,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
      event subscriber (a second subscriber used to replace the live session's stream and TAI stopped hearing). */
   const voiceTaps = new Set();
   const deliver = (event) => {
+    if (event?.type === 'ready') event = { ...event, tuning: { ...tuningState().active } };   // v6.9 s6 (B1): the delays LocAI Voice closes his turns at, from the page's first moment
     if (event?.type === 'voices') { for (const tap of [...voiceTaps]) tap(event); if (!subscriber) return; }   // informational; never queued for a later subscriber
     /* v6.8.8.1 B8: the wake test is removed. A result from a LocAI Voice built before that (it carried the first letters of one
        heard word) is dropped here: never written, queued, kept, counted or logged. */
@@ -617,6 +618,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       })();
     }
     voiceWasReady = s.state === 'ready';
+    if (voiceWasReady) void voiceSetUp();   // v6.9 s6 (B1): also when it was restarted by itself
   });
   /* v6.8.8.9 s7 (V2): a silence of LocAI Voice that ended without a kill goes to the page with the Mac's memory then, so the
      conversation's export says which side stalled (its main thread's lag, the launcher's loop lateness, memory). */
@@ -1042,6 +1044,31 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     try { return { pushed: true, native: (await native.supervisor.invoke('voice', 'voice', 'tuning', { values: tuningState().active }, { deadlineMs: 3000, launch: false })).result }; }
     catch (e) { return { pushed: false, native: null, nativeError: String(e?.message ?? e).slice(0, 300) }; }
   }
+  /* v6.9 session 6 (B1). Cause (Ty's calibration export of 12-30: saved 1,400 / 2,200 ms, in use 900 / 1,600, `appliedRevision` 0): his saved values reached LocAI Voice in one
+     place only, as a conversation at the Mac began. Started for his iPhone (remote/link-voice.mjs), for "Hey TIA", for a sentence of hers, or again after a crash, it
+     ran on its own defaults, and cut him off at them. They belong to LocAI Voice's start, so they are given there: once for every process of it, before anything is
+     asked of it (tai-native/services.mjs `onReady`), and read back: it must say that it uses them. */
+  let setUp = { pid: null, ok: false, at: 0, said: null, done: null };
+  const usesOurs = (n) => !!n && Number(n.appliedRevision) >= 1 && sameVoiceTuning(n.effective, tuningState().active);
+  function voiceSetUp() {
+    const v = voicePath === 'broker' ? native.supervisor.status().apps.voice : null;
+    if (v?.state !== 'ready') return Promise.resolve(null);
+    if (setUp.done && setUp.pid === v.pid && (setUp.ok || !setUp.settled || now() - setUp.at < 2000)) return setUp.done;
+    const mine = setUp = { pid: v.pid, ok: false, at: now(), said: null, settled: false, done: null };
+    mine.done = (async () => {
+      let r = await pushTuning();
+      if (!usesOurs(r.native)) r = r.pushed ? { ...r, native: (await readTuning()).native } : await pushTuning();
+      mine.ok = usesOurs(r.native); mine.settled = true; mine.said = r.native ? { appliedRevision: r.native.appliedRevision, pending: !!r.native.pending } : null;
+      if (!mine.ok) log(`[tai-speech] LocAI Voice did not take his calibration at its start (${r.nativeError ?? r.native?.pendingReason ?? 'no answer'}); it is given again before it next listens`);
+      return mine.ok;
+    })().catch(() => { mine.settled = true; return false; });
+    return mine.done;
+  }
+  /** Before his iPhone's sound begins: his calibration and his Smart Turn switch, as at the start of a conversation at the Mac. */
+  async function voiceForPhone() {
+    await voiceSetUp(); await pushSmartTurn();
+    if (smartTurn.state().enabled && !smartTurn.state().available) void smartTurn.ensure().then(pushSmartTurn, () => undefined);
+  }
   async function readTuning(extra = {}) {
     const t = tuningState();
     let nativeState = extra.native ?? null, nativeError = extra.nativeError ?? null;
@@ -1052,7 +1079,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       previous: t.previous ? { ...t.previous } : null, previousSource: t.previousSource,
       saved: { source: t.saved.source, savedAt: t.saved.savedAt ?? null, hash: t.saved.source === 'saved' ? t.saved.hash : null, values: t.saved.source === 'saved' ? { ...t.saved.values } : null, note: t.saved.note ?? null },
       activeIsSaved: t.saved.source === 'saved' && sameVoiceTuning(t.active, t.saved.values), activeIsDefault: sameVoiceTuning(t.active, VOICE_TUNING_DEFAULTS),
-      defaults: { ...VOICE_TUNING_DEFAULTS }, parameters: VOICE_TUNING_PARAMETERS, native: nativeState, nativeError, ...(extra.pushed != null ? { pushed: extra.pushed } : {}),
+      defaults: { ...VOICE_TUNING_DEFAULTS }, parameters: VOICE_TUNING_PARAMETERS, native: nativeState, nativeError, /** v6.9 s6 (B1): did this LocAI Voice take them as it started */ atStart: setUp.pid ? { ok: setUp.ok, at: setUp.at, ...(setUp.said ?? {}) } : null, ...(extra.pushed != null ? { pushed: extra.pushed } : {}),
       basis: 'TIA Tuning values for LocAI Voice; scalars only. Changing them never restarts capture or changes the microphone.' };
   }
   async function changeTuning(body) {
@@ -1147,7 +1174,7 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
       if (verb === 'start') { await retain({ ambient: false }); captureMode = CAPTURE_MODES.has(body?.mode) ? body.mode : null; }
       // v6.8.8.4 A4: the Smart Turn trial (off by default) is on only while Ty's switch file exists (npm run turn:trial -- on).
       if (verb === 'start' && !ambientStart) { const dir = join(selfRoot, '.locai', 'tai', 'turn-trial'); await native.supervisor.invoke('voice', 'voice', 'turnTrial', existsSync(join(dir, 'enabled')) ? { enabled: true, dir } : { enabled: false }, { deadlineMs: 2000, launch: false, record: false }).catch(() => null); }   // LocAI Voice resets its barge-in counters at each capture
-      if (verb === 'start' && !ambientStart) await pushTuning();   // TAI Tuning: the owner's active values, also after LocAI Voice restarted
+      if (verb === 'start') { await voiceSetUp(); if (!usesOurs((await readTuning()).native)) await pushTuning(); }   // TAI Tuning: given at its start (B1); anything else in use than his values is put right here
       // Gate C1: Ty's Smart Turn switch, at each capture start. The model loads in the background the first time (the start
       // never waits on it); LocAI Voice is told again once it is ready, and closes as before until then.
       if (verb === 'start' && !ambientStart) await pushTurnClips();   // s8 (A3): his switch, at each capture start
@@ -1473,5 +1500,5 @@ export function createTaiServices({ selfRoot, envValue, log = () => {}, spawnImp
     json(404, { error: 'unknown TAI route' }); return true;
   }
 
-  return { egressWhy, prefs: () => taiStore().prefs(), setPref: (key, value) => taiStore().setPref(key, value), onPrefChange: (f) => { prefWatchers.add(f); }, handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, /** v6.8.8.14 s1 */ onVoiceEvent: (f) => { voiceFirst = f; }, voiceLevels: readLevels, memory: () => memoryStore(), activity: () => activityStore(), shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
+  return { egressWhy, prefs: () => taiStore().prefs(), setPref: (key, value) => taiStore().setPref(key, value), onPrefChange: (f) => { prefWatchers.add(f); }, handle, status, launch, command, stop, mintSecret, brokerStatus, native, voicePath, tts, pocket, pcc, /** v6.8.8.14 s1 */ onVoiceEvent: (f) => { voiceFirst = f; }, voiceLevels: readLevels, /** v6.9 s6 (B1) */ voiceForPhone, memory: () => memoryStore(), activity: () => activityStore(), /** v6.9 s5: a booking's step on his iPhone; null where this Mac runs no bookings */ bookings: standing.bookings ? { desk: standing.bookings, onPhone: standing.bookingsOnPhone } : null, shutdown: () => { tts.shutdown(); pocket.shutdown(); pcc.shutdown(); sleep?.shutdown(); if (helper) safeWrite(helper.stdin, '{"cmd":"shutdown"}\n', 'helper-stdin'); void native.shutdown(); telemetry?.close(); memory?.close(); activity?.close(); }, faults: () => faults.slice() };
 }

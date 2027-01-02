@@ -13,6 +13,7 @@ import {fileJournal} from './github/journal.mjs';
 import {createGitHubService,createCommitReader} from './github/service.mjs';
 import {createKeychainStore} from './github/credentials.mjs';
 import {createGitHubRoutes} from './github/routes.mjs';
+import {createBenchmarks} from './github/benchmarks.mjs';
 import { repoSourceRequest } from './repo-source-route.mjs';
 import { SELF_READ_DIRS, SELF_ROOT_FILES, SKIP_DIR, READ_EXT, readable, repoRel, repoReadRoute } from './repo-reads.mjs';
 // ── npm run dev ──────────────────────────────────────────────────────────────
@@ -855,14 +856,14 @@ function startLauncher() {
   const githubMutations=createGitHubMutations({service:githubService,ownerPresence:review=>githubCredentials.approve(review),journal:fileJournal(join(SELF_ROOT,'.locai','github','issue-actions.json'))});
   githubPublisher=createPublisher({service:githubService,ownerPresence:review=>githubCredentials.approvePublish(review),localExecutionActive:()=>heal.localExecutionActive(),laneOf(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);const lane=ws&&heal.remoteLaneOf(ws.dir);return lane?.lane==='remote-verified'||lane?.lane==='ci-verified'?lane.lane:null;},journal:fileJournal(join(SELF_ROOT,'.locai','github','publisher.json')),scratchRoot:join(SELF_ROOT,'.locai','github','scratch'),resolveJob(jobId){const ws=heal.codeWorkspace(CODE_WS_DIR,jobId);if(!ws||!existsSync(ws.source))return null;const source=JSON.parse(readFileSync(ws.source,'utf8'));const root=source.rootId?rootById(source.rootId):null;return root?{...ws,root:root.path}:null;}});
   const githubRemote=createRemoteCoordinator({publisher:githubPublisher,resolveJob:jobId=>heal.codeWorkspace(CODE_WS_DIR,jobId)});
-  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote,commits:createCommitReader({repoRoot:SELF_ROOT})});
+  const githubRoutes=createGitHubRoutes({service:githubService,credentialStore:githubCredentials,mutations:githubMutations,publisher:githubPublisher,remote:githubRemote,commits:createCommitReader({repoRoot:SELF_ROOT}),benchmarks:createBenchmarks({service:githubService,file:join(SELF_ROOT,'.locai','github','actions-benchmarks.json')})});
   localServices = createLocalServices({ selfRoot: SELF_ROOT, envValue, port: LISTEN_PORT, log: (m) => console.log(dim(m)) });
   // v6.8.6.3 Stage 3 Gate G — TAI's triggers (durable records, schedule, missed runs, quiet hours, pending approvals).
   triggers = createTriggers({ dir: process.env.LOCAI_TAI_TRIGGERS_DIR_FOR_TESTS || triggersDirFor(SELF_ROOT), log: (m) => console.log(dim(m)) });
   // v6.8.6.5 Gate 6 — the Shelf: Ty's chosen folders, preview, scan and contained reads (no indexing or network here).
   // v6.8.6.6 Gate 3a: on macOS the folder's volume is classified by LocAI Senses (macOS itself); unknown is refused.
   const sensesVolume = async (path) => { const tai = localServices?.tai ?? await localServices?.taiReady; if (!tai?.native) throw Object.assign(new Error('LocAI Senses unavailable'), { code: 'senses-unavailable' }); await tai.native.ready('senses'); return (await tai.native.supervisor.invoke('senses', 'volume', 'classify', { path }, { deadlineMs: 5000 })).result; };
-  shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)),
+  shelf = createShelf({ dir: process.env.LOCAI_TAI_SHELF_DIR_FOR_TESTS || shelfDirFor(SELF_ROOT), log: (m) => console.log(dim(m)), phoneChanged: () => tiaLink?.shelfChanged(),
     volumeCheck: (real) => classifyVolume(real, { senses: process.platform === 'darwin' ? sensesVolume : null }) });
   // v6.8.6.3 Gate D — Remote TAI: its own loopback listener (8891), only while the owner has Remote access on.
   // v6.8.8.13 s4 (Gate A) — TIA Link: the one live line to her, for this Mac's windows (here, /tai/link/v1) and paired phones (8891, /link/v1).
@@ -870,14 +871,15 @@ function startLauncher() {
   tiaLink = createTiaLink({ dir: remoteDir, version: PACKAGE_VERSION, log: (m) => console.log(dim(m)), egress, home: localServices.home.link,
     guard: (req) => { const g = ingressDecision(req, { port: LISTEN_PORT }); return g.ok ? guardRequest(req) : g; },
     setZeroEgress: async () => { const tai = await localServices.taiReady, r = readCloudRecord(tai.prefs()[CLOUD_PREFS_KEY]); tai.setPref(CLOUD_PREFS_KEY, JSON.stringify({ ...(r.state === 'ok' ? r.value : {}), zeroEgress: true })); },
-    invokeVoice: async (op, args, { quiet = false } = {}) => { const tai = await localServices.taiReady; await tai.native.ready('voice'); return (await tai.native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: op === 'remoteAudioStart' ? 15_000 : 5000, ...(quiet ? { record: false } : {}) })).result; },
+    invokeVoice: async (op, args, { quiet = false } = {}) => { const tai = await localServices.taiReady; await tai.native.ready('voice'); if (op === 'remoteAudioStart') await tai.voiceForPhone(); return (await tai.native.supervisor.invoke('voice', 'voice', op, args, { deadlineMs: op === 'remoteAudioStart' ? 15_000 : 5000, ...(quiet ? { record: false } : {}) })).result; },
     // v6.8.8.14 s1: is the Mac's own microphone open now (never starts LocAI Voice to ask), and her own voice, for the phone he spoke to.
     macListening: async () => { const v = await (await localServices.taiReady).voiceLevels(); return (v.capturing === true || v.ambient === true) && v.remoteEars?.held !== true ? { ambient: v.ambient === true } : null; },
     synthesize: async (what, onChunk, signal, info) => (await localServices.taiReady).pocket.synthesize(what, onChunk, signal, info),
-    shelf: { folders: () => shelf.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => shelf.scan(id), read: (id, rel) => shelf.read(id, rel) },
-    activity: async ({ kind, name, device }) => { const tai = await localServices.taiReady; tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: `link.${kind}.open`, title: kind === 'run' ? 'Showed a finished result on your phone' : 'Opened a file on your phone', method: 'tia-link', effect: 'send', status: 'ran', reason: '', why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); } });
+    shelf: { folders: () => shelf.status().folders.filter((f) => f.state === 'active').map((f) => ({ id: f.id, name: f.label })), scan: (id) => shelf.scanForPhone(id), read: (id, rel) => shelf.read(id, rel, { forPhone: true }),
+      phone: () => shelf.phone(), search: (id, words) => shelf.searchForPhone(id, words), turnOff: (which) => shelf.setPhone({ [which]: false }, { from: 'phone' }) },   // v6.9 S1 (C2): on only at this Mac
+    activity: async ({ kind, name, device, reason = '' }) => { const tai = await localServices.taiReady; if (kind === 'booking') { tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: 'link.booking.press', title: 'Did a booking step you approved on your phone, with Face ID or your passcode', method: 'tia-link', effect: 'spend', status: 'ran', reason, why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); return; } tai.activity().append({ id: `act-link-${randomUUID()}`, capabilityId: `link.${kind}.open`, title: kind === 'run' ? 'Showed a finished result on your phone' : 'Opened a file on your phone', method: 'tia-link', effect: 'send', status: 'ran', reason: '', why: { origin: `remote:${device}`, requestedBy: 'owner-intent' }, inputs: name }); } });
   localServices.home.onLink(({ type, body, ended }) => (ended ? tiaLink.homeEnded() : tiaLink.fromHome(type, body)));
-  void localServices.taiReady.then((tai) => { tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value)); tai.onVoiceEvent((e) => tiaLink.voiceEvent(e)); }).catch(() => undefined);
+  void localServices.taiReady.then((tai) => { tai.onPrefChange((key, value) => tiaLink.prefChanged(key, value)); tai.onVoiceEvent((e) => tiaLink.voiceEvent(e)); if (tai.bookings) tai.bookings.onPhone(tiaLink.attachBookings(tai.bookings.desk).offer); }).catch(() => undefined);
   remoteTai = createRemoteTai({ vapidSubject: () => envValue('LOCAI_VAPID_SUBJECT'), triggers, link: tiaLink, egress, dir: remoteDir, port: /^\d{4,5}$/.test(process.env.LOCAI_REMOTE_TEST_PORT ?? '') ? Number(process.env.LOCAI_REMOTE_TEST_PORT) : REMOTE_PORT,
     activity: async () => { const tai = localServices?.tai ?? await localServices?.taiReady; return tai?.activity().list({ limit: 30 }) ?? []; }, log: (m) => console.log(dim(m)) });
   // v6.8.8.2 Gate A: Apple's private cloud through macOS 27's own `fm serve`, supervised while LocAI runs (LOCAI_PCC_SERVE=off

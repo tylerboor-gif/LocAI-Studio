@@ -161,5 +161,15 @@ await provesAsync({ ...C, id: 'v68811.s2.gc.the_web_errands_tab_read_ends_with_s
   assert.equal(given, other.signal);
 });
 
+await provesAsync({ ...C, id: 'v69.s1.a2.a_web_errand_starts_only_from_a_page_he_has_on_screen', sourceRef: 'browser/computerUse.ts activeTabUrl; fixture-senses.mjs desktop-browser-*' }, async () => {
+  const deps = { allowed: () => true, ops: () => ({}) as never };   // no browser behind it: a page taken fails at "open"
+  for (const [behaviour, taken] of [[null, true], ['desktop-browser-locai', true], ['desktop-browser-utility', true], ['desktop-browser-locai-tabs', false], ['desktop-browser-minimized', false], ['desktop-browser-only-locai', false]] as const) {
+    fresh(...(behaviour ? [behaviour] : [])); saveCloudPrefs({ zeroEgress: false }); resetPaidBrainForTests(); setPaidKeysForTests(() => 'made-up-key'); setPaidBrainAllowed(true); setPaidChoice(draftFor('anthropic'));
+    const x = await runWebErrand({ goal: 'hours' }, {}, deps);
+    assert.deepEqual(sent.map(s => s.op), ['browserTab'], String(behaviour));
+    assert.deepEqual([x.state, x.said], taken ? ['failed', "I couldn't open example.com in my browser."] : ['refused', NO_SITE_LINE], String(behaviour));
+  }
+});
+
 setNativeTransportForTests(null); setDispatchInputsForTests(null); resetDispatcherForTests(); resetShortcutPrefsForTests(); resetPaidBrainForTests(); setPaidKeysForTests(null as never);
 finishEvidenceSuite('v6.8.8.11 s2 Gate C — Test permission, firstGrant only on his press, an unanswered question is not uncertain, Stop ends the tab read');

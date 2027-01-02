@@ -99,9 +99,13 @@ export interface SleepKept { changes: Array<SleepChange & { testRun: boolean }>;
 export const sleepKept = () => call<Partial<SleepKept>>('kept').then((r): SleepKept => ({ changes: Array.isArray(r?.changes) ? r.changes : [], memories: Array.isArray(r?.memories) ? r.memories : [], noteLines: Array.isArray(r?.noteLines) ? r.noteLines : [],
   counts: { standing: r?.counts?.standing ?? 0, testRun: r?.counts?.testRun ?? 0 } }));
 /** Ty's one press beside the per-change Undo: undo everything a test run taught (each by its own Undo). */
-export const sleepUndoTestRuns = () => call<{ ok: boolean; changes: number; memories: number; noteLines: number; failed: Array<{ id: string; code?: string }> }>('undo-test-runs', {});
-export const sleepUndo = (changeId: string) => call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId });
-export const sleepSeen = (ids?: string[]) => call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {});
+/** v6.9 S1 (Gate B): the surfaces that say how many of her changes he has not looked at hear when one is kept or undone here, and read them again. */
+const changeListeners = new Set<() => void>();
+export function subscribeSleepChanges(f: () => void): () => void { changeListeners.add(f); return () => { changeListeners.delete(f); }; }
+const told = <T>(p: Promise<T>) => p.then(r => { for (const f of [...changeListeners]) { try { f(); } catch { /* a reader never breaks what he did */ } } return r; });
+export const sleepUndoTestRuns = () => told(call<{ ok: boolean; changes: number; memories: number; noteLines: number; failed: Array<{ id: string; code?: string }> }>('undo-test-runs', {}));
+export const sleepUndo = (changeId: string) => told(call<{ ok: boolean; already?: boolean; code?: string }>('undo', { changeId }));
+export const sleepSeen = (ids?: string[]) => told(call<{ ok: boolean; unseen: number }>('seen', ids ? { ids } : {}));
 export const sleepPause = (paused: boolean) => call<SleepStatus>('pause', { paused });
 /** v6.8.8.6 session 4 (Gate M): the last 24 hours of sleep, as counts and codes (the night-1 probe's own read). */
 export async function sleepNight(): Promise<NightReport | null> {

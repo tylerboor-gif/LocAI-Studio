@@ -35,6 +35,7 @@ import { join } from 'node:path';
 import { REMOTE_PAGE } from './remote-page.mjs';
 import { zeroEgressLine } from '../zero-egress.mjs';
 import { homeKey, pairingSeal, pairingWords, publicKeyOf, signedBy } from './link-identity.mjs';
+import { newPasskey, siteOf } from './link-passkey.mjs';
 import { PHONE_HOLD_USD, approvalTier, createPhoneSpend } from './link-rules.mjs';
 import { refuseUpgrade } from './ws-frame.mjs';
 import { LINK, requestText } from './tia-link-protocol.mjs';
@@ -105,7 +106,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     catch { return { ...DEFAULT_STATE, devices: [], loadError: 'The remote access file could not be read, so remote access stays off.' }; }
   }
   function save() { mkdirSync(dir, { recursive: true }); const tmp = `${file}.${process.pid}.tmp`; writeFileSync(tmp, JSON.stringify({ ...state, loadError: undefined }, null, 2), { mode: 0o600 }); renameSync(tmp, file); }
-  const publicDevice = (d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeenAt: d.lastSeenAt ?? null, revokedAt: d.revokedAt ?? null, ...(d.publicKey ? { keyed: true } : {}), ...(d.push && !d.revokedAt ? { notices: true } : {}) });
+  const publicDevice = (d) => ({ id: d.id, name: d.name, pairedAt: d.pairedAt, lastSeenAt: d.lastSeenAt ?? null, revokedAt: d.revokedAt ?? null, ...(d.publicKey ? { keyed: true } : {}), ...(d.push && !d.revokedAt ? { notices: true } : {}), ...(d.passkey && !d.revokedAt ? { faceId: d.passkey.at } : {}) });
   /** She can take a phone's message: a window or TIA Home on the link, or a window that polls as before. */
   const relayOnline = () => !!link?.mindReady() || now() - relaySeenAt < RELAY_FRESH_MS;
   /* A3.4: what phones' own paid calls cost today, beside the devices they came from. */
@@ -156,14 +157,39 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const t = setTimeout(() => { testTimers.delete(t); void sendNotice(dev.id, { id: 'mac-test', kind: 'check' }); }, testNoticeMs); testTimers.add(t); t.unref?.();
     return send(202, { ok: true, inMs: testNoticeMs });
   }
+  /* v6.9 session 5: a passkey of a paired phone's, for his yes to a booking step (link-passkey.mjs). The phone asks for a number, makes the passkey over it, and
+     shows it on its own line; it is kept with that phone only after his yes here, and goes with the phone. */
+  const passkeyAsks = new Map(), passkeyWaits = new Map(), passkeyNo = new Set();   // phone → { challenge, site, until } · { ask, passkey, until } · he said no here
+  const passkeyLive = (m, id) => { const x = m.get(id); if (x && now() < x.until) return x; m.delete(id); return null; };
+  const passkeyState = (d) => ({ state: passkeyLive(passkeyWaits, d.id) ? 'waiting' : d.passkey ? 'on' : 'off', ...(d.passkey ? { since: d.passkey.at } : {}), ...(passkeyNo.has(d.id) ? { refused: true } : {}) });
+  function passkeyForget(id) { passkeyAsks.delete(id); passkeyWaits.delete(id); passkeyNo.delete(id); }
+  function passkeyOff(d, by) { passkeyForget(d.id); if (!d.passkey) return; delete d.passkey; link?.passkeyEnded(d.id); save(); audit('passkey-off', { device: d.id, by }); }
+  function askPasskey(d, body, origin) {
+    const site = siteOf(origin), said = (code, reason) => ({ ok: false, code, reason });
+    if (body.op === 'state') return { ok: true, result: passkeyState(d) };
+    if (body.op === 'off') { passkeyOff(d, 'phone'); return { ok: true, result: passkeyState(d) }; }   // tighter: always
+    if (!site) return said('refused', 'Face ID works only at this Mac’s own ts.net address.');
+    if (body.op === 'begin') {
+      const challenge = randomBytes(32).toString('base64url'); passkeyNo.delete(d.id); passkeyAsks.set(d.id, { challenge, site, until: now() + LINK.passkeyMs });
+      return { ok: true, result: { challenge, rpId: site.rpId, user: Buffer.from(sha(`tia-passkey:${d.id}`), 'hex').subarray(0, 16).toString('base64url'), name: `TIA · ${d.name}` } };
+    }
+    const asked = passkeyLive(passkeyAsks, d.id); passkeyAsks.delete(d.id);   // one try
+    if (!asked) return said('bad-challenge', 'That took too long. Start again.');
+    const made = newPasskey(body, { challenge: asked.challenge, origin: asked.site.origin, rpId: asked.site.rpId });
+    if (!made.ok || site.origin !== asked.site.origin) { audit('refused', { route: 'passkey', reason: made.why ?? 'origin', device: d.id }); return said('bad-passkey', 'Your Mac could not use that passkey. Start again.'); }
+    passkeyWaits.set(d.id, { ask: randomBytes(9).toString('hex'), passkey: made.passkey, until: now() + LINK.passkeyMs }); audit('passkey-asked', { device: d.id });
+    return { ok: true, result: passkeyState(d) };
+  }
   const waitingPairs = new Map();               // A3.2: id → { id, name, commit, code, homeNonce, expiresAt, publicKey?, words? }: once it has words they wait for his yes at the Mac
   const pairOutcomes = new Map();               // id → 'paired' | 'refused' (what the phone is told when it asks)
 
   /* ── the remote listener: exists only while enabled ── */
+  /** The lines of what is being answered and was asked while the door was open. Zero-egress cuts these; whoever asks after it is told why, and that answer goes out whole. */
+  const answering = new Set();
   async function syncListener() {
     if (state.enabled && !state.loadError && !server) {
       // One request that goes wrong is answered as that; it never takes the launcher down with it.
-      server = createServer((req, res) => void handleRemote(req, res).catch((e) => { log(`[remote] a request failed: ${e?.message ?? e}`); try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json', ...SECURITY_HEADERS }); res.end(JSON.stringify({ error: 'Your Mac could not do that.' })); } catch { /* gone */ } }));
+      server = createServer((req, res) => { if (!egress()) { const line = req.socket; answering.add(line); res.once('close', () => answering.delete(line)); } void handleRemote(req, res).catch((e) => { log(`[remote] a request failed: ${e?.message ?? e}`); try { if (!res.headersSent) res.writeHead(500, { 'Content-Type': 'application/json', ...SECURITY_HEADERS }); res.end(JSON.stringify({ error: 'Your Mac could not do that.' })); } catch { /* gone */ } }); });
       server.on('upgrade', (req, socket, head) => { socket.on('error', () => socket.destroy()); try { handleRemoteUpgrade(req, socket, head); } catch (e) { log(`[remote] an opening failed: ${e?.message ?? e}`); socket.destroy(); } });
       await new Promise((resolve) => { server.once('error', (e) => { log(`[remote] could not listen on 127.0.0.1:${port}: ${e.message}`); server = null; listening = false; resolve(); }); server.listen(port, '127.0.0.1', () => { listening = true; log(`[remote] Remote TIA listening on 127.0.0.1:${port} (tailnet only, through Tailscale Serve)`); resolve(); }); });
     } else if ((!state.enabled || state.loadError) && server) {
@@ -176,7 +202,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   }
   async function setEnabled(on, why) {
     state = { ...state, enabled: !!on, ...(on ? { killedAt: null } : why === 'kill' ? { killedAt: now() } : {}), changedAt: now() };
-    if (!on) { cancelDeviceWork(null, 'Remote access was turned off.'); pairing = null; picks.clear(); waitingPairs.clear(); for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
+    if (!on) { cancelDeviceWork(null, 'Remote access was turned off.'); pairing = null; picks.clear(); waitingPairs.clear(); passkeyAsks.clear(); passkeyWaits.clear(); for (const t of turns.values()) if (t.status === 'queued') Object.assign(t, { status: 'refused', reason: 'Remote access was turned off.' }); inbox.length = 0; for (const a of approvals.values()) if (!a.decision) settleApproval(a, false, 'remote access turned off'); }
     if (on) save(); else { try { save(); } catch (e) { log(`[remote] turned off, but that could not be written down: ${e.message}`); } }   // off is off, a full disk or not
     audit(on ? 'enabled' : why === 'kill' ? 'killed' : 'disabled'); await syncListener(); if (on) link?.remoteOpened?.();
   }
@@ -374,11 +400,11 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const address = addressOf(req), waits = link && !limited(`look:${address}`, 60) ? link.lookWaits(path, address) : null, type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase(), said = Number(req.headers['content-length']);
     const refuse = (code, error, reason) => { req.resume(); return send(code, { error, reason }); };
     if (!waits) return refuse(404, 'That picture’s address has ended. Take it again.', 'gone');
-    if (type !== waits.type) return refuse(415, 'Only a JPEG or PNG picture can be shown to her.', 'invalid');
-    if (Number.isFinite(said) && said > LOOK_MAX_BYTES) return refuse(413, 'That picture is too large to show her (6 MB at most).', 'too-large');
+    if (type !== waits.type) return refuse(415, 'Only a JPEG or PNG picture can be sent from here.', 'invalid');
+    if (Number.isFinite(said) && said > LOOK_MAX_BYTES) return refuse(413, 'That picture is too large (6 MB at most).', 'too-large');
     const data = await new Promise((resolve) => { let size = 0; const parts = []; req.on('data', (b) => { size += b.length; if (size > waits.bytes) { for (const p of parts) p.fill(0); parts.length = 0; return; } parts.push(b); }); req.on('end', () => { const whole = size === waits.bytes ? Buffer.concat(parts) : null; for (const p of parts) p.fill(0); resolve(whole); }); req.on('error', () => resolve(null)); });
     if (!state.enabled || egress()) { data?.fill(0); return send(503, { error: egress() ? zeroEgressLine(egress()) : 'Remote access is off.', reason: egress() ? 'zero-egress' : 'off' }); }
-    if (!data) return send(422, { error: 'The picture did not arrive whole. Nothing was shown to her.', reason: 'invalid' });
+    if (!data) return send(422, { error: 'The picture did not arrive whole. It was not used.', reason: 'invalid' });
     const r = link.pictureCame(path, data, address); audit('look', { device: waits.deviceId, reason: r.ok ? 'taken' : r.code });
     return send(r.ok ? 202 : r.status ?? 409, r.ok ? r.result : { error: r.reason, reason: r.code });
   }
@@ -388,17 +414,19 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
   function paidGate(d) { return !link || (!pickFor(d) && link.paidNow() === false) ? null : room(); }
   function room() { const over = spend.admit(GATE); if (!over) spend.settle(GATE); else audit('refused', { reason: 'spend-cap' }); return over; }
   /** Queue one remote turn for her mind (the page's Send, the Ask TAI shortcut and TIA Link's `say` share this). */
-  function queueTurn(d, text, via, paid = false, picture = null) {
+  /** v6.9 s6 (B2): `goesOn`: the message of his that this one takes the place of, because he went on speaking. One that had not begun never does; one that has, her mind takes
+   *  back and answers as one with this (remoteRelay.ts). `spoken`: said into the phone, not typed. */
+  function queueTurn(d, text, via, paid = false, picture = null, { spoken = false, goesOn = null } = {}) {
     const t = { id: `rt-${randomBytes(6).toString('hex')}`, deviceId: d.id, deviceName: d.name, text, at: now(), status: 'queued', via }, pick = pickFor(d);
     if (link && (pick || paid !== false)) { spend.admit(t.id); t.held = true; }
-    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}), ...(picture ? { picture } : {}) });
+    turns.set(t.id, t); prune(); push({ kind: 'turn', id: t.id, text, deviceId: d.id, deviceName: d.name, lookSenses: state.lookSenses, via, ...(pick ? { paid: pick.choice } : {}), ...(picture ? { picture } : {}), ...(spoken ? { spoken: true } : {}), ...(goesOn ? { goesOn } : {}) });
     audit(via === 'ask' ? 'ask' : 'turn', { device: d.id }); return t;
   }
   /** The turn is over: what it cost is counted, once, held or not (her brain can change between his ask and her answer). Never begun:
    *  nothing was. */
   function settleHeld(t, usd) { if (!t || t.counted || (!t.held && usd === undefined)) return; t.counted = true; t.held = false; spend.settle(t.id, usd); }
   /** Three at a time. One whose answer never came is given up after its time first, so it cannot hold a place for ever. */
-  function tooMany() { prune(); return [...turns.values()].filter((t) => t.status === 'queued' || t.status === 'running').length >= 3; }
+  function tooMany(but = null) { prune(); return [...turns.values()].filter((t) => t.id !== but && (t.status === 'queued' || t.status === 'running')).length >= 3; }
   const pendingApprovalFor = (turnId) => [...approvals.values()].find((a) => a.turnId === turnId && !a.decision && now() < a.expiresAt) ?? null;
   /** A short spoken-length reply: whole sentences up to ~420 characters. */
   function shortReply(text) {
@@ -416,7 +444,7 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const dev = state.devices.find((x) => x.id === id);
     if (!dev) return [404, { error: 'No such device.' }];
     if (!dev.revokedAt) { dev.revokedAt = now(); audit('revoked', { device: id, by }); }
-    picks.delete(id); delete dev.push; lastNotice.delete(id); link?.closeDevice(id);
+    passkeyForget(id); delete dev.passkey; picks.delete(id); delete dev.push; lastNotice.delete(id); link?.closeDevice(id);
     try { save(); } catch (e) { log(`[remote] a phone was removed, but that could not be written down: ${e.message}`); }
     cancelDeviceWork(id, 'This device was removed from Remote TIA.');
     for (const a of approvals.values()) if (a.deviceId === id && !a.decision) settleApproval(a, false, 'device removed');
@@ -485,6 +513,15 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       state.devices.push({ id: w.id, name: w.name, publicKey: w.publicKey, consentKey: null, tokenHash: '', pairedAt: now(), lastSeenAt: null, revokedAt: null });
       settlePair(w, true); save(); audit('paired', { device: w.id }); json(200, view()); return true;
     }
+    if (!get && (p === 'passkey/confirm' || p === 'passkey/off')) {   // v6.9 s5: only here does a phone's passkey begin to count
+      const id = clean(body.id, 60), dev = state.devices.find((x) => x.id === id && !x.revokedAt), w = passkeyLive(passkeyWaits, id);
+      if (!dev) { json(404, { error: 'That phone is not paired.' }); return true; }
+      if (p === 'passkey/off') { passkeyOff(dev, 'mac'); json(200, view()); return true; }
+      // The passkey he was shown the question for, and no other: a phone can ask again while he reads.
+      if (!w || w.ask !== body.ask) { json(409, { error: w ? 'That phone has asked again since. Look at it once more.' : 'That phone is not waiting any more. Start again there.' }); return true; }
+      passkeyForget(id); if (body.allow === true) { dev.passkey = { ...w.passkey, at: now() }; save(); audit('passkey-on', { device: id }); } else { passkeyNo.add(id); audit('passkey-refused', { device: id }); }
+      json(200, view()); return true;
+    }
     if (!get && p === 'devices/revoke') { const [code, b] = revoke(clean(body.id, 40)); json(code, b); return true; }
     // The Mac relay: next remote item (long poll), the outcome of a turn, an approval request and its answer, a capability summary.
     if (get && p === 'inbox') {
@@ -509,10 +546,10 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
       // v6.8.8.13 s5: her reply was still being written when the phone was answered (`open`): what it cost comes now, once.
       if (t?.costOpen && body.cost === true) { t.costOpen = false; settleHeld(t, cost); json(200, { ok: true }); return true; }
       if (!t || t.status !== 'running') { json(409, { error: 'That remote turn is no longer running.' }); return true; }
-      const status = ['answered', 'refused', 'failed', 'cancelled'].includes(body.status) ? body.status : 'failed';
+      const status = ['answered', 'refused', 'failed', 'cancelled', 'joined'].includes(body.status) ? body.status : 'failed';
       if (body.open === true) t.costOpen = true; else settleHeld(t, cost);   // open: what was held stays held; `prune` counts it if nothing more is heard
       Object.assign(t, { status, reply: body.reply == null ? null : String(body.reply).slice(0, 8000), reason: body.reason == null ? null : clean(body.reason, 300), doneAt: now() });
-      if (status !== 'answered') tellFailed(t);
+      if (status !== 'answered' && status !== 'joined') tellFailed(t);
       json(200, { ok: true }); return true;
     }
     if (!get && p === 'approval') {
@@ -566,26 +603,32 @@ export function createRemoteTai({ dir, now = () => Date.now(), port = REMOTE_POR
     const gate = authorize(req, 'GET /link/v1'); if (!gate.ok) return refuse(gate);
     if (req.headers.origin === undefined) return refuse(no(403, 'origin', 'TIA Link is opened by its own page or app.'));   // one that differs was refused by `authorize`
     if (limited(`link:${addressOf(req)}`, 30)) return refuse(no(429, 'rate', 'Too many openings; wait a minute.'));
-    link.handleRemoteUpgrade(req, socket, head, addressOf(req));
+    link.handleRemoteUpgrade(req, socket, head, addressOf(req), String(req.headers.origin));
   }
   /** What TIA Link needs of the devices and settings kept here. */
   link?.attachRemote({ enabled: () => state.enabled && !state.loadError, device: (id) => state.devices.find((x) => x.id === id) ?? null, spend,
     seen: (id) => { const d = state.devices.find((x) => x.id === id); if (d) { d.lastSeenAt = now(); save(); audit('link', { device: id }); } }, refused: (reason) => audit('refused', { route: 'GET /link/v1', reason }),
     revoke: (id, by) => revoke(id, by), room, pickOf: (id) => picks.get(id) ?? null, pick: (id, p) => { if (p) picks.set(id, p); else picks.delete(id); }, kill: () => setEnabled(false, 'kill'), stopLooking: () => { state = { ...state, lookSenses: false }; save(); audit('look-senses', { reason: 'false' }); },
-    say(d, text, { paid, picture = null }) {
+    /** v6.9 s6 (B2): how a message of his stands: being answered, or answered this long ago; null when it is not here. */
+    messageOf(id) { const t = turns.get(id); return t ? { deviceId: t.deviceId, live: t.status === 'queued' || t.status === 'running', answeredMsAgo: t.status === 'answered' && t.doneAt ? now() - t.doneAt : null } : null; },
+    say(d, text, { paid, picture = null, spoken = false, goesOn = null }) {
       const said = clean(text, MAX_TEXT); if (!said) return { ok: false, code: 'invalid', reason: 'Nothing to send.' };
-      if (tooMany()) return { ok: false, code: 'busy', reason: 'TIA is still working on your earlier messages.' };
+      const before = goesOn ? turns.get(goesOn) : null, begun = before?.deviceId === d.id ? before : null;
+      if (tooMany(begun?.id)) return { ok: false, code: 'busy', reason: 'TIA is still working on your earlier messages.' };
       const over = paid === false && !pickFor(d) ? null : room(); if (over) return { ok: false, code: 'spend-cap', reason: over };
-      return { ok: true, turn: queueTurn(d, said, 'link', paid, picture).id };
+      if (begun?.status === 'queued') { settleHeld(begun, undefined); Object.assign(begun, { status: 'joined', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === begun.id) inbox.splice(i, 1); }
+      return { ok: true, turn: queueTurn(d, said, 'link', paid, picture, { spoken, goesOn: begun && begun.status !== 'joined' ? begun.id : null }).id };
     },
+    passkey: { ask: askPasskey, used: (id, count) => { const d = state.devices.find((x) => x.id === id); if (d?.passkey && d.passkey.count !== count) { d.passkey.count = count; save(); } } },
     push: { phones: () => phonesWithNotices().map(({ id }) => ({ id })), send: sendNotice },
     /** Zero-egress went on: an answer on its way to a phone does not finish. */
     owns: (id, deviceId) => turns.get(id)?.deviceId === deviceId,
-    cut: () => { if (egress()) server?.closeAllConnections?.(); },
+    cut: () => { if (egress()) for (const line of [...answering]) line.destroy(); },
     cancelQueued(id) { const t = turns.get(id); if (!t || t.status !== 'queued') return false; settleHeld(t, undefined); Object.assign(t, { status: 'cancelled', reason: 'Stopped from your phone.', doneAt: now() }); for (let i = inbox.length - 1; i >= 0; i--) if (inbox[i].id === id) inbox.splice(i, 1); return true; } });
 
   const view = () => ({ enabled: state.enabled, listening, port, ownerLogin: state.ownerLogin, lookSenses: state.lookSenses, devices: state.devices.map((d) => ({ ...publicDevice(d), ...(pickFor(d) ? { brain: pickFor(d).name } : {}) })), killedAt: state.killedAt,
     pairing: pairing && now() < pairing.expiresAt ? { active: true, expiresAt: pairing.expiresAt } : { active: false }, relayOnline: relayOnline(), loadError: state.loadError ?? null, routes: REMOTE_ROUTES, events: events.slice(-20), askPing: lastPing,
+    passkeys: state.devices.filter((d) => !d.revokedAt && passkeyLive(passkeyWaits, d.id)).map((d) => ({ id: d.id, name: d.name, ask: passkeyWaits.get(d.id).ask, expiresAt: passkeyWaits.get(d.id).until })),
     blocked: egress(), spend: spend.view(), pairs: [...waitingPairs.values()].filter((p) => p.words && now() < p.expiresAt).map(({ id, name, words, expiresAt }) => ({ id, name, words, expiresAt })), link: link?.view() ?? null });
 
   void syncListener();

@@ -2,7 +2,7 @@
  "about": "A phone’s line drops; it comes back with lastSeq and gets what it missed.",
  "device": {
   "id": "dev-fixture-resume-delta",
-  "publicKey": "BBWh2JsQkS8Gh6JFWMt7NHLR2zEpyi4ptOOXLP1GA9oKJCBAkFZx4nAc15JOsjGT0hgzcXoWY78DUML9CMUzohM"
+  "publicKey": "BLNdocEuQRML6Ua2_LwzYsy_sCNmDslPbJ2n6b8r6UWjyRc8VjN5iKgJLvO7ky2jAUIjZ9QZCyVkHtFqefRMdKE"
  },
  "messages": [
   {
@@ -73,7 +73,12 @@
       "look",
       "notices",
       "files-recent",
-      "review-files"
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -190,7 +195,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "TG-jnz9cfAoJNUGw_JneytJRx5kHJGqqJ8HTUc6oG4FcVo7dmi_hESm3yGMt-4-7vmo9iUlg2PeFOX2QS2y1bw"
+     "signature": "qRxf8hzNB4M-g6Q1tFvY7oiMbBhD5nAUntY-8pPrBVVHmOE1mOn5RfcEyhEltdMDRoPpMa2NghwELsF9qD5yzA"
     }
    }
   },
@@ -231,7 +236,12 @@
       "look",
       "notices",
       "files-recent",
-      "review-files"
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "iPhone",
@@ -447,7 +457,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "VzoZyDK6GwR1RAPOTCPcO_Ex6VmBF-zx_fqx772L-x1EJULP99mmH6Eof9buwdpRrQJqp-xUN47G1Pc69H_uew"
+     "signature": "IUgnSDKdKzjPQRMrzcewZBYQrvYM6H01pz0CbTQ6EOWBw-0_Hu5EI51vIcz3X8cqlOwt_tl6zBf9OvFCtch0mg"
     }
    }
   },
@@ -488,7 +498,12 @@
       "look",
       "notices",
       "files-recent",
-      "review-files"
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "delta",
      "device": "iPhone",

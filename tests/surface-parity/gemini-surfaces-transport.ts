@@ -262,7 +262,7 @@ await provesAsync({ claim: 'gemini.transport.fallback_receipts', id: 'v67.surfac
     assert.equal(row.requestedModel, 'gemini-3.6-flash', 'and retains the model that was ASKED FOR');
     assert.match(row.note ?? '', /Fallback from gemini-3\.6-flash/);
     const p35 = exactTextPrice('gemini', 'gemini-3.5-flash')!; const p36 = exactTextPrice('gemini', 'gemini-3.6-flash')!;
-    assert.notEqual(p35.input, p36.input, 'the two models really are priced differently');
+    assert.notDeepEqual([p35.input, p35.output], [p36.input, p36.output], 'the two models really are priced differently');
     assert.ok(Math.abs(out.costUsd! - (1000 * p35.input + 100 * p35.output) / 1e6) < 1e-12, 'settled against the model actually called, not the one requested');
     assert.equal(out.transport.model, 'gemini-3.5-flash');
   } finally { s.restore(); }

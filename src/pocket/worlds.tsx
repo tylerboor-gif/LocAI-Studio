@@ -3,7 +3,7 @@
 // The composer and the wall draw themselves (composer.ts, gallery.ts); here is what stands round them: the way back, what the line and the Mac say, and what is asked before either opens.
 import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { lineWords, usePocket, type Pocket } from './app';
-import { cameraWords, letGo, openCamera, readyFile, readyPicture, type Ready } from './camera';
+import { cameraWords, GALLERY_LONGEST, letGo, openCamera, readyFile, readyPicture, type Ready } from './camera';
 import { createComposer, landRedo, type Composer } from './composer';
 import { createGallery, type Wall, type WallState } from './gallery';
 import { Hers, Icon } from './parts';
@@ -39,15 +39,48 @@ export const Generate = () => <Composing world="generate" />;
 export const Interact = () => <Composing world="interact" />;
 
 /* ── the Gallery ── */
+/** v6.9 S2 (Gate A3): one of his own pictures, into LocAI's Gallery on the Mac, with what he wants to say about it. "In your Gallery" is said when the Mac has said so. */
+function AddPicture({ close, added, shutOut }: { close: () => void; added: () => void; /** the Gallery was locked, or the tab went to sleep: the screen behind says so */ shutOut: () => void }) {
+  const p = usePocket(), [pic, setPic] = useState<Ready | null>(null), [note, setNote] = useState(''), [at, setAt] = useState<'idle' | 'reading' | 'sending' | 'filing' | 'done'>('idle'), [why, setWhy] = useState<string | null>(null);
+  const held = useRef<Ready | null>(null), slot = useRef<string | null>(null), alive = useRef(true), library = useRef<HTMLInputElement>(null), camera = useRef<HTMLInputElement>(null), title = useRef<HTMLHeadingElement>(null);
+  useEffect(() => { alive.current = true; title.current?.focus({ preventScroll: true }); return () => { alive.current = false; letGo(held.current); held.current = null; }; }, []);
+  const hold = (r: Ready | null) => { letGo(held.current); held.current = r; slot.current = null; setPic(r); }, busy = at === 'reading' || at === 'sending' || at === 'filing', ready = p.view.line.state === 'ready' && p.view.chrome.awake;
+  const chosen = async (f: File | undefined) => { if (!f || busy) return; setWhy(null); setAt('reading'); try { const r = await readyFile(f, GALLERY_LONGEST); if (!alive.current) return letGo(r); hold(r); } catch (e) { if (alive.current) setWhy(String((e as Error)?.message ?? e)); } if (alive.current) setAt('idle'); };
+  const stopped = (code: string | undefined, reason: string) => { setAt('idle'); setWhy(reason); if (code === 'locked' || code === 'tab-not-awake') shutOut(); };
+  const add = async () => {
+    const r = held.current; if (!r || busy || !ready) return; setWhy(null);
+    // What was sent waits at the Mac for two minutes. If those are over, it is sent once more.
+    for (let tries = 0; ; tries++) {
+      if (!slot.current) { setAt('sending'); const g = await p.link.give(r, 'gallery'); if (!alive.current) return; if (!g.ok) return stopped(g.code, g.reason); slot.current = g.picture ?? null; }
+      setAt('filing'); const a = await p.link.send('gallery.add', { picture: slot.current!, ...(note.trim() ? { prompt: note.trim() } : {}) }); if (!alive.current) { if (a.ok) added(); return; }
+      if (a.ok) { slot.current = null; setAt('done'); added(); return; }
+      if (a.code !== 'locked') slot.current = null; if (a.code === 'gone' && !tries) continue;
+      return stopped(a.code, a.reason ?? 'Your Mac did not take it.');
+    }
+  };
+  const again = () => { hold(null); setNote(''); setWhy(null); setAt('idle'); title.current?.focus({ preventScroll: true }); }, take = (r: React.RefObject<HTMLInputElement | null>) => { r.current!.value = ''; r.current!.click(); };
+  const veil = useRef<HTMLButtonElement>(null); useEffect(() => { const behind = [...(veil.current?.parentElement?.children ?? [])].filter((e): e is HTMLElement => e instanceof HTMLElement && e !== veil.current && !e.matches('.addsheet') && !e.inert); for (const e of behind) e.inert = true; return () => { for (const e of behind) e.inert = false; }; }, []);
+  return <><button ref={veil} type="button" className="veil" aria-label="Close" tabIndex={-1} onClick={() => { if (!busy) close(); }} /><div className="sheet addsheet" role="dialog" aria-modal="true" aria-labelledby="add-title" data-at={at} onKeyDown={e => { if (e.key === 'Escape' && !busy) close(); }}>
+    <div className="addhead"><h2 id="add-title" ref={title} tabIndex={-1}>{at === 'done' ? 'In your Gallery on your Mac' : 'Add to your Gallery'}</h2><button type="button" className="quiet" disabled={busy} onClick={close}>{at === 'done' ? 'Done' : 'Cancel'}</button></div>
+    {pic ? <img className="addpic" src={pic.url} alt={at === 'done' ? 'The picture you added' : 'The picture you chose'} /> : null}
+    {at === 'done' ? <button type="button" className="act alt" onClick={again}><Icon name="add" />Add another</button> : <>
+      <div className="addfrom"><button type="button" className={`act ${pic ? 'alt small' : 'alt'}`} disabled={busy} onClick={() => take(library)}><Icon name="photo" />{pic ? 'Library' : 'Photo library'}</button><button type="button" className={`act ${pic ? 'alt small' : 'alt'}`} disabled={busy} onClick={() => take(camera)}><Icon name="cam" />{pic ? 'Camera' : 'Take a picture'}</button></div>
+      {pic ? <><label className="field">What is it? You can leave this empty.<textarea rows={2} maxLength={4000} value={note} disabled={busy} placeholder="A prompt or a note" onChange={e => setNote(e.target.value)} /></label>
+        <button type="button" className="act" disabled={busy || !ready} onClick={() => void add()}>{at === 'sending' ? 'Sending it to your Mac…' : at === 'filing' ? 'Your Mac is filing it…' : 'Add to Gallery'}</button></> : null}
+      {at === 'reading' ? <p className="fine" role="status">Getting it ready…</p> : null}{why ? <p className="error" role="alert"><Icon name="warn" /><span>{why}</span></p> : null}
+      <p className="fine">Where it was taken is left out before it leaves this phone.</p></>}
+    <input ref={library} type="file" accept="image/*" className="sr" tabIndex={-1} aria-hidden="true" onChange={e => void chosen(e.target.files?.[0])} /><input ref={camera} type="file" accept="image/*" capture="environment" className="sr" tabIndex={-1} aria-hidden="true" onChange={e => void chosen(e.target.files?.[0])} /></div></>;
+}
 export function Gallery() {
-  const p = usePocket(), now = useRef(p), host = useRef<HTMLDivElement>(null), at = useRef<Wall | null>(null), [s, setS] = useState<WallState | null>(null), [pin, setPin] = useState(''), [busy, setBusy] = useState(false), [asking, setAsking] = useState(false), [query, setQuery] = useState(''), [hers, setHers] = useState<string | null>(null), field = useRef<HTMLInputElement>(null); now.current = p;
+  const p = usePocket(), now = useRef(p), host = useRef<HTMLDivElement>(null), at = useRef<Wall | null>(null), [s, setS] = useState<WallState | null>(null), [pin, setPin] = useState(''), [busy, setBusy] = useState(false), [asking, setAsking] = useState(false), [adding, setAdding] = useState(false), [query, setQuery] = useState(''), [hers, setHers] = useState<string | null>(null), field = useRef<HTMLInputElement>(null); now.current = p;
   useEffect(() => { const g = createGallery({ host: host.current!, link: now.current.link, calm: () => now.current.prefs.calm, day: () => now.current.day, say: l => now.current.say(l), ripple: () => now.current.body?.ripple(), redo: r => { landRedo(r); now.current.go('generate'); }, onState: setS }); at.current = g; return () => { at.current = null; g.destroy(); }; }, []);
   const ready = p.view.line.state === 'ready', awake = p.view.chrome.awake, made = Object.values(p.view.works).filter(w => w.done && w.pictures?.length).length;
   // Asked again whenever it could have changed: the line or the window came back, or something of his was just made.
   useEffect(() => { if (ready && awake) void at.current?.load().then(() => { const id = pointed.gallery; pointed.gallery = null; if (id) at.current?.show(id); }); }, [ready, awake, made]);
   useEffect(() => { at.current?.look(); }, [p.prefs.calm, p.day]); useEffect(() => { if (asking) field.current?.focus(); }, [asking]); useEffect(() => { if (s?.found === null && s.view) setHers(null); }, [s?.found, s?.view]);
   const locked = s?.at === 'locked', find = async () => { const q = query.trim(); if (!q || busy) return; field.current?.blur(); setBusy(true); setHers('One moment, boss.'); const r = await at.current?.find(q); setBusy(false); if (!r) return; setHers(r.line); if (r.ok && r.n) { setAsking(false); setQuery(''); } };
-  return <section className={`view world gallery ${s?.open ? 'opened' : ''} ${locked ? 'locked' : ''}`} data-view="gallery"><Head name="Gallery" under={s?.when} back={() => (s?.open ? at.current?.close() : p.back())} backTo={s?.open ? 'Gallery' : 'Generate'} />
+  const mayAdd = ready && awake && s?.at === 'ok'; useEffect(() => { if (locked) setAdding(false); }, [locked]);
+  return <section className={`view world gallery ${s?.open ? 'opened' : ''} ${locked ? 'locked' : ''}`} data-view="gallery"><Head name="Gallery" under={s?.when} back={() => (s?.open ? at.current?.close() : p.back())} backTo={s?.open ? 'Gallery' : 'Generate'} end={s?.open ? null : <button type="button" className="pill" data-add="" disabled={!mayAdd} aria-label={mayAdd ? 'Add a picture of yours' : locked ? 'Add a picture. Your Gallery is locked' : ready && awake ? 'Add a picture. Your wall is not here yet' : 'Add a picture. LocAI on your Mac is not awake'} onClick={() => { setAsking(false); setAdding(true); }}><Icon name="add" />Add</button>} />
     <div className="stagehost" ref={host} />
     {locked ? <form className="wallword" onSubmit={e => { e.preventDefault(); if (busy || !pin) return; setBusy(true); void at.current?.unlock(pin).then(() => { setPin(''); setBusy(false); }); }}><Icon name="lock" /><Hers>Your Gallery is locked, boss.</Hers><p role="alert">{s.line}</p>{s.pin ? <><label className="field">The PIN from your Mac<input type="password" inputMode="numeric" autoComplete="off" maxLength={8} value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, ''))} /></label><button type="submit" className="act" disabled={busy || pin.length < 4 || !ready}>{busy ? 'Asking your Mac…' : 'Open it here'}</button><span className="fine">It stays locked on your Mac.</span></> : null}</form>
       : s?.at === 'failed' ? <div className="wallword"><p role="alert">{s.line}</p><button type="button" className="act alt" onClick={() => void at.current?.load()}>Try again</button></div>
@@ -55,6 +88,7 @@ export function Gallery() {
           : s?.at === 'loading' && ready && awake ? <div className="wallword"><p role="status">Getting your wall from your Mac…</p></div> : null}
     {hers && !s?.open ? <p className={`hers found ${s?.found === null ? 'low' : ''}`} role="status">{hers}</p> : null}
     {s?.at === 'ok' && s.count && !s.open ? asking ? <form className="askher compose" onSubmit={e => { e.preventDefault(); void find(); }}><input ref={field} aria-label="Which one, in your own words" placeholder="Which one, boss?" enterKeyHint="search" maxLength={300} value={query} onChange={e => setQuery(e.target.value)} onKeyDown={e => { if (e.key === 'Escape') setAsking(false); }} /><button type="button" className="quiet" onClick={() => { setAsking(false); setHers(null); }}>Cancel</button><button type="submit" className="send" disabled={!query.trim() || busy || !ready} aria-label="Ask her"><Icon name="up" /></button></form> : <button type="button" className="tellher" onClick={() => setAsking(true)}>Ask her for one</button> : null}
+    {adding ? <AddPicture close={() => setAdding(false)} added={() => void at.current?.load()} shutOut={() => void at.current?.load()} /> : null}
     {s?.more ? <span className="sr">{s.more} older ones are on your Mac.</span> : null}</section>;
 }
 

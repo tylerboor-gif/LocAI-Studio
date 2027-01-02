@@ -10,7 +10,7 @@
 import { loadShortcutPrefs, capabilitySwitchOn, setCapabilitySwitch, capabilityOnHerOwn, capabilityAsksFirst, setCapabilityAsksFirst, letTaiDecide, setLetTaiDecide, subscribeShortcutPrefs, shortcutPrefsRevision } from '../shortcutPrefs';
 import { taiPrefGet, taiPrefSet } from '../prefsStore';
 import { declaredCapability } from './declared';
-import { loadCloudPrefs, saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision } from '../cloudPrefs';
+import { loadCloudPrefs, saveCloudPrefs, setAppleCloudSwitch, subscribeCloudPrefs, cloudPrefsRevision } from '../cloudPrefs';
 import { setZeroEgress, loadPaidSight, setPaidMaySee, subscribePaidSight, paidSightRevision } from '../brains/paidSight';
 import { PAID_SEEABLE } from '../sourcePolicy';
 import { paidBrainAllowed, setPaidBrainAllowed, subscribePaidBrainAllowed, paidBrainAllowedRevision } from '../brains/paidBrainPrefs';   // v6.8.8.10 s5 (0.1)
@@ -41,7 +41,7 @@ const cap = (id: string, label: string, byDefault = true, ledger?: string): Cont
    card shows it; one that asks by default (an event, a reminder: S8) is on only when he set On her own. */
 const free = (id: string, label: string, byDefault = true): ControlSwitch => ({ id: `own:${id}`, label, byDefault,
   on: () => capabilityOnHerOwn(id) || (!capabilityAsksFirst(id) && declaredCapability(id)?.defaultChoice === 'free'), set: on => setCapabilityAsksFirst(id, !on) });
-const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: string, byDefault: boolean): ControlSwitch => ({ id: `cloud:${k}`, label, byDefault, on: () => loadCloudPrefs()[k] === true, set: on => { saveCloudPrefs({ [k]: on }); } });
+const cloudPref = (k: 'appleCloud' | 'autoEscalate' | 'macgptShare', label: string, byDefault: boolean): ControlSwitch => ({ id: `cloud:${k}`, label, byDefault, on: () => loadCloudPrefs()[k] === true, set: on => { if (k === 'appleCloud') setAppleCloudSwitch(on); else saveCloudPrefs({ [k]: on }); } });
 /* v6.8.8.10 s3 (Gates A3, B1), s4 (0.5): his standing cloud voice switches (realtimePrefs.ts), off by default, named for what
    they allow and never for a model (a realtime adapter added later inherits them). Both are ways out, so both sit under
    Spending money and Zero-egress; a picture has no switch of its own (What they may see › pictures and looks, read by every
@@ -107,7 +107,7 @@ async function scopesOf(ledger: string): Promise<string[] | undefined> {
   try { const c = await nativeConsent(); return c.capabilities?.find(x => x.id === ledger)?.scopes?.slice(0, 20); } catch { return undefined; }
 }
 /** Turn a master on or off. Off: remember which switches were on, then turn every one off. On: restore the remembered ones
- *  (none remembered: those on by default). Zero-egress inverted: on remembers the cloud switches on and sets Zero-egress
+ *  (none remembered: those on by default; for Zero-egress, none). Zero-egress inverted: on remembers the cloud switches on and sets Zero-egress
  *  (which clears the paid brain's sight and card, paidSight.ts setZeroEgress); off clears it and restores them. Returns the
  *  switch ids it changed. Never throws: a switch that fails is left as it was and not listed. */
 export async function setMaster(id: MasterId, on: boolean): Promise<string[]> {
@@ -121,8 +121,10 @@ export async function setMaster(id: MasterId, on: boolean): Promise<string[]> {
     for (const s of was) await turn(s, false);
   } else {
     if (m.inverted) { try { setZeroEgress(false); } catch { /* unchanged */ } }
-    // Zero-egress restores exactly what it turned off (nothing, if nothing was on); another master with nothing remembered turns on its defaults.
-    const remembered = readRemembered()[id], back = remembered && (m.inverted || remembered.length) ? remembered : m.switches.filter(s => s.byDefault).map(s => ({ id: s.id }));
+    /* Zero-egress restores exactly what it turned off: nothing, if nothing was on, and nothing when it was turned on elsewhere (his phone, "Keep
+       everything on this Mac"). v6.9 s4 (Gate 0): that last case turned the defaults on, Apple cloud among them, though he had turned it off with
+       its own switch. Another master with nothing remembered turns on its defaults. */
+    const remembered = readRemembered()[id], back = m.inverted ? remembered ?? [] : remembered?.length ? remembered : m.switches.filter(s => s.byDefault).map(s => ({ id: s.id }));
     for (const r of back) { const s = m.switches.find(x => x.id === r.id); if (s && !s.on()) await turn(s, true, (r as { scopes?: string[] }).scopes); }
     const rest = readRemembered(); delete rest[id]; writeRemembered(rest);
   }

@@ -1,7 +1,7 @@
 // ── standing/client.ts (v6.8.7.4 Gates 5 and 6) — the page's side of TAI's standing layer ──
 // Short calls to the launcher's `/tai/standing/*` routes (scripts/tai-standing/service.mjs). None holds a connection open.
 // Everything stays on this Mac.
-import { noteBooking, noteBookings } from './needs';
+import { noteBooking, noteBookings, noteErrand, noteErrands } from './needs';
 
 type Fetch = typeof fetch;
 let fetchImpl: Fetch = (...a) => fetch(...a);
@@ -78,7 +78,10 @@ export const standingStateGet = () => call<StandingState>('state');
 /** `loops` are merged by id at the launcher (never a swap of the list); `dropLoops` names closed loops whose source is gone.
  *  `todaySeenAt`: when Ty last opened Today (kept by the launcher; v6.8.8.6 session 2 Gate A8). */
 export type StandingPatch = Partial<Pick<StandingState, 'heartbeat' | 'mailMarker' | 'mailMarkers' | 'loops' | 'dismissals' | 'todaySeenAt'>> & { dropLoops?: string[] };
-export const standingStatePatch = (p: StandingPatch) => call<StandingState>('state', p);
+/** v6.9 S1 (Gate B): a page that shows his list hears when a loop is closed or an offer put away here, so no surface waits for the next beat. */
+const stateListeners = new Set<() => void>();
+export function subscribeStanding(f: () => void): () => void { stateListeners.add(f); return () => { stateListeners.delete(f); }; }
+export const standingStatePatch = (p: StandingPatch) => call<StandingState>('state', p).then(r => { if (p.loops || p.dismissals) for (const f of [...stateListeners]) { try { f(); } catch { /* a listener never breaks a save */ } } return r; });
 export const boardNote = (n: Omit<BoardNote, 'id' | 'at'> & { at?: number }) => call<BoardNote>('board', n);
 export interface IdleCheck { ok: boolean; macIdleMs: number | null; pressure: string; power: { source: string; batteryPercent: number | null }; why?: string }
 /** `apple`: work on Apple's on-device model (the handover note), which the governor holds only under critical pressure. */
@@ -135,16 +138,23 @@ export interface Errand {
    *  he gave for it. A ready errand with `wanted` goes on to the practice site. */
   /** v6.8.8.6 session 6: `site` where to book, `lot` the lot he confirmed (H8), `inTime`/`outTime` HH:MM he gave. */
   booking?: { wanted: boolean; vehicle?: string; site?: BookingSite; lot?: string; inTime?: string; outTime?: string };
+  /** v6.9 session 6 (A3): what she last asked him about it and he has not answered (errands/errand.ts). */
+  question?: ErrandQuestion;
 }
+/** `errand`: a detail of the errand itself; the rest are a booking's stop: a step he says yes to, details it needs, his signing in, his payment. `digest`: the exact
+ *  step she read; `sessionId`: the conversation she asked in. */
+export interface ErrandQuestion { kind: 'errand' | 'yes' | 'values' | 'signed-in' | 'paid'; line: string; at: number; turnId: string; sessionId: string; bookingId?: string; digest?: string; needs: string[] }
 /** A page that shows errands (Today) hears when one is saved or closed here. */
 const errandListeners = new Set<() => void>();
 export function subscribeErrands(f: () => void): () => void { errandListeners.add(f); return () => { errandListeners.delete(f); }; }
 const changed = <T>(p: Promise<T>) => p.then(r => { for (const f of [...errandListeners]) { try { f(); } catch { /* a listener never breaks a save */ } } return r; });
-export const errandsList = () => call<{ errands: Errand[] }>('errands');
+export const errandsList = () => call<{ errands: Errand[] }>('errands').then(r => { noteErrands(r?.errands); return r; });   // v6.9 S1 (Gate B): one that waits for him is a need
 export const errandGet = (id: string) => call<{ errand: Errand | null }>(`errand?id=${encodeURIComponent(id)}`);
 /** Saves one record; `baseRev` is the revision it was read at (a stale write is refused with code http-409). */
-export const errandSave = (errand: Errand, baseRev?: number) => changed(call<{ ok: true; errand: Errand }>('errand', { errand, ...(baseRev != null ? { baseRev } : {}) }));
-export const errandClose = (id: string, outcome: 'cancelled' | 'done' | 'not-owed' = 'cancelled', by: 'ty' | 'tia' = 'ty') => changed(call<{ ok: true; errand: Errand }>('errand/close', { id, outcome, by }));
+export const errandSave = (errand: Errand, baseRev?: number) => changed(call<{ ok: true; errand: Errand }>('errand', { errand, ...(baseRev != null ? { baseRev } : {}) }).then(r => { noteErrand(r?.errand); return r; }));
+/** v6.9 s6 (A3): keeps what she asked about an errand with it, or (null) says that nothing is asked any more. */
+export const errandAsk = (id: string, question: ErrandQuestion | null) => call<{ ok: true; errand: Errand }>('errand/question', { id, question });
+export const errandClose = (id: string, outcome: 'cancelled' | 'done' | 'not-owed' = 'cancelled', by: 'ty' | 'tia' = 'ty') => changed(call<{ ok: true; errand: Errand }>('errand/close', { id, outcome, by }).then(r => { noteErrand(r?.errand); return r; }));
 
 /* v6.8.8.6 session 5B (G1–G4): an errand's booking on the practice site this Mac serves (scripts/tai-standing/booking.mjs).
    One booking id per errand; his yes names the digest of the exact terms, the one control and the page he was shown; a
@@ -169,7 +179,7 @@ export interface Booking {
   terms: Record<TermKey, string>; digest: string; control: { role: string; name: string; context?: string } | null; page: string;
   /** `changed`: the terms he said yes to, and which ones differ now. */ was?: Record<TermKey, string>; changed?: TermKey[];
   pressedAt?: number; approvedDigest?: string; confirmation?: string; confirmedBy?: 'page' | 'later-read'; checkedAt?: number;
-  code?: string; attempts: number; createdAt: number; updatedAt: number; askedAt?: number;
+  code?: string; /** v6.9 s5: the button whose press failed when the page may have taken it */ unsure?: string | null; attempts: number; createdAt: number; updatedAt: number; askedAt?: number;
 }
 /** `already` (session 6B, E2): booking/start found this errand's booking on that site already reserved or pressed; it is as it was. */
 type BookingAnswer = { ok: boolean; booking: Booking; already?: boolean };
@@ -185,6 +195,14 @@ export const bookingPaid = (id: string) => changed(noted(call<BookingAnswer>('bo
 export const bookingEmail = (id: string, email: { from: string; subject: string; date: string }) => changed(noted(call<BookingAnswer>('booking/email', { id, email })));
 /** His yes, bound to the digest of the terms he was shown (or read aloud). A yes for other terms is refused (409). */
 export const bookingYes = (id: string, digest: string) => changed(noted(call<BookingAnswer>('booking/yes', { id, digest })));
+/** v6.9 s5: his yes came from a paired phone, where it presses nothing: the booking's step, as the launcher holds it, comes up there for Face ID. `why`: it
+ *  did not (`not-here`: that phone cannot approve one yet; `not-waiting`: there is no step to approve now, and `booking` is how it stands;
+ *  `closed`: her window with it is gone; `under-way`: a yes to it is being carried out). */
+export const bookingOnPhone = (id: string, device: string) => call<{ ok: boolean; why?: 'not-here' | 'not-waiting' | 'closed' | 'under-way'; booking?: Booking | null }>('booking/phone', { id, device });
+/** v6.9 s5: a step was done from his phone: read how the booking stands, and everything here that shows one follows. */
+export const bookingLook = (id: string) => changed(bookingGet(id));
 export const bookingCheck = (id: string) => changed(noted(call<BookingAnswer>('booking/check', { id })));
 export const bookingStop = (id: string) => changed(noted(call<BookingAnswer>('booking/stop', { id })));
+/** v6.9 s7 (0.3): the booking being opened for this errand on this site, which has told nobody its name yet. */
+export const bookingStopFor = (errandId: string, site: BookingSite) => changed(noted(call<BookingAnswer>('booking/stop', { errandId, site })));
 export const bookingShow = (id: string) => call<BookingAnswer>('booking/show', { id });

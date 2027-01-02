@@ -20,7 +20,7 @@ import { LINK, canonicalJson, proofText } from '../../scripts/remote/tia-link-pr
 import { ingressDecision } from '../../scripts/launcher-boundary.mjs';
 import { guardRequest } from '../../scripts/locai-local-services.mjs';
 import { CLOUD_PREFS_KEY, zeroEgressReader } from '../../scripts/zero-egress.mjs';
-import { OWNER, helloBody, openLine, phoneHeaders } from '../support/linkClient.mjs';
+import { askHttp, OWNER, helloBody, openLine, phoneHeaders } from '../support/linkClient.mjs';
 import { picture } from '../support/pocket-app/window.mjs';
 import { beginPairing, finishPairing } from '../../src/pocket/pairing';
 import { signText, type PocketDevice } from '../../src/pocket/deviceKey';
@@ -156,12 +156,8 @@ async function rig({ tabAck = 1500, windowBack = 5000 } = {}) {
 }
 
 /** One HTTP request to the phone's door, with what Tailscale Serve adds. `more`: headers to change (null: leave out). */
-const door = (R: any, path: string, { method = 'GET', body, headers = {} }: { method?: string; body?: Buffer | string; headers?: Record<string, string | null> } = {}) => new Promise<{ status: number; bytes: Buffer; json: any; type: string }>((ok, no) => {
-  const r = request({ host: '127.0.0.1', port: R.port, path, method, headers: phoneHeaders({ ...(body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body)) }), ...headers } as any) }, res => {
-    const parts: Buffer[] = []; res.on('data', c => parts.push(c)); res.on('end', () => { const bytes = Buffer.concat(parts); let json: any = null; try { json = JSON.parse(bytes.toString()); } catch { /* bytes */ } ok({ status: res.statusCode ?? 0, bytes, json, type: String(res.headers['content-type'] ?? '') }); });
-  });
-  r.on('error', no); r.end(body);
-});
+const door = (R: any, path: string, { method = 'GET', body, headers = {} }: { method?: string; body?: Buffer | string; headers?: Record<string, string | null> } = {}): Promise<{ status: number; bytes: Buffer; json: any; type: string }> =>
+  askHttp(R.port, path, { method, body, headers: phoneHeaders({ ...(body === undefined ? {} : { 'Content-Length': String(Buffer.byteLength(body)) }), ...headers } as any) }).then((r: any) => ({ status: r.status, bytes: r.buf, json: r.json, type: String(r.headers['content-type'] ?? '') }));
 
 /* ── the phone: its fetch and its socket ── */
 const fetchFor = (R: any): typeof fetch => ((input: any, init: any = {}) => (async () => {
@@ -346,10 +342,15 @@ await proof('stop_ends_it_and_books_what_is_known', 'pocket/link.ts send stop; t
 
 /* ── 3. a whole table ── */
 const untouched = async () => ({ calls: provider.calls.length, spoken: spoken.length, ...(await spendNow(phone)) });
-await proof('a_roundtable_ask_says_v6_9_and_sends_nothing', 'worldsDesk.ts admitAsk TABLE_LATER', async () => {
-  const before = await untouched(), a = await phone.send('ask', askBody(contract(), {}, 'roundtable'), newId());
-  assert.equal(a.ok, false); assert.equal(a.code, 'not-in-this-build'); assert.match(a.reason!, /v6\.9/); assert.match(a.reason!, /Nothing was sent/);
-  assert.deepEqual(await untouched(), before);
+await proof('a_two_seat_table_ask_is_taken_and_answers', 'worldsDesk.ts ask → worldsTable.ts ask; roundtableRunner.ts (all of it: v69-s2-roundtable-and-distill.ts)', async () => {
+  speakHow = 'ok';
+  const seats = ['xai', 'gemini'].map(p => ({ provider: p, model: now.roundtable.seats.find(s => s.provider === p)!.models[0]!.model, values: {} })), id = newId(), from = spoken.length;
+  const a = await phone.send('ask', { surface: 'roundtable', contract: contract(), request: { text: 'made-up question about kettles', seats, preset: now.roundtable.startPreset, rounds: 1, hard: true, target: 1 } as never }, id);
+  assert.equal(a.ok, true, JSON.stringify(a));
+  const w = await done(phone, id);
+  assert.equal(w.ok, true, w.line); assert.equal(spoken.length, from + 2);
+  assert.deepEqual(w.turns!.map(t => [t.speaker, t.status, t.text]), [['xai', 'completed', 'A made-up answer about kettles.'], ['gemini', 'completed', 'A made-up answer about kettles.']]);
+  near(w.spentUsd!, 0.0042, 'the two'); near((await spendNow(phone)).heldUsd, 0, 'nothing held');
 });
 
 /* ── 4. stale ── */

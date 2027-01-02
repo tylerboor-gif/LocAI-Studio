@@ -23,19 +23,19 @@ export interface TalkState {
 export const TALK_OFF: TalkState = Object.freeze({ phase: 'off', muted: false, open: false, hearing: '', asked: null, replyId: null, busy: null, why: null, mic: null, silent: null, level: 0 }) as TalkState;
 export const RATE = 16_000, STALL_MS = 4000, KEEP_MS = 3000, NO_VOICE_MS = 15_000;   // her voice model may have to load first
 type VoiceEvent = Extract<LinkEvent, { type: 'voice.go' | 'voice.busy' | 'voice.ack' | 'voice.heard' | 'voice.said' }>;
-export interface TalkLink { send(type: 'voice.start' | 'voice.end', body: Record<string, unknown>): Promise<Ack>; tell(type: 'voice.sound' | 'voice.keepalive', body: Record<string, unknown>): boolean; spoken(text: string, asked: string): void; stopReply(responseId: string): Promise<Ack>; stopAsked(asked: string): Promise<Ack>; /** her reply to this message, once she began it */ replyOf(asked: string): string | null }
+export interface TalkLink { send(type: 'voice.start' | 'voice.end', body: Record<string, unknown>): Promise<Ack>; tell(type: 'voice.sound' | 'voice.keepalive', body: Record<string, unknown>): boolean; spoken(text: string, asked: string, instead?: string): void; stopReply(responseId: string): Promise<Ack>; stopAsked(asked: string): Promise<Ack>; /** her reply to this message, once she began it */ replyOf(asked: string): string | null }
 export interface TalkOptions { link: TalkLink; sound: () => Sound; onChange: () => void; /** The hardware check: nothing heard becomes a message (checks.ts). */ check?: boolean; onPiece?: (pcm: Int16Array, level: number) => void; onAck?: (seq: number) => void; now?: () => number; every?: (f: () => void, ms: number) => unknown; stopEvery?: (t: never) => void }
 
 export function createTalk(o: TalkOptions) {
   const now = o.now ?? (() => Date.now()), every = o.every ?? ((f, ms) => setInterval(f, ms)), stopEvery = o.stopEvery ?? ((t: never) => clearInterval(t));
-  let s: TalkState = TALK_OFF, sound: Sound | null = null, mic: Mic | null = null, turn = 0, seq = 0, acked = 0, waitingSince = 0, refused = 0, keptAt = 0, watch: unknown = null, busy: TalkState['busy'] = null, saidAt = 0, held = false, opening = 0, isOpening = false, heardAt = 0;
+  let s: TalkState = TALK_OFF, sound: Sound | null = null, mic: Mic | null = null, turn = 0, seq = 0, acked = 0, waitingSince = 0, refused = 0, keptAt = 0, watch: unknown = null, busy: TalkState['busy'] = null, saidAt = 0, held = false, /** v6.9 s7 (B2): a word of hers while she works is being heard */ cueing = false, opening = 0, isOpening = false, heardAt = 0;
   const set = (p: Partial<TalkState>) => { s = { ...s, ...p }; o.onChange(); };
   /** Shut, and an opening that is still under way will shut its own as soon as it has it. */
   const shutMic = () => { opening++; isOpening = false; const m = mic; mic = null; m?.close(); };
   const stopWatch = () => { if (watch !== null) stopEvery(watch as never); watch = null; };
   /** It is over on this side: the microphone shut, her voice quiet, and Home told unless it said so itself. */
   function over(p: Partial<TalkState>, { told = true } = {}) {
-    turn++; stopWatch(); shutMic(); sound?.close(); sound = null;
+    turn++; stopWatch(); shutMic(); sound?.close(); sound = null; cueing = false;
     if (held && told) void o.link.send('voice.end', {});
     held = false; set({ ...TALK_OFF, ...p });
   }
@@ -54,7 +54,7 @@ export function createTalk(o: TalkOptions) {
   function piece(pcm: Int16Array, level: number) {
     if (!mic) return;
     heardAt = now();
-    if (s.phase === 'speaking') { set({ level: sound?.level() ?? 0 }); return; }   // rule 4
+    if (s.phase === 'speaking' || cueing) { set({ level: sound?.level() ?? 0 }); return; }   // rule 4
     seq++;
     if (!o.link.tell('voice.sound', { seq, pcm: pcmToBase64(pcm) })) { over({ phase: 'lost', why: 'The line to your Mac broke, so nobody was listening. Tap to talk again.' }, { told: false }); return; }
     waitingSince ||= now(); keptAt = now(); o.onPiece?.(pcm, level);
@@ -64,11 +64,11 @@ export function createTalk(o: TalkOptions) {
     if (s.phase === 'off') return;
     if (s.open && now() - heardAt > STALL_MS) { over({ phase: 'lost', why: TAKEN }); return; }   // open, and giving nothing
     if (waitingSince && now() - waitingSince > STALL_MS) { over({ phase: 'lost', why: 'Your Mac stopped answering, so it was not hearing you. Tap to try again.' }); return; }
-    if (now() - keptAt >= KEEP_MS && (s.muted || s.phase === 'speaking')) { keptAt = now(); if (!o.link.tell('voice.keepalive', {})) { over({ phase: 'lost', why: 'The line to your Mac broke. Tap to talk again.' }, { told: false }); return; } }
-    if (s.phase === 'speaking') set({ level: sound?.level() ?? 0 });
+    if (now() - keptAt >= KEEP_MS && (s.muted || s.phase === 'speaking' || cueing)) { keptAt = now(); if (!o.link.tell('voice.keepalive', {})) { over({ phase: 'lost', why: 'The line to your Mac broke. Tap to talk again.' }, { told: false }); return; } }
+    if (s.phase === 'speaking' || cueing) set({ level: sound?.level() ?? 0 });
     if (s.phase === 'thinking' && saidAt && now() - saidAt > NO_VOICE_MS) { saidAt = 0; set({ phase: 'listening', replyId: null }); }   // her words came, and no sound of them
   }
-  const listenAgain = () => { waitingSince = 0; set({ phase: 'listening', asked: null, replyId: null, level: 0 }); };
+  const listenAgain = () => { waitingSince = 0; cueing = false; set({ phase: 'listening', asked: null, replyId: null, level: 0 }); };
 
   return {
     state: () => s,
@@ -116,18 +116,26 @@ export function createTalk(o: TalkOptions) {
         }
         case 'voice.ack': acked = Math.max(acked, e.body.seq); refused = 0; waitingSince = acked >= seq ? 0 : now(); o.onAck?.(e.body.seq); return;
         case 'voice.heard': {
-          if (!held) { if (e.body.final && e.body.turn) o.link.spoken(e.body.text, e.body.turn); return; }   // his last sentence, after he pressed End
+          if (!held) { if (e.body.final && e.body.turn) o.link.spoken(e.body.text, e.body.turn, e.body.instead); return; }   // his last sentence, after he pressed End
           if (!e.body.final) { set({ hearing: e.body.text }); return; }
-          if (e.body.turn) { o.link.spoken(e.body.text, e.body.turn); sound?.quiet(); saidAt = 0; set({ hearing: '', asked: e.body.turn, replyId: null, silent: null, phase: 'thinking' }); }
+          if (e.body.turn) { o.link.spoken(e.body.text, e.body.turn, e.body.instead); sound?.quiet(); saidAt = 0; cueing = false; set({ hearing: '', asked: e.body.turn, replyId: null, silent: null, phase: 'thinking' }); }
           else set({ hearing: o.check ? e.body.text : '', silent: e.body.why ?? null });
           return;
         }
         case 'voice.said': {
           const b = e.body;
+          /* v6.9 session 7 (B2): she says a word while she works on what he said ("One sec, opening that up."). She is still thinking: it is no answer, and no message of hers. What is there of it
+             is heard to its end, and her answer comes after it. */
+          if (b.cue) {
+            if (!held || !sound || !s.asked || s.phase !== 'thinking' || b.responseId !== `cue:${s.asked}`) return;
+            if (b.pcm && b.sampleRate) { if (sound.play(b.pcm, b.sampleRate)) cueing = true; return; }
+            if (b.over && cueing) sound.whenHeard(() => { cueing = false; if (s.phase === 'thinking') set({ level: 0 }); });
+            return;
+          }
           if (!held || !sound || !s.asked || (s.phase !== 'thinking' && s.phase !== 'speaking') || o.link.replyOf(s.asked) !== b.responseId) return;   // it is not for now: his phone was away, or he went on and this is the answer before
           if (b.pcm && b.sampleRate) {
             if (!sound.play(b.pcm, b.sampleRate)) return;
-            saidAt = 0; if (s.phase !== 'speaking') set({ phase: 'speaking', replyId: b.responseId, silent: null }); return;
+            saidAt = 0; cueing = false; if (s.phase !== 'speaking') set({ phase: 'speaking', replyId: b.responseId, silent: null }); return;
           }
           if (b.over) { if (b.why) set({ silent: b.why }); const id = b.responseId; sound.whenHeard(() => { if (held && (s.replyId === id || s.replyId === null)) listenAgain(); }); }
           return;

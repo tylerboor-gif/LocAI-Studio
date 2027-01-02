@@ -116,6 +116,10 @@ It builds the app (`--no-build` reuses `dist/`), serves the build with `vite pre
 - **NOT RUN** (exit 2): Playwright or Chromium is missing. Not a pass.
 - It reaches only what opens without credentials: the provider spaces behind a key (Grok, GPT, Gemini …) are not visited.
 
+## Tests that open a browser
+
+**The CI Mac has Google Chrome and no Playwright**, so a test that asks for `playwright` is NOT RUN there, and the lane counts that as a failure (run 52406104193). Drive the browser over its DevTools socket instead: `tests/support/pocket-app/browser.mjs` finds and starts one, `tests/support/front-door/page.mjs` adds clicks, keys and waits for the desktop app. A desktop drive also tells the page it is on a Mac, or shortcuts such as ⌘K behave differently in the container and on the Mac.
+
 ## Milestone lane (on purpose only)
 
 All Keep and Rewrite tests, plus the held tests, run uncached against one exact commit:

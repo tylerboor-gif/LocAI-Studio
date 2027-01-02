@@ -59,11 +59,12 @@ proves({ ...C, id: 'v68811.s3.a1.the_rule_carries_the_look_line_only_while_a_loo
 });
 
 const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `Made-up scene number ${i}`, approval: 'ask' as const }));
+// v6.9 s6 (A1): a waiting errand adds no tool (start_errand carries the question).
 const longest = () => (['short', 'full'] as const).map(list => turnToolsFor(list, { shortcuts: twenty, errandQuestion: 'W'.repeat(300), screen: true,
   extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...governorAdviceTools(true), ...LOOK_TOOLS, /* v6.8.8.13 s5 (Gate A, rule 19) */ LOCAI_CODE_TOOL] }));
 proves({ ...C, id: 'v68811.s3.a1.the_longest_short_and_full_lists_with_both_looks_fit_the_private_clouds_bound', sourceRef: 'turn/tools.ts turnToolsFor; scripts/locai-pcc-service.mjs MAX_TOOLS, MAX_TOOLS_CHARS' }, () => {
   for (const tools of longest()) {
-    assert.deepEqual(looksIn(tools), BOTH); for (const n of ['document', 'desktop_context', 'model_advice', 'answer_errand', 'run_shortcut', 'locai_code']) assert.ok(names(tools).includes(n), n);
+    assert.deepEqual(looksIn(tools), BOTH); for (const n of ['document', 'desktop_context', 'model_advice', 'start_errand', 'run_shortcut', 'locai_code']) assert.ok(names(tools).includes(n), n);
     assert.ok(tools.length <= MAX_TOOLS, `${tools.length} tools of at most ${MAX_TOOLS}`);
     assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS, `${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
   }

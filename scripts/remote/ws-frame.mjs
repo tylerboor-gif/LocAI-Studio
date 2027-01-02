@@ -126,9 +126,13 @@ export function acceptUpgrade(req, socket, head, { subprotocol = null, maxMessag
     terminate() { socket.destroy(); },
   };
   const end = () => { if (ended) return; ended = true; state = 'closed'; clearTimeout(timer); ws.onClose?.(why.code, why.reason); };
+  /* v6.9 S2 (Gate 0): a client that is refused in the middle of what it sends is still sending. Cutting the socket at its next piece resets the line, and the goodbye that says
+     why is lost with it (1006 where 1009 was said). So after such a goodbye the rest is read and dropped: at most one message's worth, and no longer than `closeWithinMs`. */
+  let dropped = -1;
   const take = (bytes) => {
     if (ended) return;
-    let got; try { got = reader.push(bytes); } catch (e) { if (state === 'open') { ws.close(e.closeCode ?? 1002, String(e.message).slice(0, 100)); socket.end(); } else socket.destroy(); return; }
+    if (dropped >= 0) { if ((dropped += bytes.length) > Math.max(maxMessageBytes, 65536)) socket.destroy(); return; }
+    let got; try { got = reader.push(bytes); } catch (e) { if (state !== 'open') return void socket.destroy(); dropped = 0; ws.close(e.closeCode ?? 1002, String(e.message).slice(0, 100)); socket.end(); return; }
     for (const m of got) {
       if (m.type === 'close') {
         if (state === 'open') { state = 'closing'; why = { code: m.code, reason: m.reason }; try { socket.write(encodeClose(m.code === 1005 ? 1000 : m.code)); } catch { /* gone */ } }

@@ -5,7 +5,7 @@
 // No Mac, no model, no network beyond 127.0.0.1.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createBookingService, createBookingStore, createPlaybookStore, termsDigest, changedTerms, bookingIdFor, checkValue, BOOKING_STATES, PRESS_WAIT_MS } from './booking.mjs';
@@ -27,7 +27,7 @@ const decide = async (prompt, _instructions, schema) => {
 const posts = (site) => site.hits.filter((h) => h.startsWith('POST'));
 
 /** The practice site, a twin browser per booking, and the service. `intercept(op, args, seen)` may answer a call itself. */
-async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs = 150, siteOverride = null, reader = decide } = {}) {
+async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs = 150, siteOverride = null, reader = decide, now = undefined } = {}) {
   const site = siteOverride ?? await startPracticeServer({ slowMs });
   const sups = [], log = [];
   const browser = async () => {
@@ -42,7 +42,7 @@ async function rig({ slowMs = 1500, intercept = null, dir = tmp(), pressWaitMs =
     };
     return { call, close: async () => { await sup.shutdown().catch(() => {}); } };
   };
-  const mk = () => createBookingService({ dir, site: async () => site, browser, decide: reader, pressWaitMs });
+  const mk = () => createBookingService({ dir, site: async () => site, browser, decide: reader, pressWaitMs, ...(now ? { now } : {}) });
   const svc = mk();
   return { site, svc, dir, log, mk, sups, close: async () => { await svc.shutdown(); for (const s of sups) await s.shutdown().catch(() => {}); if (!siteOverride) await site.close(); } };
 }
@@ -103,6 +103,8 @@ test('the store: written whole, mode 0600, newest first, and bounded to 30 recor
 
 test('checkValue: each value he gives is checked by its kind before it is kept (plate, name, email, phone, times, lot)', () => {
   assert.equal(checkValue('plate', ' demo-123 '), 'DEMO-123'); assert.equal(checkValue('plate', '***'), null); assert.equal(checkValue('plate', ''), null);
+  assert.equal(checkValue('plate', 'one two three D M O'), '1 2 3 D M O'); assert.equal(checkValue('plate', '123 DMO North Carolina'), '123 DMO');
+  assert.equal(checkValue('plate', 'ABCDEFGHI'), null, 'more than eight signs is no plate'); assert.equal(checkValue('plate', '123 456 789'), null, 'and none is ever cut');
   assert.equal(checkValue('name', 'Test Person'), 'Test Person'); assert.equal(checkValue('name', '<script>'), null);
   assert.equal(checkValue('email', 'test@example.com'), 'test@example.com'); assert.equal(checkValue('email', 'test@'), null); assert.equal(checkValue('email', 'a b@example.com'), null);
   assert.equal(checkValue('phone', '555-0100'), '555-0100'); assert.equal(checkValue('phone', 'call me'), null); assert.equal(checkValue('phone', '12'), null);
@@ -168,6 +170,19 @@ test('book: a start needs no plate (she asks for it); an unreadable one is asked
   } finally { await r.close(); }
 });
 
+test('v6.9 s7 book: a detail that cannot be read twice running is asked anew each time, by a newer askedAt', async () => {
+  let clock = 5_000; const r = await rig({ now: () => clock });
+  try {
+    const s = await r.svc.start({ errandId: 'errand-nnnn0002', in: TRIP.in, out: TRIP.out });
+    assert.equal(s.booking.state, 'needs', JSON.stringify(s.booking)); const asked = [s.booking.askedAt];
+    for (let i = 0; i < 2; i++) {
+      clock += 1_000; const bad = await r.svc.provide({ id: s.booking.id, values: { plate: '***' } });
+      assert.equal(bad.booking.code, 'unreadable:plate'); asked.push(bad.booking.askedAt);
+    }
+    assert.deepEqual(asked, [5_000, 6_000, 7_000]);
+    assert.equal(r.svc.get(s.booking.id).askedAt, 7_000, 'and it is what is stored');
+  } finally { await r.close(); }
+});
 test('book: the final press is written to the store BEFORE it happens (a crash after the press cannot press twice)', async () => {
   let atPress = null;
   const r = await rig({ intercept: (op, args, seen) => {
@@ -299,6 +314,20 @@ test('yes: a wrong digest is 409 and presses nothing; an unknown id is 404; a st
     const st = await r.svc.stop({ id: a.id }); assert.equal(st.booking.state, 'stopped');
     const y = await r.svc.yes({ id: a.id, digest: a.digest });
     assert.equal(y.code, 409, 'a stopped booking is not pressed'); assert.equal(posts(r.site).length, 0);
+  } finally { await r.close(); }
+});
+
+test('v6.9 s7: stop by errand and site stops a start that is still driving, before its next step, and stores stopped', async () => {
+  let r, stopping = null;
+  r = await rig({ intercept: (op) => { if (op === 'observe' && !stopping) stopping = r.svc.stop({ errandId: 'errand-abab0001', site: 'practice' }); return null; } });
+  try {
+    const first = await begin(r, 'errand-abab0001');
+    assert.ok(stopping, 'the stop came while she was on her way');
+    assert.equal(first.booking.state, 'stopped', JSON.stringify(first.booking));
+    const st = await stopping;
+    assert.equal(st.ok, true); assert.equal(st.booking.state, 'stopped'); assert.equal(st.booking.id, first.booking.id);
+    assert.equal(acts(r), 0, 'nothing typed, chosen or pressed'); assert.equal(posts(r.site).length, 0);
+    assert.deepEqual(Object.values(fileOf(r.dir)).map((b) => b.state), ['stopped']);
   } finally { await r.close(); }
 });
 
@@ -647,4 +676,270 @@ test('A1: a ParkRDU sign-in stop: show reopens her window on the same page when 
     // shown again with the same choice: no third window
     assert.equal((await svc.show({ id })).ok, true); assert.equal(windows.length, 2);
   } finally { await svc.shutdown(); await site.close(); }
+});
+
+/** ParkRDU's details page as a stand-in: a plate field (it keeps what is typed) and a plain "Continue to payment" button, no form. */
+function detailsBrowser(acts) {
+  const PAGE = 'https://parkrdu.com/RaleighDurhamBooking/details';
+  let plate = '';
+  return async () => {
+    const call = async (op, args = {}) => {
+      if (op === 'open') return { ok: true, result: { url: args.url ?? PAGE } };
+      if (op === 'observe') return { ok: true, result: { url: PAGE, origin: 'https://parkrdu.com', observationId: 'ob-1', elements: [
+        { ref: 'e1', tag: 'input', role: 'textbox', name: 'Licence plate', inputType: 'text', value: plate, enabled: true },
+        { ref: 'e2', tag: 'button', role: 'button', name: 'Continue to payment', enabled: true, submit: false, form: null }] } };
+      if (op === 'extract') return { ok: true, result: { text: 'Your details' } };
+      if (op === 'act') { acts.push(args); if (args.kind === 'type') plate = args.value; }
+      return { ok: true, result: {} };
+    };
+    return { call, close: async () => {} };
+  };
+}
+
+/** Apple's picker as a stand-in for that page: the plate while the field is empty, then the button. The page reader is `decide`. */
+const detailsPicker = async (prompt, i, schema) => (schema.name !== 'BookingStep' ? decide(prompt, i, schema) : { values: /"Licence plate" \(textbox\)/.test(prompt)
+  ? { action: 'fill', control: 'Licence plate', value: 'plate', purpose: 'details' } : { action: 'press', control: 'Continue to payment', value: 'none', purpose: 'continue' } });
+
+test('v6.9 s5: a details page whose only button is payment: she shows his plate and asks, types it on his yes, then stops at payment with nothing pressed', async () => {
+  const acts = [];
+  const svc = createBookingService({ dir: tmp(), site: async () => null, browser: detailsBrowser(acts), decide: detailsPicker, pressWaitMs: 150 });
+  try {
+    const s = await svc.start({ errandId: 'errand-pppp0001', site: 'parkrdu', ...TRIP });
+    assert.equal(s.booking.state, 'step', JSON.stringify(s.booking));
+    assert.deepEqual(s.booking.fills.map((f) => [f.key, f.value]), [['plate', 'DEMO-123']]); assert.equal(s.booking.control, null);
+    assert.equal(acts.length, 0, 'nothing typed before his yes');
+    const y = await svc.yes({ id: s.booking.id, digest: s.booking.digest });
+    assert.equal(y.booking.state, 'payment', JSON.stringify(y.booking));
+    assert.deepEqual(acts.map((a) => [a.kind, a.ref, a.value]), [['type', 'e1', 'DEMO-123']], 'the plate is typed, nothing is pressed');
+  } finally { await svc.shutdown(); }
+});
+
+/* ── v6.9 s5: `still`, asked by the launcher's own caller, and the route a phone's yes takes ── */
+/** `still` true until its k-th asking: 1 as the yes begins, 2 before anything is typed, 3 just before the press. */
+const until = (k) => { let n = 0; return () => ++n < k; };
+const acts = (r) => r.log.filter((c) => c.op === 'act').length;
+test('v6.9 s5 still: false as the yes begins, before typing or just before the press stops it there, and the step waits as it was', async () => {
+  const r = await rig();
+  try {
+    const b = (await begin(r, 'errand-stil0001')).booking, at = acts(r);
+    for (const [k, typed, what] of [[1, 0, 'at the start'], [2, 0, 'before typing'], [3, 1, 'just before the press']]) {
+      const before = acts(r), y = await r.svc.yes({ id: b.id, digest: b.digest }, { still: until(k) });
+      assert.deepEqual([y.ok, y.code, y.booking.state, y.booking.digest], [false, 409, 'step', b.digest], what);
+      assert.equal(acts(r) - before, typed, `${what}: acts on the page`);
+      assert.equal(r.log.slice(at).filter((c) => c.op === 'act' && c.name === 'Continue').length, 0, what);
+    }
+    const t = (await r.svc.yes({ id: b.id, digest: b.digest })).booking;
+    assert.equal(t.state, 'asking', 'the same yes still counts afterwards');
+    for (const k of [1, 2]) {   // nothing to type there: as it begins, and just before the press
+      const before = acts(r), y = await r.svc.yes({ id: t.id, digest: t.digest }, { still: until(k) });
+      assert.deepEqual([y.ok, y.booking.state, y.booking.digest, y.booking.pressedAt], [false, 'asking', t.digest, undefined], `Reserve, asking ${k}`);
+      assert.equal(acts(r), before, 'nothing pressed');
+    }
+    assert.equal(posts(r.site).length, 0);
+  } finally { await r.close(); }
+});
+
+test('v6.9 s5 booking/yes: the route cannot pass `still`', async () => {
+  const r = await rig();
+  const svc = createStandingService({ prefsDir: r.dir, platform: 'linux', now: () => 1_700_000_000_000, guardRequest: () => ({ ok: true }), readBoundedJson: async (req) => ({ body: req.body }), booking: { site: async () => r.site, browser: async () => { throw new Error('not used'); }, decide, pressWaitMs: 150 } });
+  try {
+    const got = [], real = svc.bookings.yes;
+    svc.bookings.yes = (...args) => { got.push(args); return real(...args); };
+    await svc.handle(new URL('http://x/tai/standing/booking/yes'), { method: 'POST', headers: {}, body: { id: 'booking-none', digest: 'x', still: false } }, () => {});
+    assert.deepEqual(got.map((a) => a.length), [1], 'the body is the only argument: there is no second one for `still`');
+  } finally { await svc.bookings.shutdown(); await r.close(); }
+});
+
+test('v6.9 s5 booking/phone: not here without a handler; with one it gets the booking and the phone', async () => {
+  const dir = tmp(), asked = [];
+  const svc = createStandingService({ prefsDir: dir, platform: 'linux', now: () => 1_700_000_000_000, guardRequest: () => ({ ok: true }), readBoundedJson: async (req) => ({ body: req.body }), booking: { site: async () => null, browser: async () => { throw new Error('not used'); }, decide } });
+  const call = async (method) => { let out; await svc.handle(new URL('http://x/tai/standing/booking/phone'), { method, headers: {}, body: { id: 'booking-made-up', device: 'dev-made-up' } }, (code, b) => { out = { code, body: b }; }); return out; };
+  try {
+    assert.deepEqual(await call('POST'), { code: 200, body: { ok: false, why: 'not-here' } });
+    svc.bookingsOnPhone((id, device) => { asked.push([id, device]); return { ok: true, requestId: 'booking-made-up-ask' }; });
+    assert.deepEqual(await call('POST'), { code: 200, body: { ok: true, requestId: 'booking-made-up-ask' } });
+    assert.deepEqual(asked, [['booking-made-up', 'dev-made-up']]);
+    assert.equal((await call('GET')).code, 404, 'POST only');
+  } finally { await svc.bookings.shutdown(); }
+});
+
+/* ── v6.9 s5, after the security review: a browser made of paper, for what the practice site cannot do ── */
+const soon = { role: 'button', submit: true, form: { method: 'post', sensitive: false, onlyTextInputs: false } };
+const TERMS_TEXT = 'Lot: Central\nTotal: $40';
+/** `pages`: name → { text, elements, to } (`to`: where a press leads). `act(args, element)` may answer a press itself; a typed value stays in its field.
+ *  `pick(prompt)` is Apple's choice on a page: { action, control, value, purpose }. */
+function paperSite({ pages, pick, act = () => null, dir = tmp(), slowReadMs = 0 }) {
+  let clock = 1_000_000;   // a look is good for ten seconds by this clock, which only a slow reading moves
+  const acts = [], typed = {}; let at = Object.keys(pages)[0], rev = 0, seen = [];
+  const call = async (op, args = {}) => {
+    const p = pages[at];
+    if (op === 'observe') { seen = p.elements.map((e, i) => ({ ref: `e${i}`, enabled: true, tag: e.role === 'button' ? 'button' : 'input', value: typed[e.name], ...e }));
+      return { ok: true, result: { url: `https://parkrdu.com/${at}`, observationId: `o${rev}`, domRevision: rev, textHash: String(rev), elements: seen, ...(slowReadMs ? { expiresAt: clock + 10_000 } : {}) } }; }
+    if (op === 'extract') return { ok: true, result: { text: p.text ?? '' } };
+    if (op === 'act') {
+      const e = seen.find((x) => x.ref === args.ref), said = await act(args, e); if (said) return said;
+      acts.push([args.kind, e.name]);
+      if (args.kind === 'type') typed[e.name] = args.value; else { rev++; if (p.to) at = p.to; }
+    }
+    return { ok: true, result: {} };
+  };
+  const reader = async (prompt, i, schema) => { if (schema.name === 'BookingStep') return { values: pick(prompt) }; clock += slowReadMs; return decide(prompt, i, schema); };
+  const svc = createBookingService({ dir, site: async () => null, browser: async () => ({ call, close: async () => {} }), decide: reader, pressWaitMs: 100, ...(slowReadMs ? { now: () => clock } : {}) });
+  return { svc, acts, presses: () => acts.filter((a) => a[0] === 'press').length, start: async () => (await svc.start({ errandId: 'errand-made0001', site: 'parkrdu', ...TRIP })).booking };
+}
+const press = (control, purpose = 'reserve') => () => ({ action: 'press', control, value: 'none', purpose });
+const yesTo = async (p, b) => p.svc.yes({ id: b.id, digest: b.digest });
+const reserve = (more = {}) => ({ text: TERMS_TEXT, elements: [{ ...soon, name: 'Reserve' }], ...more });
+
+test('v6.9 s5 one yes is for one asking: the same step asked again is not answered by a second yes sent with the first', async () => {
+  const p = paperSite({ pages: { find: { text: 'Find parking', elements: [{ ...soon, name: 'Search' }] } }, pick: press('Search') });
+  try {
+    const b = await p.start();
+    const both = await Promise.all([yesTo(p, b), yesTo(p, b)]);
+    assert.deepEqual(both.map((x) => x.ok), [true, false]); assert.equal(both[1].code, 409);
+    assert.equal(p.presses(), 1);
+  } finally { await p.svc.shutdown(); }
+});
+
+test('v6.9 s5 same-page: after a final press the same button on the same page is uncertain and never asked about again', async () => {
+  const p = paperSite({ pages: { terms: reserve() }, pick: press('Reserve') });
+  try {
+    const b = await p.start(); assert.equal(b.state, 'asking', JSON.stringify(b));
+    const y = (await yesTo(p, b)).booking;
+    assert.deepEqual([y.state, y.code, !!y.finalPressAt], ['uncertain', 'same-page', true], JSON.stringify(y));
+    assert.equal((await yesTo(p, y)).code, 409); assert.equal(p.presses(), 1);
+  } finally { await p.svc.shutdown(); }
+});
+
+test('v6.9 s5 a press refused before the page was touched is not kept as pressed; payment-is-his is his; any other leaves the button unsure', async () => {
+  const run = async (code, name = 'Reserve') => {
+    const soft = name !== 'Reserve';
+    const p = paperSite({ pages: { terms: soft ? { text: 'Choose', elements: [{ role: 'button', name, submit: false }, { role: 'textbox', name: 'Licence plate', inputType: 'text' }] } : reserve() },
+      pick: soft ? (prompt) => (/goes in "/.test(prompt) ? { action: 'press', control: name, value: 'none', purpose: 'continue' } : { action: 'fill', control: 'Licence plate', value: 'plate', purpose: 'details' }) : press(name),
+      act: (args) => (args.kind === 'press' ? { ok: false, code } : null) });
+    try { const b = await p.start(); return (await yesTo(p, b)).booking; } finally { await p.svc.shutdown(); }
+  };
+  const refused = await run('stale-observation');
+  assert.deepEqual([refused.state, refused.code, refused.presses.length, refused.finalPressAt, refused.pressedAt, refused.unsure], ['failed', 'press-stale-observation', 0, undefined, undefined, null], JSON.stringify(refused));
+  const pay = await run('payment-is-his');
+  assert.deepEqual([pay.state, pay.presses.length, pay.finalPressAt], ['payment', 0, undefined], JSON.stringify(pay));
+  const lost = await run('lost', 'Next');
+  assert.deepEqual([lost.state, lost.code, lost.unsure], ['failed', 'press-lost', 'Next'], JSON.stringify(lost));
+});
+
+test('v6.9 s5 a browser that throws: after a commit press it stays uncertain, before any press it is failed and broke', async () => {
+  let pressed = false, broken = false;
+  const after = paperSite({ pages: { terms: reserve() }, pick: press('Reserve'), act: () => { pressed = true; throw new Error('made-up'); } });
+  const before = paperSite({ pages: { terms: { get text() { if (broken) throw new Error('made-up'); return TERMS_TEXT; }, elements: reserve().elements } }, pick: press('Reserve') });
+  try {
+    const a = (await yesTo(after, await after.start())).booking;
+    assert.deepEqual([pressed, a.state, !!a.finalPressAt], [true, 'uncertain', true], JSON.stringify(a));
+    const b = await before.start(); broken = true;
+    const x = (await yesTo(before, b)).booking;
+    assert.deepEqual([x.state, x.code, x.unsure, before.presses()], ['failed', 'broke', null, 0], JSON.stringify(x));
+  } finally { await after.svc.shutdown(); await before.svc.shutdown(); }
+});
+
+test('v6.9 s5 stop counts at once: a yes ahead of it presses nothing; after a final press the run ends uncertain and stopped', async () => {
+  const first = paperSite({ pages: { terms: reserve() }, pick: press('Reserve') });
+  let stopping = null, id = null;
+  const later = paperSite({ pages: { terms: reserve({ to: 'more' }), more: { text: 'One more', elements: [{ ...soon, name: 'Confirm' }] } }, pick: (prompt) => press(/"Confirm"/.test(prompt) ? 'Confirm' : 'Reserve')(),
+    act: () => { stopping = later.svc.stop({ id }); return null; } });
+  try {
+    const a = await first.start();
+    const [y, s] = await Promise.all([yesTo(first, a), first.svc.stop({ id: a.id })]);
+    assert.deepEqual([y.ok, s.booking.state, first.presses()], [false, 'stopped', 0]);
+    const b = await later.start(); id = b.id;
+    const z = (await yesTo(later, b)).booking;
+    assert.deepEqual([z.state, z.code, later.presses()], ['uncertain', 'stopped', 1], JSON.stringify(z));
+    assert.equal((await stopping).booking.state, 'uncertain');
+  } finally { await first.svc.shutdown(); await later.svc.shutdown(); }
+});
+
+test('v6.9 s5 details typed on his yes and still in their field are not asked about again', async () => {
+  const p = paperSite({ pages: { details: { text: 'Your details', elements: [{ role: 'textbox', name: 'Licence plate', inputType: 'text' }, { role: 'button', name: 'Continue to payment', submit: false }] } },
+    pick: (prompt) => (/goes in "|is in "/.test(prompt) ? { action: 'press', control: 'Continue to payment', value: 'none', purpose: 'continue' } : { action: 'fill', control: 'Licence plate', value: 'plate', purpose: 'details' }) });
+  try {
+    const b = await p.start(); assert.equal(b.state, 'step', JSON.stringify(b));
+    const y = (await yesTo(p, b)).booking;
+    assert.equal(y.state, 'payment', JSON.stringify(y));
+    assert.deepEqual(p.acts, [['type', 'Licence plate']]);
+  } finally { await p.svc.shutdown(); }
+});
+
+/* ── v6.9 s5, after the second review ── */
+test('v6.9 s5 the button that reserves is asked about whatever it is called, and its press keeps the terms and what it was', async () => {
+  const p = paperSite({ pages: { terms: { text: TERMS_TEXT, elements: [{ role: 'button', name: 'Finish', submit: false, context: 'Central' }], to: 'done' }, done: { text: 'Confirmation ABC1', elements: [] } }, pick: press('Finish') });
+  try {
+    const b = await p.start(); assert.equal(b.state, 'asking', JSON.stringify(b)); assert.equal(p.presses(), 0);
+    const y = (await yesTo(p, b)).booking, kept = y.presses[0];
+    assert.equal(y.state, 'reserved', JSON.stringify(y));
+    assert.deepEqual([kept.reserves, kept.context, kept.terms.total], [true, 'Central', '$40']);
+  } finally { await p.svc.shutdown(); }
+});
+
+test('v6.9 s5 same-page: a reserving button back with the same terms is uncertain at any address; “Continue” only at its own; a new total is asked again', async () => {
+  const run = async (name, second, sameAddress = false) => {
+    const step = (text, to) => ({ text, elements: [{ ...soon, name }], ...(to ? { to } : {}) });
+    const first = second.first ?? TERMS_TEXT;
+    const p = paperSite({ pages: sameAddress ? { a: step(first) } : { a: step(first, 'b'), b: step(second.text ?? first) }, pick: press(name, name === 'Reserve' ? 'reserve' : 'continue') });
+    try { const y = (await yesTo(p, await p.start())).booking; return [y.state, y.code ?? null, p.presses()]; } finally { await p.svc.shutdown(); }
+  };
+  assert.deepEqual(await run('Reserve', {}), ['uncertain', 'same-page', 1]);
+  assert.deepEqual(await run('Reserve', { first: 'Lot: Central' }), ['uncertain', 'same-page', 1], 'no total on the page');
+  assert.deepEqual(await run('Reserve', { text: 'Lot: Central\nTotal: $44' }), ['asking', null, 1], 'a new total');
+  assert.deepEqual(await run('Continue', {}), ['asking', null, 1], 'another page may have its own Continue');
+  assert.deepEqual(await run('Continue', {}, true), ['uncertain', 'same-page', 1]);
+});
+
+test('v6.9 s5 his details typed and an ordinary button pressed, and the same step is back: stuck, not pressed again', async () => {
+  const p = paperSite({ pages: { details: { text: 'Your details', elements: [{ role: 'textbox', name: 'Licence plate', inputType: 'text' }, { role: 'button', name: 'Next', submit: false }] } },
+    pick: (prompt) => (/goes in "|is in "/.test(prompt) ? { action: 'press', control: 'Next', value: 'none', purpose: 'continue' } : { action: 'fill', control: 'Licence plate', value: 'plate', purpose: 'details' }) });
+  try {
+    const y = (await yesTo(p, await p.start())).booking;
+    assert.deepEqual([y.state, y.code, p.presses()], ['failed', 'stuck-on-page', 1], JSON.stringify(y));
+  } finally { await p.svc.shutdown(); }
+});
+
+test('v6.9 s5 a button whose name was cut off stops her with nothing pressed, and she can be told to go on', async () => {
+  const p = paperSite({ pages: { lots: { text: 'Choose a lot', elements: [{ role: 'button', submit: false, name: 'Central covered parking, a short walk from the made-up terminal, $12.00 per day, select'.slice(0, 80) }] } },
+    pick: (prompt) => ({ action: 'press', control: /"(Central[^"]*)"/.exec(prompt)[1], value: 'none', purpose: 'continue' }) });
+  try {
+    const b = await p.start();
+    assert.deepEqual([b.state, b.code, p.presses()], ['failed', 'name-cut', 0], JSON.stringify(b));
+    assert.equal((await p.svc.goOn({ id: b.id })).ok, true); assert.equal(p.presses(), 0);
+  } finally { await p.svc.shutdown(); }
+});
+
+test('v6.9 s5 after an unsure press, go on asks him before that button is pressed again', async () => {
+  let tries = 0;
+  const p = paperSite({ pages: { a: { text: 'Choose', elements: [{ role: 'button', name: 'Next', submit: false }] } }, pick: press('Next', 'continue'),
+    act: (args) => (args.kind === 'press' && ++tries ? { ok: false, code: 'lost' } : null) });
+  try {
+    const b = await p.start(); assert.deepEqual([b.state, b.unsure], ['failed', 'Next'], JSON.stringify(b));
+    const y = (await p.svc.goOn({ id: b.id })).booking;
+    assert.deepEqual([y.state, y.control?.name, tries], ['step', 'Next', 1], JSON.stringify(y));
+  } finally { await p.svc.shutdown(); }
+});
+
+test('v6.9 s5 terms gone from the page just before the press give changed; a slow terms reading still presses', async () => {
+  let armed = false, reads = 0;
+  const moving = paperSite({ pages: { terms: { get text() { return armed && ++reads > 1 ? 'Lot: Central\nTotal: $55' : TERMS_TEXT; }, elements: reserve().elements } }, pick: press('Reserve') });
+  const slow = paperSite({ pages: { terms: reserve({ to: 'done' }), done: { text: 'Confirmation ABC1', elements: [] } }, pick: press('Reserve'), slowReadMs: 11_000 });
+  try {
+    const b = await moving.start(); armed = true;
+    const y = (await yesTo(moving, b)).booking;
+    assert.deepEqual([y.state, y.terms.total, moving.presses()], ['changed', '$55', 0], JSON.stringify(y));
+    const s = (await yesTo(slow, await slow.start())).booking;
+    assert.deepEqual([s.state, slow.presses()], ['reserved', 1], JSON.stringify(s));
+  } finally { await moving.svc.shutdown(); await slow.svc.shutdown(); }
+});
+
+test('v6.9 s5 something failing after the booking was saved as reserved leaves it reserved', async () => {
+  const dir = tmp(), p = paperSite({ dir, pages: { terms: reserve({ to: 'done' }), done: { text: 'Confirmation ABC1', elements: [] } }, pick: press('Reserve') });
+  try {
+    const b = await p.start(); mkdirSync(join(dir, 'site-playbooks.json'));   // the lesson of this run cannot be written
+    const y = (await yesTo(p, b)).booking;
+    assert.deepEqual([y.state, y.confirmation, p.svc.get(b.id).state], ['reserved', 'ABC1', 'reserved'], JSON.stringify(y));
+  } finally { await p.svc.shutdown(); }
 });

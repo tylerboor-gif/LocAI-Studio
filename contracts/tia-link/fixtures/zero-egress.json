@@ -2,7 +2,7 @@
  "about": "A phone turns Zero-egress on: it is answered, then shut with 4003.",
  "device": {
   "id": "dev-fixture-zero-egress",
-  "publicKey": "BJaV4sSi-UEY6yE7l9kUcDK04AoBMwHFsy41WK7zaAYZyMWXSHofqH6gLmYSUGC2_qFk6QZ_UxCTTXkc0T56y-8"
+  "publicKey": "BE6ebl5Z3zS3r4CKlAa4FkHZm2QBk8phK3e17oB7uY64a5VKtQxLFABXvLQZ5mg_7spWpzW2lcXkHLFBra1eJU8"
  },
  "messages": [
   {
@@ -73,7 +73,12 @@
       "look",
       "notices",
       "files-recent",
-      "review-files"
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "test",
@@ -190,7 +195,7 @@
     "at": 1925380800000,
     "tz": "UTC",
     "body": {
-     "signature": "Ohe5nIuZHBUS9RrCsNCIbk7fqtChCcmoNfQCQAklH1aICQ6V133xq3uK9lzem6aTU0ejcsXT2VkRH0JAm8VeIA"
+     "signature": "Dm9Is4towoWlKe-OjIE9MkWvlWsUaUrUhHiaUZH8c3VnUmCL5DK2YobEgY-3fQPYWqhU4OHcbrOxxgnVSyOJXw"
     }
    }
   },
@@ -231,7 +236,12 @@
       "look",
       "notices",
       "files-recent",
-      "review-files"
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval",
+      "booking-details",
+      "working"
      ],
      "resume": "snapshot",
      "device": "iPhone",

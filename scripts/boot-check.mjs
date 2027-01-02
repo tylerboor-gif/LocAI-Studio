@@ -101,7 +101,13 @@ const clickText = (sel, text) => answer(page.evaluate(([s, t]) => {
 
 try {
   await page.goto(URL_, { waitUntil: 'load', timeout: 60_000 });
+  /* v6.9 s4: the day's first open starts at First Light's black page, over TIA's stage; Escape (check presses it) goes in. */
+  if (!(await page.waitForSelector('[data-first-light-gate]', { timeout: 30_000 }).then(() => true, () => false))) problems.push({ where: 'launch', what: 'First Light\'s page never appeared on a first open' });
   await check('launch');
+  where = 'front door';
+  const door = await answer(page.evaluate(() => ({ film: !!document.querySelector('.first-light'), page: document.querySelector('.app-shell')?.dataset.page, door: document.querySelector('.app-shell')?.dataset.frontDoor })), 'reading the front door');
+  if (door.film || door.page !== 'tia-companion' || door.door !== 'on') problems.push({ where, what: `after First Light LocAI is not on TIA's stage with its sidebars away: ${JSON.stringify(door)}` });
+  console.log(`${problems.some(p => p.where === where) ? 'FAIL' : 'ok  '} First Light, then TIA's stage`);
   const dests = await texts('.studio-dest');
   if (!dests.length) problems.push({ where: 'launch', what: 'no top-bar spaces were found (the app did not render its top bar)' });
   for (const dest of dests) {

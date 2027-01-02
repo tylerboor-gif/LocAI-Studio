@@ -150,7 +150,7 @@ try {
     try {
       assert.equal(text(q(m.host, '#tai-today-h')), 'Today');
       assert.ok(text(q(m.host, '[data-tai-today-head]')).includes(new Date(NOW).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric' })), 'the date, from the page clock');
-      assert.match(text(q(m.host, '[data-tai-today-head]')), /TIA keeps an eye on things only while LocAI is open\./);
+      assert.match(text(q(m.host, '[data-tai-today-head]')), /TIA keeps an eye on things while LocAI is open\./);
       assert.equal(text(q(m.host, '[data-tai-today-checked]')), 'Not checked yet since LocAI opened');
       assert.match(text(q(m.host, '[data-tai-today-next]')), /Not checked yet/, 'Next up does not guess before the first check');
       // Check now: one beat.

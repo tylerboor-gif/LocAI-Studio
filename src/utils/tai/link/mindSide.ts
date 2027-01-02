@@ -19,7 +19,7 @@ import { paidBrainAllowed } from '../brains/paidBrainPrefs';
 import { paidMaySee, subscribePaidSight } from '../brains/paidSight';
 import { lookUnsupportedReason } from '../senses/look';
 import type { TaiSessionMode } from '../sessionProtocol';
-import { loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain } from '../brains/deepSeat';
+import { appleCloudOffAtMac, loadDeepBrainChoice, saveDeepBrain, subscribeDeepBrain } from '../brains/deepSeat';
 import { localModelOf } from '../localModels';
 import { memoryRemove, memoryStatus, memoryUpdate } from '../memory/client';
 import { sleepChanges, sleepStatus, sleepUndo } from '../sleep/client';
@@ -27,8 +27,15 @@ import { resolveOrigin } from '../origin/turnOrigin';
 import { personaVoice } from '../personaRecord';
 import { loadVoicePrefs } from '../voicePrefs';
 import { fetchPocketRoster, resolveEffectiveVoice, type PocketRoster } from '../effectiveVoice';
-import { errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
-import { subscribeBeat } from '../standing/live';
+import { bookingMoved } from '../errands/errand';
+import { DOING_WORDS, subscribeTurnFloor, turnFloor } from '../floor/turnFloor';   // v6.9 s7 (B2)
+import { chooseAckLine } from '../floor/acknowledgment';
+import { foregroundWork, subscribeExecution } from '../hands/events';
+import { bookingLook, bookingsList, errandClose, errandsList, standingStateGet, subscribeErrands } from '../standing/client';
+import { cardsNow, needsNow, proposalsNow, subscribeToday, suggestionsNow } from '../standing/todayNow';   // v6.9 S1 (Gate B)
+import { tiaLoops, todayTruth } from '../standing/today';
+import { loadAnalyst } from '../analyst/store';
+import { taiJobs } from '../jobs/client';
 
 type Fields = Record<string, unknown>;
 export interface LinkMindDeps {
@@ -73,14 +80,19 @@ export function brainsNow(mode?: string): LinkBrains {
   if (paidBrainAllowed()) for (const m of paidModels()) if (!list.some(b => b.id === paidBrainId(m.id))) list.push({ id: paidBrainId(m.id), name: m.label, kind: 'paid', tint: m.provider === 'anthropic' ? 'claude' : 'gemini', paid: true, sees: picturesGoTo(mode, m.id) });
   return { chosen: { id, name: brainName(id) ?? id, paid: live ? live.paid : !!paid, ...(paid && !live ? { settings: { level: paid.level, maxOutput: paid.maxOutput, ...(paid.fast ? { fast: true } : {}), ...(paid.tools?.length ? { tools: paid.tools } : {}) } } : {}) }, ...(mode !== undefined && mode !== 'qwen-apple' ? { fixed: true } : {}), sees: picturesGoTo(mode, live ? null : paid?.model ?? null), list };
 }
-/** Today, in one line a thing: what is owed and what she noted. */
+/** Today, in one line a thing: what is owed, what she offers and thinks of, and what she noted. v6.9 S1 (Gate B): sorted and counted by the same reading as Today
+ *  on the Mac (standing/today.ts `todayTruth`), so his phone's list is that list. What waits for his decision is not here: it goes as `needs`, the moment it changes. */
+const LISTED = { yours: 20, hers: 10, suggestion: 5, idea: 10, noted: 15 };   // together the contract's sixty
 export async function todayNow(): Promise<LinkToday> {
-  const s = await standingStateGet();
-  return { items: [...(s.loops ?? []).filter(l => l.state === 'open').slice(0, 20).map(l => ({ id: l.id, kind: l.owner === 'ty' ? 'yours' : 'hers', line: l.what.slice(0, 400), at: l.createdAt })),
-    ...(s.board ?? []).slice(-20).reverse().map(n => ({ id: n.id, kind: n.kind, line: n.text.slice(0, 400), at: n.at }))] };
+  const [s, unseen] = await Promise.all([standingStateGet(), sleepChanges({ unseen: true }).catch(() => []), loadAnalyst().catch(() => undefined)]);
+  const loops = s.loops ?? [], jobs = taiJobs.jobs(), t = todayTruth({ needs: needsNow(), cards: cardsNow(), loops, suggestions: suggestionsNow(), proposals: proposalsNow(), jobs, away: unseen.length, now: Date.now() });
+  const of = (kind: 'yours' | 'suggestion' | 'idea') => t.items.filter(i => i.kind === kind).slice(0, LISTED[kind]).map(i => ({ id: i.loop?.id ?? i.id, kind, line: i.title.slice(0, 400), ...(i.loop ? { at: i.loop.createdAt } : i.finding ? { at: i.finding.createdAt } : {}) }));
+  return { items: [...of('yours'), ...tiaLoops(loops, jobs).slice(0, LISTED.hers).map(l => ({ id: l.id, kind: 'hers', line: l.what.slice(0, 400), at: l.createdAt })), ...of('suggestion'), ...of('idea'),
+    ...(s.board ?? []).slice(-LISTED.noted).reverse().map(n => ({ id: n.id, kind: n.kind, line: n.text.slice(0, 400), at: n.at }))], counts: t.counts };
 }
 async function errandsNow(): Promise<EventBodies['errand']> {
-  const { errands } = await errandsList();
+  // With what is booked for them: an errand whose booking goes on does not wait itself (standing/needs.ts), also when no window ever read the bookings.
+  const [{ errands }] = await Promise.all([errandsList(), bookingsList().catch(() => null)]);
   return { errands: errands.filter(e => e.state !== 'closed').slice(0, 60).map(e => ({ id: e.id, line: e.goal.slice(0, 400), state: e.state })) };
 }
 /** v6.8.8.14 s1: when she last slept, and what she changed then, so a phone can show it and undo it. A change is said in the words his Mac shows. */
@@ -90,13 +102,19 @@ export async function sleepNow(): Promise<EventBodies['sleep']> {
 }
 async function memoryNow(): Promise<EventBodies['memory']> { const m = await memoryStatus(); return { count: Math.max(0, Math.round(m.memories) || 0) }; }
 
+/** v6.9 session 7 (B2): what she is doing for this turn, in LocAI's words: the step it is at, else the job she is on (a document being written), else what the turn waits on. The line she would
+ *  say comes from the Mac's own table, so she never says one thing in two places (floor/acknowledgment.ts). */
+function workingNow(turnId: string): { doing: string; label: string; cue: () => string } {
+  const f = turnFloor(turnId), at = f?.doing ?? 'thinking', job = at === 'thinking' && !f?.step ? foregroundWork() : null, doing = job ? 'working' as const : at;
+  return { doing, label: f?.step ?? (job ? `${job.caption.replace(/[….]+$/, '')}…` : DOING_WORDS[doing]), cue: () => chooseAckLine(doing).text };
+}
 export function createLinkMind(d: LinkMindDeps) {
   const runner = createRemoteRunner({ submit: d.submit, session: d.session, stop: d.stop, ...(d.fetchImpl ? { fetchImpl: d.fetchImpl } : {}) });
 let roster: PocketRoster | null = null, asking = false;
   const readRoster = () => { if (roster || asking) return; asking = true; void fetchPocketRoster(d.fetchImpl).then(r => { roster = r; }, () => undefined).finally(() => { asking = false; }); };
   const speaker = createTurnSpeaker(d.publish, d.where, { askedOf: id => { const o = resolveOrigin({ turnId: id }).origin; return o.kind === 'remote' && o.via === 'link' ? o.item : undefined; },
     // The voice his local conversations use; one of the paid Live voices is not hers to lend (it is that provider's).
-    voice: () => { readRoster(); return personaVoice() ?? resolveEffectiveVoice({ saved: loadVoicePrefs()['qwen-apple'], roster }); } }), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
+    voice: () => { readRoster(); return personaVoice() ?? resolveEffectiveVoice({ saved: loadVoicePrefs()['qwen-apple'], roster }); }, working: workingNow }), told = new Map<string, string>(), timers = new Map<string, ReturnType<typeof setTimeout>>(), offs: Array<() => void> = [];
   let on = false;
   const soon = (key: string, ms: number, f: () => void) => { if (!on || timers.has(key)) return; const t = setTimeout(() => { timers.delete(key); if (on) f(); }, ms); (t as { unref?: () => void }).unref?.(); timers.set(key, t); };
   const state = <T extends 'needs' | 'brains' | 'controls' | 'today' | 'errand' | 'composer' | 'sleep' | 'memory'>(type: T, body: EventBodies[T] | null, again = false) => { if (!body) return; const now = canonicalJson(body); if (!again && told.get(type) === now) return; told.set(type, now); d.publish(type, body as never); };
@@ -173,11 +191,14 @@ let roster: PocketRoster | null = null, asking = false;
         if (d.where === 'home') return no('refused', 'A paid model is chosen while LocAI is open on your Mac.');
         setPaidChoice(c);
       } else {
+        // v6.9 s4 (Gate 0): he turned Apple cloud off with its switch, so no phone turns it on again by picking a brain in it; also
+        // when that brain is the Mac's own choice, which cannot answer while the lane is off.
+        if (b.remote === true && (id === PCC_ID || id === CLOUD_PRO_ID) && appleCloudOffAtMac()) return no('mac-only-loosen', 'Apple cloud is off. Turn it on at your Mac.');
         // Back to the brain the Mac is on: the phone's own choice ends (the launcher's), and here nothing changes.
         if (b.remote === true && id === brainsNow(d.mode?.()).chosen.id) return { ok: true, result: { brain: id } };
         const v = id === PCC_ID ? 'pcc' as const : id === CLOUD_PRO_ID ? 'cloud-pro' as const : id.startsWith('local:') ? localModelOf(id.slice('local:'.length))?.key : undefined;
         if (!v) return no('refused', 'Choose that one on your Mac.');
-        setPaidChoice(null); saveDeepBrain(v);
+        setPaidChoice(null); saveDeepBrain(v, { remote: b.remote === true });
       }
     } catch (e) { return no('invalid', String((e as Error)?.message ?? e).slice(0, 300)); }
     brains(); return { ok: true, result: { brain: id } };
@@ -197,6 +218,7 @@ let roster: PocketRoster | null = null, asking = false;
         case 'memory.remove': return await memoryRemove(String(b.memoryId)) ? { ok: true } : no('not-found', 'That memory is not there any more.');
         case 'sleep.undo': { const r = await sleepUndo(String(b.changeId)); if (r.ok) today(); return r.ok ? { ok: true, ...(r.already ? { result: { already: true } } : {}) } : no('failed', 'That change could not be undone.'); }
         case 'errand.close': await errandClose(String(b.errandId), 'cancelled', 'ty'); today(); return { ok: true };
+        case 'booking.moved': bookingMoved((await bookingLook(String(b.id))).booking); return { ok: true };   // v6.9 s5: done or stopped from his iPhone
         case 'capabilities': return { ok: true, result: { items: (await d.capabilities?.()) ?? [] } };
         default: return await (d.page?.(kind, b) ?? no('not-in-this-build', 'Your Mac’s LocAI cannot do that yet.'));
       }
@@ -208,10 +230,11 @@ let roster: PocketRoster | null = null, asking = false;
     start(): void {
       if (on) return; on = true;
       readRoster();
-      offs.push(d.subscribe(() => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); })), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
+      const turns = () => soon('turns', SOON_MS, () => { speaker.look(d.session()); brains(); });
+      offs.push(d.subscribe(turns), subscribeTurnFloor(turns), subscribeExecution(turns), subscribeNeeds(() => soon('needs', SOON_MS, needs)), subscribeApprovals(() => cards()),
         onApprovalSettled((id, o) => { if (up.delete(id)) d.publish('approval.settled', { requestId: id, outcome: o.approved ? 'approved' : 'declined', by: o.by ?? 'owner on this Mac' }); }),
         subscribeControls(() => soon('controls', STATE_SOON_MS, controls)), subscribePaidChoice(() => soon('brains', STATE_SOON_MS, brains)), subscribePaidSight(() => soon('brains', STATE_SOON_MS, brains)), subscribeCloudPrefs(() => soon('brains', STATE_SOON_MS, brains)), subscribeDeepBrain(() => soon('brains', STATE_SOON_MS, brains)),
-        subscribeErrands(() => soon('today', STATE_SOON_MS, today)), subscribeBeat(() => soon('today', STATE_SOON_MS, today)));
+        subscribeErrands(() => soon('today', STATE_SOON_MS, today)), subscribeToday(() => soon('today', STATE_SOON_MS, today)));
       if (d.subscribeComposer) offs.push(d.subscribeComposer(() => soon('composer', STATE_SOON_MS, composer)));
     },
     /** Something of hers that is said to him as a notice (a heartbeat's line, an automation's result). */

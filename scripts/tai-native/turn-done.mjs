@@ -23,6 +23,7 @@ export function doneOnRoute(route) {
   if (['kept', 'corrected', 'already'].includes(r.kept?.outcome)) return 'kept';
   if (r.errand && typeof r.errand === 'object' && r.errand.id) return 'errand';
   if (r.booking && typeof r.booking === 'object' && r.booking.id) return 'booking';
+  if (r.webErrand && typeof r.webErrand === 'object' && r.webErrand.state) return 'web-errand';   // v6.9 s6 (C1): one worked in LocAI Browser
   if (r.macCommand?.outcome === 'done' || r.macCommand?.then?.outcome === 'done') return 'mac-command';
   const ran = r.deepTool?.ran;
   if (typeof ran === 'string' && ran && !RESULT_ELSEWHERE.has(ran)) return `tool:${ran}`;

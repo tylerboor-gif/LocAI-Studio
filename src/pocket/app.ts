@@ -6,6 +6,7 @@ import type { TiaBody, Altitude } from './tiaBody';
 import type { PocketPrefs } from './prefs';
 import type { PocketDevice } from './deviceKey';
 import type { Sound } from './sound';
+import type { FilmView, HomeLine } from './firstLight';
 
 export type Screen = 'now' | 'talk' | 'thread' | 'today' | 'brains' | 'abilities' | 'phone' | 'checks' | 'yes' | /** v6.8.8.14 s2 */ 'generate' | 'interact' | 'gallery' | 'show' | /** v6.8.8.14 s3 */ 'files' | 'reviews' | 'review';
 /** Where she sits on each screen. */
@@ -18,8 +19,11 @@ export interface Pocket {
   view: PocketView; link: PocketLink; talk: Talk; talking: TalkState; device: PocketDevice;
   screen: Screen; go: (s: Screen, about?: string) => void; back: () => void; /** where `back` leads, in words */ backTo: string; /** what the `yes` or the `review` screen shows */ about: string | null;
   prefs: PocketPrefs; /** daylight, by iOS or by him */ day: boolean; setPrefs: (p: Partial<PocketPrefs>) => void; body: TiaBody | null; say: (line: string) => void;
+  /** v6.9 s7 (0.2): details he put away for now, by `detailKey` */ away: readonly string[]; putAway: (key: string) => void;
   /** why he was sent to the keyboard */ dictate: string | null; setDictate: (why: string | null) => void;
   makeSound: () => Sound; /** the microphone check hears the voice's events while it runs */ borrowVoice: (f: Talk['voice'] | null) => void;
+  /** v6.9 s4 (Gate B2): First Light has the screen and she says her line: it stands in the place of Now's own. */ welcome: FilmView['line'];
+  /** Plays First Light again. Only inside a tap: iOS gives it its sound there and nowhere else. */ replay: () => void;
   /** Deletes this phone's key and everything of the app here. */ unpair: () => Promise<void>;
 }
 export const PocketContext = createContext<Pocket | null>(null);
@@ -40,4 +44,6 @@ export function lineWords(v: Pick<PocketView, 'line' | 'door' | 'brains' | 'home
   if (v.door === 'unreachable') return { pill: 'Reconnecting…', tone: 'wait', why: 'Your Mac does not answer. Is it awake, with LocAI running? Is Tailscale on, on this phone?' };
   return { pill: v.line.state === 'connecting' || v.line.state === 'off' ? 'Connecting…' : 'Reconnecting…', tone: 'wait', why: v.home ? 'The line to your Mac broke. It comes back by itself.' : null };
 }
+/** What First Light waits for: the line, or the door's own word that it stays shut. */
+export const homeLine = (v: Pick<PocketView, 'line' | 'door' | 'brains' | 'home'>): HomeLine => (v.line.state === 'ready' ? 'ready' : lineWords(v).tone === 'shut' ? 'shut' : v.door === 'unreachable' ? 'away' : 'waiting');
 export const shortBrain = (name: string): string => ({ 'Apple + Private Cloud': 'Private Cloud', 'Apple + Paid Cloud': 'Paid Cloud', 'Apple on-device': 'Apple' }[name] ?? name.replace(/ \+ Apple$/, '').replace(/^(Claude|GPT|Gemini|Grok|Qwen|Gemma)( .*)?$/, (all, a: string) => (all.length > 18 ? a : all)));

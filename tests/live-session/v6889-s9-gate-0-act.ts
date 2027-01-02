@@ -188,6 +188,9 @@ proves({ ...C, id: 'v6889.s9.0_4.answersHerQuestion_reads_her_last_reply_ends_ma
   assert.equal(answersHerQuestion([a('Shall I?'), a('Done. I added it.', 'a2')]), false, 'only her last reply counts: she said something after');
   assert.equal(answersHerQuestion([{ id: 'a', role: 'assistant', generatedText: 'Shall I?', heardText: 'Shall I go ahead.' }]), false, 'what he heard is what she said');
   assert.equal(answersHerQuestion([{ id: 'x', role: 'system' } as never, a('Shall I?')]), true, 'a system line in front is passed over by the loop only after an assistant');
+  // v6.9 s6: an offer of more is no question; `turnsBefore` made this rule work in the app.
+  for (const t of ['Done. Anything else?', "Music is playing. What's next?", 'What else can I do for you, boss?', 'How can I help you today?']) assert.equal(answersHerQuestion([a(t)]), false, t);
+  for (const t of ['What is the next step?', 'Shall I press Reserve?']) assert.equal(answersHerQuestion([a(t)]), true, t);
 });
 await provesAsync({ ...C, id: 'v6889.s9.0_4.a_yes_right_after_her_question_skips_the_read_and_the_deep_brain_answers_the_same_words_with_no_question_are_read', sourceRef: 'brains/hybridBrain.ts (answersHerQuestion, commandFirstSkipped)' }, async () => {
   const asked: Turn[] = [{ id: 'u0', role: 'user', text: 'Add a dentist visit.' }, { id: 'a0', role: 'assistant', generatedText: 'Which day should I put it on?' }];

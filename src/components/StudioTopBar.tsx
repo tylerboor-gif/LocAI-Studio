@@ -1,3 +1,4 @@
+import { VersionBadge } from './VersionBadge';
 import React, { useLayoutEffect, useRef, type ReactNode } from 'react';
 import { SPACE_TINT } from '../spaces';
 import { PROVIDER_CONNECTIONS } from '../utils/providerConnections';
@@ -58,8 +59,9 @@ interface Props {
   /** Each provider-scoped destination paints from its own remembered provider.
    *  `activeProvider` remains the current-space fallback for non-scoped chips. */
   destinationProviders: DestinationProviderMap;
-  onWelcome: boolean;
-  onGoWelcome: () => void;
+  /** On TIA's stage with nothing round it, where LocAI opens. */
+  atHome: boolean;
+  onHome: () => void;
   onSwitchDestination: (id: GlobalDestinationId) => void;
   /** Which local backend currently holds the GPU, or null when neither is connected. */
   gpuHolder: 'forge' | 'comfy' | null;
@@ -76,7 +78,7 @@ const TIA_TINT = 'linear-gradient(135deg,#5ac8fa,#af52de 55%,#ff9f0a)';
 export function StudioTopBar({
   mark, version, onOpenReleases, activeDestination, activeProvider,
   destinationProviders,
-  onWelcome, onGoWelcome, onSwitchDestination,
+  atHome, onHome, onSwitchDestination,
   gpuHolder, seatRoster, attention = [], quickAsk, ticketTrigger, projectsResponderTint,
 }: Props) {
   const left = useRef<HTMLDivElement>(null);
@@ -87,18 +89,18 @@ export function StudioTopBar({
       <div className="topbar-left" ref={left}>
       <button
         className="studio-mark"
-        onClick={onGoWelcome}
-        aria-current={onWelcome ? 'page' : undefined}
-        title="Home"
+        onClick={onHome}
+        aria-current={atHome ? 'page' : undefined}
+        title="Home: TIA"
       >{mark}</button>
-      <span className="studio-version" onClick={onOpenReleases} title="Release notes">v{version}</span>
+      <VersionBadge version={version} onOpen={onOpenReleases} />
       <div className="studio-dests" role="tablist" aria-label="Destinations">
 
         {GLOBAL_DESTINATIONS.map(cfg => {
           const id = cfg.id;
           const isLocal = id === 'forge' || id === 'comfy';
           const locked = isLocal && gpuHolder !== null && gpuHolder !== id;
-          const active = !onWelcome && activeDestination === id;
+          const active = activeDestination === id;
           const chipProvider = id === 'generate' || id === 'interact' || id === 'accounts'
             ? (destinationProviders[id] ?? null)
             : activeProvider;

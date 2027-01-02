@@ -28,7 +28,7 @@ import { PERSONA_RECORD } from '../personaRecord';
 import { subscribeTaiPrefs, taiPrefGet, taiPrefSet } from '../prefsStore';
 import { nameFold } from '../../../../scripts/tai-native/music-library.mjs';
 import { timesOf, draftCalendarEvent } from '../senses/calendarDraft';
-import { draftReminder, COUNT_WORDS } from '../senses/reminderDraft';
+import { draftReminder, repeatsEvery, timerRepeats, COUNT_WORDS } from '../senses/reminderDraft';
 import type { DraftFields } from '../senses/draftFields';   // v6.8.8.9 s6 (Gate E)
 import { MEDIA_APPS, MEDIA_ACTIONS, TIMER_UNITS, PLAY_KINDS as PLAYABLE, PLAY_APPS, SEARCH_ENGINES, wholeBrowserCommands, amountOf, cleanAppName, playWhat, timerLength, timerLabel, engineName, engineKey, type BrowserAction, type MacCommand, type MediaApp, type MediaAction, type PlayApp, type PlayKind, type TimerUnit } from '../mac/macCommand';
 
@@ -161,14 +161,17 @@ export function lastMediaDidOf(history: ReadonlyArray<{ role: string; id?: strin
  *  opening Calendar, each right after her own question, refused only by the word check after 2.8 s and 5.3 s): a turn that
  *  answers her question was read for a Mac command. When her last reply in this conversation ended on a question mark and
  *  nothing has run since (it is the last reply in the conversation: anything LocAI ran would have a reply after it), the
- *  read is skipped and the turn goes to the brain that asked. This reads her reply's last mark, never his words. Pure. */
+ *  read is skipped and the turn goes to the brain that asked. This reads her reply's last mark, never his words. Pure.
+ *  v6.9 s6: until now it never held in the app, whose history ended with her empty reply (sessionProtocol.ts `turnsBefore`). Now that it does, an offer of more ("Anything else?") is no
+ *  question: "Play some jazz" after it is a command, and is read for one. */
+const OFFERS_MORE = /(?:\b(?:anything|something|what) else\b[^.!?]*|\bwhat(?:(?:'|’)s| is) next[^.!?]*|\b(?:how|what) (?:else )?(?:can|may) i (?:help|do for you|do)\b[^.!?]*)\?$/i;
 export function answersHerQuestion(history: ReadonlyArray<{ role: string; id?: string; heardText?: string; generatedText?: string; route?: unknown }> | undefined, currentTurnId?: string): boolean {
   for (const t of [...(history ?? [])].reverse()) {
     if (t.id && currentTurnId && t.id === currentTurnId) continue;
     if (t.role === 'user') continue;
     if (t.role !== 'assistant') return false;
     const said = String((t.heardText && t.heardText.trim()) ? t.heardText : t.generatedText ?? '').replace(/[\s"'’”»)\]]+$/u, '');
-    return said.endsWith('?');
+    return said.endsWith('?') && !OFFERS_MORE.test(said);
   }
   return false;
 }
@@ -361,6 +364,9 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
          his sentence states exactly one number other than "a" or "an"; anything else is not guessed. */
       const amount = r.amount ?? oneNumberSaid(said);
       const len = timerLength(amount, r.unit);   // C1: in his unit, 5 seconds to 24 hours
+      // v6.9 s5 (B1): "every 30 minutes" read as one timer of 30 minutes would ring once and say nothing of the rest: his words go to
+      // the reminder's draft, which says that it cannot repeat and offers the single one.
+      if (timerRepeats(said, len?.ms ?? null)) return is({ kind: 'add_reminder', said: said.trim().slice(0, 500) });
       return len ? is({ kind: 'set_timer', ...len, label: r.label }) : not(amount == null ? 'timer amount not read' : 'timer length out of range');
     }
     case 'shortcut': return is({ kind: 'shortcut', name: r.name });
@@ -381,7 +387,7 @@ export function commandOutcome(r: CommandReading, said = '', today: Date = new D
        turn goes on to the deep brain, which has add_event and add_reminder and answers a question. */
     case 'calendar_event': case 'reminder': {
       if (!said.trim()) return not('nothing said to draft from');
-      const fields = r.fields ? { fields: r.fields } : {}, noun = r.kind === 'calendar_event' ? 'event' : 'reminder';
+      const fields = r.fields && !(r.kind === 'reminder' && repeatsEvery(said)) ? { fields: r.fields } : {}, noun = r.kind === 'calendar_event' ? 'event' : 'reminder';
       const d = draftOf(r.kind, said, today, r.fields), cmd: MacCommand = r.kind === 'calendar_event' ? { kind: 'add_event', said: said.trim().slice(0, 500), ...fields } : { kind: 'add_reminder', said: said.trim().slice(0, 500), ...fields };
       const quiet = (why: string): CommandOutcome => ({ command: null, why, quiet: true }), named = addNamed(r.kind, said);
       // A draft that read nothing is never a command; it is told to the deep brain only when he named the kind (0.1).
@@ -426,6 +432,8 @@ export const questionsOf = (said: string): string[] => String(said ?? '').split(
    reminder (p09) keeps both as named. */
 /** F5i: the kind an `add` reading is taken as, and how (`named`, `other`: the other kind's draft was whole). Pure. */
 export function addKindOf(kind: 'calendar_event' | 'reminder', said: string, today: Date | undefined, onlyAdd: boolean): { kind: 'calendar_event' | 'reminder'; by: 'named' | 'other' } {
+  // v6.9 s5 (B1): a reminder he wants again and again is no event, however whole an event's draft of one time in it is.
+  if (addNamed('reminder', said) && repeatsEvery(said)) return { kind: 'reminder', by: kind === 'reminder' || !onlyAdd ? 'named' : 'other' };
   if (!said.trim() || draftOf(kind, said, today).whole || !onlyAdd) return { kind, by: 'named' };
   const other = kind === 'calendar_event' ? 'reminder' : 'calendar_event';
   return draftOf(other, said, today).whole ? { kind: other, by: 'other' } : { kind, by: 'named' };

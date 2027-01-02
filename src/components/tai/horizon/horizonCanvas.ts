@@ -16,6 +16,7 @@
  * own render scale under sustained slow frames. Never persisted, never reported
  * to the Living Surface watchdog.
  */
+import { firstLight, subscribeFirstLight } from '../../../utils/firstLight';
 import { HZ_VERT, HZ_FRAG } from './horizonShader';
 import { horizon, horizonFrame, subscribeHorizon, type HorizonFrame } from './horizonBus';
 import { createProbe, readPalette, type FieldPalette } from '../../../surface/palette';
@@ -87,7 +88,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   const mq = window.matchMedia?.('(prefers-color-scheme: dark)');
   mq?.addEventListener('change', repalette);
   const mo = typeof MutationObserver === 'undefined' ? null : new MutationObserver(repalette);
-  mo?.observe(shell, { attributes: true, attributeFilter: ['data-space', 'data-welcome'] });
+  mo?.observe(shell, { attributes: true, attributeFilter: ['data-space'] });
   const unTier = subscribeTier(repalette);
   const edge = () => {
     const field = document.querySelector('.surface-field[data-ready]');
@@ -142,6 +143,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   let fpsN = 0, fpsT = 0, drawN = 0, fps = 0, dps = 0, shaded = 0;
   const frame = (now: number) => {
     if (disposed || document.hidden || lost) { raf = 0; setHole(null); return; }
+    if (firstLight().covers) { raf = 0; sleeping = true; return; }   // v6.9 s4: the film covers her; the graphics are its
     raf = requestAnimationFrame(frame);
     const raw = now - last; last = now;
     const f = horizonFrame(now);
@@ -222,6 +224,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
   const onRestored = () => { if (disposed) return; lost = ++restores > 2 || !build(); wasActive = false; horizon.setDrawable(!lost); if (lost) { setHole(null); onFault('Horizon restore failed; original backdrop preserved. Toggle horizon to retry.'); } else { canvas.style.visibility = ''; onFault(null); sleeping = false; last = performance.now(); if (!document.hidden) raf = requestAnimationFrame(frame); } };
   const visibility = () => { cancelAnimationFrame(raf); raf = 0; sleeping = false; setHole(null); wasActive = false; if (document.hidden) { if (!lost) { gl.disable(gl.SCISSOR_TEST); gl.clear(gl.COLOR_BUFFER_BIT); } } else if (!disposed && !lost) { last = performance.now(); raf = requestAnimationFrame(frame); } };
   const wake = () => { needsDraw = true; if (!sleeping || disposed || lost || document.hidden || raf) return; sleeping = false; last = performance.now(); raf = requestAnimationFrame(frame); };
+  let covered = firstLight().covers; const unCover = subscribeFirstLight(() => { const c = firstLight().covers; if (covered && !c) wake(); covered = c; });
   const unWake = subscribeHorizon(wake), unVoid = subscribeVoid(() => { lastDraw = -1e9; wake(); });
   document.addEventListener('visibilitychange', visibility);
   canvas.addEventListener('webglcontextlost', onLost);
@@ -234,7 +237,7 @@ export function mountHorizonCanvas(onFault: (reason: string | null) => void = ()
       p95, lost, tier: edge().tier, hole: !!root.dataset.taiHorizon }),
     simulateLoss: () => { const ext = gl.getExtension('WEBGL_lose_context'); if (ext) { ext.loseContext(); restoreTimer = window.setTimeout(() => { if (!disposed) ext.restoreContext(); }, 1500); } },
     dispose: () => {
-      disposed = true; horizon.setDrawable(false); cancelAnimationFrame(raf); unWake(); unVoid(); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
+      disposed = true; horizon.setDrawable(false); cancelAnimationFrame(raf); unWake(); unVoid(); unCover(); window.clearTimeout(restoreTimer); setHole(null); document.removeEventListener('visibilitychange', visibility);
       mq?.removeEventListener('change', repalette); mo?.disconnect(); unTier(); probe?.remove();
       canvas.removeEventListener('webglcontextlost', onLost); canvas.removeEventListener('webglcontextrestored', onRestored);
       releaseObjects(); gl.getExtension('WEBGL_lose_context')?.loseContext();

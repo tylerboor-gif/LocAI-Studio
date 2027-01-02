@@ -19,7 +19,9 @@ import { activeConversationId, conversationById, createConversation, ensureConve
 import { zeroEgressBlocks } from '../cloudPrefs';
 import { composerPayload, type ComposerMaker, type ComposerModel, type ComposerPayload } from './composerContract';
 import { fitAsk, fitValues, quoteAsk, quoteMake, ratioOf, withinLimits, type Values } from './composerMath';
-import { createWorldsGallery } from './worldsGallery';
+import { createWorldsGallery, shapeOfPicture } from './worldsGallery';
+import { createWorldsTable } from './worldsTable';
+import type { SeatCharge } from '../../roundtableRunner';
 import { missingKey, runMake, type MakeCharge, type MakeJob, type MakeKeys } from './worldsMake';
 import type { MindAnswer } from './protocol';
 import type { TellWorld, WorldsDesk } from './worlds';
@@ -28,7 +30,8 @@ export interface DeskDeps {
   /** What the app has now: read each time, never kept. */
   keys: () => MakeKeys; openaiKey: () => string; hasKeyFor: (speaker: Speaker) => boolean;
   /** The one sender behind every provider (senders.ts makeRunRoundtableSpeaker). */ speak: (a: SpeakerRunArgs) => Promise<void>;
-  file: (e: HistoryEntry) => void; booked: (provider: string, model: string, c: MakeCharge) => void; asked: (provider: string, model: string, usd: number, o: { taskId: string; receipt?: UsageReceipt }) => void;
+  file: (e: HistoryEntry) => void; booked: (provider: string, model: string, c: MakeCharge) => void; asked: (provider: string, model: string, usd: number, o: { taskId: string; receipt?: UsageReceipt; /** what the books call it; none: an Interact turn */ taskClass?: string }) => void;
+  /** v6.9 S2 (B2): a Roundtable seat, as that page books it */ seated?: (c: SeatCharge) => string | undefined;
   contract?: () => ComposerPayload; /* tests */ make?: typeof runMake; filedWithinMs?: number;
 }
 type Fields = Record<string, unknown>;
@@ -36,11 +39,10 @@ const no = (code: MindAnswer['code'], reason: string): MindAnswer => ({ ok: fals
 const obj = (v: unknown): Fields => (v && typeof v === 'object' ? v as Fields : {});
 /** Interact's own page for each provider: his chats from the phone stand among the others there. */
 const SURFACE: Readonly<Record<string, string>> = { xai: 'chat', openai: 'gpt-chat', gemini: 'gemini-chat', kimi: 'kimi-chat', anthropic: 'claude-chat', deepseek: 'deepseek-chat', zai: 'zai-chat', alibaba: 'alibaba-chat' };
-const HISTORY = 36, DELTA_MS = 70;
-export const TABLE_LATER = 'A whole table from the iPhone arrives in v6.9: a Roundtable still runs inside its own page on your Mac. Nothing was sent. You can ask any one of them here now.';
+const HISTORY = 36, DELTA_MS = 70, PLAIN = /^data:image\/(?:jpeg|png|webp);base64,/;
 
 export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
-  const contract = d.contract ?? (() => composerPayload()), running = new Map<string, AbortController>(), gallery = createWorldsGallery({ makers: () => contract().generate.models, openaiKey: d.openaiKey });
+  const contract = d.contract ?? (() => composerPayload()), running = new Map<string, AbortController>(), gallery = createWorldsGallery({ makers: () => contract().generate.models, openaiKey: d.openaiKey, file: e => d.file(e), filed });
   const limitsOf = (r: Fields) => ({ hardStopUsd: typeof r.hardStopUsd === 'number' && r.hardStopUsd > 0 ? r.hardStopUsd : null, unknownOk: r.unknownOk === true, day: null });
   const limited = (usd: number | null, r: Fields): MindAnswer | null => { const l = withinLimits(usd, limitsOf(r)); return l.ok ? null : no(l.by === 'no-price' ? 'no-price' : 'hard-stop', l.reason); };
   const shut = (): MindAnswer | null => { const why = zeroEgressBlocks(); return why ? no('zero-egress', 'Zero-egress is on at your Mac, so nothing leaves it.') : null; };
@@ -61,7 +63,6 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return limited(usd, r) ?? { ok: true, job: { provider: m.provider, model: m.model, video, prompt, values, sources: [] }, maker: m, usd };
   }
   function admitAsk(b: Fields): { ok: true; model: ComposerModel; values: Values; text: string; speaker: Speaker; conversation: string | null; usd: number | null } | MindAnswer {
-    if (b.surface === 'roundtable') return no('not-in-this-build', TABLE_LATER);
     const closed = shut(); if (closed) return closed;
     const r = obj(b.request), text = String(r.text ?? '').trim(), m = contract().interact.models.find(x => x.provider === r.provider && x.model === r.model);
     if (!m) return no('retired', 'That model is not in LocAI any more. Pick another.');
@@ -71,19 +72,30 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return limited(usd, r) ?? { ok: true, model: m, values, text, speaker, conversation: c && !c.archived ? c.id : null, usd };
   }
 
+  const table = createWorldsTable({ contract, hasKeyFor: s => d.hasKeyFor(s), speak: a => d.speak(a), seated: c => d.seated?.(c), running, shut, limited });
   const total = (list: MakeCharge[]): number | null => (list.some(c => c.usd === null) ? null : list.reduce((n, c) => n + c.usd!, 0));
   /** Is it really in the Gallery? Said only then. */
   async function filed(ids: string[]): Promise<boolean> { const until = Date.now() + (d.filedWithinMs ?? 15_000); for (;;) { const here = await Promise.all(ids.map(id => idbGet(`meta:${id}`))); if (here.every(Boolean)) return true; if (Date.now() > until) return false; await new Promise(f => setTimeout(f, 150)); } }
   async function small(e: HistoryEntry, video: boolean) {
     const thumb = video ? await captureVideoFrame(e.outputUrl, 480, 0.75).catch(() => '') : await makeThumbnail(e.outputUrl, 480, 0.75).catch(() => '');
-    const size = thumb ? await new Promise<number | null>(ok => { const i = new Image(); i.onload = () => ok(i.naturalHeight ? i.naturalWidth / i.naturalHeight : null); i.onerror = () => ok(null); i.src = thumb; }) : null;
+    const size = thumb ? await shapeOfPicture(thumb) : null;
     return { entry: { ...e, ...(thumb && !e.thumbnailUrl ? { thumbnailUrl: thumb } : {}) }, picture: { id: e.id, ...(thumb ? { thumb } : {}), ratio: size ?? ratioOf(e.aspectRatio) ?? ratioOf(e.resolution) ?? 1, ...(video ? { seconds: Number(e.duration) || 0 } : {}) } };
   }
   async function make(id: string, b: Fields, tell: TellWorld): Promise<MindAnswer> {
     const a = admitMake(b); if (!('job' in a)) return a;
-    const sources = (obj(b.request).sources as Array<{ dataUri?: string; gallery?: string }> | undefined) ?? [], uris: string[] = [];
-    for (const s of sources) { let u = String(s.dataUri ?? ''); if (s.gallery) { const got = await gallery.gallery('open', { id: s.gallery, full: true, device: b.device }); if (!got.ok) return got; u = String(got.result?.dataUri ?? ''); } if (!/^data:image\/(?:jpeg|png|webp);base64,/.test(u)) return no('invalid', 'One of your pictures could not be read.'); uris.push(u); }
-    const stop = new AbortController(), charges: MakeCharge[] = []; running.set(id, stop); let last = 0, taken = false;
+    /* Stop counts from here: the pictures it is made from are read first, and that takes a moment too. */
+    const uris: string[] = [], stop = new AbortController(); running.set(id, stop); let began = false;
+    try {
+    for (const s of (obj(b.request).sources as Array<{ dataUri?: string; gallery?: string; gallerySource?: unknown }> | undefined) ?? []) {
+      let u = String(s.dataUri ?? '');
+      if (s.gallery || s.gallerySource) { const got = s.gallery ? await gallery.gallery('open', { id: s.gallery, full: true, device: b.device }) : await gallery.source(s.gallerySource, b.device); if (!got.ok) return got; u = String(got.result?.dataUri ?? ''); }
+      if (/^data:image\//.test(u) && !PLAIN.test(u)) u = await makeThumbnail(u, 3072, 0.92);   // a kind no maker takes, drawn again
+      if (!PLAIN.test(u)) return no('invalid', 'One of your pictures could not be read.'); uris.push(u);
+    }
+    if (stop.signal.aborted) return no('refused', 'Stopped. Nothing was sent.');
+    began = true;
+    } finally { if (!began) running.delete(id); }
+    const charges: MakeCharge[] = []; let last = 0, taken = false;
     const job = { ...a.job, sources: uris }, step = (line: string, percent?: number) => { if (percent === undefined && Date.now() - last < 400) return; last = Date.now(); tell('make.progress', { makeId: id, line: line.slice(0, 200), ...(percent !== undefined ? { percent: Math.min(100, Math.max(0, percent)) } : {}) }); };
     void (async () => {
       step(job.video ? 'Filming' : 'Making it');
@@ -101,6 +113,7 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return { ok: true, result: { makeId: id, ...(a.usd !== null ? { usd: a.usd } : {}) } };
   }
   async function ask(id: string, b: Fields, tell: TellWorld): Promise<MindAnswer> {
+    if (b.surface === 'roundtable') return table.ask(id, b, tell);
     await ensureConversationsLoaded();
     const a = admitAsk(b); if (!('model' in a)) return a;
     const { model: m, values: v, speaker } = a, provider = registryKeyFor(speaker), surface = SURFACE[provider] ?? 'chat', at = Date.now(), mine: ChatMessage = { id: `u-${id}`, role: 'user', content: a.text, timestamp: at } as ChatMessage, stop = new AbortController();
@@ -131,7 +144,7 @@ export function createWorldsDesk(d: DeskDeps): WorldsDesk & { close(): void } {
     return { ok: true, result: { askId: id, conversation, ...(a.usd !== null ? { usd: a.usd } : {}) } };
   }
   return {
-    async quote(b) { if (b.type === 'ask') await ensureConversationsLoaded(); const a = b.type === 'ask' ? admitAsk(b) : admitMake(b); return 'usd' in a ? { ok: true, result: { usd: a.usd } } : a as MindAnswer; },
+    async quote(b) { if (b.type === 'ask' && b.surface === 'roundtable') return table.quote(b); if (b.type === 'ask') await ensureConversationsLoaded(); const a = b.type === 'ask' ? admitAsk(b) : admitMake(b); return 'usd' in a ? { ok: true, result: { usd: a.usd } } : a as MindAnswer; },
     make, ask, gallery: gallery.gallery,
     stop(id) { const c = running.get(id); if (!c) return no('not-found', 'That is over already.'); c.abort(); return { ok: true, result: { stopped: id } }; },
     close() { for (const c of running.values()) c.abort(); gallery.stop(); },

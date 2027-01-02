@@ -74,8 +74,8 @@ export async function startRig({ pocket, /** v6.8.8.14 s3: a real Shelf, the pus
 
   const served = h => ({ ...h, 'tailscale-user-login': 'owner@example.com', 'x-forwarded-for': '100.64.0.7' }), socks = new Set();
   const front = createServer((q, s) => {
-    const r = request({ host: '127.0.0.1', port: inner, path: q.url, method: q.method, headers: served(q.headers) }, x => { s.writeHead(x.statusCode, x.headers); x.pipe(s); });
-    r.on('error', () => s.destroy()); q.pipe(r);
+    const r = request({ host: '127.0.0.1', port: inner, path: q.url, method: q.method, headers: served(q.headers) }, x => { s.writeHead(x.statusCode, x.headers); x.pipe(s); x.on('error', () => s.destroy()); });
+    r.on('error', () => { if (!s.headersSent) s.destroy(); }); q.pipe(r);   // v6.9 S2 (Gate 0): refused while the phone still sends its picture: the answer has begun, and goes through
   });
   front.on('upgrade', (q, s, head) => {
     const c = connect(inner, '127.0.0.1', () => { c.write(`GET ${q.url} HTTP/1.1\r\n${Object.entries(served(q.headers)).map(([k, v]) => `${k}: ${v}\r\n`).join('')}\r\n`); c.write(head); s.pipe(c); c.pipe(s); });
@@ -112,7 +112,7 @@ function fill(link) {
   say('errand', { errands: [{ id: 'e1', line: 'Watching for Sam’s reply', state: 'finding' }] });
   say('sleep', { at: n - 8 * 3600e3, looked: { turns: 14, memories: 212 }, changes: [{ id: 'c1', at: n - 8 * 3600e3, kind: 'memory-rewrite', text: 'You take your coffee black now', reason: 'Was: with oat milk. You said so twice.' }] });
   say('memory', { count: 212 });
-  say('needs', { needs: [{ id: 'hub:j1:finished', kind: 'hub-finished', urgency: 'soon', line: '“Tip calculator” is finished and waits for your look.', target: { space: 'hub', view: 'hub', id: 'j1' }, at: n - 1200e3 }] });
+  say('needs', { needs: [{ id: 'hub:j1:result', kind: 'hub-finished', urgency: 'soon', line: '“Tip calculator” has a result ready for your review.', target: { space: 'hub', view: 'hub', id: 'j1' }, at: n - 1200e3 }] });
   say('visual', { state: 'idle' });
   say('turn.user', { turnId: 'm1', text: 'Remind me what I said about the parking', where: 'window', startedAt: n - 5 * 3600e3 });
   say('response.started', { responseId: 'mr1', turnId: 'm1', where: 'window', startedAt: n - 5 * 3600e3 });

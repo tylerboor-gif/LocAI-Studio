@@ -2,7 +2,7 @@
 import type { TaiResponder } from './responder';
 import { seatedName } from './localModels';   // v6.8.8.9 s6 (0b.6): the seat's name
 import { bindSignalToTurn } from './origin/turnOrigin';
-import { replyTurnIdOf } from './sessionProtocol';   // v6.8.8.9 s2 (A3)
+import { replyTurnIdOf, turnsBefore } from './sessionProtocol';   // v6.8.8.9 s2 (A3)
 import type { TaiVoiceAdapter, TaiAdapterConnectContext } from './voiceAdapter';
 export function createLocalTextAdapter(responder:TaiResponder):TaiVoiceAdapter {
   let ctx:TaiAdapterConnectContext|null=null,job:AbortController|null=null,active:string|null=null,turn=0,stopped=false;
@@ -17,7 +17,7 @@ export function createLocalTextAdapter(responder:TaiResponder):TaiVoiceAdapter {
       const deliveries:Array<()=>void>=[];
       const signal=AbortSignal.any([mine.signal,c.signal]),id=`local-text-${++turn}`;active=id;
       emit({type:'response.started',at:Date.now(),responseId:id,source:'qwen-local',model:responder.model,speechSource:'none'});
-      bindSignalToTurn(signal,turnId);try{const answer=await responder.respond(text,{turnIndex:turn,origin:'typed',currentTurnId:turnId,replyTurnId:replyTurnIdOf(id),sessionId:c.sessionId,onDelivery:(_text,delivered)=>{deliveries.push(()=>delivered('text-shown'));},history:c.getConversation?.(),behaviorText:(c.getBehavior?.()??c.behavior)?.text,signal,
+      bindSignalToTurn(signal,turnId);try{const answer=await responder.respond(text,{turnIndex:turn,origin:'typed',currentTurnId:turnId,replyTurnId:replyTurnIdOf(id),sessionId:c.sessionId,onDelivery:(_text,delivered)=>{deliveries.push(()=>delivered('text-shown'));},history:turnsBefore(c.getConversation?.(),replyTurnIdOf(id)),behaviorText:(c.getBehavior?.()??c.behavior)?.text,signal,
         onText:delta=>{if(!signal.aborted&&job===mine)emit({type:'response.generated',at:Date.now(),responseId:id,text:delta,cumulative:false});},
         onThought:delta=>{if(!signal.aborted&&job===mine&&delta)emit({type:'response.thought',at:Date.now(),responseId:id,text:delta});},   // v6.8.8.10 s1 (A3)
         onReceipt:receipt=>{if(!signal.aborted&&job===mine)emit({type:'response.local-receipt',at:Date.now(),responseId:id,receipt});},

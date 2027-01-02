@@ -1,0 +1,108 @@
+/* ── 102-v69-front-door.css (v6.9 session 4) — First Light, LocAI's front door, and Cmd+K ─────────────────────────────── */
+
+/* ── The front door (Gate C2, Ty's Option A) ── TIA's stage with the side list and the settings rail put away and the top bar
+   quiet. The columns keep their places in the grid and go to nothing, so everything glides both ways and nothing remounts.
+   The numbers live in one place: `--sidebar-w` and `--rail-w` are what the grid and the composer both read. */
+.app-shell { transition: grid-template-columns .34s cubic-bezier(.3, 0, .1, 1); }
+.app-shell > .sidebar { transition: opacity .22s ease, transform .34s cubic-bezier(.3, 0, .1, 1), visibility 0s; }
+.app-shell > .srail-zone { transition: opacity .22s ease, visibility 0s; }
+.app-shell > .topbar { transition: opacity .28s ease; }
+.app-shell[data-front-door="on"] { --sidebar-w: 0px; --rail-w: 0px; }
+.app-shell[data-front-door="on"][data-page="tia-companion"] { --rail-w: 0px; }
+/* Out of sight is out of reach too: no tab stop, no hover edge. */
+.app-shell[data-front-door="on"] > .sidebar { opacity: 0; transform: translateX(-28px); visibility: hidden; pointer-events: none; min-width: 0; overflow: hidden; padding-left: 0; padding-right: 0; border: 0;
+  transition: opacity .2s ease, transform .34s cubic-bezier(.3, 0, .1, 1), visibility 0s .34s; }
+.app-shell[data-front-door="on"] > .srail-zone { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity .2s ease, visibility 0s .34s; }
+.app-shell[data-front-door="on"] > .topbar:not(:hover, :focus-within) { opacity: .45; }
+/* A pinned rail keeps its width while its column closes, so its contents slide away whole. */
+.app-shell[data-front-door="on"] > .srail-zone.pinned > .srail { min-width: var(--settings-rail-w); }
+@media (prefers-contrast: more) { .app-shell[data-front-door="on"] > .topbar { opacity: 1 !important; } }
+@media (prefers-reduced-motion: reduce) { .app-shell, .app-shell > .sidebar, .app-shell > .srail-zone, .app-shell > .topbar,
+  .app-shell[data-front-door="on"] > .sidebar, .app-shell[data-front-door="on"] > .srail-zone { transition: none; } }
+/* On the greeting's own line, at its left: it takes no height from her stage. */
+.studio-banner > .focus-stage-pill { grid-column: 1; grid-row: 1; justify-self: start; align-self: center; z-index: 1; opacity: .72; transition: opacity .18s ease; }
+.studio-banner > .focus-stage-pill:hover, .studio-banner > .focus-stage-pill:focus-visible { opacity: 1; }
+
+/* ── Cmd+K (Gate C3) ── */
+.palette-backdrop { position: fixed; inset: 0; z-index: 1300; display: grid; justify-items: center; align-items: start; padding: min(16vh, 150px) 16px 16px; background: rgba(0, 0, 0, .28); animation: palette-in .12s ease-out; }
+.palette { width: min(560px, 100%); display: grid; gap: 8px; padding: 10px; }
+.palette > .ui-input { font-size: 16px; min-height: 42px; }
+.palette-list { list-style: none; margin: 0; padding: 0; max-height: min(52vh, 460px); overflow-y: auto; display: grid; grid-template-columns: minmax(0, 1fr); gap: 1px; }
+.palette-item { display: flex; align-items: baseline; gap: 12px; padding: 8px 10px; border-radius: 10px; cursor: pointer; color: var(--text); font-size: 13.5px; }
+.palette-item > span { flex: none; font-weight: 550; }
+.palette-item > small { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-dim); font-size: 12px; }
+.palette-item[aria-selected="true"] { background: color-mix(in srgb, var(--ui-accent, var(--accent)) 18%, transparent); }
+.palette-none { padding: 14px 10px; color: var(--text-dim); font-size: 13px; }
+@keyframes palette-in { from { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .palette-backdrop { animation: none; } }
+
+.first-light-settings { display: grid; gap: 10px; }
+.first-light-settings .ui-note { margin: 0; }
+
+/* ── First Light (Gate A2) ── Rev 8's page: black, one typeface for names and one for facts, its own colours in both themes. */
+.first-light { --fl-ink: #f3f0e9; --fl-dim: #8e929f; --fl-edge: clamp(20px, 5.5vw, 84px); --fl-mono: 'SF Mono', ui-monospace, 'JetBrains Mono', Menlo, monospace;
+  position: fixed; inset: 0; z-index: 12000; overflow: hidden; background: #000; color: var(--fl-ink); outline: none; user-select: none; -webkit-font-smoothing: antialiased;
+  font-family: 'SF Pro Display', -apple-system, BlinkMacSystemFont, 'Inter', 'Segoe UI', sans-serif; }
+.first-light[data-controls="on"], .first-light[data-first-light="gate"] { cursor: default; } .first-light[data-first-light="film"]:not([data-controls="on"]) { cursor: none; }
+.first-light > canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+/* Dissolving onto her stage: the stage takes the pointer at once. */
+.first-light[data-first-light="landed"] { background: transparent; pointer-events: none; }
+.first-light[data-first-light="landed"] > canvas, .first-light[data-first-light="landed"] > .fl-words { opacity: 0; transition: opacity .85s ease-in-out; }
+.first-light button { font: inherit; letter-spacing: inherit; text-transform: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.first-light button:focus-visible { outline: 2px solid var(--fl-ink); outline-offset: 4px; }
+
+.fl-gate { position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; padding: 24px; text-align: center; background: #000; font: 500 10px/1 var(--fl-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--fl-dim); }
+.fl-gate .fl-meta { margin: 0; letter-spacing: .34em; }
+.fl-gate h1 { margin: 26px 0 40px; font: 300 clamp(40px, 7.4vw, 104px)/1 'SF Pro Display', -apple-system, 'Inter', sans-serif; letter-spacing: -.045em; text-transform: none; color: #f8f5ee; }
+.first-light .fl-enter { font-size: 11px; letter-spacing: .22em; color: #08080a; background: var(--fl-ink); border-radius: 999px; padding: 15px 30px; min-width: 250px; transition: background .2s, transform .15s; }
+.first-light .fl-enter:hover { background: #fff; } .first-light .fl-enter:active { transform: scale(.985); }
+.first-light .fl-quiet { padding: 14px 8px; margin-top: 8px; transition: color .2s; } .first-light .fl-quiet:hover { color: var(--fl-ink); }
+.fl-scores { display: flex; gap: 6px; align-items: center; margin-top: 26px; }
+.first-light .fl-scores button { border-radius: 999px; padding: 8px 12px; box-shadow: inset 0 0 0 1px rgba(243, 240, 233, .16); transition: color .2s, background .2s; }
+.first-light .fl-scores button:hover { color: var(--fl-ink); } .first-light .fl-scores button[aria-checked="true"] { color: #08080a; background: var(--fl-ink); box-shadow: none; }
+.fl-tuning { position: absolute; inset: 0; margin: 0; display: grid; place-content: center; font: 500 10px/1 var(--fl-mono); letter-spacing: .28em; text-transform: uppercase; color: var(--fl-dim); font-variant-numeric: tabular-nums; }
+
+/* The controls: at the bottom, there while the pointer moves. */
+.fl-controls { position: absolute; right: clamp(14px, 2vw, 26px); bottom: 14px; display: flex; gap: 18px; align-items: center; opacity: 0; transition: opacity .35s ease; font: 500 10px/1 var(--fl-mono); letter-spacing: .16em; text-transform: uppercase; color: rgba(243, 240, 233, .72); }
+.first-light[data-controls="on"] .fl-controls, .fl-controls:focus-within { opacity: 1; }
+.fl-controls > button { padding: 8px 0; min-height: 28px; } .fl-controls button:hover { color: #fff; }
+.fl-scores.is-small { margin: 0; } .first-light .fl-scores.is-small button { padding: 7px 10px; }
+
+/* What she says, under her on the live stage: the stage's own ink, in either theme. */
+.fl-caption { position: absolute; left: 50%; bottom: 22vh; transform: translateX(-50%); width: min(90vw, 560px); display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 6px 12px; text-align: center; color: var(--text, #eceae4); animation: fl-caption .5s ease; }
+.fl-caption[style] { bottom: auto; }
+.fl-caption p { margin: 0; font: 450 14.5px/1.4 'SF Pro Display', -apple-system, 'Inter', sans-serif; text-wrap: pretty; }
+.first-light .fl-caption button { pointer-events: auto; font: 500 11px/1 var(--font-sans, sans-serif); color: var(--text-dim, #9a9da6); padding: 6px 8px; border-radius: 999px; }
+.first-light .fl-caption button:hover { color: var(--text); background: color-mix(in srgb, var(--text) 10%, transparent); }
+@keyframes fl-caption { from { opacity: 0; } }
+
+/* The words pinned to things in the scene: they cut in and out on the beat, they do not fade. */
+.fl-words { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.fl-labels { position: absolute; inset: 0; }
+.fl-lab { position: absolute; left: 0; top: 0; opacity: 0; white-space: nowrap; will-change: transform; transition: opacity .09s linear; }
+.fl-lab.is-space { display: grid; gap: 6px; padding: 1px 0 1px 13px; border-left: 1px solid var(--c); }
+.fl-lab.is-space b { font-weight: 600; font-size: clamp(18px, 2vw, 28px); letter-spacing: -.03em; line-height: 1; color: #f6f3ec; }
+.fl-lab.is-space span { font: 500 9.5px/1 var(--fl-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--c); }
+.fl-lab.is-space.is-flip { padding: 1px 13px 1px 0; border-left: 0; border-right: 1px solid var(--c); text-align: right; }
+.fl-lab.is-space.is-mid { padding: 0; border: 0; text-align: center; justify-items: center; }
+.fl-lab.is-space.is-mini b { font: 500 10px/1 var(--fl-mono); letter-spacing: .2em; text-transform: uppercase; color: var(--c); }
+.fl-lab.is-space.is-mini span { display: none; }
+.fl-lab.is-star { display: flex; align-items: center; gap: 8px; font: 500 10px/1 var(--fl-mono); letter-spacing: .16em; text-transform: uppercase; color: rgba(243, 240, 233, .7); }
+.fl-lab.is-star i { width: 5px; height: 5px; background: var(--c); } .fl-lab.is-star b { font: inherit; }
+.fl-lab.is-star.is-credit { font-size: 11.5px; letter-spacing: .2em; color: #f6f3ec; }
+/* The title: slammed in on the downbeat. */
+.fl-title { position: absolute; bottom: 6.5vh; left: var(--fl-edge); right: var(--fl-edge); display: grid; gap: clamp(8px, 1.4vw, 18px); opacity: 0; }
+.fl-title[data-side="r"] { text-align: right; justify-items: end; }
+.fl-title small { font: 500 10px/1 var(--fl-mono); letter-spacing: .32em; color: var(--c); }
+.fl-title b { font-weight: 650; font-size: clamp(54px, 10.5vw, 172px); letter-spacing: -.055em; line-height: .84; color: #f8f5ee; text-shadow: 0 2px 50px rgba(0, 0, 0, .5); }
+.fl-title[data-size="m"] b { font-size: clamp(42px, 7.6vw, 124px); } .fl-title[data-size="s"] b { font-size: clamp(30px, 5.6vw, 92px); letter-spacing: -.05em; }
+.fl-title span { font: 500 11px/1 var(--fl-mono); letter-spacing: .3em; color: rgba(243, 240, 233, .78); }
+.fl-title.is-hit { animation: fl-slam .2s cubic-bezier(.16, .9, .2, 1); }
+@keyframes fl-slam { 0% { transform: scale(1.07); filter: blur(7px) brightness(2.2); } 100% { transform: none; filter: none; } }
+.fl-brand { position: absolute; left: var(--fl-edge); top: 18px; font: 500 10.5px/1 var(--fl-mono); letter-spacing: .26em; text-transform: uppercase; opacity: 0; transition: opacity .5s linear; }
+.fl-brand small { font: inherit; color: var(--fl-dim); margin-left: 8px; }
+.fl-slate { position: absolute; right: var(--fl-edge); top: 18px; display: grid; gap: 7px; justify-items: end; font: 500 10.5px/1 var(--fl-mono); letter-spacing: .2em; color: rgba(243, 240, 233, .82); font-variant-numeric: tabular-nums; opacity: 0; }
+.fl-slate-row { display: flex; gap: 18px; }
+.fl-slate-meter { width: 100%; height: 1px; background: rgba(243, 240, 233, .16); position: relative; }
+.fl-slate-meter i { position: absolute; left: 0; top: 0; bottom: 0; width: 0; background: var(--fl-ink); }
+.fl-eyebrow { position: absolute; left: 0; right: 0; bottom: 5vh; padding: 0 24px; text-align: center; font: 500 10.5px/1.4 var(--fl-mono); letter-spacing: .3em; text-transform: uppercase; color: rgba(243, 240, 233, .8); opacity: 0; transition: opacity .5s linear; }

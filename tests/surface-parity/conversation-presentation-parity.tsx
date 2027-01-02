@@ -116,7 +116,7 @@ await provesAsync({id:'parity.surface_composition_wiring',evidence:'source-stati
   for(const [name,path] of Object.entries(SURFACES)){const src=readFileSync(path,'utf8');assert.match(src,/<ConversationEvidence /,`${name} composes the shared turn evidence`);}
   assert.doesNotMatch(readFileSync(SURFACES.Roundtable,'utf8'),/ev\.output \? <pre>/,'no Roundtable-specific raw provider <pre>');
   assert.match(readFileSync(SURFACES.Projects,'utf8'),/onToolEvent: event => \{ toolEvents\.push\(event\); \}/,'Project turn collects events');assert.match(readFileSync(SURFACES.Projects,'utf8'),/toolEvents: \[\.\.\.toolEvents\]/,'and persists them on the message');
-  const src=readFileSync(SURFACES.Roundtable,'utf8');assert.match(src,/persistedTurnActivity\(turnId\)/);assert.match(src,/activity=\{m\.workLog\}/);
+  const src=readFileSync(SURFACES.Roundtable,'utf8');assert.match(readFileSync('src/utils/roundtableRunner.ts','utf8'),/persistedTurnActivity\(turnId\)/);assert.match(src,/activity=\{m\.workLog\}/);
   for(const [name,path] of Object.entries(SURFACES))assert.match(readFileSync(path,'utf8'),/ConversationEvidence/,`${name} uses the shared failure grammar`);
   assert.match(readFileSync(SURFACES.Projects,'utf8'),/isLegacyToolTranscript\(m, hasToolArtifacts\(m\.content\)\)/);assert.match(readFileSync(SURFACES.Projects,'utf8'),/Legacy transcript details/);
   for(const path of [SURFACES.Projects,SURFACES.Roundtable])assert.match(readFileSync(path,'utf8'),/messages:c\.messages\.map\(m=>exportMessageFrom\(/,'callers stop discarding structured evidence');

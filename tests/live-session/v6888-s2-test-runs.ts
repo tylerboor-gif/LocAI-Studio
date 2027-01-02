@@ -93,8 +93,8 @@ await provesAsync({ ...C, id: 'v6888.s2.s4.a_due_reminder_is_neither_said_nor_co
   assert.equal(await wrapped.respond('What is two plus two?', ctx()), 'brain: What is two plus two?'); await flush();
   assert.deepEqual([presented, consumed], [[], []], 'still nothing after a second replay turn');
   running = false;
-  const after = await wrapped.respond('Hello TIA', ctx()); await flush();
-  assert.match(after, /^Reminder: Stretch your legs\./, 'the same notice leads the next answer after the replay'); assert.ok(after.includes('brain: Hello TIA'), 'and the answer follows it');
+  const after = await wrapped.respond('What is the weather?', ctx()); await flush();   // no greeting: since v6.9 s5 (B3) "Hello TIA" is one, and a greeting is answered with the notice alone
+  assert.match(after, /^Reminder: Stretch your legs\./, 'the same notice leads the next answer after the replay'); assert.ok(after.includes('brain: What is the weather?'), 'and the answer follows it');
   assert.deepEqual(presented, ['n-1']); assert.deepEqual(consumed, ['n-1'], 'consumed once, after it was said');
   assert.equal(await wrapped.respond('Hello again', ctx()), 'brain: Hello again', 'said once');
 });
@@ -108,8 +108,7 @@ await provesAsync({ ...C, id: 'v6888.s2.s4.the_real_replay_gate_is_what_the_wrap
     assert.equal(await wrapped.respond('Hello TIA', ctx()), 'brain: Hello TIA'); await flush();
     assert.deepEqual([presented, consumed], [[], []], 'held while the gate says a replay runs');
   } finally { replayEnded(); }
-  const after = await wrapped.respond('Hello TIA', ctx()); await flush();
-  assert.match(after, /^Reminder: Stretch your legs\./); assert.deepEqual(consumed, ['n-1']);
+  assert.equal(await wrapped.respond('Hello TIA', ctx()), 'Stretch your legs.', 'her name in the greeting: the notice is the answer'); await flush(); assert.deepEqual(consumed, ['n-1']);
 });
 
 /* ── S4: what is waiting ── */

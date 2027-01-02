@@ -1139,6 +1139,34 @@ const V688_REGRESSIONS: readonly string[] = [
   'tests/live-session/v68814-s3-files-review-push.ts',
   // v6.8.8.14 s3: Files, results, the sealed page, notices, the swipe back and the app's update on the phone, in a real browser at iPhone sizes
   'tests/mounted-ui/v68814-s3-pocket-files-review.tsx',
+  // v6.9 s1 A1: words that come 3.5 s after his sound still interrupt her; a cough or her own echo does not (swiftc)
+  'tests/live-session/v69-s1-late-words.ts',
+  // v6.9 s1 Gate B, C1: what waits for him is one count on Today, in what her Mac sends and on his iPhone; a Hub job can leave that list; a phone revises nothing
+  'tests/live-session/v69-s1-today-and-files.ts',
+  // v6.9 s1 Gate B: Today on the Mac holds what waits for a decision, counted once; a Hub job opens or is cleared there; the watch line follows TIA Home
+  'tests/mounted-ui/v69-s1-today-ui.tsx',
+  // v6.9 s2 Gate A (money, privacy): what Generate does with his pictures, the full Redo and his own pictures into the Gallery from his iPhone, over the real TIA Link and LocAI's real desk
+  'tests/live-session/v69-s2-mobile-gen-and-gallery.ts',
+  // v6.9 s2 Gates B, C (money, privacy, security, Stop): a whole Roundtable answered live on his iPhone, one store for the Mac's tables and the phone's; a conversation distilled into a frozen build plan, a private turn kept on the Mac
+  'tests/live-session/v69-s2-roundtable-and-distill.ts',
+  // v6.9 s2: the phone's composer, Add and a table as it answers, at iPhone sizes, night and day; "Distill to Build Plan" on the Mac, light and dark, in a real browser
+  'tests/mounted-ui/v69-s2-pocket-and-distill-ui.tsx',
+  // v6.9 s3: Test Bench's views in the page header, light-theme contrast and the code block's buttons
+  'tests/mounted-ui/v69-s3-header-and-contrast.tsx',
+  // v6.9 s3: how long a GitHub run takes, from finished runs of its size (launcher, plan, estimate)
+  'tests/live-session/v69-s3-ci-benchmarks.ts',
+  // v6.9 s4: a phone never turns Apple Cloud on again after his switch turned it off
+  'tests/live-session/v69-s4-apple-cloud-lock.ts',
+  'tests/mounted-ui/v69-s4-desktop-first-light-and-front-door.tsx',
+  'tests/mounted-ui/v69-s4-pocket-first-light.tsx',
+  // v6.9 s5 (money, consent, privacy): steps that move money are never pressed and "Complete booking" needs his yes; a yes from a phone presses no booking and brings the step up there; a repeating reminder is refused; what a mail summary covers; "Good morning, TIA"; one Mac notice for a waiting card; no reminder claimed that was not made
+  'tests/live-session/v69-s5-safety-and-daily-use.ts',
+  'tests/mounted-ui/v69-s5-pocket-face-id.tsx',
+  // v6.9 s6 (money, consent, memory, action truth): a control is judged by what is written on it and by its label; one errand tool, his days on the first turn, what waits for his answer kept by the launcher, a yes from another conversation presses nothing; LocAI Voice gets his calibration each time it starts, what he goes on to say into his iPhone is one message, a breath is none; no errand, booking or keep is said to be done that is not on the turn's record
+  'tests/live-session/v69-s6-substrate-errands-voice-truth.ts',
+  // v6.9 s7 (money, action truth): a site is only his own word for it; a detail she asked for goes to the booking; a message grown while the browser opens joins, changes or stops it; a booking only promised is not left standing; what an errand waits on rides in the turn's note
+  'tests/live-session/v69-s7-errands-needs-cache-and-working.ts',
+  'tests/mounted-ui/v69-s7-stage-cards-hud-and-badge.tsx',
 ];
 /** v6.8.7.5 (Bring It Home): new regression files, carried by the development manifest. */
 const V6875_REGRESSIONS: readonly string[] = [
@@ -1210,7 +1238,7 @@ const V6863_REGRESSIONS: readonly string[] = [
 //   milestone      only in the milestone lane (before a merge, after an escalated quick lane, or on request)
 
 /** The release this branch is developing. `npm test` (--release current) and preflight use this manifest. */
-export const DEVELOPMENT_RELEASE = '6.8.8.14';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z; v6.8.8.14 Gate Z: the release this branch develops
+export const DEVELOPMENT_RELEASE = '6.9.0';   // v6.8.8.8 s10Z (Z3); v6.8.8.9 s10 (Z10); v6.8.8.10 Gate Z (Z1); v6.8.8.11 Gate Z; v6.8.8.12 Gate Z; v6.8.8.13 Gate Z; v6.8.8.14 Gate Z; v6.9 Gate Z: the release this branch develops
 
 export type TestTier = 'always-on' | 'change-impact' | 'milestone';
 
@@ -1361,6 +1389,7 @@ export const REQUIRES_SWIFT_TESTS: readonly string[] = [
   'tests/live-session/v68813-s1-self-echo.ts',   // v6.8.8.13 s1 A4: the barge-in simulation's SE rows
   'tests/live-session/v68813-s1-vault-sim.ts',   // v6.8.8.13 s1 A1: compiles LocAI Vault's Swift (vault-sim.mjs)
   'tests/live-session/v68813-s1-one-pair-of-ears.ts',   // v6.8.8.13 s1 A5: the voice-input simulation's D56 rows
+  'tests/live-session/v69-s1-late-words.ts',   // v6.9 s1 A1: compiles the interruption policy and the barge-in simulation's L rows
 ];
 export const requiresSwift = (path: string) => REQUIRES_SWIFT_TESTS.includes(path.replace(/\\/g, '/'));
 
@@ -1399,6 +1428,12 @@ const DEVELOPMENT_REGRESSIONS = (): string[] => [
 ].filter(f => !isRetiredTest(f));
 
 export const RELEASE_MANIFESTS: ReleaseManifest[] = [
+  {
+    version: '6.9.0',
+    note: 'v6.9.0 "First Light": the close (Gate Z). First Light opens LocAI and TIA on his iPhone, onto TIA\'s stage; Cmd+K; one count of what waits for him; Generate, the Gallery and a whole Roundtable on the iPhone; Distill to Build Plan; page headers and CI times; steps that move money are always his, and a booking is pressed on a yes at the Mac or Face ID on his iPhone over exactly that step; five honesty fixes. Swift changed in session 1 (LocAI Voice, LocAI Senses); session 5 changes a page rule of LocAI Browser. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',
+    releaseBlocking: PERMANENT_SUITES.map(s => s.id),
+    newRegressions: DEVELOPMENT_REGRESSIONS(),
+  },
   {
     version: '6.8.8.14',
     note: 'v6.8.8.14: the close (Gate Z). TIA on his iPhone as a free Home Screen app: her body, conversation, talking and approvals; Generate, Interact, the Gallery and the camera; his Mac\'s Shelf files, the Hub\'s results in a sealed frame, and notices sent by the Mac itself. No Swift changed. NOT RELEASED until Ty\'s acceptance and the milestone grid on the candidate.',

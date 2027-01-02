@@ -11,7 +11,8 @@
 // No Node import: the page's bundle reads this file too.
 
 export const CLOUD_PREFS_KEY = 'locai:tai:cloud-lanes:v1';
-export const CLOUD_PREF_FIELDS = Object.freeze(['appleCloud', 'autoEscalate', 'macgptShare', 'zeroEgress']);
+/** `appleCloudOffBySwitch` (v6.9 s4, Gate 0) came later: a record without it is whole, and reads as false. */
+export const CLOUD_PREF_FIELDS = Object.freeze(['appleCloud', 'autoEscalate', 'macgptShare', 'zeroEgress', 'appleCloudOffBySwitch']);
 export const ZERO_EGRESS_ON = 'Zero-egress is on, so nothing leaves this Mac.';
 export const ZERO_EGRESS_UNREADABLE = 'Your cloud settings could not be read, so nothing leaves this Mac.';
 /** Where it is turned off, or chosen again (TaiControls.tsx). */

@@ -70,7 +70,8 @@ proves({ claim: undefined as never, id: 'v6874.d1_2.ack_timing_rules', evidence:
 
 proves({ claim: undefined as never, id: 'v6874.d1_2.ack_table_true_lines_never_twice', evidence: 'production-behavior', sourceRef: 'floor/acknowledgment ACK_LINES + chooseAckLine' }, () => {
   resetAcknowledgmentForTests();
-  assert.deepEqual(Object.keys(ACK_LINES).sort(), ['calendar', 'looking', 'looking-up', 'private-cloud', 'thinking']);
+  assert.deepEqual(Object.keys(ACK_LINES).sort(), ['calendar', 'looking', 'looking-up', 'opening', 'private-cloud', 'thinking', 'working']);   // v6.9 s7 (B2): opening a page, doing a step
+  for (const row of Object.values(ACK_LINES)) for (const l of row) assert.equal(ackPrepareProblem([l]), null, `within what the helper takes: ${l}`);
   let last: string | null = null;
   for (let i = 0; i < 12; i++) { const doing = (['thinking', 'thinking', 'looking', 'calendar'] as const)[i % 4]; const c = chooseAckLine(doing, last); assert.ok(ACK_LINES[doing].includes(c.text)); assert.notEqual(c.text, last, 'never the same line twice running'); assert.equal(ACK_LINES[doing][c.line], c.text); last = c.text; }
   noteAckSpoken('Looking at it.'); for (let i = 0; i < 4; i++) { const c = chooseAckLine('looking'); assert.notEqual(c.text, 'Looking at it.'); noteAckSpoken(c.text === 'Looking at it.' ? '' : 'Looking at it.'); }

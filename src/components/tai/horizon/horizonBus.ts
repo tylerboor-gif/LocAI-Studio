@@ -212,6 +212,8 @@ const listeners = new Set<() => void>();
 const markListeners = new Set<(s: number) => void>();
 const notify = () => { for (const fn of listeners) fn(); };
 
+/** His Horizon size setting (v6.9 s4: First Light ends on her horizon as it is). */
+export const horizonSizeNow = (): number => pub.settings.size;
 export function subscribeHorizon(fn: () => void): () => void { listeners.add(fn); return () => { listeners.delete(fn); }; }
 export function subscribeMarks(fn: (s: number) => void): () => void { markListeners.add(fn); return () => { markListeners.delete(fn); }; }
 

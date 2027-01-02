@@ -35,7 +35,9 @@ const CHUNK_LINES = 30, CHUNK_MAX_CHARS = 1800;
 
 /* ── launcher transport ─────────────────────────────────────────────────────────────────────────────────────────── */
 export interface ShelfFolder { id: string; label: string; path: string; state: 'active' | 'paused'; consentedAt: number; policyRevision: string; lastScanAt: number | null; availability: 'online' | 'offline' | 'replaced' }
-export interface ShelfStatus { policyRevision: string; folders: ShelfFolder[]; limits: { maxFolders: number; maxFiles: number; maxFileBytes: number; maxTotalBytes: number }; loadError: string | null }
+/** v6.9 S1 (C2): what a paired phone may find of these folders beyond documents by name. Both off until he turns one on here; a phone can only turn one off. */
+export interface ShelfPhone { pictures: boolean; spotlight: boolean }
+export interface ShelfStatus { phone?: ShelfPhone; policyRevision: string; folders: ShelfFolder[]; limits: { maxFolders: number; maxFiles: number; maxFileBytes: number; maxTotalBytes: number }; loadError: string | null }
 export interface ShelfPreview { path: string; policyRevision: string; digest: string; truncated: boolean; summary: { included: number; excluded: number; bytes: number; byType: Record<string, number>; byReason: Record<string, number> }; included: Array<{ rel: string; type: ShelfFileType; size: number }>; excluded: Array<{ rel: string; reason: string; dir?: boolean; size?: number }>; limits: { maxFiles: number; maxFileBytes: number; maxTotalBytes: number } }
 export interface ShelfScanFile { rel: string; type: ShelfFileType; size: number; mtimeMs: number; ino: string; dev: string }
 interface ShelfRead { rel: string; size: number; mtimeMs: number; ino: string; dev: string; sha256: string; base64: string }
@@ -53,6 +55,8 @@ async function call<T>(path: string, body?: unknown): Promise<T> {
 export const shelfStatus = () => call<ShelfStatus>('status').then(s => { if (!s || !Array.isArray(s.folders)) throw new ShelfRefusal('The launcher does not know the Shelf yet (restart LocAI after updating).', 'unavailable', 0); return s; });
 export const previewShelfFolder = (path: string) => call<ShelfPreview>('preview', { path });
 export const addShelfFolder = (path: string, previewDigest: string) => call<{ folder: ShelfFolder }>('add', { path, previewDigest }).then(r => r.folder);
+/** Turned on or off at this Mac. A phone's own "off" comes to the launcher over TIA Link. */
+export const setShelfPhone = (change: Partial<ShelfPhone>) => call<{ phone: ShelfPhone }>('phone', change).then(r => r.phone);
 export const pauseShelfFolder = (id: string) => call<{ folder: ShelfFolder }>('pause', { id }).then(r => r.folder);
 export const resumeShelfFolder = (id: string) => call<{ folder: ShelfFolder }>('resume', { id }).then(r => r.folder);
 const scanFolder = (id: string) => call<{ files: ShelfScanFile[]; excluded: ShelfPreview['excluded']; truncated: boolean; scannedAt: number }>('scan', { id });

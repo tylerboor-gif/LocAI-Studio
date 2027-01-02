@@ -11,6 +11,9 @@ export const SWITCH_KINDS = Object.freeze(['cap', 'own', 'cloud', 'realtime', 'p
 const SWITCH = new RegExp(`^(${SWITCH_KINDS.join('|')}):[A-Za-z0-9_.-]{1,100}$`);
 const wholeCents = (n) => Math.round(n * 100) / 100;
 const LOOSER = Object.freeze({ ok: false, code: 'mac-only-loosen', reason: 'That would let more happen, so it is done at your Mac.' });
+/** v6.9 S1 (C2): what a phone may find of his Shelf beyond documents by name. The launcher keeps both (scripts/tai-store/shelf.mjs); off until he turns one on at the Mac. */
+export const SHELF_SWITCHES = Object.freeze({ 'shelf:pictures': Object.freeze({ key: 'pictures', label: 'Shelf pictures on your phone' }), 'shelf:spotlight': Object.freeze({ key: 'spotlight', label: 'Search approved folders with Spotlight' }) });
+export const SHELF_GROUP = 'Files on your phone';
 /** May a phone make this change, and who does it? `capUsd`: the daily limit now (0: none). Pure. */
 export function classifyControl(control, value, { capUsd = 0 } = {}) {
   const no = (code, reason) => ({ ok: false, code, reason });
@@ -25,6 +28,7 @@ export function classifyControl(control, value, { capUsd = 0 } = {}) {
   if (typeof value !== 'boolean') return no('invalid', 'A switch is on or off.');
   if (control === 'zero-egress') return value ? { ok: true, by: 'launcher', control, value } : LOOSER;
   if (control === 'remote-access' || control === 'remote-look' || /^device:[A-Za-z0-9_-]{1,60}$/.test(control)) return value ? LOOSER : { ok: true, by: 'launcher', control, value };
+  if (Object.hasOwn(SHELF_SWITCHES, control)) return value ? LOOSER : { ok: true, by: 'launcher', control, value };
   if (SWITCH.test(control) && control !== 'master:zero-egress') return value ? LOOSER : { ok: true, by: 'mind', control, value };
   return no('unknown-control', 'LocAI does not know that setting.');
 }
@@ -63,6 +67,13 @@ const ORDINARY = Object.freeze({
   'files.save-folder': 'Save a file in your save folder', 'files.documents': 'Write a new document', tai_document_new_copy: 'Write a new document', tai_document_pdf_copy: 'Write a new document and a PDF',
   'minutes.project-save': 'Save minutes to a Project', 'minutes.notes-send': 'Put minutes in Apple Notes', 'memory.remember': 'Remember something', 'timer.set': 'Set a timer', 'timer.cancel': 'Cancel a timer', 'mic.choose': 'Choose her microphone',
 });
+/** v6.9 s5: one step of a booking, raised by the launcher alone (link-bookings.mjs). Said by anyone else it is what its name says: it spends, and
+ *  is the Mac's. */
+export const BOOKING_ACTION = 'booking.press';
+/** What she types of his before the button, on such a step. */
+export const TYPES_FIRST = 'types first';
+/** The first line says the whole of it: the button by its name, or that there is none. */
+const bookingHead = (a) => { const button = a.control?.button, types = !!a.arguments?.[TYPES_FIRST]; return button ? `${types ? 'Type this and press' : 'Press'} “${plain(String(button))}”` : 'Type this, and press nothing'; };
 const DELETES = /delete|remove|trash|erase/i, SENDS = /send|mail|message|share|publish|post|reply|invite/i, SPENDS = /spend|buy|pay|purchase|order|book|generate|escalate|video|image/i;
 export function approvalTier(capabilityId, effect) {
   if (effect === 'delete' || effect === 'send' || effect === 'spend') return effect;
@@ -72,15 +83,15 @@ export function approvalTier(capabilityId, effect) {
 /* A value stays on its own line and reads as it is: a line break in it cannot pass for another field, and a character that turns text
    around or cannot be seen is written out. */
 // eslint-disable-next-line no-control-regex -- these are the characters it writes out
-const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u061c\u180e\u200b-\u200f\u2028-\u202e\u2060-\u206f\ufeff]/g;
-const plain = (s) => s.replace(/\r\n|[\n\r\u2028\u2029]/g, ' ⏎ ').replace(HIDDEN, (c) => `\\u${c.charCodeAt(0).toString(16).padStart(4, '0')}`);
+const HIDDEN = /[\u0000-\u001f\u007f-\u009f\u00ad\u034f\u061c\u115f\u1160\u17b4\u17b5\u180b-\u180f\u200b-\u200f\u2028-\u202e\u2060-\u206f\u2800\u3164\ufeff\uffa0]|\udb40[\udc00-\udfff]/g;
+const plain = (s) => s.replace(/\r\n|[\n\r\u2028\u2029]/g, ' ⏎ ').replace(HIDDEN, (c) => c.split('').map((x) => `\\u${x.charCodeAt(0).toString(16).padStart(4, '0')}`).join(''));
 const say = (v) => plain(typeof v === 'string' ? v : canonicalJson(v));
 const lines = (o) => Object.keys(o ?? {}).filter((k) => o[k] !== undefined && o[k] !== null && o[k] !== '').sort().map((k) => `${plain(k)}: ${say(o[k])}`);
 /** The words an approval shows, made by Home from the stored fields alone. Words that came with the ask (a model's or a page's own
  *  sentence) are not in it. The same fields always give the same text. Pure. */
 export function shownText(a) {
   const part = (title, o) => { const l = lines(o); return l.length ? [`${title}:`, ...l.map((x) => `  ${x}`)] : []; };
-  return [Object.hasOwn(ORDINARY, a.capabilityId) ? ORDINARY[a.capabilityId] : `Do “${plain(a.capabilityId)}”`, ...lines(a.arguments), ...part('Terms', a.terms), ...part('Page', a.page), ...part('Control', a.control)].join('\n');
+  return [a.capabilityId === BOOKING_ACTION ? bookingHead(a) : Object.hasOwn(ORDINARY, a.capabilityId) ? ORDINARY[a.capabilityId] : `Do “${plain(a.capabilityId)}”`, ...lines(a.arguments), ...part('Terms', a.terms), ...part('Page', a.page), ...part('Control', a.control)].join('\n');
 }
 
 /* ── A3.4: a daily limit on what a phone's own paid calls may cost ──

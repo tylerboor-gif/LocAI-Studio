@@ -14,7 +14,6 @@ import { join } from 'node:path';
 import { finishEvidenceSuite, notRun, proves } from '../support/evidence';
 import { composerContract, composerHash, type ComposerContract, type ComposerMaker } from '../../src/utils/tai/link/composerContract';
 import { controlsWith, quoteMake, fitValues } from '../../src/utils/tai/link/composerMath';
-import { TABLE_LATER } from '../../src/utils/tai/link/worldsDesk';
 
 type Any = any;
 const contract = await composerContract();
@@ -49,7 +48,7 @@ const renamed = await remade(c => { c.generate.models.find((m: Any) => m.provide
 const retired = await remade(c => { c.interact.models = c.interact.models.filter((m: Any) => !(m.provider === chatA.provider && m.model === chatA.model)); delete c.interact.starts[chatA.provider]; });
 
 const tmp = mkdtempSync(join(tmpdir(), 'locai-pocket-contract-')), given = join(tmp, 'contract.json');
-writeFileSync(given, JSON.stringify({ contract, renamed, retired, plan, tableLater: TABLE_LATER }));
+writeFileSync(given, JSON.stringify({ contract, renamed, retired, plan }));
 const run = spawnSync(process.execPath, [join(process.cwd(), 'tests/support/pocket-app/worlds.mjs'), given], { encoding: 'utf8', timeout: 180_000, maxBuffer: 1 << 24 });
 rmSync(tmp, { recursive: true, force: true });
 const line = String(run.stdout ?? '').trim().split('\n').pop();
@@ -172,9 +171,11 @@ sees('the_receipt_has_a_line_per_seat_and_sends_nothing', ['receipt'], 'pocket/r
   for (const y of x.rows) { assert.ok(chat.concat(contract.roundtable.seats.flatMap(s => s.models)).some(m => m.provider === y.seat && m.label === y.model), `${y.seat}: ${y.model}`); assert.match(y.line, /effort/); assert.match(y.line, /tools?\b/); assert.match(y.price, /^(?:\$[\d.]+|under \$0\.01|no price)$/); }
   assert.match(x.head, /Before you send/); assert.equal(x.quiet, 0);
 });
-sees('sending_a_whole_table_is_refused_in_words_that_say_v6_9', ['receipt'], 'link/worldsDesk.ts TABLE_LATER; pocket/composer.ts refuse', x => {
-  assert.match(TABLE_LATER, /v6\.9/); assert.equal(x.refused.line, TABLE_LATER); assert.equal(x.refused.head, 'Not sent'); assert.match(x.refused.text, /Who is right/); assert.deepEqual(x.refused.me.filter((t: string) => /Who is right/.test(t)), [], 'it does not stand in the conversation as sent');
-  assert.equal(x.refused.sent.surface, 'roundtable'); assert.equal(x.refused.sent.request.seats.length, SEATS.length);
+sees('sending_a_whole_table_shows_each_seats_answer', ['receipt'], 'pocket/composer.ts send, seatSay; rim.ts request', x => {
+  const a = x.answer, seats = contract.roundtable.seats;
+  assert.equal(a.sent.surface, 'roundtable'); assert.equal(a.sent.request.seats.length, SEATS.length); assert.deepEqual(sorted(a.says.map((y: Any) => y.seat)), sorted(SEATS));
+  for (const y of a.says) { assert.equal(y.name, seats.find(s => s.provider === y.seat)!.label); assert.match(y.text, /Who is right/); assert.match(y.meta, /\$/); }
+  assert.match(a.total, /\$/); assert.equal(a.box, ''); assert.deepEqual(a.panel, [], 'nothing is refused'); assert.ok(a.me.some((t: string) => /Who is right/.test(t)));
 });
 
 /* ── the Gallery ── */
@@ -249,7 +250,7 @@ sees('a_finished_set_stays_on_the_stage_and_an_old_answer_stays_readable', ['sta
 });
 
 /* ── looks ── */
-const SCREENS = ['who', 'seat', 'video-seat', 'panel', 'busy', 'made', 'why', 'plus', 'asleep', 'gallery-asleep', 'who-ask', 'answer', 'quick', 'two-quick', 'ring', 'beads', 'one-seat', 'copy', 'receipt', 'table-later', 'wall', 'random', 'open', 'found', 'locked', 'show', 'show-answer', 'denied', 'cannot-see', 'flat-who', 'flat-seat'];
+const SCREENS = ['who', 'seat', 'video-seat', 'panel', 'busy', 'made', 'why', 'plus', 'asleep', 'gallery-asleep', 'who-ask', 'answer', 'quick', 'two-quick', 'ring', 'beads', 'one-seat', 'copy', 'receipt', 'table-answered', 'wall', 'random', 'open', 'found', 'locked', 'show', 'show-answer', 'denied', 'cannot-see', 'flat-who', 'flat-seat'];
 const AT = ['440x956 night', '440x956 day', '375x812 night', '375x812 day'];
 const FAULTS: Array<[string, string, string]> = [['sideways', 'nothing_scrolls_sideways', 'wider than the screen'], ['outside', 'no_control_reaches_outside_the_window', 'outside the window'], ['overlaps', 'no_two_controls_overlap', 'one control on another'],
   ['unnamed', 'every_control_has_a_name', 'without a name'], ['small', 'every_enabled_control_is_40_points', 'under 40 CSS px'], ['faint', 'words_read_at_4_5_to_1', 'faint'], ['flatPills', 'every_pill_has_its_edge', 'a pill without its 1px edge']];

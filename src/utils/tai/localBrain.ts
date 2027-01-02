@@ -49,12 +49,15 @@ export function localBrainChoice(p: LocalBrainPolicy, turn: { appleReady: boolea
   return { answer: 'apple', reason: `Apple first (your setting): Apple Intelligence answers on this Mac; she hands a question up to ${seatedName()} when it needs more.` };
 }
 
+/** v6.9 s5 (Gate B2). Cause: this line still said that Mail and other private sources never go to Apple's private cloud, which his rule of
+ *  11-24 changed (brains/cloudLane.ts SOURCE_CLOUD_PERMISSIONS: Apple's private cloud may read them; MacGPT may not). */
+const PRIVATE_CLOUD_SEES = 'It may read your Mail and other private sources, as you decided for Apple only; MacGPT never sees them.';
 /** v6.8.7.3 D1: the routing rule in force, in plain words (the Routing tab). */
 export function routingRuleInWords(preference: LocalBrainPreference, cloud: { appleCloud: boolean; autoEscalate: boolean; zeroEgress?: boolean; unreadable?: string }): string {
   const cloudOn = cloud.appleCloud && !cloud.zeroEgress && !cloud.unreadable;
   const third = !cloudOn ? "Apple's private cloud is off, so nothing goes there."
-    : cloud.autoEscalate ? `Apple's private cloud comes third: TIA reaches for it by herself when a question is too deep for this Mac or ${seatedName()}'s answer falls short, and whenever you say "think harder". Mail and other private sources never go.`
-    : "Apple's private cloud is used only when you say \"think harder\".";
+    : cloud.autoEscalate ? `Apple's private cloud comes third: TIA reaches for it by herself when a question is too deep for this Mac or ${seatedName()}'s answer falls short, and whenever you say "think harder". ${PRIVATE_CLOUD_SEES}`
+    : `Apple's private cloud is used only when you say "think harder". ${PRIVATE_CLOUD_SEES}`;
   const first = preference === 'qwen-first' ? `${seatedName()} answers every turn (your setting).`
     : preference === 'apple-first' ? `Apple Intelligence answers every ordinary turn (your setting) and hands a question up to ${seatedName()} when it needs more.`
     : `Apple Intelligence answers quick things: greetings, commands, quick facts, definitions, sums and short writing help. ${seatedName()} answers anything that needs explaining or reasoning, and music, technical, advice and planning questions. Your pins below still win.`;

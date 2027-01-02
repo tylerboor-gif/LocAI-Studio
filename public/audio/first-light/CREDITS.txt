@@ -1,0 +1,10 @@
+First Light audio
+
+Piano (the files named <key>_<layer>.mp3: MIDI key, and the recorded dynamic 4, 8 or 12)
+Salamander Grand Piano V3 (Yamaha C5) by Alexander Holm, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/).
+Every third key is included, trimmed and re-encoded as MP3. The keys between are played from the nearest recording.
+
+voice.mp3
+TIA's welcome line, "Welcome back, boss. What are we working on today?", spoken by Kyutai Pocket TTS in the voice Azelma.
+
+The organ, the drums and the clock are made in the page and are part of LocAI.

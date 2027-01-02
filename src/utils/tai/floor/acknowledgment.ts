@@ -22,6 +22,9 @@ export const ACK_LINES: Readonly<Record<TurnDoing, readonly string[]>> = {
   looking: ['Looking at it.', 'Let me take a look.', 'Taking a look.', 'Let me see.', 'One sec, looking.'],
   calendar: ['Checking your calendar.', 'Let me check your calendar.', 'Pulling up your calendar.', 'One sec, checking your calendar.'],
   'looking-up': ['Let me look that up.', 'Looking that up.', 'Let me check on that.', 'One sec, looking it up.', 'Checking on that.'],
+  // v6.9 s7 (B2): her browser opens a page for him, or a step of a booking is under way: seconds in which nothing else is to be heard.
+  opening: ['One sec, opening that up.', 'On it, boss.', 'Opening it now.', 'Let me open that.', 'Okay, pulling it up.'],
+  working: ['On it, boss.', 'Working on it.', 'One sec, doing that now.', 'Okay, on it.'],
   'private-cloud': ["Asking Apple's private cloud.", "Let me ask Apple's private cloud.", "One sec, asking Apple's private cloud."],
 };
 /** Every line, for preparing the voice once (a line in two rows is prepared once). */

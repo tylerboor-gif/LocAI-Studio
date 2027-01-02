@@ -63,18 +63,19 @@ export function createTickets({ now = () => Date.now(), ttlMs = LINK.ticketMs, r
       const refuse = (code, error) => { res.writeHead(code, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' }); res.end(JSON.stringify({ error })); };
       const t = tickets.get(ticket);
       // One answer for every way it can be wrong: it says nothing about what exists.
-      if (!t || t.kind !== kind || now() >= t.expiresAt || !deviceOk(t.deviceId) || (t.address && address !== t.address)) return refuse(404, 'That link has ended. Open it again from TIA.');
+      const may = () => deviceOk(t.deviceId) && t.still?.() !== false;   // `still` (v6.9 S1): what allowed it may be taken back meanwhile, also while it is being sent
+      if (!t || t.kind !== kind || now() >= t.expiresAt || !may() || (t.address && address !== t.address)) return refuse(404, 'That link has ended. Open it again from TIA.');
       if (kind === 'run') { const body = Buffer.from(sealPage(t.html), 'utf8'); if (t.first) { t.first = false; opened(t); } res.writeHead(200, { ...RUN_HEADERS, 'Content-Length': body.length }); return pour(res, body, () => deviceOk(t.deviceId)); }
       const got = t.data ? { code: 200, body: { bytes: t.data } } : await readFile(t.shelfId, t.rel);
       if (got.code !== 200) return refuse(got.code === 404 ? 404 : 403, got.body?.error ?? 'That file cannot be read now.');
-      if (now() >= t.expiresAt || !deviceOk(t.deviceId)) return refuse(404, 'That link has ended. Open it again from TIA.');   // asked again after the read
+      if (now() >= t.expiresAt || !may()) return refuse(404, 'That link has ended. Open it again from TIA.');   // asked again after the read
       const bytes = got.body.bytes ?? Buffer.from(got.body.base64, 'base64'), type = t.type ?? typeOfFile(t.name), range = rangeOf(req.headers.range, bytes.length);
       if (t.first) { t.first = false; opened(t); }
       const headers = { ...FILE_HEADERS, 'Content-Type': type, 'Content-Disposition': `${type.startsWith('text/') || type === 'application/pdf' || /^(?:image|video)\//.test(type) ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(t.name).replace(/['()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`)}` };
       if (range === 'bad') { res.writeHead(416, { ...headers, 'Content-Range': `bytes */${bytes.length}`, 'Content-Length': 0 }); res.end(); return; }
       const part = range ? bytes.subarray(range.from, range.to + 1) : bytes;
       res.writeHead(range ? 206 : 200, { ...headers, 'Content-Length': part.length, ...(range ? { 'Content-Range': `bytes ${range.from}-${range.to}/${bytes.length}` } : {}) });
-      return pour(res, part, () => deviceOk(t.deviceId));
+      return pour(res, part, may);
     },
   };
 }

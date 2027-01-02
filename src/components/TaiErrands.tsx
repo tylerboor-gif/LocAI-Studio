@@ -16,7 +16,7 @@ import { bookingStart, errandClose, errandsList, subscribeErrands, type Booking,
 import { bookingStatus, bookingSteps, momentOf, outcomeLine } from '../utils/tai/errands/booking';
 import { matchBookingEmail } from '../utils/tai/errands/errand';
 import { TermsCard } from './TaiTermsCard';
-import { errandStatus, errandSteps, fieldSaid, termsLine, FIELD_WORD, TRIP_FIELDS } from '../utils/tai/errands/record';
+import { errandStatus, errandSteps, fieldSaid, termsLine, gaveDays, FIELD_WORD, TRIP_FIELDS } from '../utils/tai/errands/record';
 
 const SOURCE_WORD: Readonly<Record<string, string>> = { calendar: 'Calendar', mail: 'Mail', shelf: 'Shelf', spotlight: 'Files', ty: 'You said' };
 const TRIED_WORD: Readonly<Record<string, string>> = { found: 'found', nothing: 'nothing found', unavailable: 'not available', 'not-approved': 'off, not read', failed: 'did not work', asked: 'asked you' };
@@ -81,7 +81,7 @@ export function ErrandRow({ e, onClosed, bookings = [] }: { e: Errand; onClosed?
       <Button size="sm" variant="quiet" data-tai-errand-cancel onClick={() => void close()}>{reserved ? 'Close this errand' : 'Cancel it'}</Button>
     </ButtonRow>
     {reserved && <p className="ui-list-meta" data-tai-errand-close-line>{CLOSE_RESERVED_LINE}</p>}
-    <WorkSteps steps={booking || e.booking?.wanted ? bookingSteps(booking) : errandSteps(e)} />
+    <WorkSteps steps={booking || e.booking?.wanted ? bookingSteps(booking, gaveDays(e)) : errandSteps(e)} />
     <div className="ui-list-meta" data-tai-errand-terms>{line}</div>
     {note && <div className="ui-list-meta" role="status">{note}</div>}
     {booking && momentOf(booking) && <TermsCard b={booking} errand={e} onChanged={onClosed} />}

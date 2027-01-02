@@ -5,6 +5,7 @@ import '../../../src/index.css';
 import { createRoot } from 'react-dom/client';
 import { flushSync } from 'react-dom';
 import { TestBench } from '../../../src/pages/TestBench';
+import { StudioPageHeader } from '../../../src/components/StudioRail';
 import { setGitHubTransportForTests } from '../../../src/utils/githubClient';
 
 const wait = (ms: number) => new Promise(r => setTimeout(r, ms));
@@ -30,6 +31,8 @@ const job = (id: string, name: string, how: How, at: number) => ({ id, name, sta
 function answer(path: string): unknown {
   if (path.startsWith('actions/workflows')) return (window as unknown as { WORKFLOWS: unknown }).WORKFLOWS;
   if (path.startsWith('actions/runs?')) return RUNS;
+  if (path.startsWith('actions/benchmarks')) return { runs: [], pending: 0 };   // v6.9 s3: no history, so the bar counts steps
+  if (path.endsWith('/plan')) return { files: null, queue: null, serial: null, expectedMs: null, focus: null };
   if (path === 'actions/runs/9001/jobs') return [job('1', 'sandbox-ci', 'running', 9), { ...job('2', 'publish the receipt', 'running', 0), status: 'queued', startedAt: null, steps: [] }];
   if (path === 'actions/runs/9003/jobs') return [job('3', 'sandbox-ci', 'failure', 9)];
   if (path.endsWith('/tail')) return { lines: Array.from({ length: 30 }, (_, i) => `FAIL v68812.example.${i} the reply said something else`) };
@@ -44,10 +47,14 @@ async function show() {
   flushSync(() => createRoot($('#root')!).render(
     <div className="app-shell" data-ui="studio" data-space="hub" data-page="hub-bench" style={{ display: 'block' }}>
       <main className="main-content scrollbar-thin" style={{ height: '100vh', boxSizing: 'border-box' }}>
+        <StudioPageHeader space="Hub · Studio" page="Test Bench" surfaceKey="hub-bench" hint="Qualify a candidate against known contracts. $0 deterministic." />
         <div data-page-mount="hub-bench" style={{ display: 'flex', flexDirection: 'column', flex: 1, minHeight: 0, minWidth: 0, width: '100%', height: '100%' }}><TestBench runs={[]} active /></div>
       </main>
     </div>));
-  $$('[role="tab"]').find(b => b.textContent === 'GitHub Actions')!.click();
+  // v6.9 s3: the views reach the header's row by an effect
+  const tab = () => $$('.studio-pagehead-row [role="tab"]').find(b => b.textContent === 'GitHub Actions');
+  await until(tab, 'the views in the page header');
+  tab()!.click();
   await until(() => $$('[data-actions-run-row]').length === 6 && $$('[data-actions-job]').length === 2, 'the runs and the jobs');
   await wait(60);
 }
@@ -55,7 +62,14 @@ function measure() {
   for (const t of document.getAnimations()) if (t instanceof CSSTransition) t.finish();   // the bar where it is going, not on its way
   const root = $('[data-actions-runner]')!, runs = $('[data-actions-runs]')!.getBoundingClientRect(), board = $('[data-actions-board]')!.getBoundingClientRect();
   const bar = $('.gha-bar--hero')!;
-  return { overflow: Math.max(root.scrollWidth - root.clientWidth, document.documentElement.scrollWidth - innerWidth), inside: $$('.gha-hero, .gha-now, .gha-job, .gha-rows').filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className),
+  /* v6.9 s3 (A1): the views stand in the page header. Nothing of the header may lie on the launch panel's labels, and the panel starts
+     right under the header. */
+  const nav = $('.studio-pagehead-row [data-page-header-nav="test-bench"]')!.getBoundingClientRect();
+  const labels = $$('[data-actions-runner] .gha-label').filter(e => ['Workflow', 'Branch'].includes(e.textContent ?? ''));
+  const hit = (a: DOMRect, b: DOMRect) => a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+  const head = { labels: labels.map(l => l.textContent), tabs: [Math.round(nav.width), Math.round(nav.height)], overlaps: labels.filter(l => hit(nav, l.getBoundingClientRect())).map(l => l.textContent),
+    band: Math.round(Math.min(...$$('[data-actions-runner] .ui-surface').map(e => e.getBoundingClientRect().top)) - $('.studio-pagehead')!.getBoundingClientRect().bottom) };
+  return { head, overflow: Math.max(root.scrollWidth - root.clientWidth, document.documentElement.scrollWidth - innerWidth), inside: $$('.gha-hero, .gha-now, .gha-job, .gha-rows').filter(e => e.scrollWidth > e.clientWidth + 1).map(e => e.className),
     beside: board.left >= runs.right && Math.abs(board.top - runs.top) < 4, logs: $$('[data-log-tail]').length, rows: $$('[data-actions-job] [data-step-look]').length,
     running: $$('[data-running-now]').filter(e => e.getBoundingClientRect().height > 0).map(e => e.querySelector('strong')!.textContent), watch: $('[data-actions-watch]')!.textContent, polling: root.dataset.polling,
     barPercent: Math.round(bar.querySelector('span')!.getBoundingClientRect().width / bar.getBoundingClientRect().width * 100), looks: [...new Set($$('[data-actions-run-row]').map(r => r.dataset.look))], scheme: matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light' };

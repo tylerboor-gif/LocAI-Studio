@@ -1,0 +1,622 @@
+{
+ "about": "A booking waits for his plate: the phone is told, gives it, and the exact step comes up.",
+ "device": {
+  "id": "dev-fixture-booking-details",
+  "publicKey": "BGiB_BDxgKNED_rhxlODdD_HKN87hqmILdBDSq7hx9-DkpNIJ8Q0OchHet0cJ7YGW_lBl2WSUV_pd4q08yF8QpQ",
+  "passkey": {
+   "id": "Dys5n0zBQxuKX0QirC0f6TN43_o",
+   "publicKey": "BBQ4SDn1taokVC-sJ3vUtnql8PAlKiPF4cn7PFcvyO1q7DQC5r8QfQzzQ8ryu_xXkj0Ahnx7ahrFLtOmlbYfmOA",
+   "origin": "https://mac.tailnet-1234.ts.net",
+   "rpId": "mac.tailnet-1234.ts.net",
+   "count": 0,
+   "at": 1925380800000
+  }
+ },
+ "messages": [
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-details-0001-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "mac",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null,
+     "window": {
+      "id": "window-0001",
+      "mind": true,
+      "visible": true,
+      "capabilities": []
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval",
+      "booking-details",
+      "working"
+     ],
+     "resume": "snapshot",
+     "device": "test",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": false,
+      "capabilities": [],
+      "at": 1925380800000,
+      "why": "LocAI tab isn’t awake on your Mac"
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 0,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 0
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "chrome.status",
+    "at": 1925380800000,
+    "body": {
+     "awake": true,
+     "capabilities": [],
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "booking-details-0002-client",
+    "type": "hello",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "protocol": {
+      "min": 1,
+      "max": 1
+     },
+     "app": {
+      "name": "test",
+      "version": "1"
+     },
+     "device": "dev-fixture-booking-details",
+     "tz": "UTC",
+     "lastSeq": null,
+     "epoch": null
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "challenge",
+    "at": 1925380800000,
+    "body": {
+     "nonce": "39WSL1qpRB6V0h7Vi7nyIJoASRKhIy6J919yW9N_PUo",
+     "expiresAt": 1925380810000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "booking-details-0003-client",
+    "type": "proof",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "signature": "GF-OmUY6BDa01np4ook0PyajFlZKA0F80KftU374KjzEY8jgQatEDbQc-7txpbsWPacTov_gnEX2siWHnPbhWw"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "welcome",
+    "at": 1925380800000,
+    "body": {
+     "protocol": 1,
+     "home": {
+      "version": "1.0.0",
+      "epoch": "BCiW3BlmuKYh"
+     },
+     "features": [
+      "say",
+      "stop",
+      "approvals",
+      "needs",
+      "today",
+      "brains",
+      "controls",
+      "composer",
+      "review",
+      "voice",
+      "files",
+      "resume",
+      "spend",
+      "voice-words",
+      "voice-aloud",
+      "make",
+      "ask",
+      "gallery",
+      "look",
+      "notices",
+      "files-recent",
+      "review-files",
+      "gallery-add",
+      "table",
+      "booking-approval",
+      "booking-details",
+      "working"
+     ],
+     "resume": "snapshot",
+     "device": "iPhone",
+     "pingEveryMs": 600000,
+     "pongWithinMs": 5000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "snapshot",
+    "at": 1925380800000,
+    "body": {
+     "details": [],
+     "turns": [],
+     "needs": [],
+     "approvals": [],
+     "notices": [],
+     "chrome": {
+      "awake": true,
+      "capabilities": [],
+      "at": 1925380800000
+     },
+     "floor": {
+      "holder": "mac"
+     },
+     "composer": null,
+     "state": {}
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 1,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.phones",
+    "at": 1925380800000,
+    "body": {
+     "count": 1
+    }
+   }
+  },
+  {
+   "from": "mac",
+   "move": "booking-made-up",
+   "to": {
+    "state": "needs",
+    "needs": [
+     "plate"
+    ],
+    "control": null
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "booking.details",
+    "at": 1925380800000,
+    "body": {
+     "details": [
+      {
+       "bookingId": "booking-made-up",
+       "site": "the made-up lot",
+       "for": "park for the made-up trip",
+       "page": "parking.example",
+       "at": 0,
+       "needs": [
+        {
+         "key": "plate",
+         "label": "the licence plate"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 2,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "booking.details",
+    "at": 1925380800000,
+    "body": {
+     "details": [
+      {
+       "bookingId": "booking-made-up",
+       "site": "the made-up lot",
+       "for": "park for the made-up trip",
+       "page": "parking.example",
+       "at": 0,
+       "needs": [
+        {
+         "key": "plate",
+         "label": "the licence plate"
+        }
+       ]
+      }
+     ]
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "id": "booking-details-0004-client",
+    "type": "booking.provide",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "bookingId": "booking-made-up",
+     "values": {
+      "plate": "DEMO-123"
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "booking.details",
+    "at": 1925380800000,
+    "body": {
+     "details": []
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "ack",
+    "at": 1925380800000,
+    "body": {
+     "id": "booking-details-0004-client",
+     "ok": true,
+     "result": {
+      "bookingId": "booking-made-up"
+     }
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.asked",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "capabilityId": "booking.press",
+     "arguments": {
+      "site": "the made-up lot",
+      "for": "park for the made-up trip"
+     },
+     "terms": {
+      "lot": "Central",
+      "drop-off": "Fri",
+      "pick-up": "Sun",
+      "plate": "DEMO-123",
+      "price": "$36.00",
+      "fees": "$4.50",
+      "total": "$40.50",
+      "cancelling": "Free"
+     },
+     "page": {
+      "address": "https://parking.example/terms"
+     },
+     "control": {
+      "button": "Reserve"
+     },
+     "shown": "Press “Reserve”\nfor: park for the made-up trip\nsite: the made-up lot\nTerms:\n  cancelling: Free\n  drop-off: Fri\n  fees: $4.50\n  lot: Central\n  pick-up: Sun\n  plate: DEMO-123\n  price: $36.00\n  total: $40.50\nPage:\n  address: https://parking.example/terms\nControl:\n  button: Reserve",
+     "tier": "booking",
+     "macOnly": false,
+     "at": 1925380800000,
+     "expiresAt": 1925381400000,
+     "needId": "booking:booking-made-up",
+     "device": "dev-fixture-booking-details"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "phone",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "notice",
+    "at": 1925380800000,
+    "body": {
+     "id": "detail-c1db13ab836db24060",
+     "text": "Got it. The exact step is up here now, for your yes.",
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 3,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "booking.details",
+    "at": 1925380800000,
+    "body": {
+     "details": []
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 4,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "approval.asked",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "booking-8c09b37123eb0d9dce",
+     "capabilityId": "booking.press",
+     "arguments": {
+      "site": "the made-up lot",
+      "for": "park for the made-up trip"
+     },
+     "terms": {
+      "lot": "Central",
+      "drop-off": "Fri",
+      "pick-up": "Sun",
+      "plate": "DEMO-123",
+      "price": "$36.00",
+      "fees": "$4.50",
+      "total": "$40.50",
+      "cancelling": "Free"
+     },
+     "page": {
+      "address": "https://parking.example/terms"
+     },
+     "control": {
+      "button": "Reserve"
+     },
+     "shown": "Press “Reserve”\nfor: park for the made-up trip\nsite: the made-up lot\nTerms:\n  cancelling: Free\n  drop-off: Fri\n  fees: $4.50\n  lot: Central\n  pick-up: Sun\n  plate: DEMO-123\n  price: $36.00\n  total: $40.50\nPage:\n  address: https://parking.example/terms\nControl:\n  button: Reserve",
+     "tier": "booking",
+     "macOnly": false,
+     "at": 1925380800000,
+     "expiresAt": 1925381400000,
+     "needId": "booking:booking-made-up",
+     "device": "dev-fixture-booking-details"
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "notice",
+    "at": 1925380800000,
+    "body": {
+     "id": "detail-c1db13ab836db24060",
+     "text": "Got it. The exact step is up here now, for your yes.",
+     "at": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "tab.request",
+    "at": 1925380800000,
+    "body": {
+     "requestId": "ask-3",
+     "kind": "booking.moved",
+     "body": {
+      "id": "booking-made-up"
+     },
+     "until": 1925380800000
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-details-0005-client",
+    "type": "tab.ack",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3"
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-details-0006-client",
+    "type": "tab.result",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {
+     "requestId": "ask-3",
+     "ok": true
+    }
+   }
+  },
+  {
+   "from": "client",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "id": "booking-details-0007-client",
+    "type": "ping",
+    "at": 1925380800000,
+    "tz": "UTC",
+    "body": {}
+   }
+  },
+  {
+   "from": "home",
+   "line": "window",
+   "message": {
+    "v": 1,
+    "seq": 5,
+    "epoch": "BCiW3BlmuKYh",
+    "type": "pong",
+    "at": 1925380800000,
+    "body": {}
+   }
+  }
+ ]
+}

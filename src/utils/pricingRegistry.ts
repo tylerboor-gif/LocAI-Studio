@@ -113,10 +113,12 @@ export function exactPriceRecords(date = new Date().toISOString().slice(0,10)): 
      here before the older tables so a new generative model is priced from its record, written once. */
   for (const c of GENERATIVE_MODEL_CONTRACTS) add(generativePriceRecord(c));
   for (const g of GEMINI_TEXT_PRICING) {
-    const r = g.periods[0].rates;
+    /* v6.9 s7. Cause (1 January 2027, the first day of 3.6, 3.7 and 3.8 Flash's second price period): only a model with a check date told its periods, so these three records
+       kept the introductory price of 2026 for good. Every model whose price has a date tells it. */
+    const r = g.periods[0].rates, dated = g.verifiedOn || g.periods.length > 1 ? { datedPrices: g.periods.map(p => ({ from: p.from, until: p.until, input: p.rates.input, output: p.rates.output, cachedInput: p.rates.cache })) } : {};
     add(P('gemini', g.model, 'text', 'text-tokens', { input: r.input, output: r.output, cachedInput: r.cache,
       tiers: g.periods.map(p => ({ label: p.until ? `through ${p.until}` : p.from ? `from ${p.from}` : 'standard', input: p.rates.input, output: p.rates.output, cachedInput: p.rates.cache })),
-      ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:g.source ?? 'https://ai.google.dev/gemini-api/docs/pricing',datedPrices:g.periods.map(p=>({from:p.from,until:p.until,input:p.rates.input,output:p.rates.output,cachedInput:p.rates.cache}))} : {}),
+      ...(g.verifiedOn ? {checkedAt:g.verifiedOn,effectiveFrom:g.verifiedOn,authority:'provider docs' as const,sourceEndpoint:g.source ?? 'https://ai.google.dev/gemini-api/docs/pricing'} : {}), ...dated,
       note: g.cacheMode==='implicit-only' ? `Paid API only · implicit-cache hits only · no explicit cache storage · output includes thinking · verified ${g.verifiedOn}` : r.audioInput !== undefined && r.audioInput !== r.input ? `Audio input $${r.audioInput}/MTok.` : undefined, sourceTable: 'data/geminiPricing.ts' }));
   }
   /* v6.8.8.10 s3 (Gate A1): each Live model's paid rates by modality (gemini-live-1 adds cached input and image and video

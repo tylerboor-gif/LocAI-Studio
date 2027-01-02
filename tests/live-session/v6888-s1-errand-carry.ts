@@ -8,7 +8,7 @@
 // absent otherwise; other earlier turns are still carried; a booking turn counts; errandOpenFrom reads named and started-in errands
 // and never a closed one; resolveThread reads the store only when there are errand exchanges and a failing read says nothing; an
 // errand's question is offered only in its own conversation (not another, not a turn with no conversation) and the deep seat's tool
-// list has no answer_errand there; nothing in a new conversation's start is an errand request.
+// list does not say it there (v6.9 s6: one errand tool, whose description carries the question; no answer_errand); nothing in a new conversation's start is an errand request.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
@@ -21,7 +21,8 @@ import { mkdtempSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createErrandStore } from '../../scripts/tai-standing/errands.mjs';
-import { turnToolsNow, errandAnswerTool, TURN_TOOLS } from '../../src/utils/tai/turn/tools';
+import { turnToolsNow, errandTool, TURN_TOOLS, toolRuleFor } from '../../src/utils/tai/turn/tools';
+import { sentBody } from '../support/sentBody';
 import type { TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -143,17 +144,21 @@ function world(): ErrandDeps {
   };
 }
 
-await provesAsync({ ...C, id: 'v6888.s1.d1.an_errands_question_is_offered_only_in_its_own_conversation_and_not_to_a_sessionless_turn', sourceRef: 'errands/errand.ts waitsHere, errandQuestion; turn/tools.ts turnToolsNow' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s1.d1.an_errands_question_is_offered_only_in_its_own_conversation_and_not_to_a_sessionless_turn', sourceRef: 'errands/errand.ts waitsHere, errandQuestion; qwenResponder.ts qwenTurnNote; turn/tools.ts turnToolsNow' }, async () => {
   resetErrandsForTests(); const deps = world();
   await startErrand('Find my Chicago trip', ctx('conv-A', 'a-1'), deps);
   assert.match(errandQuestion(ctx('conv-A', 'a-2'), NOW)!, /Chicago/, 'its own conversation is offered the question');
   assert.equal(errandQuestion(ctx('conv-B', 'b-1'), NOW), null, 'a different conversation is not');
   assert.equal(errandQuestion(ctx(undefined, 'n-1'), NOW), null, 'a turn with no conversation is not');
   assert.equal(errandQuestion(ctx('conv-A', 'a-1'), NOW), null, 'nor the turn that asked it');
-  const none = (c: TaiResponderContext) => turnToolsNow({ errandQuestion: errandQuestion(c, NOW) }).map(t => t.function.name);
-  assert.ok(none(ctx('conv-A', 'a-2')).includes('answer_errand'), 'its own conversation: answer_errand is offered');
-  assert.equal(none(ctx('conv-B', 'b-1')).includes('answer_errand'), false, 'a new conversation: no answer_errand'); assert.equal(none(ctx(undefined, 'n-1')).includes('answer_errand'), false);
-  assert.equal(errandAnswerTool(errandQuestion(ctx('conv-B', 'b-1'), NOW)), null); assert.ok(TURN_TOOLS.length >= 5);
+  // v6.9 s7 (A1): one errand tool, the same whatever waits; the turn's note says what waits, and only in the conversation it was asked in.
+  const list = turnToolsNow();
+  const sent = (c: TaiResponderContext) => sentBody({ errandQuestion: errandQuestion(c, NOW) ?? undefined, turnTools: { tools: list, rule: toolRuleFor('W0', list), onCall: () => {} } });
+  const noted = async (c: TaiResponderContext) => { const b = await sent(c); assert.deepEqual(b.tools, list, 'the same tools'); assert.ok(!JSON.stringify(b.messages.slice(0, -1)).includes('Chicago'), 'nothing before the turn\'s message'); return String(b.messages.at(-1)!.content).includes('Chicago'); };
+  assert.equal(await noted(ctx('conv-A', 'a-2')), true, 'its own conversation: the note is told of the question');
+  assert.equal(await noted(ctx('conv-B', 'b-1')), false, 'a new conversation: not told'); assert.equal(await noted(ctx(undefined, 'n-1')), false);
+  assert.equal(list.some(t => t.function.name === 'answer_errand'), false);
+  assert.equal(errandTool(), TURN_TOOLS.find(t => t.function.name === 'start_errand'));
   // a question asked with no conversation never matches a sessionless turn either (null no longer matches null)
   resetErrandsForTests(); await startErrand('Find my Chicago trip', ctx(undefined, 'a-1'), world());
   assert.equal(errandQuestion(ctx(undefined, 'n-2'), NOW), null, 'asked with no conversation: nobody is offered it'); assert.equal(errandQuestion(ctx('conv-A', 'a-2'), NOW), null);

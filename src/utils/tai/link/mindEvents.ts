@@ -17,7 +17,8 @@ type Said = { started: boolean; text: string | null; thought: string; label: str
 /** v6.8.8.14 s1: how her reply is cut for a voice: a Pocket sentence is at most 400 characters, and the first piece may end at a comma
  *  (appleSpeechAdapter.ts cuts the same way for the Mac). */
 const ALOUD_MAX = 400, FIRST_BREAK_MIN = 24;
-export interface TurnSpeakerOptions { /** The phone's message a turn is, when it is one (origin/turnOrigin.ts). */ askedOf?: (turnId: string) => string | undefined; /** Her voice now. */ voice?: () => string | null }
+export interface TurnSpeakerOptions { /** The phone's message a turn is, when it is one (origin/turnOrigin.ts). */ askedOf?: (turnId: string) => string | undefined; /** Her voice now. */ voice?: () => string | null;
+  /** v6.9 s7 (B2): what she is doing for this turn of his (floor/turnFloor.ts), and a line of hers to say if it takes long. */ working?: (turnId: string) => { doing: string; label: string; cue?: () => string } }
 /** A reply is whole when its text is, heard or not; a voice reply that was cut short ended as it is. */
 const wholeText = (t: TaiAssistantTurnV1) => t.textCompletedAt != null || ['heard', 'text-only'].includes(t.delivery);
 const CUT: ReadonlySet<string> = new Set(['interrupted', 'cancelled']);
@@ -26,9 +27,10 @@ const REMEMBERED = 200;
 export const SAID_AGAIN = 6;
 
 export function createTurnSpeaker(publish: Publish, where: Where, o: TurnSpeakerOptions = {}) {
-  const users = new Set<string>(), replies = new Map<string, Said>();
-  let visual = '';
-  const forget = () => { while (users.size > REMEMBERED) users.delete(users.values().next().value!); while (replies.size > REMEMBERED) replies.delete(replies.keys().next().value!); };
+  /** His turns as they were said; one that has grown since (he went on speaking), or has another message of his phone's behind it, is said again. */
+  const users = new Map<string, { text: string; asked?: string }>(), replies = new Map<string, Said>();
+  let visual = '', busy = '';
+  const forget = () => { while (users.size > REMEMBERED) users.delete(users.keys().next().value!); while (replies.size > REMEMBERED) replies.delete(replies.keys().next().value!); };
   const grown = (was: string | null, now: string) => (was !== null && now.startsWith(was) ? { text: now.slice(was.length) } : { text: now, replace: true });
   function aloud(id: string, said: Said, text: string, whole: boolean): void {
     const a = said.aloud; if (!a) return;
@@ -38,10 +40,22 @@ export function createTurnSpeaker(publish: Publish, where: Where, o: TurnSpeaker
     const v = parts.length ? o.voice?.() ?? null : null;
     for (const p of parts) { const words = speechText(p); if (words.trim()) publish('response.sentence', { responseId: id, index: a.next++, text: words, ...(v ? { voice: v } : {}) }); }
   }
+  /* v6.9 session 7 (B2). Cause (Ty's iPhone, 1 January): her browser opened, a tool ran, the deep brain read for ten seconds, and the phone showed a planet at rest. Her reply is begun and has no
+     word in it: until it has, what she is doing is said as it changes, and the moment her words begin, or the reply is over, that is said too. */
+  function working(s: Pick<TaiSessionV1, 'turns' | 'activeResponseId' | 'state'>): void {
+    const i = s.activeResponseId ? s.turns.findIndex(t => t.role === 'assistant' && t.responseId === s.activeResponseId) : -1, t = i < 0 ? undefined : s.turns[i] as TaiAssistantTurnV1, his = t && s.turns.slice(0, i).filter(x => x.role === 'user').at(-1);
+    const on = !!t && !!his && !t.generatedText.trim() && !CUT.has(t.delivery) && !wholeText(t) && !['idle', 'stopped', 'error'].includes(s.state), w = on ? o.working?.(his.id) : undefined, asked = his ? o.askedOf?.(his.id) : undefined;
+    const now = w ? `${t!.responseId}|${asked ?? ''}|${w.doing}|${w.label}` : '';
+    if (now === busy) return;
+    busy = now;
+    if (!w) { publish('mind.working', { label: null, ...(asked ? { asked } : {}) }); return; }
+    const voice = asked ? o.voice?.() ?? null : null, cue = voice ? w.cue?.() : undefined;
+    publish('mind.working', { label: w.label.slice(0, 120), doing: w.doing, turnId: his!.id, responseId: t!.responseId, ...(asked ? { asked } : {}), ...(voice && cue ? { voice, cue } : {}) });
+  }
   return {
     /** The last turns count as not said: the next look says them whole. */
     again(s: Pick<TaiSessionV1, 'turns'>): void {
-      visual = '';
+      visual = ''; busy = '?';   // that nothing is under way is said again too
       for (const t of s.turns.slice(-SAID_AGAIN)) {
         if (t.role === 'user') { users.delete(t.id); continue; }
         const was = replies.get(t.responseId); if (was) replies.set(t.responseId, { started: false, text: null, thought: was.thought, label: '', ended: false, ...(was.aloud ? { aloud: was.aloud } : {}) });
@@ -54,8 +68,9 @@ export function createTurnSpeaker(publish: Publish, where: Where, o: TurnSpeaker
       for (const t of s.turns) {
         if (t.role === 'user') {
           lastUser = t.id;
-          if (t.status !== 'final' || users.has(t.id) || !t.text.trim()) continue;
-          users.add(t.id); publish('turn.user', { turnId: t.id, sessionId: s.sessionId ?? null, text: t.text, source: t.source, where, startedAt: t.startedAt, ...(t.from ? { from: t.from } : {}), ...(o.askedOf?.(t.id) ? { asked: o.askedOf(t.id)! } : {}) });
+          const asked = o.askedOf?.(t.id), was = users.get(t.id);
+          if (t.status !== 'final' || !t.text.trim() || (was && was.text === t.text && (!asked || asked === was.asked))) continue;
+          users.set(t.id, { text: t.text, ...(asked ? { asked } : {}) }); publish('turn.user', { turnId: t.id, sessionId: s.sessionId ?? null, text: t.text, source: t.source, where, startedAt: t.startedAt, ...(t.from ? { from: t.from } : {}), ...(asked ? { asked } : {}) });
           continue;
         }
         const id = t.responseId;
@@ -72,6 +87,7 @@ export function createTurnSpeaker(publish: Publish, where: Where, o: TurnSpeaker
         else if (wholeText(t) || (over && (CUT.has(t.delivery) || ['idle', 'stopped', 'error'].includes(s.state)))) { said.ended = true; aloud(id, said, t.generatedText, true); const usd = spentOfReply(t, s.mode); publish('response.completed', { responseId: id, text: t.generatedText, ...(usd === undefined ? {} : { spentUsd: usd }) }); }
       }
       forget();
+      working(s);
     },
   };
 }

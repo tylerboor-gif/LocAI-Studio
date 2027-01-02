@@ -2,6 +2,7 @@ import { useLayoutEffect, type RefObject } from 'react';
 import { horizon, subscribeHorizon } from './horizon/horizonBus';
 import { claimOrbVoid, releaseOrbVoid } from '../../surface/voidField';
 import { deskPresence, deskPresenceStage, DESK_TAI_ORB } from '../../utils/tai/senses/deskPresence';
+import { dockStands } from './stageLayout';
 import { noteDockPlacement, type DockTrigger } from './dockStats';
 
 /** Dock destination; only measured occupied chrome contributes (every route; v6.8.5.3 Gate A). */
@@ -42,12 +43,12 @@ const PAGE_CONTROLS = ':is(.tai-workspace-content, .ins-lens, [data-desk-lab], [
  * their buttons at the other, and each counted as one block, so the 1,200 px of nothing between them was a wall and she was pushed down onto
  * the page. These strips are measured by what they show (`shownIn`): every word, tab, button and picture in one is hard, its blank is not.
  * (Their direct children are full-width rows too, so naming the children instead would have built the same wall.) */
-export const HEAD_STRIP = '.studio-pagehead, .tai-workspace-tools, .bench-head';
+export const HEAD_STRIP = '.studio-pagehead, .tai-workspace-tools';
 /* v6.8.8.14 s2 (Gate 0.3, Ty's 12-25 screenshot): she parked on a conversation's title and on "Review only" beside it. Cause: the reader's head is a surface's
  * own and its first line is prose, so both counted as content she may lie on. What says which conversation this is, and what closes or exports it, is
  * hard; the conversation under it stays content. */
 const READER = '.tai-history-reader', READER_HEAD = `${READER} .ui-surface-head, ${READER} .tai-history-review > .tai-fine, ${READER} .tai-review-actions`;
-export const TAI_HARD = `${PANES}, ${READER_HEAD}, [data-tai-avoid], [role="toolbar"], .topbar, ${HEAD_STRIP}, .floating-command-bar, ${PAGE_CONTROLS}`;
+export const TAI_HARD = `${PANES}, ${READER_HEAD}, [data-tai-avoid], [data-tai-terms-cards], [role="toolbar"], .topbar, ${HEAD_STRIP}, .floating-command-bar, ${PAGE_CONTROLS}`;
 const ENTRY = 'textarea, input:not([type]), input[type="text"], input[type="search"], input[type="url"], input[type="email"], input[type="number"], [contenteditable=""], [contenteditable="true"]';
 const ENTRY_CONTAINER = '[data-tai-avoid], .chat-composer-shell, .chat-composer-pill, .floating-command-bar, form, [role="search"], [role="toolbar"]';
 /* v6.8.8.11 Gate Z.0: her pages fill the canvas. A row of a source is content to her too: she lay across the rows of Permissions & Sources
@@ -199,8 +200,10 @@ const rectOf = (r: DOMRect | Rect, pad = 0): Rect => ({ left: r.left - pad, top:
    Cause: her drawer (TaiDelivery.tsx, role="dialog") matched PANES' [role="dialog"], so the dock counted it as a hard
    obstacle; the drawer is placed from her orb every frame, so she moved, it followed, and she moved again. Her drawer and
    her node buttons are hers (MINE), never an obstacle, and while her drawer is open she holds her spot (`drawerHolds`):
-   only Ty's own Move or the Desk Lab moves her then. The drawer picks its side (TaiDelivery miniDrawer). */
-export const TAI_MINE = '.tai-whisper, .tai-horizon-canvas, [data-tai-move], .tai-drawer, [data-tai-drawer], [data-tai-open-node]';
+   only Ty's own Move or the Desk Lab moves her then. The drawer picks its side (TaiDelivery miniDrawer).
+   v6.9 s7 (B1): a booking's card is never covered. In her own stack it is hers (the stack is placed round her); the stage's
+   popover of it is not, though it is drawn with the drawer's look: she stands clear of it. */
+export const TAI_MINE = '.tai-whisper, .tai-horizon-canvas, [data-tai-move], .tai-drawer:not(.tai-terms-popover), [data-tai-drawer], [data-tai-open-node]';
 /** Is Mini TIA's own drawer open? Then she holds where she is. */
 export const drawerHolds = (doc: Document): boolean => !!doc.querySelector('[data-tai-drawer][data-anchor="mini"]');
 /* v6.8.8.11 Gate Z.0, v6.8.8.13 s5 (C4): on a page full of controls (Abilities at 1440) there can be no clear spot at all, and she kept the last
@@ -429,6 +432,9 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       placed = true;
     };
     place();
+    // v6.9 s7 (B1): what stands under her grows (a line she says, a hidden booking's pill). Nothing re-measured her own box, so near the window's foot her buttons went out of it. Only then does she move for it.
+    const grown = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(() => { const b = dockStands(dock); if (b.bottom > window.innerHeight || b.right > window.innerWidth) queue('observer'); });
+    grown?.observe(dock);
     if (deskPresence.state().on) deskChanged();
     const spotFor = (cx: number, cy: number) => {
       const size = last?.size ?? TAI_DOCK_SIZES[0], f = lastFootprint(size), ringPx = size * TAI_RING_SCALE * Math.max(1, horizon.state.settings.size);
@@ -483,6 +489,6 @@ export function useTaiDock(active: boolean, reduced: boolean, ref: RefObject<HTM
       fillUntil = performance.now() + TAI_PAGE_FILL_MAX_MS; whenQuiet();
     };
     window.addEventListener(TAI_ROUTE_EVENT, routed);
-    return () => { unsubscribeDesk(); if (follow != null) cancelAnimationFrame(follow); dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); if (filled) clearTimeout(filled); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', resized); document.removeEventListener('scroll', scrolled, true); if (scrollSettle) clearTimeout(scrollSettle); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
+    return () => { grown?.disconnect(); unsubscribeDesk(); if (follow != null) cancelAnimationFrame(follow); dock.removeEventListener('wheel', wheel); releaseOrbVoid(voidOwner); if (mover) mover.current = null; window.removeEventListener(TAI_ROUTE_EVENT, routed); if (settle != null) cancelAnimationFrame(settle); if (filled) clearTimeout(filled); unsubscribe(); ro?.disconnect(); mo?.disconnect(); window.removeEventListener('resize', resized); document.removeEventListener('scroll', scrolled, true); if (scrollSettle) clearTimeout(scrollSettle); document.removeEventListener('transitionend', transition); if (scheduled != null) cancelAnimationFrame(scheduled); animation?.cancel(); };
   }, [active, reduced, ref, dockEl]);
 }

@@ -25,6 +25,30 @@ interface Release {
 }
 
 const RELEASES: Release[] = [
+  {version:'v6.9.0',date:'Dec 29, 2026',label:'First Light · the close · Owner smoke: exceptions recorded (your final check on the Mac and the iPhone is still to come) · Qualification in progress (the milestone grid has not run) · Candidate, not released',changes:[
+    {type:'✨',text:'First Light: LocAI opens on a film of a black hole, six worlds and a real piano, and it ends as the live TIA on her stage, who welcomes you in her own voice. Flutter or Organ, Skip at any time, once a day by itself. Replay it from ⌘K.'},
+    {type:'✨',text:'TIA on your iPhone has a First Light of her own, in her own body. You can add your own clips of her voice to it; they stay on the phone.'},
+    {type:'🎨',text:'LocAI opens on TIA’s stage with nothing round it. “Show sidebars” brings everything back, “Focus stage” puts it away. ⌘K goes anywhere. The old Welcome page is gone.'},
+    {type:'✨',text:'What waits for you is one count, the same on Today, on her network and on your iPhone. Hub jobs that wait for you stand on Today, and one press archives or dismisses them.'},
+    {type:'✨',text:'On the iPhone: change a picture or make it move, redo a picture or a clip with its settings and sources, add your own photos to the Gallery, and ask a whole Roundtable, live, with each answer’s cost.'},
+    {type:'✨',text:'Distill to Build Plan: any TIA, Interact or Roundtable conversation becomes a frozen plan you can hand to Hub › Build from a plan. Turns that carry your Mail stay on your Mac.'},
+    {type:'✨',text:'Two switches for the iPhone, both off until you turn them on at your Mac: pictures on your Shelf, and a search inside files in the folders you approved.'},
+    {type:'✨',text:'GitHub Actions in Test Bench says how long a run will take, from finished runs of its own size, and keeps waiting in the queue apart from working.'},
+    {type:'🔌',text:'TIA never presses anything that moves money: Transfer, Sell, Trade, Withdraw, Place bid and Complete payment are yours, also after a yes. “Complete booking” needs your yes first.'},
+    {type:'✨',text:'Approve a booking on your iPhone with Face ID: a yes you type or say there presses nothing and brings the exact terms up; hold, then confirm. It is off until you set it up on the phone and allow it at your Mac, and it is for bookings only. iOS lets your passcode stand in for your face.'},
+    {type:'🔌',text:'Payments, and everything else that sends, deletes or spends, are still answered at your Mac. So is revising a Hub result.'},
+    {type:'🐛',text:'She says when she cannot do it: “every 30 minutes” is answered with an offer of a single timer, in place of a reminder with no time. She no longer says that a reminder is set when none was.'},
+    {type:'🐛',text:'“Summarize my inbox” ends with how much it covered (“your 3 newest of 40”), names what is still unread, and can read you the next three. “Unread” and “this week” are followed.'},
+    {type:'🐛',text:'“Good morning, TIA” opens your morning brief, as “Good morning” did. A card that waits for your yes shows one Mac notification while you are in another app, and it goes once you answer.'},
+    {type:'🐛',text:'Words of yours that take up to three and a half seconds to be recognised still stop her. With Apple’s private cloud off at your Mac, no phone can turn it on again.'},
+    {type:'🐛',text:'On the iPhone, sliding your finger off a “Hold to say yes” button now means no yes, as it always said.'},
+    {type:'🐛',text:'She books on the site you name and no other, with the days you give her, and takes your plate as you say it. “No, wait” after a yes still stops her until the button is pressed, and she no longer promises a booking she has not begun.'},
+    {type:'✨',text:'On the iPhone you see what she is working on, and hear a short word from her when it takes a moment. A detail that a booking waits for, such as your plate, can be given there.'},
+    {type:'🎨',text:'A booking’s card can be hidden: a pill says that it still waits. In a smaller window her words stand under her, never on her. Her readout sits in the header row, and the top bar says v6.9.'},
+    {type:'🐛',text:'“What page do I have open?” looks past LocAI’s own tab, through Chrome’s other windows. Buttons and red notices are easier to read in the light theme.'},
+    {type:'⚠️',text:'LocAI Voice and LocAI Senses changed in this build’s first session, LocAI Browser in two later ones. Run npm run tai:native-check once after pulling.'},
+    {type:'⚠️',text:'A desktop app of its own for LocAI, and Gallery outside the top bar, come after this build.'},
+  ]},
   {version:'v6.8.8.14',date:'Dec 25, 2026',label:'TIA in your pocket · the close · Owner smoke: exceptions recorded (sessions 1 and 2 and all five phone checks passed on your iPhone; this session’s part is still yours to check) · Qualification in progress (the milestone grid has not run) · Candidate, not released',changes:[
     {type:'✨',text:'TIA is on your iPhone, free: open your Mac’s address in Safari, add it to the Home Screen, and compare three words. Her mind, memory, keys and tools stay on your Mac.'},
     {type:'✨',text:'Talk to her there. Your Mac hears you through the phone and she answers in her own voice. Mute really shuts the microphone.'},

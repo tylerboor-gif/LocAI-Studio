@@ -329,11 +329,11 @@ await provesAsync({...C,id:'v6884.c4.the_service_allows_the_named_actions_reads_
  await svc.request('GET','/git/ref/heads/locai/job-abc-1');await svc.request('GET','/git/ref/heads/locai/issue-27-job-abc-1');
  assert.equal(seen.length,4);
  /* v6.8.8.12 s2B (Gate B), rule 19: Test Bench reads the workflows and runs, starts a workflow and cancels a run; those, and no other write. */
- for(const p of ['/actions/workflows','/actions/runs','/actions/workflows/other.yml/runs','/actions/workflows/sandbox-ci.yml/runs?head_sha='+sha+'&per_page=100'])await svc.request('GET',p);
+ for(const p of ['/actions/workflows','/actions/runs','/actions/workflows/other.yml/runs','/actions/workflows/sandbox-ci.yml/runs?head_sha='+sha+'&per_page=100','/actions/runs/123/artifacts?per_page=30'])await svc.request('GET',p);   /* v6.9 s3, rule 19: and a run's list of artifacts */
  await svc.request('POST','/actions/workflows/sandbox-ci.yml/dispatches');await svc.request('POST','/actions/runs/123/cancel');
- assert.equal(seen.length,10);
+ assert.equal(seen.length,11);
  const before=seen.length;
- const refused=[['GET','/actions/runs/123'],['GET','/actions/runs/123/logs'],['GET','/actions/runs/123/artifacts'],['GET','/actions/workflows/123/runs'],['GET','/actions/runners'],
+ const refused=[['GET','/actions/runs/123'],['GET','/actions/runs/123/logs'],['GET','/actions/runs/123/artifacts/4'],['GET','/actions/artifacts/123/zip'],['GET','/actions/workflows/123/runs'],['GET','/actions/runners'],
   ['GET','/actions/workflows/sandbox-ci.yml/runs?head_sha=main'],['GET','/actions/runs?actor=x'],['GET','/actions/secrets'],['GET','/actions/runs/abc/jobs'],['GET','/actions/runs/123/jobs/../logs'],
   ['POST','/actions/runs/123/rerun'],['GET','/actions/runs/123/cancel'],['POST','/actions/runs/123/jobs'],['PATCH','/actions/runs/123/jobs'],['DELETE','/actions/runs/123'],['POST',`/actions/workflows/sandbox-ci.yml/runs?head_sha=${sha}`],['GET','/actions/workflows/sandbox-ci.yml/dispatches'],
   ['GET','/git/refs/heads/locai/../main'],['PATCH','/git/refs/heads/main'],['GET','/git/ref/heads/..']] as const;

@@ -1,8 +1,8 @@
 export interface LinkConstants {
   version: 1; min: number; max: number; path: { remote: string; local: string }; subprotocol: string; ticketPrefix: string;
-  pingEveryMs: number; pongWithinMs: number; handshakeWithinMs: number; tabAckWithinMs: number; voiceTimeoutMs: number; approvalChallengeMs: number; ticketMs: number; intentKeepMs: number; pairingMs: number;
+  pingEveryMs: number; pongWithinMs: number; handshakeWithinMs: number; tabAckWithinMs: number; voiceTimeoutMs: number; approvalChallengeMs: number; ticketMs: number; intentKeepMs: number; pairingMs: number; passkeyMs: number;
   maxRemoteMessageBytes: number; maxLocalMessageBytes: number; maxText: number;
-  signing: { algorithm: string; signature: string; proof: string; approve: string; pair: string; seal: string; request: string };
+  signing: { algorithm: string; signature: string; proof: string; approve: string; pair: string; seal: string; request: string; passkey: string };
   close: { protocol: number; auth: number; handshake: number; zeroEgress: number; revoked: number; off: number; silent: number; rate: number; replaced: number; closing: number };
   closeReasons: Readonly<Record<string, string>>; ackCodes: readonly string[]; localOnly: { events: readonly string[]; intents: readonly string[] }; published: readonly string[]; state: readonly string[];
 }
@@ -24,6 +24,7 @@ export declare function canonicalJson(v: unknown): string;
 export declare function proofText(nonce: string, device: string, epoch: string): string;
 export declare function requestText(device: string, at: number, route: string, bodyHash: string): string;
 export declare function approveText(digest: string, device: string): string;
+export declare function passkeyText(digest: string, device: string): string;
 export declare function approvalRecord(a: ApprovalFields, shown: string, challenge: string): Record<string, unknown>;
 export declare function pairText(p: { code: string; homeKey: string; deviceKey: string; homeNonce: string; deviceNonce: string }): string;
 export declare function pairSealText(deviceKey: string, deviceNonce: string): string;

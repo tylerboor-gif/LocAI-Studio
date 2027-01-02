@@ -11,7 +11,11 @@ import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type Trigge
 import { heldNotice } from '../standing/startBrief';   // v6.8.8.9 s5 (B1)
 import { hostFact } from '../hostText';
 import { replayRunning } from '../telemetry/replayGate';
-const GREETING = /^\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\b[\s,!.]*(?:tai\b)?|tai)[\s,!.?]*$/i;
+import { personaNamePattern } from '../personaRecord';
+/* v6.9 s5 (Gate B3). Cause: this rule knew her by the system's old name alone, so "Good morning, TIA" was no greeting and the morning
+   brief stayed unsaid. Her names, as he says or types them and as the recognizer writes them, are the persona record's. */
+const HER = personaNamePattern();
+const GREETING = new RegExp(`^\\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\\b[\\s,!.]*(?:(?:${HER})\\b)?|${HER})[\\s,!.?]*$`, 'i');
 const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the rest| more)?|the rest|what else|read (?:it|the rest)|more)\b[\s,!.?]*(?:please)?[\s!.?]*$/i;
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
 /* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TIA. */

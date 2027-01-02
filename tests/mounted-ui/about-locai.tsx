@@ -6,7 +6,7 @@ import React,{act} from 'react';
 import TestRenderer from 'react-test-renderer';
 import {AboutLocai} from '../../src/pages/AboutLocai';
 import {BannerSlot} from '../../src/components/TipsSlot';
-import {WelcomeLauncher} from '../../src/components/WelcomeLauncher';
+import {PALETTE_ITEMS} from '../../src/components/CommandPalette';
 import {loadLab,getLabState,updateLab} from '../../src/utils/governor/store';
 import {materializeEvidence,seedCases} from '../../src/utils/governor/evidence';
 import {previewAudition} from '../../src/utils/governor/audition';
@@ -19,9 +19,9 @@ let r!:TestRenderer.ReactTestRenderer;
 const settle=()=>act(async()=>{await new Promise(r=>setTimeout(r,35));});
 const text=(n:TestRenderer.ReactTestInstance|string):string=>typeof n==='string'?n:n.children.map(text).join('');
 let calls=0;globalThis.fetch=async()=>{calls++;throw new Error('No provider calls in About/preferences');};
-await provesAsync({claim:'about_locai.owner_crash_course',id:'v680.about.content_and_home_link',evidence:'production-mount',sourceRef:'actual Home About button and AboutLocai explanatory content'},async()=>{
- let opened=0;await act(async()=>{r=TestRenderer.create(<WelcomeLauncher {...{onLaunch(){},onOpenDestination(){},unavailable:{},gpuHolder:null,onExit(){},onOpenGallery(){},recents:[],onOpenRecent(){},onRedoRecent(){},onOpenAbout(){opened++;}} as never}/>);});
- const button=r.root.findAll(n=>n.type==='button'&&text(n).includes('How LocAI Works'))[0];assert.ok(button);await act(async()=>button.props.onClick());assert.equal(opened,1);assert.ok(!r.root.findAll(n=>n.type==='button').some(n=>/Local GPU|unComfy|Forge/.test(text(n))));await act(async()=>r.unmount());
+await provesAsync({claim:'about_locai.owner_crash_course',id:'v680.about.content_and_palette_link',evidence:'production-mount',sourceRef:'CommandPalette PALETTE_ITEMS and AboutLocai explanatory content'},async()=>{
+ /* v6.9 s4: the Welcome page is retired; About is in the top bar (the proof below) and in Cmd+K. */
+ assert.deepEqual(PALETTE_ITEMS.find(i=>i.id==='about-locai')?.target,{kind:'page',page:'about-locai'});assert.ok(!PALETTE_ITEMS.some(i=>/Local GPU|unComfy|Forge/.test(i.label)));
  await act(async()=>{r=TestRenderer.create(<><BannerSlot/><AboutLocai/></>);});await settle();
  let guide='';for(const label of ['Overview','Spaces','How LocAI chooses','Files & privacy','Spend & authority','Road to TAI']){await act(async()=>r.root.findAll(n=>n.type==='button'&&text(n)===label)[0].props.onClick());guide+=text(r.root);}
  for(const phrase of ['Generate','Interact','Projects','Roundtable','Hub','Gallery','Accounts','Lead','Implementer','Reviewer','Write authority','Provider Files APIs','retention','audition-only','unresolved exposure','not a hard guarantee','Test Lab','TAI'])assert.ok(guide.includes(phrase),phrase);

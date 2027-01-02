@@ -61,11 +61,12 @@ export async function boundedJson(response,limit=2*1024*1024) {
  try{return JSON.parse(Buffer.concat(chunks).toString()||'null');}catch{throw new GitHubFault('invalid',502);}
 }
 /* ── v6.8.8.12 session 2B (Gate B): GitHub Actions for Test Bench ───────────────────────────────────────────────────────────────
-   Reads: the workflows, the latest runs (all, or one workflow's; one branch, one status), one run's jobs. Writes: start one of
+   Reads: the workflows, the latest runs (all, or one workflow's; one branch, one status), one run's jobs, the list
+   of its artifacts. Writes: start one of
    this checkout's own workflows on a branch, and cancel a run, both only through the routes' capability guard. Every path is one
    of these shapes; everything GitHub sends back is projected to the fields below, with its links held to this repository. */
 const RUN_QUERY='(?:per_page=\\d{1,3}|branch=[A-Za-z0-9%._-]{1,200}|status=[a-z_]{1,24}|head_sha=[a-f0-9]{40})';
-export const ACTIONS_READ=new RegExp(`^/actions/(?:workflows(?:\\?per_page=\\d{1,3})?|(?:workflows/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.ya?ml/)?runs(?:\\?${RUN_QUERY}(?:&${RUN_QUERY}){0,3})?|runs/\\d{1,20}/jobs(?:\\?per_page=\\d{1,3})?)$`);
+export const ACTIONS_READ=new RegExp(`^/actions/(?:workflows(?:\\?per_page=\\d{1,3})?|(?:workflows/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\\.ya?ml/)?runs(?:\\?${RUN_QUERY}(?:&${RUN_QUERY}){0,3})?|runs/\\d{1,20}/(?:jobs|artifacts)(?:\\?per_page=\\d{1,3})?)$`);
 export const ACTIONS_WRITE=/^\/actions\/(?:workflows\/[A-Za-z0-9][A-Za-z0-9._-]{0,99}\.ya?ml\/dispatches|runs\/\d{1,20}\/cancel)$/;
 export const RUN_STATUSES=Object.freeze(['queued','in_progress','completed','success','failure','cancelled','waiting','pending']);
 const word=v=>typeof v==='string'&&/^[a-z_]{1,32}$/.test(v)?v:null,when=v=>typeof v==='string'&&Number.isFinite(Date.parse(v))?v:null;
@@ -82,18 +83,16 @@ export function projectRunJob(raw){
 }
 export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.now,timeoutMs=10000,maxPages=20,/** this checkout's .github/workflows */workflowsDir=null}={}) {
  const cache=new Map(),versions=new Map();let scope='',retryAt=0;
- /* One job's log, READ ONLY: GET /actions/jobs/<id>/logs answers with a redirect to a short-lived signed URL on GitHub's
-    Actions storage; that one URL (https, those hosts only) is read without the token. `each(line)` sees every line,
-    timestamps and colour codes removed; it returns true to stop reading. Reads at most `limitBytes`. */
- async function readJobLog(jobId, each, { limitBytes = 64 * 1024 * 1024 } = {}) {
-  const id = Number(jobId);
-  if (!Number.isSafeInteger(id) || id < 1) throw new GitHubFault('invalid', 400);
+ /* A file GitHub keeps outside its API, READ ONLY: a job's log (GET /actions/jobs/<id>/logs) or an artifact's ZIP (GET
+    /actions/artifacts/<id>/zip). GitHub answers with a redirect to a short-lived signed URL on its Actions storage; that one URL
+    (https, those hosts only) is read without the token and follows no further redirect. `use(response)` reads the body. */
+ async function signedDownload(path, use) {
   const token = await credentialStore.read();
   if (typeof token !== 'string' || !token) throw new GitHubFault('not_connected', 401);
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs * 3);
   try {
-   const first = await fetchImpl(`${API_ROOT}/actions/jobs/${id}/logs`, { method: 'GET', redirect: 'manual', signal: controller.signal,
+   const first = await fetchImpl(`${API_ROOT}${path}`, { method: 'GET', redirect: 'manual', signal: controller.signal,
     headers: { 'Accept': 'application/vnd.github+json', 'X-GitHub-Api-Version': '2022-11-28', 'Authorization': `Bearer ${token}` } });
    if (first.status === 401) throw new GitHubFault('auth', 401);
    if (first.status === 403) throw new GitHubFault('forbidden', 403);
@@ -102,8 +101,20 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
    let where;
    try { where = new URL(first.headers.get('location') ?? ''); } catch { throw new GitHubFault('invalid', 502); }
    if (where.protocol !== 'https:' || !/(^|\.)(actions\.githubusercontent\.com|blob\.core\.windows\.net)$/.test(where.hostname)) throw new GitHubFault('invalid', 502);
-   const log = await fetchImpl(where.href, { method: 'GET', redirect: 'error', signal: controller.signal });
-   if (!log.ok) throw new GitHubFault('offline', 503);
+   const file = await fetchImpl(where.href, { method: 'GET', redirect: 'error', signal: controller.signal });
+   if (!file.ok) throw new GitHubFault('offline', 503);
+   return await use(file);
+  } catch (e) {
+   if (e instanceof GitHubFault) throw e;
+   throw new GitHubFault('offline', 503);
+  } finally { clearTimeout(timer); }
+ }
+ /* One job's log. `each(line)` sees every line, timestamps and colour codes removed; it returns true to stop reading. Reads at
+    most `limitBytes`. */
+ async function readJobLog(jobId, each, { limitBytes = 64 * 1024 * 1024 } = {}) {
+  const id = Number(jobId);
+  if (!Number.isSafeInteger(id) || id < 1) throw new GitHubFault('invalid', 400);
+  await signedDownload(`/actions/jobs/${id}/logs`, async log => {
    const clean = l => l.replace(/^\d{4}-\d{2}-\d{2}T[\d:.]+Z\s?/, '').replace(/\u001b\[[0-9;]*m/g, '');
    let rest = '', read = 0;
    if (log.body) for await (const chunk of log.body) {
@@ -113,10 +124,21 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
     if (read > limitBytes) return;
    }
    if (rest) each(clean(rest));
-  } catch (e) {
-   if (e instanceof GitHubFault) throw e;
-   throw new GitHubFault('offline', 503);
-  } finally { clearTimeout(timer); }
+  });
+ }
+ /* v6.9 s3 (B2): one named artifact of a run, as the bytes of its ZIP, or null when the run has none by that name (yet). One that says
+    it is larger than `limit`, or turns out to be, is refused. */
+ async function artifactZip(run, name, limit) {
+  const list = await request('GET', `/actions/runs/${runId(run)}/artifacts?per_page=30`);
+  const found = (Array.isArray(list?.artifacts) ? list.artifacts : []).find(a => a?.name === name && a.expired !== true);
+  if (!found) return null;
+  if (!(found.size_in_bytes <= limit)) throw new GitHubFault('invalid', 502);
+  return signedDownload(`/actions/artifacts/${runId(found.id)}/zip`, async zip => {
+   let size = 0; const chunks = [];
+   if (Number(zip.headers.get('content-length')) > limit) throw new GitHubFault('invalid', 502);
+   if (zip.body) for await (const chunk of zip.body) { size += chunk.length; if (size > limit) throw new GitHubFault('invalid', 502); chunks.push(chunk); }
+   return Buffer.concat(chunks);
+  });
  }
  /* v6.8.8.12 s2B: `failure`: the lines that end at the job's first `##[error]`, where the step that failed says why; a job's log goes
     on after it with the steps that always run. With no such line, its end, as before. */
@@ -181,6 +203,8 @@ export function createGitHubService({credentialStore,fetchImpl=fetch,now=Date.no
   // body is read to the end keeping only its last `maxBytes`; the result is at most `lines` lines of at most 240 chars,
   // timestamps and colour codes removed.
   jobLogTail,
+  // v6.9 s3 (B2): what benchmarks.mjs measures finished runs by; neither has a route of its own.
+  readJobLog,artifactZip,
   // v6.8.8.12 s2B (Gate B): Test Bench › GitHub Actions.
   /** This Mac's own workflow files; whether GitHub has one switched off is added when it can be asked. */
   async actionsWorkflows(){

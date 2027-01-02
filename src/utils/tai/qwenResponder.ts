@@ -17,6 +17,7 @@ export { qwenCheckupInstructions } from './qwenPrompt';
 import { nowLine } from './now';
 import { PCC_DEEP_MANIFEST } from './brains/manifests';
 import { learnedNow } from './telemetry/client';
+import { errandWaitsNote, offersErrand } from './turn/tools';   // v6.9 s7 (A1)
 import { qwenHistory, conversationChars, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
@@ -171,8 +172,8 @@ export function qwenOwnerWords(content: string): string {
 /** v6.8.8.9 s2 (C3): the line that tells the answer after her call what she already said on this turn. */
 export const saidBeforeLine = (words: string) => `You already said this on this turn, before LocAI ran your tool: "${words}" Do not say it again; say only what LocAI's result adds.`;
 /** This turn's LocAI note: instructions and facts that change on their own. Empty parts are left out. */
-export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string; /** v6.8.8.9 s2 (C3): what she already said on this turn */ saidBefore?: string; /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool */ documentDone?: string; /** v6.8.8.9 s7 (N1): what LocAI is doing, for her one sentence */ didThis?: string; /** v6.8.8.9 s8 (A5): his recording is attached */ heardClip?: string }): string {
-  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? '', p.saidBefore ? saidBeforeLine(p.saidBefore) : '', p.documentDone ?? '', p.didThis ?? '', p.heardClip ?? ''].filter(Boolean);
+export function qwenTurnNote(p: { working?: WorkingProfile; now: string; facts?: readonly CapabilityFact[]; look?: string; hostRead?: string; /** v6.8.8 U2: the turn continues the one before it */ continued?: boolean; /** v6.8.8 U3: the reply will be read aloud: the persona's spoken-style line */ spoken?: string; /** v6.8.8 U4: LocAI can look this turn up: Qwen's typed hand-up line */ currentFacts?: boolean; /** R4c: nothing runs after this reply */ noLater?: boolean; /** v6.8.8 Gate A2 (A2-3): a question about Ty himself */ aboutTy?: boolean; /** 6B C3: what she just kept (memory/keepTold.ts) */ kept?: string; /** v6.8.8.7 s3 (F6): a search that just ran and found nothing she could use (data) */ searched?: string; /** v6.8.8.8 s1 (D3): the sum LocAI worked out for her calculate tool */ calculated?: string; /** v6.8.8.8 s3 (A1): her look-up read no page */ unread?: string; /** v6.8.8.8 s4 (R4): a Mac command LocAI tried and could not do */ tried?: string; /** v6.8.8.9 s2 (C3): what she already said on this turn */ saidBefore?: string; /** v6.8.8.9 s3 (D3.5): what LocAI did with the document tool */ documentDone?: string; /** v6.8.8.9 s7 (N1): what LocAI is doing, for her one sentence */ didThis?: string; /** v6.8.8.9 s8 (A5): his recording is attached */ heardClip?: string; /** v6.9 s7 (A1): an errand waits for his answer (turn/tools.ts errandWaitsNote) */ errandWaits?: string }): string {
+  const parts = [p.working && p.working !== 'conversation' ? workingGuidance(p.working) : '', p.now, (p.facts ?? []).map(f => f.sentence).join(' '), p.errandWaits ?? '', p.look ?? '', p.hostRead ?? '', p.continued ? CONTINUED_TURN_LINE : '', p.spoken ?? '', p.aboutTy ? ABOUT_TY_TURN_LINE : '', p.currentFacts ? QWEN_CURRENT_FACTS_LINE : p.noLater ? NO_LATER_LINE : '', p.kept ?? '', p.searched ?? '', p.calculated ?? '', p.unread ?? '', p.tried ?? '', p.saidBefore ? saidBeforeLine(p.saidBefore) : '', p.documentDone ?? '', p.didThis ?? '', p.heardClip ?? ''].filter(Boolean);
   return `${QWEN_TURN_NOTE_HEADER}\n${parts.join('\n\n')}`;
 }
 
@@ -635,6 +636,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          his switch on, never in a replay, on his spoken turn's first ask, and only when the transcriber was unsure (heard.ts).
          It is named by reference; the launcher puts it in the worker's request, after her stable start (the turn's own message). */
       const heard = !pcc && !dry && !context.afterTool && !context.didThis ? heardDecision({ turnId: context.currentTurnId, local: true, hears: seatHears(), on: localListensOn(), replay: replayRunning(), spoken: !!context.origin && context.origin !== 'typed' }) : null;
+      const turnTools = !pro && !look && context.turnTools ? context.turnTools : null;
       const note = opts.systemPrompt !== undefined ? '' : qwenTurnNote({ working, now: nowLine(), facts: [...split.turn, ...(context.capabilities ?? [])],
         ...(look ? { look: lookInstruction(look) } : {}), ...(context.hostRead ? { hostRead: context.hostRead } : {}), ...(context.continues ? { continued: true } : {}),
         // v6.8.8 U3 (item 6): a turn Ty spoke is answered aloud, so the spoken-style line rides with it (see persona.ts spokenStyleLine).
@@ -659,6 +661,8 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
         ...(context.didThis ? { didThis: context.didThis } : {}),
         // v6.8.8.9 s8 (A5): his recording is attached: trust it over the words where they differ.
         ...(heard?.sent ? { heardClip: HEARD_CLIP_LINE } : {}),
+        // v6.9 s7 (A1): what waits for his answer, only beside the tool that takes it. Never in the tool or its rule: those are read ahead.
+        ...(context.errandQuestion && offersErrand(turnTools?.tools) ? { errandWaits: errandWaitsNote({ question: context.errandQuestion, earlier: context.errandEarlier }) } : {}),
         // v6.8.8.7 s3 (F6): a search that just ran (this turn, or one of her last three replies) and found nothing she could use.
         ...(() => { const f = look || context.unread ? null : searchedNothing(context.currentTurnId, context.history); return f ? { searched: searchedNothingLine(f) } : {}; })() });
       const said = look ? lookText : userText;
@@ -673,8 +677,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
       // v6.8.8.7 s2 (Gate T2): the private cloud (never Cloud Pro, never a look) may be given the deep brain's tools this turn.
       // v6.8.8.7 s4 (P8): the paid brain too, as its engine's client tools (brains/paidBrain.ts paidGenerate).
       /* v6.8.8.9 s1 Gate C (C5): a local model in the deep seat with her tools on is given them too (brains/deepSeat.ts hands
-         them only then); with the switch off nothing here differs from before. */
-      const turnTools = !pro && !look && context.turnTools ? context.turnTools : null;
+         them only then); with the switch off nothing here differs from before (`turnTools`, above the note, which names what waits beside them). */
       // v6.8.8.9 s3 (A2): the local seat with her tools carries their rule at the end of her system message, not in the turn's.
       const ruleInSystem = moveNote && turnTools ? turnTools.rule : '';
       system = moveNote ? stableStart(system, ruleInSystem, briefing) : system;

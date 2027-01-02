@@ -100,119 +100,22 @@
 /* ── Aurora ────────────────────────────────────────────────────────────────
    Two counter-drifting radial fields tinted by the selected provider. Blur is
    applied once, statically; only translate/rotate animate. */
-.welcome-launcher { position: relative; isolation: isolate; }
-.welcome-launcher::before,
-.welcome-launcher::after {
-  content: ''; position: absolute; z-index: -1; pointer-events: none;
-  width: 62vw; height: 62vw; max-width: 900px; max-height: 900px;
-  border-radius: 50%; filter: blur(90px); opacity: .5;
-  will-change: transform;
-}
-.welcome-launcher::before {
-  top: -26vw; left: 50%; margin-left: -34vw;
-  background: radial-gradient(circle at 50% 50%,
-    color-mix(in srgb, var(--wl-bloom, var(--accent)) 62%, transparent) 0%,
-    transparent 66%);
-  animation: wl-drift-a 26s ease-in-out infinite;
-}
-.welcome-launcher::after {
-  top: -14vw; left: 50%; margin-left: -14vw;
-  background: radial-gradient(circle at 50% 50%,
-    color-mix(in srgb, var(--wl-bloom, var(--accent)) 34%, transparent) 0%,
-    transparent 62%);
-  animation: wl-drift-b 34s ease-in-out infinite;
-}
-@keyframes wl-drift-a {
-  0%,100% { transform: translate3d(0,0,0) rotate(0deg) scale(1); }
-  50%     { transform: translate3d(5vw,3vw,0) rotate(18deg) scale(1.12); }
-}
-@keyframes wl-drift-b {
-  0%,100% { transform: translate3d(0,0,0) rotate(0deg) scale(1.06); }
-  50%     { transform: translate3d(-6vw,2vw,0) rotate(-22deg) scale(.92); }
-}
 
 /* ── Hero ────────────────────────────────────────────────────────────────── */
-.wl-eyebrow {
-  position: relative; display: inline-flex; align-items: center; gap: 8px;
-}
-.wl-eyebrow::before {
-  content: ''; width: 5px; height: 5px; border-radius: 50%;
-  background: var(--wl-bloom, var(--accent));
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wl-bloom, var(--accent)) 22%, transparent);
-  animation: wl-pip 2.6s ease-in-out infinite;
-}
 @keyframes wl-pip { 0%,100% { opacity: 1; } 50% { opacity: .35; } }
-
-.wl-title {
-  background: linear-gradient(180deg,
-    var(--text) 0%,
-    color-mix(in srgb, var(--text) 62%, var(--wl-bloom, var(--accent))) 100%);
-  -webkit-background-clip: text; background-clip: text;
-  -webkit-text-fill-color: transparent; color: transparent;
-  letter-spacing: -.035em;
-}
 
 /* ── Composer ──────────────────────────────────────────────────────────────
    A gradient rule that brightens on focus. Drawn on a pseudo-element so the
    box's own background stays a solid, readable surface. */
-.wl-box { position: relative; }
-.wl-box::before {
-  content: ''; position: absolute; inset: -1px; border-radius: inherit;
-  padding: 1px; pointer-events: none;
-  background: linear-gradient(135deg,
-    color-mix(in srgb, var(--wl-bloom, var(--accent)) 70%, transparent),
-    transparent 42%, transparent 58%,
-    color-mix(in srgb, var(--wl-bloom, var(--accent)) 42%, transparent));
-  -webkit-mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
-  -webkit-mask-composite: xor; mask-composite: exclude;
-  opacity: .45; transition: opacity .3s ease;
-}
-.wl-box:focus-within::before { opacity: 1; }
-
-.wl-go { position: relative; overflow: hidden; }
-.wl-go::after {
-  content: ''; position: absolute; top: 0; left: -60%; width: 45%; height: 100%;
-  background: linear-gradient(100deg, transparent, rgba(255,255,255,.22), transparent);
-  transform: skewX(-18deg); transition: transform .6s cubic-bezier(.16,1,.3,1);
-}
-.wl-go:hover:not(:disabled)::after { transform: translateX(340%) skewX(-18deg); }
-
-.wl-opt { transition: transform .18s cubic-bezier(.16,1,.3,1), border-color .18s ease, background .18s ease; }
-.wl-opt:hover:not(.dim) { transform: translateY(-1.5px); }
-.wl-opt.on {
-  border-color: color-mix(in srgb, var(--wl-bloom, var(--accent)) 55%, transparent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--wl-bloom, var(--accent)) 14%, transparent);
-}
 
 /* ── Archive strip ─────────────────────────────────────────────────────────
    Fixed five columns. auto-fill made the row count depend on container width,
    so the "two rows of five" the code intends was never guaranteed. */
-.wl-recent-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); }
-@media (max-width: 720px) { .wl-recent-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-
-.wl-card.open .wl-thumb {
-  transform: translateY(-6px) scale(1.035);
-  border-color: color-mix(in srgb, var(--wl-bloom, var(--accent)) 60%, transparent);
-  box-shadow:
-    0 18px 44px -12px rgba(0,0,0,.7),
-    0 0 0 1px color-mix(in srgb, var(--wl-bloom, var(--accent)) 40%, transparent);
-  z-index: 2;
-}
-.wl-thumb-empty {
-  display: grid; place-items: center; width: 100%; height: 100%;
-  color: var(--text-dimmer); font-size: 20px;
-}
 
 /* ── Exploded metadata (portal layer) ──────────────────────────────────────
    Rendered on document.body: no ancestor can clip it, which is what defeated
    the three previous in-grid attempts. */
 .wl-ex-layer { position: fixed; inset: 0; z-index: 90; pointer-events: none; }
-.wl-ex-scrim {
-  position: absolute; inset: 0;
-  background: radial-gradient(120% 90% at 50% 40%, transparent 18%, rgba(0,0,0,.5) 100%);
-  animation: wl-ex-fade .22s ease both;
-}
-@keyframes wl-ex-fade { from { opacity: 0; } to { opacity: 1; } }
 
 .wl-ex-wire { position: absolute; overflow: visible; }
 .wl-ex-wire-path {
@@ -304,11 +207,7 @@
 .wl-ex-cta:hover { filter: brightness(1.12); transform: translateY(-1px); }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome-launcher::before, .welcome-launcher::after,
-  .wl-eyebrow::before, .wl-ex-wire-path, .wl-ex-row, .wl-ex-cta,
-  .wl-ex-panel, .wl-ex-scrim { animation: none; }
-  .wl-go::after { transition: none; }
-  .wl-card.open .wl-thumb { transform: none; }
+  .wl-ex-wire-path, .wl-ex-row, .wl-ex-cta, .wl-ex-panel { animation: none; }
 }
 
 /* Corrective reissue: evidence remains part of its response, with quiet shared chrome. */

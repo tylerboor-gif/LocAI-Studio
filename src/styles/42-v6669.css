@@ -2,9 +2,8 @@
    42-v6669.css — v6.6.6.9 changed UI. Tokens only; both themes; reduced motion.
    ══════════════════════════════════════════════════════════════════════════ */
 
-/* ── G1 — Test Bench: the header stays put; ONE scroll owner per view ─────── */
+/* ── G1 — Test Bench: ONE scroll owner per view; its views are in the page header (v6.9 s3) ─────── */
 .bench { display: flex; flex-direction: column; height: 100%; min-height: 0; overflow: hidden; }
-.bench > .bench-head { flex: 0 0 auto; position: relative; z-index: var(--layer-workspace-header); }
 .bench-scroll { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 14px; padding-bottom: 24px; outline: none; }
 .bench-scroll .bench-card--report { overflow: visible; flex: 0 0 auto; }
 

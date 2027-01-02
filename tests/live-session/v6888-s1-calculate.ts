@@ -4,7 +4,7 @@
 // Made-up sums; no network, no model. $0.
 // Proves: the sums (precedence, the sign words, percent, thousands commas, powers right to left, a unary minus under a power, binary
 // noise hidden) and each refusal by its reason; no eval or Function in calculate.ts; the tool, its rule and the tools' rule; the host
-// list and each deep seat's default list carry calculate right after the five (answer_errand after it while one waits); calculate is
+// list and each deep seat's default list carry calculate right after the five (v6.9 s6: and nothing more while an errand waits); calculate is
 // the `answer` act; readerMessages appends the rule to the system line; runDeepTool hands the result (or NOT_CALCULATED_LINE) back to
 // the seat in the context, records deepTool called/ran/outcome, and says her words first; qwenTurnNote carries the line.
 import '../support/setup';
@@ -60,7 +60,8 @@ proves({ ...C, id: 'v6888.s1.d3.the_calculate_tool_its_rule_and_the_lists_that_c
   assert.equal(TURN_TOOLS.length, 5, 'the five are still five'); assert.ok(!TURN_TOOLS.some(t => t.function.name === 'calculate'));
   const names = turnToolsNow().map(t => t.function.name); assert.deepEqual(names.slice(0, 6), ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate'], 'calculate right after the five');
   assert.deepEqual(names.slice(6), ['open_app', 'control_media', 'open_in_browser', 'add_event', 'add_reminder', 'set_timer', 'cancel_timer', 'time_left', 'read_window', 'type_in_app', 'press_in_app']);
-  assert.equal(turnToolsNow({ errandQuestion: 'Which day?' }).map(t => t.function.name).at(-1), 'answer_errand');
+  // v6.9 s6 (A1): a waiting errand adds no tool.
+  assert.deepEqual(turnToolsNow({ errandQuestion: 'Which day?' }).map(t => t.function.name), names);
   assert.equal(TOOL_ACT.calculate, 'answer'); assert.equal(actOfToolCalls([{ name: 'calculate' }]), 'answer', 'calculating is answering him');
   assert.equal(firstKnownCall([{ id: 'c', name: 'calculate', arguments: '{}' }])?.name, 'calculate', 'a known call for runDeepTool');
 });
@@ -72,7 +73,7 @@ proves({ ...C, id: 'v6888.s1.d3.readerMessages_appends_the_rule_to_the_system_li
 });
 
 // ── the deep seat's default list (both seats) ──
-await provesAsync({ ...C, id: 'v6888.s1.d3.both_deep_seats_default_list_is_the_five_calculate_and_answer_errand_while_one_waits', sourceRef: 'brains/deepSeat.ts defaultTools' }, async () => {
+await provesAsync({ ...C, id: 'v6888.s1.d3.both_deep_seats_default_list_is_the_five_calculate_with_or_without_a_waiting_errand', sourceRef: 'brains/deepSeat.ts defaultTools' }, async () => {
   const listFor = async (setting: 'pcc' | 'paid', c: Record<string, unknown>) => {
     const got: string[][] = [];
     const brain = (label: string) => ({ source: 'qwen-local', label, streaming: true, model: { requested: label, resolved: label }, prepare: async () => {}, availability: async () => ({ available: true }), close: async () => {},
@@ -84,8 +85,8 @@ await provesAsync({ ...C, id: 'v6888.s1.d3.both_deep_seats_default_list_is_the_f
   };
   const SIX = ['look_up', 'read_calendar', 'remember', 'start_errand', 'wait', 'calculate'];
   assert.deepEqual(await listFor('pcc', {}), SIX, 'the private cloud: the five and calculate');
-  assert.deepEqual(await listFor('pcc', { errandQuestion: 'Which day do you leave?' }), [...SIX, 'answer_errand'], 'a question waits here: answer_errand after it');
-  assert.deepEqual(await listFor('pcc', { errandQuestion: undefined }), SIX, 'a new session: no answer_errand');
+  assert.deepEqual(await listFor('pcc', { errandQuestion: 'Which day do you leave?' }), SIX, 'v6.9 s6: a question waits here and no tool is added');
+  assert.deepEqual(await listFor('pcc', { errandQuestion: undefined }), SIX, 'a new session: the same six');
   const paid = await listFor('paid', {}); if (paid) assert.deepEqual(paid, SIX, 'the paid seat as well');
 });
 

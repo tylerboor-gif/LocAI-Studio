@@ -187,6 +187,13 @@ proves({ claim, id: ID('stops'), evidence: 'production-behavior', sourceRef: 'hu
   assert.deepEqual(eight.choices.map(c => c.id), ['accept-written', 'resplit', 'stop-job'], 'no larger choice: no more turns, but never only "Stop the job" (it was the only one before session 4)');
   const spend = stopOf(j, held('waiting-spend', 'would pass the job ceiling'))!;
   assert.deepEqual(spend.choices.map(c => c.id), ['raise-spend', 'stop-job']); assert.equal(spend.choices[0].value, 5); assert.match(spend.text, /\$2\.00/);
+  /* v6.9 s7: the raise has room for the refused request, over what is spent and held; with no such choice the stop says what it takes and where to set it. */
+  const refused = (spent: number, estimatedUsd: number, ceilingUsd = 2, seat = '') => stopOf({ ...patch(j, { jobCeilingUsd: ceilingUsd } as never), totalUsd: spent, spendByRole: seat ? { [seat]: spent } : {} },
+    task('A', { status: 'blocked', blockerClass: 'spend-policy', spendPolicy: { kind: 'ceiling-exceeded', budgetId: `hub:${j.id}:${seat ? `role:${seat}` : 'job'}`, estimatedUsd, remainingUsd: Math.max(0, ceilingUsd - spent), ceilingUsd, requestSent: false, at: 1 } }))!;
+  const raise = (...a: Parameters<typeof refused>) => refused(...a).choices.find(c => c.id === 'raise-spend')?.value;
+  assert.equal(raise(1.95, 0.11), 5); assert.equal(raise(4.89, 0.11), 5, 'exactly enough is enough'); assert.equal(raise(4.9, 0.11), 10, 'one press, not two'); assert.equal(raise(1.2, 9), 20);
+  assert.equal(raise(4.9, 0.11, 2, 'w'), 10, "a seat's wallet rises with it");
+  const beyond = refused(19.95, 0.4, 10); assert.deepEqual(beyond.choices.map(c => c.id), ['stop-job']); assert.match(beyond.text, /It needs a limit of \$20\.35, more than the choices here: set it in Review spend ceiling\.$/);
   const generic = stopOf(j, held('waiting-owner', 'asks; checkpoint retained.'))!;
   assert.deepEqual(generic.choices.map(c => c.id), ['continue', 'stop-job']); assert.doesNotMatch(generic.text, /checkpoint retained/);
   assert.equal(stopOf(j, held('paused-safely', 'paused')) !== null, true);

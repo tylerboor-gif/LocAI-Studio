@@ -2,7 +2,8 @@
 //
 //   npm run test:quick                          plan against origin/main, then run
 //   npm run test:quick -- --base <ref>          plan against another base (CI passes the PR base or the pushed "before")
-//   npm run test:quick -- --plan-only [--json]  print the plan; run nothing
+//   npm run test:quick -- --plan-only [--json]  print the plan; run nothing. The JSON's `lane` is the size of the run: files in
+//                                               the queue, files alone, and the time expected for `--jobs N`
 //   npm run test:quick -- --report <file>       also write the verdict and every row (with its first assertion and
 //                                               last line of output) as JSON; the probe kit's ci stage reads it
 //   npm run test:quick -- --pre-push            the builder's verdict before a push (v6.8.8, Ty's option A): hygiene,
@@ -69,10 +70,17 @@ export const SERIAL_TESTS = Object.freeze({
   /* v6.8.8.9 s6 (0.7): run 50223756506 named it `besideOthers` (failed beside the other lane processes, passed alone). Its
      claim is a wall-clock one: a live turn is answered within 250 ms while background work waits, measured on this machine. */
   'tests/live-session/v6865-live-beats-background.ts': 'times a live turn against a 250 ms wall-clock bound, which other lane processes on the same cores can push past',
+  /* v6.9 s7: session 5's CI run named it `besideOthers`, and twice more here it failed beside other tests and passed alone. */
+  'tests/mounted-ui/v6882-ui-notes.tsx': 'reads a preview within 20 ms of a fade of 60 ms, which other lane processes on the same cores can push past',
   /* v6.8.8.14 s2: run 51833536553 ran it beside the phone's other browser test, eight Chromium pages on four cores, and three files elsewhere in the lane
      failed beside them and passed alone. This one is the load, so this one runs alone. */
   'tests/mounted-ui/v68814-s2-pocket-composer.tsx': 'drives four Chromium pages at once for about a minute, which starves the timed tests in the other lane processes',
   'tests/mounted-ui/v68814-s3-pocket-files-review.tsx': 'drives several Chromium pages at once, as the phone\'s other browser tests do',
+  'tests/mounted-ui/v69-s2-pocket-and-distill-ui.tsx': 'drives several Chromium pages at once, as the phone\'s other browser tests do',
+  'tests/mounted-ui/v69-s4-pocket-first-light.tsx': 'drives several Chromium pages at once, as the phone\'s other browser tests do',
+  /* v6.9 s6 (0.2): run 52590399285 ran it beside the lane's other files, and an older UI timing test failed beside it and passed alone. */
+  'tests/mounted-ui/v69-s5-pocket-face-id.tsx': 'drives several Chromium pages at once, as the phone\'s other browser tests do',
+  'tests/mounted-ui/v69-s7-stage-cards-hud-and-badge.tsx': 'drives several Chromium pages at once: the whole desktop app and two phones',
 });
 /** Why a file must run alone, or null. Swift tests compile a Swift program (swiftc uses every core). */
 export const serialReason = (file, requiresSwift = () => false) => SERIAL_TESTS[file] ?? (requiresSwift(file) ? 'builds Swift (swiftc uses every core)' : null);
@@ -425,6 +433,13 @@ export const scriptTests = (root = ROOT) => listFiles(root, ['scripts']).filter(
 // ── running files (one lane process) ───────────────────────────────────────────────────────────────────────────
 /** One lane process's runner: each file in turn, in its own Node process (run-bundled-test.mjs), output echoed. With
  *  `rerun`, a failing file runs once more and a pass the second time is FLAKY (v6.8.7.1 Gate 0). Returns the rows. */
+/** The files a plan runs. */
+export const plannedFiles = (plan) => [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)];
+/** v6.9 s3: how large the run of a plan is, counted as the lane itself counts it (`runQueue`'s first line). Pure. */
+export function laneSize(plan, { jobs = 1, ms = () => DEFAULT_TEST_MS, requiresSwift = () => false } = {}) {
+  const { queue, serial } = laneQueue(plannedFiles(plan), { ms, requiresSwift });
+  return { files: queue.length + serial.length, queue: queue.length, serial: serial.length, expectedMs: expectedLaneMs(queue, Math.min(jobs, queue.length), ms) + serial.reduce((s, x) => s + ms(x.file), 0) };
+}
 async function laneRunner(suites) {
   const { runBundledTestDetailed } = await import('./run-bundled-test.mjs');
   const { NOT_RUN_MACOS, onlySwiftMissing, swiftPresent } = await import('./test-verdict.mjs');
@@ -624,7 +639,8 @@ async function main(argv = process.argv.slice(2)) {
   const recordBase = changed.some(c => RECORD_FILES.includes(c.path)) ? spawnSync('git', ['merge-base', base, 'HEAD'], { cwd: ROOT, encoding: 'utf8' }).stdout.trim() : '';
   const modelIds = recordBase ? recordIdsChanged(changed, recordBase, { committedOnly: argv.includes('--committed-only') }) : [];
   const plan = planQuickLane({ changed, suites, tests, graph: buildGraph(), data, suitesRegistered, prePush, deletedTests, carried, modelIds, budgetMs: argv.includes('--no-budget') ? Infinity : BUDGET_MS });
-  if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan }, null, 2));
+  const jobs = Math.max(1, Math.floor(Number(flag('jobs') ?? 1)) || 1);
+  if (argv.includes('--json')) console.log(JSON.stringify({ base, changed, ...plan, lane: laneSize(plan, { jobs, ms: f => data.timingsMs[f] ?? DEFAULT_TEST_MS, requiresSwift: suites.requiresSwift }) }, null, 2));
   else {
     console.log(`Quick lane vs ${base}: ${changed.length} changed file(s) · ${plan.alwaysOn.length} always-on · ${plan.changeImpact.length} change-impact · ~${Math.round(plan.estimateMs / 1000)} s`);
     for (const n of plan.notes) console.log(`  ${n.code}${n.path ? ` ${n.path}:` : ''} ${n.detail}`);
@@ -659,8 +675,7 @@ async function main(argv = process.argv.slice(2)) {
     rows.push({ file: BOOT, status: b.status === 0 ? 'PASS' : bootNotRun ? 'NOT_RUN' : 'FAILED', message: b.status === 0 ? undefined : output, exitCode: b.status ?? 1, timedOut: !!b.error });
     if (b.status !== 0 && !bootNotRun) failed.push(BOOT);
   }
-  const list = [...plan.alwaysOn, ...plan.changeImpact.map(c => c.file)];
-  const jobs = Math.max(1, Math.floor(Number(flag('jobs') ?? 1)) || 1);
+  const list = plannedFiles(plan);
   const laneStarted = Date.now();
   const laneRows = jobs > 1 && !prePush
     ? await runQueue(list, jobs, { ms: f => data.timingsMs[f] ?? DEFAULT_TEST_MS, requiresSwift, known })

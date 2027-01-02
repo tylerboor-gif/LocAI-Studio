@@ -73,7 +73,7 @@ proves({ claim: ['v686.cloud_lanes'], id: 'v686.b.manifests_and_selection', evid
   saveTaiTransportPreference('macgpt'); assert.equal(loadTaiTransportPreference(), 'macgpt', 'the selection persists');
   saveTaiTransportPreference('qwen-apple');
   // v6.8.6.3 Gate A (PROGRESS R-02): the store gained Zero-egress (off by default); the three lane defaults are unchanged.
-  assert.deepEqual(loadCloudPrefs(), { appleCloud: true, autoEscalate: true, macgptShare: false, zeroEgress: false }, 'defaults: Apple Cloud on, automatic on, MacGPT sharing off');
+  assert.deepEqual(loadCloudPrefs(), { appleCloud: true, autoEscalate: true, macgptShare: false, zeroEgress: false, appleCloudOffBySwitch: false }, 'defaults: Apple Cloud on, automatic on, MacGPT sharing off');
   saveCloudPrefs({ macgptShare: true }); assert.equal(loadCloudPrefs().macgptShare, true); saveCloudPrefs({ macgptShare: false });
 });
 

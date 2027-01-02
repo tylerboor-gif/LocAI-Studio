@@ -102,6 +102,10 @@ export interface TaiConversationProps {
   /** v6.8.8.6 session 6 (H9): the exact-terms card(s) the host chose; Mini shows them where he is talking (the stage shows
    *  them as a popover, TaiDelivery). Null when none. */
   termsCard?: ReactNode | null;
+  /** v6.9 s7 (B1): a hidden booking card's pill, or null. */
+  termsPill?: ReactNode | null;
+  /** The same for every booking shown, hidden or not: for the stage while she is closed. */
+  termsAsleep?: ReactNode | null;
   /** v6.8.5.1 (#59) — Vision Evidence: inspect, confirm and grade one TIA look. Beside the conversation, never over TAI. */
   vision?: ReactNode;
   /** v6.8.5.2 — the host's read-only evidence panel for one look turn (the conversation holds no evidence UI of its own). */

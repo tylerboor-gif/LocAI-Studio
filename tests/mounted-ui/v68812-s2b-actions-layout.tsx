@@ -10,7 +10,7 @@ import { existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { proves, notRun, finishEvidenceSuite } from '../support/evidence';
 
-type M = { overflow: number; inside: string[]; beside: boolean; logs: number; rows: number; running: string[]; watch: string; polling: string; barPercent: number; looks: string[]; scheme: string };
+type M = { head: { labels: string[]; tabs: number[]; overlaps: string[]; band: number }; overflow: number; inside: string[]; beside: boolean; logs: number; rows: number; running: string[]; watch: string; polling: string; barPercent: number; looks: string[]; scheme: string };
 type Result = { notRun?: string; failed?: string; errors?: string[] } & Record<string, unknown>;
 const LAYOUT = { claim: undefined as never, evidence: ['production-mount', 'production-behavior'] as Array<'production-mount' | 'production-behavior'>, id: 'v68812.s2b.actions_layout.fits_the_page_and_reads_as_two_columns_with_the_live_monitor', sourceRef: 'styles/101-v68812-s2b.css .gha-* on components/ActionsRunner; headless Chrome, light and dark' };
 
@@ -37,6 +37,10 @@ else proves(LAYOUT, () => {
       else assert.equal(m.beside, false, `${at}: one column`);
       assert.deepEqual(m.inside, [], `${at}: something wider than its card`);
       assert.ok(m.rows >= 10, `${at}: the real steps are rows (${m.rows})`);
+      assert.deepEqual(m.head.labels, ['Workflow', 'Branch'], `${at}: the launch panel's two labels`);
+      assert.ok(m.head.tabs[0]! > 0 && m.head.tabs[1]! > 0, `${at}: the views are shown in the page header`);
+      assert.deepEqual(m.head.overlaps, [], `${at}: the views lie on a label`);
+      assert.ok(m.head.band >= 0 && m.head.band <= 24, `${at}: the first panel starts ${m.head.band} px under the header`);
     }
     assert.equal(s.going.barPercent, 80, `${width} ${scheme}: 8 of 10 real steps done`);
     assert.equal(s.failed.barPercent, 90, `${width} ${scheme}: stopped where it failed`);

@@ -25,7 +25,7 @@ import type { TaiCapability } from '../utils/tai/contracts';
 import { currentCapabilitySnapshot, refreshCapabilityInputs } from '../utils/tai/capabilities/dispatch';
 import { appleToolEligible } from '../utils/tai/capabilities/appleTools';
 import { capabilityAsksFirst, setCapabilityAsksFirst, setCapabilitySwitch, setLetTaiDecide, setShortcutSwitch, subscribeShortcutPrefs, shortcutPrefsRevision } from '../utils/tai/shortcutPrefs';
-import { saveCloudPrefs, subscribeCloudPrefs, cloudPrefsRevision, loadCloudPrefs, CLOUD_PREF_DEFAULTS } from '../utils/tai/cloudPrefs';
+import { saveCloudPrefs, setAppleCloudSwitch, subscribeCloudPrefs, cloudPrefsRevision, loadCloudPrefs, CLOUD_PREF_DEFAULTS } from '../utils/tai/cloudPrefs';
 import { nativeConsent, nativeConsentArm, nativeConsentDisarm } from '../utils/tai/nativeClient';
 import { OWN_CHOICE_CARD_IDS, type CapabilitySnapshot } from '../utils/tai/capabilities/resolve';
 import { GOVERNOR_ADVICE_ID } from '../utils/tai/capabilities/governorAdvice';
@@ -44,7 +44,7 @@ function flip(c: TaiCapability, on: boolean) {
   const k = switchKind(c);
   if (k === 'capability') setCapabilitySwitch(c.id, on);
   else if (k === 'shortcut') setShortcutSwitch(c.binding.shortcutName!, on);
-  else if (k === 'cloud-pref') saveCloudPrefs({ appleCloud: on });
+  else if (k === 'cloud-pref') setAppleCloudSwitch(on);
 }
 
 /* v6.8.8 Gate C — Listening & minutes (its settings, from the host) belongs with the capability it configures: the Take
@@ -267,7 +267,7 @@ export function CloudSettingsBanner() {
   return <div className="tai-cloud-unreadable" role="alert" data-tai-cloud-unreadable>
     <p className="tai-fine">{p.unreadable} Until you choose, Zero-egress is on: no cloud or paid model is asked, and nothing leaves this Mac.</p>
     <ButtonRow className="tai-cloud-unreadable-actions">
-      <Button size="sm" onClick={() => saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: true })} data-tai-cloud-resolve="off">Keep everything on this Mac</Button>
+      <Button size="sm" onClick={() => saveCloudPrefs({ appleCloud: false, autoEscalate: false, macgptShare: false, zeroEgress: true, appleCloudOffBySwitch: true })} data-tai-cloud-resolve="off">Keep everything on this Mac</Button>
       <Button size="sm" variant="quiet" onClick={() => saveCloudPrefs({ ...CLOUD_PREF_DEFAULTS })} data-tai-cloud-resolve="defaults">Use the defaults</Button>
     </ButtonRow>
   </div>;

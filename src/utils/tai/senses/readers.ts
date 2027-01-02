@@ -34,7 +34,7 @@ export interface MailAccountResult { accountId: string; kind: string; name: stri
 export interface MailTimings { queueWaitMs?: number; accountsMs?: number; mailboxMs?: number; fetchMs?: number; totalMs?: number }
 /** `coverage`: `complete` (every account asked about answered), `partial` (some did not, or the window ran out). A read that no account answered is an error, never a MailList. */
 export interface MailList { messages: MailMessage[]; mode: MailMode; unread: number; matched: number; accounts: string[]; accountIds?: string[]; failures?: string[]; ms?: number; coverage?: 'complete' | 'partial'; accountResults?: MailAccountResult[]; windowExhausted?: boolean; scope?: { kind: string; dated: boolean }; timings?: MailTimings }
-export type MailRange = 'today' | 'yesterday';
+export type MailRange = 'today' | 'yesterday' | /** v6.9 s5 (B2) */ 'week';
 export type MailMode = 'recent' | 'unread' | 'search';
 export interface MailBody { ref: string; account: string; accountId?: string; accountName?: string; subject: string; from: string; date?: string; body: string; truncated: boolean }
 /** v6.8.6.6 Gate 2b: `id` is the account's own identity (`acct:<Mail account id>`), stable across reordering and renaming. */
@@ -122,16 +122,17 @@ export function remindersRequest(text: string): { scope: ReminderScope } | null 
  *  v6.8.6.6 final corrective: the owner's SCOPE travels with the request: `kind` ("my iCloud inbox") and `range` ("today" is a date range, "latest" is not).
  *  `recheck`: the owner is questioning something said before ("there are no emails in my iCloud inbox?"): always a fresh governed read, never the model repeating history. */
 export interface MailScope { kind?: 'icloud' | 'gmail'; range?: MailRange; recheck?: boolean }
-export type MailRequest = ({ op: 'list'; mode: MailMode; sender?: string; subject?: string } | { op: 'preview'; sender?: string; subject?: string } | { op: 'summarize'; sender?: string; subject?: string }) & MailScope;
+export type MailRequest = ({ op: 'list'; mode: MailMode; sender?: string; subject?: string } | { op: 'preview'; sender?: string; subject?: string } | { op: 'summarize'; sender?: string; subject?: string; /** v6.9 s5 (B2): only the ones he has not read */ unread?: boolean }) & MailScope;
 export function mailScope(text: string): MailScope {
   const icloud = /\bi ?cloud\b/i.test(text), gmail = /\b(?:g-?mail|google mail)\b/i.test(text);
-  const range: MailRange | undefined = /\byesterday'?s?\b/i.test(text) ? 'yesterday' : /\btoday'?s?\b|\bthis (?:morning|afternoon)\b|\bso far today\b/i.test(text) ? 'today' : undefined;
+  const range: MailRange | undefined = /\byesterday'?s?\b/i.test(text) ? 'yesterday' : /\btoday'?s?\b|\bthis (?:morning|afternoon)\b|\bso far today\b/i.test(text) ? 'today' : /\bthis week'?s?\b/i.test(text) ? 'week' : undefined;
   return { ...(icloud !== gmail ? { kind: icloud ? 'icloud' as const : 'gmail' as const } : {}), ...(range ? { range } : {}) };
 }
 /** Local start of the day `range` names, as ISO seconds (the native module takes `since` and `until`). */
 export function mailRangeBounds(range: MailRange, now = new Date()): { since: string; until: string } {
   const start = new Date(now); start.setHours(0, 0, 0, 0);
   const from = new Date(start); if (range === 'yesterday') from.setDate(from.getDate() - 1);
+  if (range === 'week') from.setDate(from.getDate() - from.getDay());   // the week as the calendar reads it (calendarRange.ts): from Sunday
   const to = range === 'yesterday' ? start : now;
   const f = (d: Date) => d.toISOString().replace(/\.\d{3}Z$/, 'Z');
   return { since: f(from), until: f(to) };
@@ -144,7 +145,7 @@ export function mailRequest(text: string): MailRequest | null {
   const sender = rawSender && !/^(today|yesterday|this|last|the|my|me|earlier|tonight|this morning)$/i.test(rawSender.split(/\s+/)[0]) ? rawSender : undefined;
   const subject = /\b(?:about|subject|titled|called|regarding)\s+["“']?([^"”'?.!]{2,60})/i.exec(t)?.[1]?.trim();
   // v6.8.6.6 Gate 4c: "summarize" asks a LOCAL model for a summary of one message or a few (never a cloud brain).
-  if (/\b(summari[sz]e|summary)\b/i.test(t)) return { op: 'summarize', ...(sender ? { sender } : {}), ...(subject ? { subject } : {}), ...scope };
+  if (/\b(summari[sz]e|summary)\b/i.test(t)) return { op: 'summarize', ...(sender ? { sender } : {}), ...(subject ? { subject } : {}), ...(/\bunread\b/i.test(t) ? { unread: true } : {}), ...scope };
   if (/\b(what did|what does|what's in|read me|tell me what)\b/i.test(t) && (sender || subject)) return { op: 'preview', ...(sender ? { sender } : {}), ...(subject ? { subject } : {}), ...scope };
   if (sender || subject) return { op: 'list', mode: 'search', ...(sender ? { sender } : {}), ...(subject ? { subject } : {}), ...scope };
   if (/\bunread\b|\bnew (?:e-?mails?|mail|messages)\b|\bhow many\b/i.test(t)) return { op: 'list', mode: 'unread', ...scope };
@@ -174,6 +175,7 @@ export function remindersAnswer(r: RemindersRead): string {
 const ACCOUNT = (k: string) => k === 'icloud' ? 'iCloud' : k === 'gmail' ? 'Gmail' : k;
 const who = (from: string) => (/^\s*"?([^"<]+?)"?\s*<[^>]+>\s*$/.exec(from)?.[1] ?? from).trim().slice(0, 60);
 const when = (iso?: string) => !iso ? '' : new Date(iso).toDateString() === new Date().toDateString() ? ` at ${timeOf(iso)}` : ` on ${dayOf(iso)}`;
+const RANGE_SAID: Readonly<Record<MailRange, string>> = Object.freeze({ today: ' today', yesterday: ' yesterday', week: ' this week' });
 /** Why one account could not be read, in words (codes only come from Senses; never message content). */
 const failWhy = (status: string) => /^mailbox-unresolved$/.test(status) ? "Mail has no inbox I can find for it" : /^identity-/.test(status) ? "I couldn't confirm which Mail account it is" : status === 'permission' ? 'macOS has not allowed me to read Mail' : status === 'mail-not-open' ? "Mail isn't open" : 'it did not answer';
 export function mailAnswer(m: MailList, opts: { range?: MailRange; recheck?: boolean } = {}): string {
@@ -185,7 +187,7 @@ export function mailAnswer(m: MailList, opts: { range?: MailRange; recheck?: boo
   // Names of the accounts that really answered. Without per-account results (an older Senses), fall back to the kinds asked about.
   const shownNames = okRows.length ? [...new Set(okRows.map(label))] : dupKinds ? [...new Set(m.messages.map(x => x.accountName ?? ACCOUNT(x.account)))] : [...new Set(m.accounts.map(ACCOUNT))];
   const where = shownNames.length ? ` in ${shownNames.join(' and ')}` : '';
-  const when_ = opts.range === 'today' ? ' today' : opts.range === 'yesterday' ? ' yesterday' : '';
+  const when_ = opts.range ? RANGE_SAID[opts.range] : '';
   const ambiguous = (m.failures ?? []).filter(f => f.startsWith('ambiguous-')).map(f => ACCOUNT(f.slice(10)));
   const failedOther = failedRows.length > 0 || (m.failures ?? []).some(f => !f.startsWith('ambiguous-'));
   const incomplete = failedOther || ambiguous.length > 0 || m.coverage === 'partial';
@@ -229,6 +231,51 @@ export function mailCoverageNote(m: MailList): string {
   return `${failed.length ? `I couldn't read ${[...new Set(failed.map(r => ACCOUNT(r.kind)))].join(' and ')}, so this summary doesn't cover ${failed.length === 1 ? 'it' : 'them'}.` : 'This read was incomplete, so this summary may not cover everything.'}`;
 }
 
+/* v6.9 session 5 (Gate B2). Causes: "Summarize my inbox" read the three newest messages and never said that there were more; and
+   "unread" and "this week" were not read for a summary, so "Summarize my unread emails" gave the same three. What he asked for now
+   chooses the messages (the read itself, or here where the read cannot), and after the model's summary LocAI says, from the counts
+   Mail gave, how much of it that was, what is still unread by its header, and that the next ones can be read. */
+export interface MailPart {
+  /** The messages his words ask for, newest first, as far as they were fetched. */ matches: readonly MailMessage[];
+  /** How many there are in all; `floor`: there may be more than that. */ total: number; floor: boolean;
+  unread: boolean; range?: MailRange; sender?: string; subject?: string;
+  /** An account did not answer: the count is of these accounts alone (" in iCloud"). */ within?: string;
+}
+/** What a summary may be made from: the fetched messages his words ask for, and how many there are in all. Pure. */
+export function mailPart(found: MailList, ask: { unread?: boolean; range?: MailRange; sender?: string; subject?: string }, now = new Date()): MailPart {
+  const b = ask.range ? mailRangeBounds(ask.range, now) : null, from = b ? Date.parse(b.since) : 0, to = b ? Date.parse(b.until) + 1000 : 0;
+  const matches = found.messages.filter(m => (!ask.unread || m.unread) && (!b || (!!m.date && Date.parse(m.date) >= from && Date.parse(m.date) <= to)));
+  const failed = (found.accountResults ?? []).some(r => r.status !== 'ok'), read = [...new Set((found.accountResults ?? []).filter(r => r.status === 'ok').map(r => ACCOUNT(r.kind)))];
+  const kept = { ...(failed ? { within: read.length ? ` in ${read.join(' and ')}` : ' that I could read' } : {}), unread: ask.unread === true, ...(ask.range ? { range: ask.range } : {}), ...(ask.sender ? { sender: ask.sender } : {}), ...(ask.subject ? { subject: ask.subject } : {}) };
+  // A search takes neither "unread" nor a date (LocAI Senses' mail list), so with either the count is of the ones looked at.
+  if (found.mode === 'search' && (ask.unread || b)) return { ...kept, matches, total: matches.length, floor: found.matched > found.messages.length };
+  return { ...kept, matches, total: Math.max(matches.length, ask.unread ? found.unread : found.matched), floor: found.windowExhausted === true };
+}
+const NUMBER_WORD = ['', 'one', 'two', 'three'];
+/** LocAI's own words after a summary of `n` messages that began at `at`: how many of how many, the unread ones not opened, and the
+ *  next ones on offer. From Mail's counts and headers, never from the model. Pure. */
+export function mailCountLine(p: MailPart, found: MailList, at: number, n: number): string {
+  const kind = p.unread ? ' unread' : '', of = `${p.sender ? ` from ${p.sender}` : ''}${p.subject ? ` about “${p.subject}”` : ''}${p.range ? ` from${RANGE_SAID[p.range]}` : ''}${p.within ?? ''}`;
+  const all = `${p.floor ? 'at least ' : ''}${p.total}`, read = at + n;
+  const count = at > 0 ? `That's the next ${n === 1 ? 'one' : n}: ${read} of ${all}${kind}${of} so far.`
+    : !p.floor && p.total === n ? (n === 1 ? `That's your only${kind} email${of}.` : `That's all ${n} of your${kind} emails${of}.`)
+    : `That's your ${n === 1 ? '' : `${n} `}newest${kind} of ${all}${of}.`;
+  const rest = p.matches.slice(read), unread = rest.filter(m => m.unread);
+  // How many more are unread past the headers she has: only a read of the whole inbox, or of its unread, counts them.
+  const more = found.mode === 'search' || p.floor ? 0 : found.unread - p.matches.slice(0, read).filter(m => m.unread).length - unread.length;
+  const list = unread.length ? ` Still unread: ${unread.map(m => `${who(m.from)}, “${m.subject.slice(0, 60) || 'no subject'}”`).join('; ')}${more > 0 ? `; and ${more} more` : ''}.` : '';
+  return `${count}${list}${rest.length ? ` ${nextOffer(rest.length)}` : ''}`;
+}
+const nextOffer = (left: number) => `I can read you the next ${NUMBER_WORD[Math.min(left, MAIL_SUMMARY_MAX)]} if you ask.`;
+/** "Read me the next three": the messages after the ones just summarized. `named`: he says that he means emails; without that, and for a bare
+ *  yes (`plain`), it counts only right after her summary ("next one" may be about a song). Null: neither. Pure. */
+export function nextMailAsk(text: string): { kind: 'next'; n: number; named: boolean } | { kind: 'plain' } | null {
+  const t = text.trim().replace(/[.!?\s]+$/, '');
+  const m = /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|please|great|and|now|tia|tai)\b[\s,.!]*)*(?:(?:can|could|would) you\s+)?(?:please\s+)?(?:(?:read|summari[sz]e|do|show|give|tell)\b\s*)?(?:me\s+)?(?:the\s+)?next\s*\b(three|two|one|few|3|2|1|ones|batch)?\b\s*(?:unread\s+)?(e-?mails?|messages?|ones?)?(?:[\s,]+(?:please|too|then|now|as well))*$/i.exec(t);
+  if (m) return { kind: 'next', n: /^(?:one|1)$/i.test(m[1] ?? '') ? 1 : /^(?:two|2)$/i.test(m[1] ?? '') ? 2 : MAIL_SUMMARY_MAX, named: /mail|message/i.test(m[2] ?? '') };
+  return /^(?:(?:yes|yeah|yep|sure|ok(?:ay)?|please|go ahead|go on|keep going|do it|read (?:them|those)|please do|tia|tai)[\s,.!]*)+$/i.test(t) ? { kind: 'plain' } : null;
+}
+
 /* ── the host wrapper ── */
 type Dispatch = typeof dispatchCapability;
 export function withReaders<T extends TaiResponder>(responder: T, deps: { dispatch?: Dispatch; now?: () => Date } = {}): T {
@@ -244,10 +291,21 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
     context.onText?.(text); return text;
   };
   const cannot = (what: string, status: string, reason: string) => status === 'refused' || status === 'declined' ? `I can't read your ${what} right now: ${reason}` : `I couldn't read your ${what} this time (${reason}). I won't guess.`;
+  /** B2: the summary last made in a conversation, for "the next three". In this page only. */
+  let last: { sessionId: string | undefined; at: number; found: MailList; part: MailPart; read: number; /** her closing words then */ line: string } | null = null;
+  const NEXT_FOR_MS = 10 * 60_000;
   /** Read up to three messages, then ask the LOCAL brain (tools off, no cloud) to summarize them from the quoted text. */
-  async function summarize(found: MailList, scope: MailScope, context: TaiResponderContext, base: { requestedBy: 'owner-intent'; turnId?: string; sessionId?: string; signal?: AbortSignal }): Promise<string> {
-    const picks = found.messages.slice(0, MAIL_SUMMARY_MAX);
-    if (!picks.length) return say(context, mailAnswer(found, scope), 'mail', 'A mail summary request: no matching message.');
+  async function summarize(found: MailList, part: MailPart, from: number, upTo: number, scope: MailScope, context: TaiResponderContext, base: { requestedBy: 'owner-intent'; turnId?: string; sessionId?: string; signal?: AbortSignal }): Promise<string> {
+    const picks = part.matches.slice(from, from + upTo);
+    if (!picks.length) {
+      last = null;
+      // Unread mail there is, and none of it among the newest messages the read looked through: said, never "none".
+      const buried = part.unread && found.mode === 'unread' && found.unread > 0;
+      return say(context, buried ? `You have ${plural(found.unread, 'unread message')}${scope.range ? RANGE_SAID[scope.range] : ''}, but none among the newest ones I can look through, so there is nothing I can summarize.`
+        : part.unread && found.mode === 'search' && found.messages.length ? `I found ${plural(found.matched, 'message')} like that, and ${part.floor ? `none of the ${found.messages.length} newest is` : 'none of them is'} unread${scope.range ? RANGE_SAID[scope.range] : ''}.`
+        : scope.range && found.mode === 'search' && found.messages.length ? `I found ${plural(found.matched, 'message')} like that, and ${part.floor ? `none of the ${found.messages.length} newest is` : 'none of them is'} from${RANGE_SAID[scope.range]}.`
+        : mailAnswer(found, scope), 'mail', 'A mail summary request: no matching message.');
+    }
     const bodies: MailBody[] = [];
     for (const msg of picks) {
       const body = await dispatch<MailBody>({ ...base, id: 'sense.mail.message', args: { ref: msg.ref }, why: 'Mail: one message for a local summary (your question)' });
@@ -260,11 +318,30 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
     onRoute({ answeredBy: 'none', tier: 'rules', reason: `A mail summary: LocAI read ${bodies.length} message(s) on this Mac; a local brain summarizes them, tools off, no cloud.` } as Parameters<NonNullable<TaiResponderContext['onRoute']>>[0]);
     const summary = await responder.respond(`Summarize ${bodies.length === 1 ? 'this email' : `these ${bodies.length} emails`}.`, { ...context, onRoute, cloudAuto: undefined, toolScope: 'none', hostRead: MAIL_SUMMARY_INSTRUCTION, hostData: { text: mailDataBlock(bodies), items } });
     // Coverage is the host's statement, not the model's: a summary of what could be read never claims the rest was empty or absent.
-    const note = mailCoverageNote(found);
-    if (note) { context.onText?.(` ${note}`); return `${summary} ${note}`; }
-    return summary;
+    const line = mailCountLine(part, found, from, picks.length), note = [mailCoverageNote(found), line].filter(Boolean).join(' ');
+    last = { sessionId: context.sessionId, at: clock().getTime(), found, part, read: from + picks.length, line };
+    context.onText?.(` ${note}`);
+    return `${summary} ${note}`;
   }
+  /** B2: he asks for the messages after the ones she just summarized (in this conversation, within ten minutes). */
+  const nextAsked = (text: string, context: TaiResponderContext): (NonNullable<typeof last> & { n: number }) | null => {
+    if (!last || last.sessionId !== context.sessionId || clock().getTime() - last.at > NEXT_FOR_MS) return null;
+    const ask = nextMailAsk(text);
+    if (!ask) return null;
+    if (ask.kind === 'next' && ask.named) return { ...last, n: ask.n };
+    const before = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant'), left = last.part.matches.length - last.read;
+    const said = before?.role === 'assistant' ? (before.heardText || before.generatedText || '').trimEnd() : '';
+    if (ask.kind === 'plain') return left > 0 && said.endsWith(nextOffer(left)) ? { ...last, n: MAIL_SUMMARY_MAX } : null;
+    return !said || said.includes(last.line) || (before as { route?: { intent?: string } } | undefined)?.route?.intent === 'mail' ? { ...last, n: ask.n } : null;
+  };
   wrapped.respond = async (text: string, context: TaiResponderContext) => {
+    const more = nextAsked(text, context);
+    if (more) {
+      const base = { requestedBy: 'owner-intent' as const, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal };
+      if (responder.source === 'macgpt') return say(context, `${sourceLocalNotice(['mail'])} Ask with a local brain for a summary; nothing was read or sent.`, 'mail', 'A mail summary with a cloud model selected: Mail stays local-only; nothing was read.');
+      if (more.read >= more.part.matches.length) return say(context, more.part.total > more.read || more.part.floor ? `Those ${more.read} are all I looked up, of ${more.part.floor ? 'at least ' : ''}${more.part.total}. Ask me about a sender, a subject or a day for the others.` : 'That was all of them.', 'mail', 'The next emails were asked for, and every one looked up was read.');
+      return summarize(more.found, more.part, more.read, more.n, more.part.range ? { range: more.part.range } : {}, context, base);
+    }
     const rq = remindersRequest(text), mq = rq ? null : mailRequest(text), cq = rq || mq ? null : contactsRequest(text);
     if (!rq && !mq && !cq) return responder.respond(text, context);
     const base = { requestedBy: 'owner-intent' as const, turnId: context.currentTurnId, sessionId: context.sessionId, signal: context.signal };
@@ -287,14 +364,14 @@ export function withReaders<T extends TaiResponder>(responder: T, deps: { dispat
     if (m.op === 'summarize' && (responder.source === 'macgpt' || explicitCloudLane(text))) return say(context, `${sourceLocalNotice(['mail'])} Ask with a local brain for a summary; nothing was read or sent.`, 'mail', 'A mail summary with a cloud model selected: Mail stays local-only; nothing was read.');
     const scope: MailScope = { ...(m.kind ? { kind: m.kind } : {}), ...(m.range ? { range: m.range } : {}), ...(m.recheck ? { recheck: true } : {}) };
     const bounds = m.range ? mailRangeBounds(m.range, clock()) : null;
-    const mode = m.op === 'preview' || (m.op === 'summarize' && (m.sender || m.subject)) ? 'search' : m.op === 'summarize' ? 'recent' : m.op === 'list' ? m.mode : 'recent';
+    const mode = m.op === 'preview' || (m.op === 'summarize' && (m.sender || m.subject)) ? 'search' : m.op === 'summarize' ? (m.unread ? 'unread' : 'recent') : m.op === 'list' ? m.mode : 'recent';
     // The owner's scope (one account kind, a date range) is carried into the read itself, never applied after the fact.
     const list = await dispatch<MailList>({ ...base, id: 'sense.mail.read', args: { mode, ...(m.sender ? { sender: m.sender } : {}), ...(m.subject ? { subject: m.subject } : {}), ...(m.kind ? { kind: m.kind } : {}), ...(bounds ?? {}) }, why: `Mail: ${m.op === 'preview' ? 'find one message' : m.op === 'summarize' ? 'messages for a local summary' : m.mode}${m.kind ? `, ${m.kind} only` : ''}${m.range ? `, ${m.range}` : ''} (your question)` });
     if (list.status === 'cancelled' && context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     if (list.status !== 'ran') return say(context, cannot('mail', list.status, list.reason), 'mail', `Mail read ${list.status}.`);
     const found = list.result!.value;
     if (m.op === 'list') return say(context, mailAnswer(found, scope), 'mail', `A mail question: LocAI read the switched-on accounts (${found.mode}) and answered from that read; no model.`, found.messages.length > 0);
-    if (m.op === 'summarize') return summarize(found, scope, context, base);
+    if (m.op === 'summarize') return summarize(found, mailPart(found, m, clock()), 0, MAIL_SUMMARY_MAX, scope, context, base);
     const newest = found.messages[0];
     if (!newest) return say(context, mailAnswer(found, scope), 'mail', 'A mail preview request: no matching message.');
     const body = await dispatch<MailBody>({ ...base, id: 'sense.mail.message', args: { ref: newest.ref }, why: 'Mail: preview one message (your question)' });

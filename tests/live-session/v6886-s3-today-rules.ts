@@ -31,8 +31,8 @@ proves({ ...C, id: 'v6886.s3t.rules_needs_you_orders_yours_oldest_first_then_sug
     suggestions: [quit], proposals: [idea('a'), idea('b')] });
   assert.deepEqual(out.map(n => [n.kind, n.id]), [['yours', 'loop:noticed:new'], ['yours', 'loop:noticed:old'], ['suggestion', 'sugg:quit-app:Photoshopper'], ['idea', 'idea:a'], ['idea', 'idea:b']],
     'Yours in the order the loops come (the beat keeps them oldest first), then suggestions, then ideas; TIA’s own and closed loops are never in it');
-  assert.deepEqual(needCounts(out), { all: 5, yours: 2, suggestion: 1, idea: 2 });
-  assert.equal(needHint(out), '2 yours · 1 suggestion · 2 ideas'); assert.equal(needHint(out.slice(0, 1)), '1 yours · 0 suggestions · 0 ideas'); assert.equal(needHint([]), 'Nothing waits on you');
+  assert.deepEqual(needCounts(out), { all: 5, decision: 0, yours: 2, suggestion: 1, idea: 2 });
+  assert.equal(needHint(out), '0 decisions · 2 yours · 1 suggestion · 2 ideas'); assert.equal(needHint(out.slice(0, 1)), '0 decisions · 1 yours · 0 suggestions · 0 ideas'); assert.equal(needHint([]), 'Nothing waits on you');
 });
 
 proves({ ...C, id: 'v6886.s3t.rules_the_ask_rides_on_a_loop_three_days_old_and_only_on_its_row', sourceRef: 'standing/today.needsYou (stillOnYourList)' }, () => {

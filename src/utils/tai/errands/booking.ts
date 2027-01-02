@@ -74,7 +74,7 @@ const WHY_WORDS: Readonly<Record<string, string>> = Object.freeze({
   'too-many-steps': 'it took more steps than I allow myself', 'stuck-on-page': 'the page did not move on', 'no-such-site': 'I have no address for that site',
   'control-gone': 'the button I meant is no longer on the page', 'control-ambiguous': 'more than one button matched and I would not guess', 'field-gone': 'a field I meant is no longer on the page',
   'navigate-failed': 'the page would not open', 'extract-failed': 'I could not read the page', 'observe-failed': 'I could not read the page', 'check-failed': 'I could not check the page',
-  'no-answer': 'the page did not answer', 'no-confirmation-on-page': 'the page shows no confirmation',
+  'no-answer': 'the page did not answer', broke: 'something went wrong on this Mac in the middle of it', 'name-cut': 'the next button\'s name is too long for me to read whole, so it is yours to press; then tell me to go on', 'origin-changed': 'the page went to another site', 'no-confirmation-on-page': 'the page shows no confirmation',
 });
 export function whyWords(code: string | null | undefined): string {
   const c = String(code ?? '').toLowerCase().trim();
@@ -88,7 +88,7 @@ export function whyWords(code: string | null | undefined): string {
 export function outcomeLine(b: Booking): string {
   switch (b.state) {
     case 'reserved': return `${shown(b.terms.total) ? `Reserved for ${b.terms.total}` : 'Reserved'}. Confirmation ${b.confirmation}, read from the page${b.confirmedBy === 'later-read' ? ' when I checked it again' : ''}.`;
-    case 'uncertain': return `I pressed ${b.control?.name ?? 'it'} once and the page didn't answer in time, so I can't tell yet whether it went through. I won't press it again. It's the same booking however many times I check.`;
+    case 'uncertain': return `I pressed ${b.control?.name ?? 'it'} once ${b.code === 'same-page' ? 'and the page still shows that step' : b.code === 'stopped' ? 'before it was stopped' : 'and the page didn\'t answer in time'}, so I can't tell yet whether it went through. I won't press it again. It's the same booking however many times I check.`;
     case 'not-reserved': return `I checked the page: it holds no booking for this. I pressed ${b.control?.name ?? 'it'} once and I won't press it again.`;
     case 'payment': return b.code === 'no-confirmation-yet'
       ? 'I don\'t see a confirmation on the page yet. Tell me when the page shows one and I\'ll read it.'
@@ -99,7 +99,11 @@ export function outcomeLine(b: Booking): string {
     case 'needs': return `To go on with ${siteOf(b)} I need ${list((b.needs ?? []).map(k => NEED_WORD[k] ?? k))}. ${(b.needs ?? []).length > 1 ? 'What are they?' : 'What is it?'}${b.code?.startsWith('unreadable') ? ' I couldn\'t read that one.' : ''}`;
     case 'sign-in': return `${siteOf(b)} wants you signed in. Sign in yourself in my window; I won't see or type your password. Then tell me to go on.`;
     case 'stopped': return 'Okay, I stopped there. Nothing more was pressed.';
-    default: return `I stopped on ${siteOf(b)}${b.code ? `: ${whyWords(b.code)}` : ''}. I didn't press anything there; my window is open on the page.`;
+    default:
+      // v6.9 s5: never "I didn't press anything" of a press the page may have taken, nor an open window that is closed.
+      if (b.code === 'page-closed') return `My window with that booking on ${siteOf(b)} has closed, so I pressed nothing there. Ask me to book it again and I'll open it.`;
+      if (b.unsure) return `I tried ${b.unsure} on ${siteOf(b)}, and I can't tell whether the page took it. My window is open on the page.`;
+      return `I stopped on ${siteOf(b)}${b.code ? `: ${whyWords(b.code)}` : ''}. ${b.finalPressAt ? `I pressed ${b.control?.name ?? 'the button'} once before that, so look at the page: it may have gone through.` : b.code === 'stuck-on-page' ? 'My window is open on the page.' : "I didn't press anything there; my window is open on the page."}`;
   }
 }
 /** The card's five moments, from the state. */
@@ -142,8 +146,8 @@ export function bookingStatus(b: Booking): { word: string; tone: 'neutral' | 'wa
 }
 /** The errand's steps once a booking exists (Today and the card's aside): found the trip; found the lot and price; his
  *  approval of the terms; the press; the confirmation read. */
-export function bookingSteps(b: Booking | null): Array<{ label: string; state: 'done' | 'now' | 'ahead' }> {
-  const labels = ['Found the trip', 'Found the lot and price', 'You approve the terms', 'Reserve', 'Confirmation read'];
+export function bookingSteps(b: Booking | null, /** v6.9 s6: he gave the days himself, so no trip was looked for */ gave = false): Array<{ label: string; state: 'done' | 'now' | 'ahead' }> {
+  const labels = [gave ? 'You gave the dates' : 'Found the trip', 'Found the lot and price', 'You approve the terms', 'Reserve', 'Confirmation read'];
   const at = !b ? 1 : b.state === 'asking' || b.state === 'changed' ? 2 : b.state === 'payment' ? 3 : b.state === 'uncertain' ? 3 : b.state === 'reserved' ? 5 : b.state === 'not-reserved' ? 3 : 1;
   return labels.map((label, i) => ({ label, state: i < at ? 'done' : i === at ? 'now' : 'ahead' }));
 }

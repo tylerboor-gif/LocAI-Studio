@@ -5,7 +5,7 @@ import { attachDocument, attachedDocument, clearAttachedDocument, DOCUMENT_ATTAC
 import type { TaiDocumentAttach } from './tai/TaiImageDrop';
 /** v6.8.8.9 s3 (D4.1): the composer's document attach, handed to TIA's image drop (components/tai calls no launcher). */
 const TAI_DOCUMENT_ATTACH: TaiDocumentAttach = { types: DOCUMENT_ATTACH_TYPES, isDocument: isDocumentFile, attach: f => attachDocument(f), attached: attachedDocument, subscribe: subscribeAttachedDocument, clear: clearAttachedDocument };   // v6.8.8.9 s3 (D4.2)
-import { TaiTermsCards, useBookings, useTermsShown } from './TaiTermsCard';
+import { TaiTermsCards, TaiTermsPills, useBookings, useTermsHidden, useTermsShown } from './TaiTermsCard';
 import { watchNativeBuilding } from '../utils/tai/nativeBuilding';
 import { DeepChoicePills } from './TaiDeepChoice';
 import { registerDeepChoiceHost } from '../utils/tai/brains/deepChoice';
@@ -108,7 +108,7 @@ import { createTaiController, TRANSPORT_ORDER, TRANSPORT_LABEL } from '../utils/
 import { testLabObserver } from '../utils/tai/testLabBridge';
 import { createTaiTelemetry } from '../utils/tai/telemetry/session';
 import { createTypedRouter } from '../utils/tai/router/router';
-import { ensureVoiceWarm } from '../utils/tai/voiceReadiness';
+import { checkVoiceReadiness, ensureVoiceWarm } from '../utils/tai/voiceReadiness';
 import { runWarmWalk, warmWalkDone, warmWalkState, warmWalkRevision, subscribeWarmWalk, warmingLine, warmSeatedModel, modelPostureWord, seatWarmNeeded } from '../utils/tai/warmWalk';   // v6.8.8.9 s5 (0.1e)
 import { nativeEnsure } from '../utils/tai/nativeClient';
 import { seatedLocalModel, seatedName } from '../utils/tai/localModels';
@@ -143,6 +143,8 @@ import { HANDS_LIVE } from './tai/TaiCompanion';
 import { TaiRemoteGlyph } from './tai/TaiRemoteGlyph';
 import { startTriggerRunner } from '../utils/tai/triggers/runner';
 import { sayAloud, sayingNow, stopSaying, lastSayStopAt } from '../utils/tai/triggers/sayAloud';
+import { FirstLightSettings } from './FirstLightSettings';
+import { onFirstLightEntered, setFirstLightVoice, FIRST_LIGHT_SAY, type FirstLightVoice } from '../utils/firstLight';   // v6.9 s4
 import { TaiSayingNow } from './TaiSayingNow';
 import { createAppleBrain } from '../utils/tai/brains/appleBrain';
 import { BrowserLiveView } from './BrowserLiveView';
@@ -197,6 +199,14 @@ const startConfigId = (mode: TaiSessionMode, v: TaiConfigValues) => { const card
 /* v6.8.8.9 s5 (0.1e) [Ty, 12-17: "we don't give her apple's voice"]: a line of hers waits for her voice to load (it is loaded
    at LocAI's start) and is not spoken if it cannot load; an Apple voice never says it. */
 const sayInHerVoice = async (text: string, o: { id: string; name: string }, voiceId: () => string | null) => sayAloud(text, o, { voiceId, warmFirst: true });
+/** v6.9 s4 (Gate A3): her welcome as First Light ends, in her own Pocket voice and only in it. It is not asked to load here (the
+ *  warm walk does that); when it is not ready, or could not say the line, the film plays the recording of her voice. */
+const welcomeVoice = (voiceId: () => string | null, live: () => boolean): FirstLightVoice => ({
+  ready: async () => { const id = voiceId(); return isPocketVoice(id) && (await checkVoiceReadiness(id)).state === 'ready'; },
+  allWarm: () => { const w = warmWalkState(); return w.done && Object.values(w.parts).every(p => p === 'ready' || p === 'not-needed'); },
+  say: async line => { const r = await sayAloud(line, { id: FIRST_LIGHT_SAY, name: 'TIA' }, { voiceId, warmFirst: false }); return !r.fallback && (r.outcome === 'spoken' || r.outcome === 'unconfirmed' || r.outcome === 'stopped'); },
+  stop: () => { if (sayingNow()?.id === FIRST_LIGHT_SAY) stopSaying(); }, live,
+});
 const AMBIENT_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local']);
 /** The local ways of talking to her: they all speak in the persona record's voice (v6.8.8 Gate T). */
 const LOCAL_VOICE_MODES = ['apple-local', 'qwen-local', 'qwen-apple', 'apple-intelligence', 'macgpt'] as const;
@@ -455,7 +465,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => { registerActionClaimTransport(launcherClaims); return () => registerActionClaimTransport(null); }, []);
   useEffect(() => (taiMounted ? startStanding({ say: (t, o) => standingHostRef.current.say(t, o), sayInConversation: t => standingHostRef.current.sayInConversation(t), conversation: () => standingHostRef.current.conversation(), lastStopAt: () => standingHostRef.current.lastStopAt(), openToday: () => standingHostRef.current.openToday(), openNeed: t => standingHostRef.current.openNeed!(t), composeBrief: p => standingHostRef.current.composeBrief!(p) }) : undefined), [taiMounted]);
   useEffect(() => startDesktopLink({
-    submit: (text, origin) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin,
+    submit: (text, origin, more) => submitTypedTurn(controller, text, { preferredMode: preferredModeRef.current, label: TRANSPORT_LABEL[preferredModeRef.current], starting: typedStartingRef, origin, ...(more ? { more } : {}),
       start: async (mode) => { await startSessionRef.current?.(mode, undefined, { capture: false }); } }),
     session: () => controller.getSnapshot(),
     stop: async () => { taiJobs.stopAll('owner-stop'); stopSaying(); noteUnheardCause('owner-stop'); await controller.interrupt('stop-control'); },
@@ -752,16 +762,22 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   useEffect(() => {
     if (!KEEP_READY_MODES.has(preferredModeRef.current)) { keepReadyRef.current?.kick('start'); return; }
     const ac = new AbortController();
-    const t = setTimeout(() => { void runWarmWalk({
+    /* v6.9 s4 (Gate A3): as he enters First Light the walk starts at once, so that her voice is loaded when the film ends. It is
+       the same walk, once: whichever comes first starts it. */
+    let begun = false;
+    const begin = () => { if (begun) return; begun = true; clearTimeout(t); offEnter(); void runWarmWalk({
       voice: async () => { const v = await nativeEnsure('voice'); if (v.state !== 'ready') return { ok: false, reason: v.lastError ?? `LocAI Voice is ${v.state}.` };
         const id = hostVoiceRef.current?.() ?? null; if (!isPocketVoice(id)) return { ok: true };
         const w = await ensureVoiceWarm(id); return w.state === 'ready' ? { ok: true } : { ok: false, reason: w.reason ?? `Her voice is ${w.state}.` }; },
       senses: async () => { const v = await nativeEnsure('senses'); return v.state === 'ready' ? { ok: true } : { ok: false, reason: v.lastError ?? `LocAI Senses is ${v.state}.` }; },
       seatedModel: () => { if (loadDeepBrain() !== 'qwen') return null; const p = seatedLocalModel(); return { key: p.key, label: p.label }; },
       model: (signal) => controller.warmLocalSeat(signal),
-    }, ac.signal).finally(() => keepReadyRef.current?.kick('start')); }, KEEP_READY_START_DELAY_MS);
-    return () => { clearTimeout(t); ac.abort(); };
+    }, ac.signal).finally(() => keepReadyRef.current?.kick('start')); };
+    // one turn later, never inside this effect: StrictMode's first mount (npm run dev) is taken down at once, and would stop the only walk there is
+    let t = setTimeout(begin, KEEP_READY_START_DELAY_MS); let offEnter: () => void = () => {}; offEnter = onFirstLightEntered(() => { if (begun) return; clearTimeout(t); t = setTimeout(begin, 0); });
+    return () => { clearTimeout(t); offEnter(); ac.abort(); };
   }, [controller]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { setFirstLightVoice(welcomeVoice(() => hostVoiceRef.current?.() ?? null, () => keepReadyState.current.live)); return () => setFirstLightVoice(null); }, []);
   useSyncExternalStore(subscribeWarmWalk, warmWalkRevision, warmWalkRevision);
   const warmNow = warmWalkState();
   /* v6.8.8.9 s6 (0.3): a part that failed says why in the composer until a conversation starts (then the conversation says it). */
@@ -834,8 +850,9 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
   const { bookings, reload: reloadBookings } = useBookings(0);
   // v6.8.8.6 session 6 (H9): the card is a popover beside the stage (TaiDelivery) or, in Mini, where he is talking. It no
   // longer sits in the stage's approvals slot, so it never shifts the stage or the composer.
-  const termsBookings = useTermsShown(bookings, replyInProgress(session));
-  const termsCard = termsBookings.length ? <TaiTermsCards bookings={termsBookings} onChanged={() => void reloadBookings()} /> : null;
+  const termsBookings = useTermsShown(bookings, replyInProgress(session)), terms = useTermsHidden(termsBookings);   // v6.9 s7 (B1): he can hide a card; news about the booking shows it again
+  const termsCard = terms.cards.length ? <TaiTermsCards bookings={terms.cards} onChanged={() => void reloadBookings()} onHide={terms.hide} /> : null;
+  const termsPill = terms.hidden.length ? <TaiTermsPills bookings={terms.hidden} onShow={terms.show} /> : null, termsAsleep = termsBookings.length ? <TaiTermsPills bookings={termsBookings} onShow={terms.show} /> : null;
   /* v6.8.8.11 s2 (Gate B): why a cloud voice preview may not play now: its sound would go into his minutes, or into a conversation
      that is listening. Waiting for "Hey TIA" is not a conversation (LocAI Voice drops what is not said to her). */
   const previewBlocked = ['starting', 'scribing', 'stopping'].includes(scribe.phase) ? 'TIA is taking minutes, so voice previews wait.'
@@ -911,7 +928,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         <BackgroundPresenceRetiredNotice /><TaiSessionUsage session={session} /></>, facts.usageRailEl)}
       {/* v6.8.5.3 Gate B — the one retained approval: an ambient-originated look request (fail-closed in 8 s). */}
       <TaiLookConsent />
-      <TaiCompanion
+      <TaiCompanion openingFilm={<FirstLightSettings />}
         micStartError={error || undefined}
         nativeBuilding={nativeBuilding}
         working={work}
@@ -929,6 +946,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
         active
         routeKey={`${space ?? ''}:${route ?? ''}`}
         stageHost={embedded ? undefined : facts.stageEl}
+        readoutSeat={facts.stageHeaderEl}
         stageVisible={labActive}
         renderSettings={facts.settingsRailEl && labActive ? node => createPortal(node, facts.settingsRailEl!) : undefined}
         workingMode={<TaiWorkingMode local={['apple-intelligence', 'qwen-apple', 'qwen-local', 'qwen-text'].includes(composerMode)} />}
@@ -977,7 +995,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
           afterTurns: <><TaiThreadLine session={session} /><MinutesCards sessionId={session.sessionId} onOpen={setViewingMinutes} /><ScribeStatusRow /></>,
           // v6.8.6.3 Gate C: Voice engines moved from this siderail fold to the TAI Voice pill (one component, same store).
           // v6.8.8 Gate C: Listening & minutes left this rail for What TAI can do › Discover capabilities (below).
-          approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, termsCard, tools: <LabComposerHelp m={composer} />,
+          approvals: <TaiRetrievalApprovals />, approvalWaiting: taiApprovalWaiting, termsCard, termsPill, termsAsleep, tools: <LabComposerHelp m={composer} />,
           vision: <TaiVisionEvidence session={session} onAsk={text => { noteReplacingCause('replaced'); return controller.say(text); }} onStartLocal={() => startSession('qwen-local')} />,
           onSay: text => { noteReplacingCause('replaced'); void controller.say(text); },
           shortcutAsk: pendingShortcutQuestion, onOpenShortcuts: () => void openShortcut().catch(() => undefined),
@@ -999,7 +1017,7 @@ export default function TaiAppHost({ route, space, onNavigate, xaiApiKey, radial
             <p className="tai-fine" role="status" data-ttune-fixtures-state={fixtures ? 'on' : 'off'}>{fixtures ? 'On · rehearsal sessions are listed in the session rail.' : 'Off · only real conversations are listed.'}</p>
           </section></>}
         voiceDelivery={<><TaiVoiceDelivery voiceId={effectiveVoiceFor(preferredMode) ?? voiceIds['qwen-apple']} /><TaiPocketVoices activeVoiceId={personaVoice() ?? effectiveVoiceFor(preferredMode)} onUse={chooseHerVoice} /></>}
-        today={<TaiToday buildBrief={buildBriefNow} readAloud={text => standingHostRef.current.say(text, { id: `today-brief-${Date.now()}`, name: 'TIA' })} />}
+        today={<TaiToday buildBrief={buildBriefNow} readAloud={text => standingHostRef.current.say(text, { id: `today-brief-${Date.now()}`, name: 'TIA' })} openNeed={t => standingHostRef.current.openNeed?.(t)} />}
         memory={<div className="tai-memory-page" data-tai-memory-page><TaiMemoryPanel /></div>}
         capabilities={<TaiCapabilitiesWorkspace allowed={<TaiAllowed onOpenReaders={() => facts.requestView?.('tai-capabilities')} />} minutes={<TaiMinutesSettings cloudAvailable={cloudReady} />} vision={<LookSourcesSettings />}
           keep={<TaiKeepSettings currentSessionId={session.sessionId} saveStatus={transcriptStatus} />} />}

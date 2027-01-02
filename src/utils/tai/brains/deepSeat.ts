@@ -56,14 +56,13 @@ import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
 import { deepToolsOn, setDeepSettingReader, toolWordingNow, type DeepSeatBrain } from '../router/intents';
-import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, START_ERRAND_WEB, errandAnswerTool, wordedTools, toolRuleFor } from '../turn/tools';
+import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandTool, wordedTools, toolRuleFor } from '../turn/tools';
 import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (B4)
-/** The five, calculate (v6.8.8.8 s1 D3: offered to every deep brain), and the errand's answer while one waits (F4); host.ts
- *  gives the whole list. */
-const defaultTools = (c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => { const ea = errandAnswerTool(c?.errandQuestion);
-  // s4 (B4): the paid brain, with his Browser computer use switch on, is offered start_errand for a task on a site as well
-  const web = brain === 'paid' && browserUseAllowed();
-  return [...(web ? TURN_TOOLS.map(t => t.function.name === 'start_errand' ? START_ERRAND_WEB as typeof t : t) : TURN_TOOLS), CALCULATE_TOOL, ...(ea ? [ea] : [])]; };
+/** s4 (B4): the paid brain, with his Browser computer use switch on, is offered the errand tool for a task on a site as well. */
+export const webErrandsFor = (brain?: DeepSeatBrain): boolean => brain === 'paid' && browserUseAllowed();
+/** The five and calculate (v6.8.8.8 s1 D3: offered to every deep brain), the one errand tool (v6.9 s6 A1; the same object whatever waits, s7 A1); host.ts gives the whole list. */
+const defaultTools = (_c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => { const errand = errandTool({ web: webErrandsFor(brain) });
+  return [...TURN_TOOLS.map(t => t.function.name === 'start_errand' ? errand as typeof t : t), CALCULATE_TOOL]; };
 type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
 import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { startedOnTurn } from '../capabilities/actionTruth';   // v6.8.8.9 s8 (0.1)
@@ -134,6 +133,7 @@ export function loadDeepBrain(): DeepBrain {
   const p = loadCloudPrefs();
   if (p.unreadable) return 'qwen';
   const migrated: DeepBrain = p.appleCloud ? 'pcc' : 'qwen';
+  if (!p.appleCloud && !p.appleCloudOffBySwitch) saveCloudPrefs({ appleCloudOffBySwitch: true });   // v6.9 s4: no brain was picked yet, so only the switch turned it off
   try { taiPrefSet(DEEP_BRAIN_KEY, migrated); } catch { /* read again next time */ }
   return migrated;
 }
@@ -145,12 +145,26 @@ export function loadDeepBrainChoice(): DeepBrainChoice {
   const seat = loadDeepBrain();
   return seat === 'qwen' ? localModelKeyNow() : seat;   // G2: the local model by its key (his stored `qwen` reads as Qwen's)
 }
-export function saveDeepBrain(v: DeepBrainChoice): void {
+/** v6.9 s4 (Gate 0): Apple cloud is off because he turned it off with its switch (or his settings cannot be read), so only the
+ *  Mac may turn it on again. A model on this Mac being picked turns the lane off too, and that is no such ruling. Settings
+ *  saved before the switch was recorded: a cloud brain chosen with the lane off can only have come from the switch. */
+export function appleCloudOffAtMac(): boolean {
+  const p = loadCloudPrefs();
+  if (p.unreadable || p.appleCloudOffBySwitch) return true;
+  if (p.appleCloud) return false;
+  try { const v = taiPrefGet(DEEP_BRAIN_KEY); return v == null || v === 'pcc' || v === 'cloud-pro'; } catch { return true; }
+}
+/** `remote`: a paired phone picked it. A phone never undoes the switch: a cloud brain is refused before it comes here
+ *  (link/mindSide.ts pickBrain), and here it changes nothing. `lent`: seated for one replay (insights/runSeat.ts), which is no
+ *  choice of his, so the switch's off stays on the record. */
+export function saveDeepBrain(v: DeepBrainChoice, o: { remote?: boolean; lent?: boolean } = {}): void {
   // G2: `qwen` (a caller that means "the model on this Mac") stores the local model he chose last; a profile's key is stored as it is.
   const local = v === 'qwen' ? localModelKeyNow() : localKeyOfStored(v), stored = local ?? v;
+  const offAtMac = appleCloudOffAtMac();   // read before the choice below is stored: the stored brain is part of the answer
+  if (o.remote && !local && offAtMac) return;
   if (local) rememberLocalModel(local);
   try { taiPrefSet(DEEP_BRAIN_KEY, stored); } catch { /* the earlier choice stands */ }
-  saveCloudPrefs({ appleCloud: !local });   // Cloud Pro is Apple's cloud too
+  saveCloudPrefs({ appleCloud: !local, appleCloudOffBySwitch: offAtMac && (!!local || o.lent === true) });   // Cloud Pro is Apple's cloud too; a cloud brain picked at the Mac ends the switch's off, a local one keeps it
   noteDeepChange();   // v6.8.8.9 s6 (0b.5): an error line from before this choice is not his now (deepChange.ts)
   deepRevision++; for (const f of [...deepListeners]) f();
 }
@@ -290,7 +304,7 @@ export interface DeepSeatDeps {
    *  private cloud since v6.8.8.8 session 3, LIVE_DEEP_TOOLS), and what runs them (turn/deepTools.ts). */
   tools?: () => boolean; toolDeps?: DeepToolDeps; runTool?: typeof runDeepTool;
   /** v6.8.8.7 s4 (H): the tools this turn (each deep brain's named list, turn/tools.ts turnToolsFor; the host passes it).
-   *  Default here (tests): the five and calculate, and an errand's answer while one waits. */
+   *  Default here (tests): the five and calculate. */
   toolList?: (/** v6.8.8.7 s5 (F4): the turn's context (its errand question) */ context?: TaiResponderContext, /** v6.8.8.8 s2 (P1): whose list */ brain?: DeepSeatBrain) => TurnToolList;
   now?: () => number; idleStopMs?: number;
   /** v6.8.8.8 s9 (P2): his standing choice is Cloud Pro (default: the Deep brain selector, loadDeepBrainChoice). */

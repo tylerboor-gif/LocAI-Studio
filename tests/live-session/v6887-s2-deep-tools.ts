@@ -121,10 +121,11 @@ await provesAsync({ ...C, id: 'v6887.s2.t2.remember_keeps_the_models_fact_and_wo
 await provesAsync({ ...C, id: 'v6887.s2.t2.start_errand_wait_and_unknown', sourceRef: 'turn/deepTools.ts runDeepTool start_errand, wait, default' }, async () => {
   const e = rig();
   assert.equal(await e.run([call('start_errand', { request: 'Book a table for two.' })]), 'I started that errand.');
-  assert.equal(e.seen.startErrand![0], 'Book a table for two.'); assert.ok(e.routes.some(x => x.host?.kind === 'status' && x.host.whole === true), 'LocAI\'s line, host whole');
+  assert.equal(e.seen.startErrand![0], 'His own sentence here.', 'v6.9 s6: the errand reads his message whole; her `request` is only a hint'); assert.ok(e.routes.some(x => x.host?.kind === 'status' && x.host.whole === true), 'LocAI\'s line, host whole');
   const w = rig();
-  assert.equal(await w.run([call('start_errand', { request: 'Book.' })], 'On it.'), 'On it.', 'with words, her words');
-  assert.ok(!w.routes.some(x => x.host?.whole === true));
+  // v6.9 s6 (A1): LocAI's line is always said, after her words; only that tail is marked as LocAI's.
+  assert.equal(await w.run([call('start_errand', { request: 'Book.' })], 'On it.'), 'On it. I started that errand.', 'her words and LocAI\'s line');
+  assert.ok(!w.routes.some(x => x.host?.whole === true)); assert.ok(w.routes.some(x => x.host?.tailChars === 'I started that errand.'.length + 1));
   const h = rig(); assert.equal(await h.run([call('wait')]), 'One moment.'); assert.ok(h.log.includes('hold'));
   const h2 = rig(); assert.equal(await h2.run([call('wait')], 'Sure.'), 'Sure.'); assert.ok(!h2.log.includes('hold'));
   const u = rig(); assert.equal(await u.run([call('mystery')], 'Just words.'), 'Just words.'); assert.deepEqual(u.log, [], 'nothing ran');

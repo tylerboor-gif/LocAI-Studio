@@ -217,11 +217,12 @@ proves({ ...C, id: 'v68811.s4.c.a_realtime_voice_is_offered_it_only_with_tools_a
   assert.ok(full.length <= REALTIME_TOOL_MAX, `${full.length} of ${REALTIME_TOOL_MAX}`); assert.equal(realtimeToolsProblem(full), null);
 });
 
+// v6.9 s6 (A1): a waiting errand adds no tool (start_errand carries the question).
 const longest = (list: 'short' | 'full') => {
   const twenty = Array.from({ length: 20 }, (_, i) => ({ name: `A made-up scene with a long name to fill the list out, number ${i} of twenty`, approval: 'ask' as const }));
   const tools = turnToolsFor(list, { shortcuts: twenty, errandQuestion: 'W'.repeat(300), screen: true,
     extra: [DOCUMENT_TOOL, desktopContextTool(['finder', 'browser_tab', 'clipboard'])!, ...LOOK_TOOLS, RECALL_PAST_TOOL, /* v6.8.8.13 s5 (Gate A, rule 19) */ LOCAI_CODE_TOOL, ...governorAdviceTools(true)] });
-  for (const n of ['document', 'desktop_context', 'look_camera', 'look_screen', 'recall_past', 'locai_code', 'model_advice', 'answer_errand', 'run_shortcut']) assert.ok(names(tools).includes(n), n);
+  for (const n of ['document', 'desktop_context', 'look_camera', 'look_screen', 'recall_past', 'locai_code', 'model_advice', 'start_errand', 'run_shortcut']) assert.ok(names(tools).includes(n), n);
   assert.ok(JSON.stringify(tools).length <= MAX_TOOLS_CHARS, `${JSON.stringify(tools).length} of ${MAX_TOOLS_CHARS}`);
   assert.ok(tools.length <= MAX_TOOLS, `${list} list: ${tools.length} of ${MAX_TOOLS}: ${names(tools).join(' ')}`);
   assert.ok(tools.length <= Number(/^TOOLS_MAX = (\d+)/m.exec(readFileSync('scripts/locai-qwen-worker.py', 'utf8'))![1]), 'and the local worker\'s count');

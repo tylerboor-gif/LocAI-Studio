@@ -28,7 +28,7 @@ const proto = Object.getPrototypeOf(document.createElement('div')) as object;
 for (const [prop, value] of [['offsetWidth', 90], ['offsetHeight', 22]] as const) Object.defineProperty(proto, prop, { configurable: true, get(this: Element) { if (this.classList.contains('tai-open-node-label')) sizes.push(prop); return value; } });
 const rect = (left: number, top: number, width: number, height: number) => ({ left, top, width, height, right: left + width, bottom: top + height, x: left, y: top, toJSON: () => ({}) });
 (proto as { getBoundingClientRect: (this: Element) => unknown }).getBoundingClientRect = function (this: Element) {
-  if (this.hasAttribute('data-composer')) { boxes.push('composer'); return rect(300, 700, 700, 100); }
+  if (this.classList.contains('taui-composer')) { boxes.push('composer'); return rect(300, 700, 700, 100); }
   if (this.classList.contains('srail')) { boxes.push('rail'); return rect(1100, 60, 300, 800); }
   return rect(0, 0, 0, 0);
 };
@@ -54,7 +54,7 @@ async function stage(withObserver: boolean, body: (render: (thought: ThoughtNow 
   horizon.publish({ mode: 'full', reduced: true, settings: { ...HORIZON_DEFAULTS, enabled: true } }); horizon.setDrawable(true);
   for (let i = 0, t = 1e6; i < 240; i++) horizonFrame(t += 16.7);
   const page = document.createElement('div');
-  page.innerHTML = '<div data-tai-stage><div data-composer></div></div><div class="srail-zone"><aside class="srail"></aside></div>';
+  page.innerHTML = '<section class="tai-panel" data-taui><div class="taui-composer"></div></section><div class="srail-zone"><aside class="srail"></aside></div>';
   const host = document.createElement('div'); document.body.append(page, host); const root = createRoot(host);
   const session = at(newTaiSession({ sessionId: 's2a', mode: 'xai-realtime', at: 1 }), { type: 'session.connected' });
   const render = async (thought: ThoughtNow | null) => { await act(async () => root.render(<TaiDelivery session={session} firstReadMs={60_000} thought={thought} />)); };

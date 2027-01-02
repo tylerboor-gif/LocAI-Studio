@@ -2,6 +2,7 @@ import React from 'react';
 import { splitMedia, MediaBlock } from './ChatMedia';
 import katex from 'katex';
 import 'katex/dist/katex.min.css';
+import { Button } from './ui';
 
 // ── Shared chat markdown (v4.3.3.6) ───────────────────────────────────────────
 // Extracted from pages/Chat.tsx so ProjectWorkspace (and anything else that
@@ -285,40 +286,20 @@ function CodeBlock({ lang, content }: { lang: string; content: string }) {
         padding: '5px 10px', background: 'var(--bg2)',
         borderBottom: '1px solid var(--border)',
       }}>
-        <span style={{ fontSize: 10, color: 'var(--text-dimmer)', fontFamily: 'var(--font-mono)' }}>
+        <span style={{ fontSize: 11.5, color: 'var(--text-dimmer)', fontFamily: 'var(--font-mono)' }}>
           {lang || 'code'}
         </span>
-        <div style={{ display: 'flex', gap: 6 }}>
+        {/* v6.9 s3 (A3): the shared small buttons, 28 px tall with 12 px words and a focus ring; they were 16 to 18 px. */}
+        <div data-code-actions style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'flex-end', gap: 4 }}>
           {canPreview && (
-            <button
-              onClick={() => setPreview(p => !p)}
+            <Button size="sm" variant={preview ? 'secondary' : 'quiet'} aria-pressed={preview} onClick={() => setPreview(p => !p)}
               title={preview
                 ? 'Back to the source'
                 : 'Render this in an isolated frame. It cannot reach your archive, keys or settings.'}
-              style={{
-                background: preview ? 'var(--accent-bg)' : 'none', border: 'none', cursor: 'pointer',
-                fontSize: 10, color: preview ? 'var(--accent-text)' : 'var(--text-dim)',
-                padding: '2px 6px', borderRadius: 4, fontFamily: 'var(--font-sans)',
-                fontWeight: preview ? 650 : 400,
-              }}
-            >{preview ? '◧ Code' : '▶ Preview'}</button>
+            >{preview ? '◧ Code' : '▶ Preview'}</Button>
           )}
-          <button
-            onClick={copyCode}
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              fontSize: 10, color: 'var(--text-dim)', padding: '2px 6px',
-              borderRadius: 4, fontFamily: 'var(--font-sans)',
-            }}
-          >{copied ? '✓ Copied' : '⎘ Copy'}</button>
-          <button
-            onClick={() => downloadCode(content, lang)}
-            style={{
-              background: 'none', border: 'none', cursor: 'pointer',
-              fontSize: 10, color: 'var(--text-dim)', padding: '2px 6px',
-              borderRadius: 4, fontFamily: 'var(--font-sans)',
-            }}
-          >↓ Download</button>
+          <Button size="sm" variant="quiet" onClick={copyCode}>{copied ? '✓ Copied' : '⎘ Copy'}</Button>
+          <Button size="sm" variant="quiet" onClick={() => downloadCode(content, lang)}>↓ Download</Button>
         </div>
       </div>
       {canPreview && preview ? (

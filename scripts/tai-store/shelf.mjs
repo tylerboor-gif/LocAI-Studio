@@ -16,9 +16,14 @@
  *   · Refused locations: the home folder itself, system folders, ~/Library, volume roots, and any folder macOS does not
  *     confirm is on a local drive (v6.8.6.6 Gate 3a: network and unknown volumes are refused at add and at read time). A folder whose drive is missing is reported offline, never guessed.
  *   · No network: nothing here opens a socket or follows a link inside a document.
+ *   · His phone (v6.9 S1, Gate C2): what a paired phone may find of these folders beyond their documents' names is two switches of his, both off until he
+ *     turns them on at this Mac (`phone`): the pictures in them, and a search by content and details through macOS's own Spotlight index, one folder at a
+ *     time (`mdfind -onlyin <folder>`), never the whole disk. A phone can turn them off and never on. What Spotlight finds counts only when the scan
+ *     above lists it too, so every rule here holds for it. Neither changes what TIA reads or indexes.
  *
  * State: .locai/tai/shelf/shelf.json (mode 600). Routes: /tai/shelf/* (behind the launcher's ingress boundary).
  */
+import { execFile } from 'node:child_process';
 import { closeSync, constants, existsSync, fstatSync, lstatSync, mkdirSync, openSync, readFileSync, readSync, readdirSync, realpathSync, renameSync, statSync, statfsSync, writeFileSync } from 'node:fs';
 import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -31,6 +36,8 @@ export const shelfDirFor = (selfRoot) => join(selfRoot, '.locai', 'tai', 'shelf'
 
 /* Keep in step with src/utils/knowing/extractionLimits.ts (classifyFile); a fixture checks they agree. */
 const TYPES = { txt: 'text', text: 'text', md: 'markdown', markdown: 'markdown', pdf: 'pdf', docx: 'docx' };
+/** v6.9 S1 (C2): the pictures his phone may be shown, when he has allowed it. Not SVG: that is a page, not a picture. */
+export const SHELF_PICTURES = Object.freeze(['png', 'jpg', 'jpeg', 'webp', 'gif', 'heic']);
 const ARCHIVES = /\.(zip|tar|gz|tgz|bz2|xz|7z|rar|zst|dmg|iso|jar)$/i;
 const VERSION_CONTROL = new Set(['.git', '.svn', '.hg', '.bzr', 'CVS']);
 const BUILD_DIRS = new Set(['node_modules', 'bower_components', 'jspm_packages', 'vendor', 'build', 'dist', 'out', 'target', 'DerivedData', '__pycache__', 'venv', 'env', 'Pods', 'Carthage', 'coverage', 'Caches', 'cache', 'tmp', 'temp']);
@@ -57,7 +64,7 @@ export const EXCLUSION_REASONS = Object.freeze({
 });
 
 /** A file or folder name → included type, or the reason it is left out. Pure; used at preview, scan and every read. */
-export function classifyName(name, { dir = false } = {}) {
+export function classifyName(name, { dir = false, pictures = false } = {}) {
   if (dir) {
     if (VERSION_CONTROL.has(name)) return { reason: 'version-control' };
     if (name.startsWith('.')) return { reason: 'hidden' };
@@ -71,7 +78,7 @@ export function classifyName(name, { dir = false } = {}) {
   if (name.startsWith('.')) return { reason: 'hidden' };
   if (MODEL.test(name)) return { reason: 'model-file' };
   if (ARCHIVES.test(name)) return { reason: 'archive-excluded' };
-  const type = TYPES[name.toLowerCase().split('.').pop() ?? ''];
+  const end = name.toLowerCase().split('.').pop() ?? '', type = TYPES[end] ?? (pictures && SHELF_PICTURES.includes(end) ? 'image' : undefined);
   return type && name.includes('.') ? { ok: true, type } : { reason: 'unsupported-type' };
 }
 
@@ -119,9 +126,25 @@ export async function classifyVolume(real, { platform = process.platform, senses
   return { verdict: 'unknown', detail: `An unrecognised file system (0x${t.toString(16)}).` };
 }
 
-/** Walk a folder without following links, classifying everything; then apply the count and size limits. */
-export function walkShelf(root, limits = SHELF_LAUNCHER_LIMITS) {
-  const included = [], excluded = [];
+/* v6.9 S1 (Gate C2): a search of ONE folder in macOS's own index, by what is in a file and what is known of it. The question is written here from his words, each
+   in quotes with everything that means something to `mdfind` taken out, so no word of his is an option or a query of its own. */
+export const SPOTLIGHT_LIMITS = Object.freeze({ timeoutMs: 4000, maxBytes: 2 * 1024 * 1024, maxWords: 8, minChars: 2 });
+const SPOTLIGHT_OF = Object.freeze(['kMDItemTextContent', 'kMDItemDisplayName', 'kMDItemTitle', 'kMDItemDescription', 'kMDItemKeywords', 'kMDItemAuthors']);
+export function spotlightQuery(words) {
+  const plain = words.flatMap((w) => String(w).normalize('NFC').split(/[^\p{L}\p{N}._@#&+-]+/u)).filter((w) => w.length >= SPOTLIGHT_LIMITS.minChars && /[\p{L}\p{N}]/u.test(w)).slice(0, SPOTLIGHT_LIMITS.maxWords);
+  return plain.length ? plain.map((w) => `(${SPOTLIGHT_OF.map((k) => `${k} == "${w}*"cdw`).join(' || ')})`).join(' && ') : null;
+}
+/** `mdfind`, in that folder only. The paths it names; they never leave this file. */
+export const spotlightArgs = (folder, query) => ['-onlyin', folder, '-0', query];
+const mdfind = (folder, query) => new Promise((ok, no) => {
+  if (process.platform !== 'darwin') { no(Object.assign(new Error('Spotlight is part of macOS.'), { code: 'not-here' })); return; }
+  execFile('/usr/bin/mdfind', spotlightArgs(folder, query), { timeout: SPOTLIGHT_LIMITS.timeoutMs, killSignal: 'SIGKILL', maxBuffer: SPOTLIGHT_LIMITS.maxBytes, encoding: 'utf8' }, (e, out) => (e ? no(e) : ok(out.split('\0').filter(Boolean))));
+});
+
+/** Walk a folder without following links, classifying everything; then apply the count and size limits. `pictures` (v6.9 S1): its pictures too, in a list of
+ *  their own with a limit of their own, so that a folder of photographs never pushes a document out. */
+export function walkShelf(root, limits = SHELF_LAUNCHER_LIMITS, { pictures = false } = {}) {
+  const included = [], excluded = [], shown = [];
   let entries = 0, truncated = false;
   const stack = [{ abs: root, rel: '', depth: 0 }];
   while (stack.length) {
@@ -142,10 +165,10 @@ export function walkShelf(root, limits = SHELF_LAUNCHER_LIMITS) {
         continue;
       }
       if (!st.isFile()) { excluded.push({ rel: childRel, reason: 'not-a-file' }); continue; }
-      const c = classifyName(name);
+      const c = classifyName(name, { pictures });
       if (!c.ok) { excluded.push({ rel: childRel, reason: c.reason, size: st.size }); continue; }
       if (st.size > limits.maxFileBytes) { excluded.push({ rel: childRel, reason: 'too-large', size: st.size }); continue; }
-      included.push({ rel: childRel, type: c.type, size: st.size, mtimeMs: Math.floor(st.mtimeMs), ino: String(st.ino), dev: String(st.dev) });
+      (c.type === 'image' ? shown : included).push({ rel: childRel, type: c.type, size: st.size, mtimeMs: Math.floor(st.mtimeMs), ino: String(st.ino), dev: String(st.dev) });
     }
     if (truncated) break;
     for (const d of dirs.reverse()) stack.push(d);
@@ -157,19 +180,34 @@ export function walkShelf(root, limits = SHELF_LAUNCHER_LIMITS) {
     kept.push(f); bytes += f.size;
   }
   excluded.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
-  return { included: kept, excluded, bytes, truncated };
+  if (shown.length > limits.maxFiles) { shown.sort((a, b) => b.mtimeMs - a.mtimeMs); shown.length = limits.maxFiles; }   // the newest of them
+  return { included: kept, excluded, bytes, truncated, ...(pictures ? { pictures: shown } : {}) };
 }
 
 const count = (rows, key) => rows.reduce((m, r) => { m[r[key]] = (m[r[key]] ?? 0) + 1; return m; }, {});
 const digestOf = (root, w) => createHash('sha256').update(JSON.stringify([SHELF_POLICY_REVISION, root, w.included.map((f) => [f.rel, f.size, f.mtimeMs]), w.excluded.map((e) => [e.rel, e.reason]), w.truncated])).digest('hex');
 
-export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCHER_LIMITS, log = () => {}, locationPolicy = refusedLocation, volumeCheck = (real) => classifyVolume(real), volumeCacheMs = 15_000 }) {
+export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCHER_LIMITS, log = () => {}, locationPolicy = refusedLocation, volumeCheck = (real) => classifyVolume(real), volumeCacheMs = 15_000, spotlight = mdfind, phoneChanged = () => {} }) {
   mkdirSync(dir, { recursive: true, mode: 0o700 });
   const file = join(dir, 'shelf.json');
   let state = { schema: 'locai-shelf/1', folders: [], revoked: [] }, loadError = null;
   try { if (existsSync(file)) { const s = JSON.parse(readFileSync(file, 'utf8')); if (s?.schema === 'locai-shelf/1' && Array.isArray(s.folders)) state = { revoked: [], ...s }; else loadError = 'The Shelf’s saved state is not readable; nothing was changed.'; } }
   catch { loadError = 'The Shelf’s saved state is not readable; nothing was changed.'; }
   const save = () => { const tmp = `${file}.${randomBytes(4).toString('hex')}.tmp`; writeFileSync(tmp, JSON.stringify(state, null, 1), { mode: 0o600 }); renameSync(tmp, file); };
+
+  /* v6.9 S1 (Gate C2): what a paired phone may find here. Anything but a saved `true` is off; an unreadable record is off. */
+  const phone = () => ({ pictures: !loadError && state.phone?.pictures === true, spotlight: !loadError && state.phone?.spotlight === true });
+  /** His switch. `from`: this Mac's own window, or a phone, which may only turn one off. */
+  function setPhone(change, { from = 'mac' } = {}) {
+    if (loadError) return { code: 409, body: { error: loadError } };
+    const wanted = Object.entries(change ?? {}).filter(([k]) => k === 'pictures' || k === 'spotlight');
+    if (!wanted.length || wanted.some(([, v]) => typeof v !== 'boolean')) return { code: 400, body: { error: 'Say which switch, on or off.' } };
+    if (from !== 'mac' && wanted.some(([, v]) => v)) return { code: 403, body: { error: 'That is turned on at your Mac.', reason: 'mac-only' } };
+    state.phone = { ...phone(), ...Object.fromEntries(wanted), changedAt: now() }; save();
+    log(`[shelf] phone: pictures ${state.phone.pictures ? 'on' : 'off'}, Spotlight ${state.phone.spotlight ? 'on' : 'off'}`);
+    try { phoneChanged(phone()); } catch { /* telling a phone never breaks his switch */ }
+    return { code: 200, body: { phone: phone() } };
+  }
 
   /** Resolve what Ty typed into a real folder he may choose, or say why not. */
   function resolveFolder(input) {
@@ -216,7 +254,7 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
     catch { return 'offline'; }
   }
   const view = (f) => ({ id: f.id, label: f.label, path: f.realPath, state: f.state, consentedAt: f.consentedAt, policyRevision: f.policyRevision, lastScanAt: f.lastScanAt ?? null, availability: online(f) });
-  const status = () => ({ policyRevision: SHELF_POLICY_REVISION, folders: state.folders.map(view), limits: { maxFolders: limits.maxFolders, maxFiles: limits.maxFiles, maxFileBytes: limits.maxFileBytes, maxTotalBytes: limits.maxTotalBytes }, loadError });
+  const status = () => ({ phone: phone(), policyRevision: SHELF_POLICY_REVISION, folders: state.folders.map(view), limits: { maxFolders: limits.maxFolders, maxFiles: limits.maxFiles, maxFileBytes: limits.maxFileBytes, maxTotalBytes: limits.maxTotalBytes }, loadError });
 
   async function add(body) {
     if (loadError) return { code: 409, body: { error: loadError } };
@@ -253,8 +291,28 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
     return { code: 200, body: { id, scannedAt: u.f.lastScanAt, files: w.included, excluded: w.excluded, truncated: w.truncated } };
   }
 
-  /** Read one file, re-checking containment at use time. Never follows a link; refuses anything the rules exclude. */
-  async function read(id, relIn) {
+  /** What a phone may be told of a folder: its documents, and its pictures when he has allowed them. TIA's own reading (`scan`) is not touched by that. */
+  async function scanForPhone(id) {
+    const u = usable(id); if (!u.f) return u;
+    const vr = await volumeRefusal(u.f.realPath, u.f.dev); if (vr) return vr;
+    const w = walkShelf(u.f.realPath, limits, { pictures: phone().pictures });
+    return { code: 200, body: { id, files: [...w.included, ...(w.pictures ?? [])], truncated: w.truncated } };
+  }
+  /** Which files of a folder Spotlight finds his words in, as places inside it. The caller keeps only the ones `scanForPhone` lists. */
+  async function searchForPhone(id, words) {
+    if (!phone().spotlight) return { code: 403, body: { error: 'Searching with Spotlight is off.', reason: 'off' } };
+    const u = usable(id); if (!u.f) return u;
+    const vr = await volumeRefusal(u.f.realPath, u.f.dev); if (vr) return vr;
+    const query = spotlightQuery(words); if (!query) return { code: 200, body: { id, rels: [] } };
+    // macOS keeps a folder's name as it was made and finds it however it was typed; Spotlight answers with the name as it was made.
+    let folder = u.f.realPath; try { folder = realpathSync.native(folder); } catch { /* as he chose it */ }
+    let found; try { found = await spotlight(folder, query); } catch (e) { return { code: 503, body: { error: 'Spotlight did not answer.', reason: e?.code === 'not-here' ? 'not-here' : 'failed' } }; }
+    const root = `${folder}${sep}`.normalize('NFC');
+    return { code: 200, body: { id, rels: found.map((p) => String(p).normalize('NFC').replace(/^\/System\/Volumes\/Data(?=\/)/, '')).filter((p) => p.startsWith(root)).map((p) => p.slice(root.length)) } };
+  }
+
+  /** Read one file, re-checking containment at use time. Never follows a link; refuses anything the rules exclude. `forPhone`: a picture too, while he allows it. */
+  async function read(id, relIn, { forPhone = false } = {}) {
     const u = usable(id); if (!u.f) return u;
     const vr = await volumeRefusal(u.f.realPath, u.f.dev); if (vr) return vr;
     const rel = typeof relIn === 'string' ? relIn : '';
@@ -268,7 +326,7 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
       let st; try { st = lstatSync(abs); } catch { return refuse('missing', 'That file is no longer there.'); }
       if (st.isSymbolicLink()) return refuse('symlink', 'That path is a link now; links are never followed.');
       const last = i === parts.length - 1;
-      const c = classifyName(parts[i], { dir: !last });
+      const c = classifyName(parts[i], { dir: !last, pictures: forPhone && phone().pictures });
       if (!c.ok) return refuse('excluded', `That ${last ? 'file' : 'folder'} is left out (${EXCLUSION_REASONS[c.reason]}).`);
       if (!last && !st.isDirectory()) return refuse('missing', 'That file is no longer there.');
       if (last && !st.isFile()) return refuse('excluded', 'Not a regular file.');
@@ -314,8 +372,8 @@ export function createShelf({ dir, now = () => Date.now(), limits = SHELF_LAUNCH
     const b = await readBody(req); if (b.error) { json(400, { error: 'Bad or oversized request.' }); return true; }
     const body = b.body ?? {};
     const out = p === 'preview' ? await preview(body.path) : p === 'add' ? await add(body) : p === 'scan' ? await scan(body.id) : p === 'read' ? await read(body.id, body.rel)
-      : p === 'pause' ? setState(body.id, 'paused') : p === 'resume' ? setState(body.id, 'active') : p === 'revoke' ? revoke(body.id) : { code: 404, body: { error: 'unknown shelf route' } };
+      : p === 'phone' ? setPhone(body) : p === 'pause' ? setState(body.id, 'paused') : p === 'resume' ? setState(body.id, 'active') : p === 'revoke' ? revoke(body.id) : { code: 404, body: { error: 'unknown shelf route' } };
     json(out.code, out.body); return true;
   }
-  return { handleLocal, status, preview, add, scan, read, revoke, pause: (id) => setState(id, 'paused'), resume: (id) => setState(id, 'active'), _state: () => state };
+  return { handleLocal, status, preview, add, scan, read, revoke, phone, setPhone, scanForPhone, searchForPhone, pause: (id) => setState(id, 'paused'), resume: (id) => setState(id, 'active'), _state: () => state };
 }

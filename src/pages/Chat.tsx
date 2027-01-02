@@ -28,6 +28,7 @@ import { STARTER_CHAT_PROMPTS } from '../utils/starterPrompts';
 import { ComposerPromptShelf } from '../components/ComposerPromptShelf';
 import { useAutoGrow } from '../hooks/useAutoGrow';
 import { ExportButton } from '../components/ExportButton';
+import { DistillButton } from '../components/DistillPlanModal';   // v6.9 s2 (Gate C)
 import { useSlashPalette, BASE_SLASH_COMMANDS, toolSlashCommands, SCHEMA_SLASH_COMMAND } from '../components/PromptDrawer';
 import { ToolProposalCard } from '../components/ToolProposalCard';
 import {
@@ -2390,6 +2391,8 @@ interface PendingBatch {
                 which is where they are managed. */}
             {/* v4.8 — export sits with the transcript controls, because it is
                 a question about the transcript. */}
+            <DistillButton kind="interact" id={conversationId ?? scope ?? speaker} disabled={!messages.length || isStreaming} now={config.model}
+              source={() => ({ kind: 'interact', id: conversationId ?? scope ?? speaker, title: messages.find(m => m.role === 'user')?.content.slice(0, 60) || 'Conversation', messages, by: `${providerLabel ?? speaker} · ${config.model}` })} />
             <ExportButton
               disabled={!messages.length}
               bundle={() => ({

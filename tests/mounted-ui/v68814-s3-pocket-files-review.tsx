@@ -72,40 +72,40 @@ sees('a_finished_page_runs_sealed_in_its_frame', ['sealed'], 'pocket/review.tsx 
   assert.equal(s.frame.sandbox, 'allow-scripts allow-forms'); assert.match(s.frame.src, /^\/link\/v1\/run\//); assert.deepEqual(s.sealed, { ran: true, fetch: 'refused', storage: 'refused', rtc: 'refused' });
 });
 sees('accept_is_sent_for_what_he_was_shown_and_reject_is_only_named', ['accept'], 'pocket/review.tsx Review answer', a => {
-  assert.deepEqual(a.verbs, ['Accept', 'Revise']); assert.match(a.words, /Reject on your Mac/); assert.equal(a.reject, 0, 'no button'); assert.deepEqual(a.after, []);
+  assert.deepEqual(a.verbs, ['Accept']); assert.match(a.words, /Revise or reject on your Mac\./); assert.equal(a.reject, 0, 'no button'); assert.deepEqual(a.after, []);
   assert.equal(a.sent.length, 1); assert.deepEqual([a.sent[0].jobId, a.sent[0].revision, a.sent[0].contentHash, a.sent[0].action, a.sent[0].remote], ['j1', 1, 'h-j1-1', 'accept', true]);
 });
-sees('revise_asks_for_words_and_is_not_sent_without_them', ['revise'], 'pocket/review.tsx .revise', v => {
-  assert.ok(v.empty.includes('Send it back (off)'), JSON.stringify(v.empty)); assert.ok(v.blank.includes('Send it back (off)')); assert.equal(v.unsent, 0);
-  assert.equal(v.sent.length, 1); assert.equal(v.sent[0].action, 'revise'); assert.equal(v.sent[0].note, 'Add the Sunday train.');
+/* v6.9 S1 (C1): nothing is revised from the phone (rule 19). */
+sees('there_is_no_revise_button_and_the_screen_says_the_mac', ['revise'], 'pocket/review.tsx', v => {
+  assert.deepEqual(v.verbs, ['Accept']); assert.match(v.words, /Revise or reject on your Mac\./); assert.deepEqual([v.revise, v.boxes, v.sent], [0, 0, 0]);
 });
 sees('a_results_files_open_to_look_at_and_a_page_among_them_is_words', ['documentFiles'], 'pocket/reader.tsx; scripts/remote/tia-link.mjs openFile run.file', d => {
   assert.deepEqual(d.pic, { w: 320, h: 220 }); assert.match(d.page.words, /<script>parent\.__ran="page"<\/script>/); assert.equal(d.page.ran, null); assert.equal(d.page.frames, 0); assert.deepEqual(d.md, { ran: null, elements: 0 });
 });
 sees('code_is_accepted_on_the_mac_and_has_no_accept_button', ['code'], 'pocket/review.tsx .onmac', c => {
-  assert.match(c.words, /Accept code on your Mac/); assert.match(c.words, /Reject on your Mac/); assert.equal(c.accept, 0); assert.equal(c.reject, 0); assert.deepEqual(c.verbs, ['Revise']);
+  assert.match(c.words, /Accept code on your Mac/); assert.match(c.words, /Revise or reject on your Mac\./); assert.equal(c.accept, 0); assert.equal(c.reject, 0); assert.deepEqual(c.verbs, []);
 });
-sees('an_answer_is_read_as_words', ['answer'], 'pocket/review.tsx Body', a => { assert.equal(a.strong, 1); assert.match(a.words, /Not checked/); assert.match(a.words, /not settled/); assert.deepEqual(a.verbs, ['Accept', 'Revise']); });
+sees('an_answer_is_read_as_words', ['answer'], 'pocket/review.tsx Body', a => { assert.equal(a.strong, 1); assert.match(a.words, /Not checked/); assert.match(a.words, /not settled/); assert.match(a.words, /Revise or reject on your Mac\./); assert.deepEqual(a.verbs, ['Accept']); });
 sees('a_result_he_settled_before_stands_under_finished_on_your_mac_opens_and_asks_nothing', ['history'], 'pocket/review.tsx Reviews (settled), Review ended', h => {
   const [judge, over] = [h.groups.find((g: string[]) => g[0] === 'For you to judge'), h.groups.find((g: string[]) => g[0] === 'Finished on your Mac')];
   assert.equal(h.groups.indexOf(judge), 0, 'what waits comes first'); assert.equal(judge.length - 1, 5); assert.equal(over.length - 1, 2, JSON.stringify(h.groups));
   assert.match(over[1], /^Mileage log.*Accepted$/); assert.match(over[2], /^Packing list.*Finished$/); assert.ok(!judge.some((x: string) => /Accepted|Finished/.test(x)));
-  assert.match(h.words, /Accepted Nothing is asked of you/); assert.deepEqual(h.verbs, []); assert.equal(h.buttons, 0); assert.doesNotMatch(h.words, /Reject on your Mac|Accept (it|code) on your Mac/);
+  assert.match(h.words, /Accepted Nothing is asked of you/); assert.deepEqual(h.verbs, []); assert.equal(h.buttons, 0); assert.doesNotMatch(h.words, /reject on your Mac|Accept (it|code) on your Mac/i);
   assert.match(h.src, /^\/link\/v1\/run\//); assert.deepEqual(h.sealed, { ran: true, fetch: 'refused', storage: 'refused', rtc: 'refused' }); assert.match(h.finished, /Finished Nothing is asked of you/); assert.equal(h.sent, 0);
 });
 sees('an_answer_too_long_to_be_shown_is_accepted_on_the_mac', ['cut'], 'pocket/review.tsx cut; utils/hubReviewCard.ts body.cut', c => {
-  assert.match(c.words, /The rest of it is on your Mac/); assert.match(c.words, /Accept it on your Mac/); assert.equal(c.accept, 0); assert.deepEqual(c.verbs, ['Revise']);
+  assert.match(c.words, /The rest of it is on your Mac/); assert.match(c.words, /Accept it on your Mac/); assert.match(c.words, /Revise or reject on your Mac\./); assert.equal(c.accept, 0); assert.deepEqual(c.verbs, []);
 });
 sees('an_answer_that_failed_says_look_and_one_that_never_left_says_nothing_was_changed', ['failedAnswer'], 'pocket/review.tsx answer (untouched)', f => {
   assert.match(f.failed.error, /Look on your Mac whether it was taken\./); assert.doesNotMatch(f.failed.words, /Nothing was changed/);
   assert.match(f.asleep.words, /Nothing was changed\./); assert.doesNotMatch(f.asleep.words, /Look on your Mac whether/);
 });
-sees('a_card_that_changed_while_he_reads_shuts_both_answers_and_offers_the_new_one', ['moved'], 'pocket/review.tsx moved', m => {
-  assert.match(m.words, /gone on to revision 2/); assert.deepEqual(m.verbs, []); assert.deepEqual(m.then, ['Accept', 'Revise']);
+sees('a_card_that_changed_while_he_reads_shuts_the_answer_and_offers_the_new_one', ['moved'], 'pocket/review.tsx moved', m => {
+  assert.match(m.words, /gone on to revision 2/); assert.deepEqual(m.verbs, []); assert.deepEqual(m.then, ['Accept']);
   assert.match(m.stale.words, /changed since you looked/); assert.equal(m.stale.taken, 0); assert.equal(m.stale.done, false);
 });
 sees('with_the_window_shut_it_says_why_and_the_buttons_are_off', ['asleep'], 'pocket/review.tsx Asleep; worlds.tsx shut', a => {
-  assert.match(a.words, /LocAI tab isn’t awake on your Mac/); assert.deepEqual(a.verbs, ['Accept (off)', 'Revise (off)']);
+  assert.match(a.words, /LocAI tab isn’t awake on your Mac/); assert.deepEqual(a.verbs, ['Accept (off)']);
 });
 
 /* ── notices, a tapped notice, a new TIA ── */
@@ -127,8 +127,8 @@ sees('a_notice_tapped_while_the_line_is_dead_opens_what_was_raised_meanwhile', [
   for (const at of [t.meanwhile, t.after]) { assert.deepEqual(at.toasts, []); assert.deepEqual(at.settled, []); }
 });
 sees('opening_the_app_keeps_the_notices_of_what_still_waits_and_closes_the_settled_one', ['keepsNotices'], 'pocket/main.tsx standing; sw.ts keepOnly', k => {
-  assert.deepEqual(k.before, ['card-tap', 'hub:gone:finished', 'hub:j1:finished'], 'the browser shows them'); assert.deepEqual(k.after, ['card-tap', 'hub:j1:finished']);
-  for (const ids of k.sent) for (const id of ['card-tap', 'hub:j1:finished']) assert.ok(ids.includes(id), `told before the picture was here: ${JSON.stringify(k.sent)}`);
+  assert.deepEqual(k.before, ['card-tap', 'hub:gone:finished', 'hub:j1:result'], 'the browser shows them'); assert.deepEqual(k.after, ['card-tap', 'hub:j1:result']);
+  for (const ids of k.sent) for (const id of ['card-tap', 'hub:j1:result']) assert.ok(ids.includes(id), `told before the picture was here: ${JSON.stringify(k.sent)}`);
 });
 sees('a_tapped_notice_of_something_settled_says_so_and_is_closed', ['tapSettled'], 'pocket/main.tsx open; sw.ts settled', s => { assert.match(s.toast, /Already handled/); assert.equal(s.view, 'now'); });
 sees('coming_back_to_an_idle_now_takes_the_new_one_after_a_moment_and_not_from_a_tapped_notice', ['update'], 'pocket/main.tsx idle, asked', u => {
@@ -148,7 +148,7 @@ sees('a_slider_and_a_sideways_row_keep_their_own_movement', ['keeps'], 'pocket/s
 sees('the_gallerys_open_picture_still_pages_by_swiping', ['pager'], 'pocket/swipe.ts KEEPS; gallery.ts step', g => { assert.equal(g.view, 'gallery'); assert.equal(g.open, 1); assert.notEqual(g.after, g.before); });
 
 /* ── how it looks ── */
-const SCREENS = ['files-no-shelf', 'files-nothing-to-read', 'files', 'files-nothing-found', 'reader-markdown', 'reader-text', 'reader-picture', 'reader-pdf', 'reader-word', 'now-result', 'reviews', 'review-interactive', 'page-sealed', 'review-document', 'review-revise', 'review-code', 'review-answer', 'review-settled', 'review-cut', 'review-moved', 'review-asleep', 'phone-notices-off', 'phone-notices-on', 'phone-notices-refused', 'now-updated'];
+const SCREENS = ['files-no-shelf', 'files-nothing-to-read', 'files', 'files-nothing-found', 'reader-markdown', 'reader-text', 'reader-picture', 'reader-pdf', 'reader-word', 'now-result', 'reviews', 'review-interactive', 'page-sealed', 'review-document', 'review-code', 'review-answer', 'review-settled', 'review-cut', 'review-moved', 'review-asleep', 'phone-notices-off', 'phone-notices-on', 'phone-notices-refused', 'now-updated'];
 const SIZES = ['440x956 night', '440x956 day', '440x894 night', '440x894 day', '375x812 night', '375x812 day'];
 const FAULTS: Array<[string, string]> = [['sideways', 'nothing_scrolls_sideways'], ['outside', 'no_control_reaches_outside_the_window'], ['overlaps', 'no_two_buttons_overlap'], ['unnamed', 'every_control_has_a_name'], ['small', 'every_enabled_button_is_40_points'], ['faint', 'small_text_reads_at_4_5_to_1']];
 for (const [field, name] of FAULTS) sees(name, ['looks'], 'pocket/pocket.css', looks => {

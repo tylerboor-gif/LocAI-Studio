@@ -22,4 +22,8 @@ export declare function desktopLine(s: unknown): string;
 export declare const DESKTOP_WINDOWS_MAX: number;
 export declare const DESKTOP_OWN_TAB_REASON: 'locai-tab';
 export declare function desktopIsOwnTab(url: unknown, port?: string): boolean;
-export declare function desktopNextPage(lines: unknown, port?: string): { url: string; title: string } | null;
+// v6.9 S1 (A2): the page behind it, or beside it.
+export declare const DESKTOP_TABS_EACH_SIDE: number;
+export type DesktopFound = 'next-window' | 'other-tab' | 'minimized-window';
+export declare const DESKTOP_FOUND: readonly DesktopFound[];
+export declare function desktopFindPage(lines: unknown, port?: string): { url: string; title: string; reason: DesktopFound; others: number } | null;

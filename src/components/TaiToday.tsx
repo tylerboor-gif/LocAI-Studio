@@ -2,8 +2,12 @@
 // The mock-up is docs/reference/tia-design/today.dc.html (locked 12-05); its data is made up, its layout and rules are
 // what is built here. The facts come from one read of the standing state (loops, board notes, when Ty last opened
 // Today), the last beat (suggestions, what is timed ahead), the page's job board and TIA's proposals. The pure rules
-// that turn them into rows are in utils/tai/standing/today.ts. TIA keeps an eye on things only while LocAI is open, and
-// the page says so. Mail is only ever a count.
+// that turn them into rows are in utils/tai/standing/today.ts. Whether she keeps an eye on things with LocAI closed is TIA
+// Home's switch, and the page says what is true of it (v6.9 S1). Mail is only ever a count.
+//
+// v6.9 S1 (Gate B): what waits for his decision is here too, first: her cards, the Hub's jobs that wait or stopped, a held action
+// of an automation, a booking or an errand that asks him. The names and the counts are todayTruth.ts's, which his iPhone reads as
+// well. A Hub job opens in the Hub, or is cleared from the list in one press (archived, or left off it when it cannot be).
 //
 // Every action Today had before this gate is still here: Done on a loop (Yours, and TIA's own); a suggestion's accept
 // action and Not now; every action of a proposal (Open in Work Queue, Make a draft job, File as a ticket, Dismiss) and
@@ -16,15 +20,21 @@ import { JobRow, onToday, boardOrder } from './TaiJobs';
 import { ErrandRow, useOpenErrands } from './TaiErrands';
 import { timersNow, readTimers, cancelTimer, clockLeft, subscribeCountdowns, countdownsRevision } from '../utils/tai/standing/timers';   // v6.8.8.7 s4 (C4)
 import { ErrandPill } from './TaiErrandPill';
-import { standingCount, standingStateGet, standingStatePatch, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
+import { standingCount, standingStateGet, standingStatePatch, subscribeStanding, type BoardNote, type OpenLoop } from '../utils/tai/standing/client';
 import { closeLoop, LOOP_OUTCOME_WORD, loopWhy, SUGGESTION_RULES, type Suggestion } from '../utils/tai/standing/board';
 import { acceptSuggestion, canCheckNow, checkNow, dismissSuggestionKind, lastBeat, subscribeBeat } from '../utils/tai/standing/live';
-import { clockWord, closedThisWeek, dayLine, doingCounts, needCounts, needHint, needsYou, NEED_KIND_WORD, nextUp, OUTCOME_ORDER, OUTCOME_TONE, outcomeCountWord, sinceSummary, tiaLoops, workingJobs, type DayRow, type NeedItem, type NeedKind } from '../utils/tai/standing/today';
+import { answeredRevision, answerSuggestion, cardsNow, needsNow, proposalsNow, subscribeAnswered, suggestionsNow } from '../utils/tai/standing/todayNow';   // v6.9 S1 (Gate B)
+import { BUCKET_WORD, watchLine, type Decision } from '../utils/tai/standing/todayTruth';
+import { subscribeNeeds, type NeedTarget } from '../utils/needsTy';
+import { getPendingApprovals, subscribeApprovals } from '../utils/toolApproval';
+import { homeStatus, type HomeStatus } from '../utils/tai/home/windowHold';
+import { sleepChanges, subscribeSleepChanges } from '../utils/tai/sleep/client';
+import { clockWord, closedThisWeek, dayLine, doingCounts, needCounts, needHint, NEED_KIND_WORD, nextUp, OUTCOME_ORDER, OUTCOME_TONE, outcomeCountWord, sinceSummary, tiaLoops, todayTruth, workingJobs, type DayRow, type NeedItem, type NeedKind } from '../utils/tai/standing/today';
 import type { BriefSection, MorningBrief } from '../utils/tai/triggers/brief';
-import { evidenceLabel, openProposals, proposalWhy, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
-import { findingsNow, findingsRevision, loadAnalyst, subscribeFindings } from '../utils/tai/analyst/store';
+import { evidenceLabel, proposalWhy, type Finding, type FindingAction } from '../utils/tai/analyst/finding';
+import { findingsRevision, loadAnalyst, subscribeFindings } from '../utils/tai/analyst/store';
 import { actOnProposal, liveActionHost, type ActionHost } from '../utils/tai/analyst/actions';
-import { hubRowActions } from '../utils/tai/controls/seam';
+import { hubLinkDesk, hubRowActions, subscribeHubLinkDesk } from '../utils/tai/controls/seam';
 import { dismissJob, loadOpenJobs, taiJobs } from '../utils/tai/jobs/client';
 import type { JobQueue } from '../utils/tai/jobs/queue';
 import { previewReminder, proposeReminder } from '../utils/tai/senses/reminderCreate';
@@ -53,12 +63,17 @@ export interface TaiTodayProps {
   now?: () => number;
   /** for tests: the turn records (s9 B1: who answered today); the launcher's by default */
   readTurns?: (limit?: number) => Promise<{ turns: TodayTurn[] }>;
+  /** v6.9 S1 (Gate B): takes him to a thing that waits (the host's own way of opening a notice). Absent: only a Hub job opens. */
+  openNeed?: (target: NeedTarget) => void;
+  /** for tests: TIA Home's switch, and her changes he has not looked at; the launcher's by default */
+  readHome?: () => Promise<HomeStatus | null>; readAway?: () => Promise<readonly unknown[]>;
 }
+const unseenChanges = () => sleepChanges({ unseen: true });
 type TodayTurn = Parameters<typeof brainsOfRecords>[0][number];
 /** v6.8.8.9 s9 (C4) [Ty, 12-11: "Today shows today"]: the start of the day `at` falls in (this Mac's clock). Pure. */
 export const startOfDay = (at: number) => new Date(new Date(at).setHours(0, 0, 0, 0)).getTime();
 
-export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost, now: clock = Date.now, readTurns = telemetryTurns }: TaiTodayProps) {
+export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost, now: clock = Date.now, readTurns = telemetryTurns, openNeed, readHome = homeStatus, readAway = unseenChanges }: TaiTodayProps) {
   // v6.8.8.7 s4 (C4): running timers, read from the launcher when Today opens, ticking each second while any runs.
   useSyncExternalStore(subscribeCountdowns, countdownsRevision, countdownsRevision);
   const timers = timersNow(), [clockNow, setClockNow] = useState(() => clock());
@@ -67,10 +82,14 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
   const beat = useSyncExternalStore(subscribeBeat, lastBeat, lastBeat);
   useSyncExternalStore(queue.subscribe, () => queue.version, () => queue.version);
   useSyncExternalStore(subscribeFindings, findingsRevision, findingsRevision);
+  // v6.9 S1 (Gate B): what waits for a decision, her cards and the offers he answered, as they change.
+  useSyncExternalStore(subscribeNeeds, needsNow, needsNow); useSyncExternalStore(subscribeApprovals, getPendingApprovals, getPendingApprovals); useSyncExternalStore(subscribeAnswered, answeredRevision, answeredRevision);
+  const [home, setHome] = useState<HomeStatus | null>(null), [away, setAway] = useState(0);
+  useEffect(() => { let on = true; readHome().then(h => { if (on) setHome(h); }, () => undefined); return () => { on = false; }; }, [readHome, beat]);
+  useEffect(() => { let on = true; const read = () => { readAway().then(c => { if (on) setAway(Array.isArray(c) ? c.length : 0); }, () => undefined); }; read(); const off = subscribeSleepChanges(read); return () => { on = false; off(); }; }, [readAway, beat]);
   const [loops, setLoops] = useState<OpenLoop[]>([]), [notes, setNotes] = useState<BoardNote[]>([]);
   // Gate A8: when Ty last opened Today, as the launcher kept it (read once, when the page opens; then today becomes "last").
   const [seenAt, setSeenAt] = useState<number | null | undefined>(undefined);
-  const [hidden, setHidden] = useState<string[]>([]);
   const [brief, setBrief] = useState<MorningBrief | null>(null), [building, setBuilding] = useState(false), [briefError, setBriefError] = useState(''), [briefShown, setBriefShown] = useState(false);
   const [checking, setChecking] = useState(false), [checkNote, setCheckNote] = useState('');
   const [filter, setFilter] = useState<Filter>('all');
@@ -82,8 +101,12 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
     try { const s = await standingStateGet(); setLoops(s.loops ?? []); setNotes(s.board ?? []); setSeenAt(prev => (prev === undefined ? s.todaySeenAt ?? null : prev)); } catch { /* the launcher is not reachable: nothing to list */ }
   }, []);
   useEffect(() => { void load(); }, [load, beat]);
+  useEffect(() => subscribeStanding(() => { void load(); }), [load]);
   useEffect(() => { void standingStatePatch({ todaySeenAt: clock() }).catch(() => undefined); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { void loadAnalyst(); if (queue === taiJobs) void loadOpenJobs(); }, [queue]);
+  // v6.9 S1 (Gate B): the Hub's saved jobs are read when something first asks for them (hubNeeds.ts). His phone asks; Today does too, or it would say that
+  // nothing waits until he had opened the Hub.
+  useEffect(() => { const read = () => { void hubLinkDesk()?.load?.().catch(() => undefined); }; read(); return subscribeHubLinkDesk(read); }, []);
   // v6.8.8.9 s9 (B1): the turn records, read when Today opens and at each beat, for "Who answered today".
   const [turns, setTurns] = useState<TodayTurn[]>([]);
   useEffect(() => { let live = true; readTurns(1000).then(r => { if (live) setTurns(r.turns ?? []); }, () => undefined); return () => { live = false; }; }, [readTurns, beat]);
@@ -94,15 +117,18 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
      are Activity's (what she did, by day). */
   const dayStart = startOfDay(now), seenToday = seenAt != null && seenAt >= dayStart ? seenAt : null;
   const jobs = queue.jobs();
-  const suggestions = (beat?.suggestions ?? []).filter(s => !hidden.includes(s.id));
-  const needs = needsYou({ loops, suggestions, proposals: openProposals(findingsNow()), jobs, now });
+  const { items: needs, finished } = todayTruth({ needs: needsNow(), cards: cardsNow(), loops, suggestions: suggestionsNow(), proposals: proposalsNow(), jobs, away, now });
   const counts = needCounts(needs);
+  // An errand that waits for him is shown whole where it waits; what she is still finding stays under "TIA is working on".
+  const errandOf = (d: Decision) => (d.kind === 'errand' ? errands.find(e => e.id === d.target.id) : d.kind === 'booking' ? errands.find(e => bookings.some(b => b.id === d.target.id && b.errandId === e.id)) : undefined);
+  const waitingErrands = new Set(needs.flatMap(n => { const e = n.decision && errandOf(n.decision); return e ? [e.id] : []; }));
   const shown = needs.filter(n => filter === 'all' || n.kind === filter);
   const working = boardOrder(workingJobs(jobs, onToday, needs)), herLoops = tiaLoops(loops, jobs);
   const jobDoing = doingCounts(working.filter(j => j.state !== 'done' && j.state !== 'failed' && j.state !== 'cancelled'), herLoops);
-  // An errand she is finding counts as running; one waiting on his answer, or ready to act, as waiting on him.
-  const errandsWaiting = errands.filter(e => e.state !== 'finding').length;
-  const doing = { total: jobDoing.total + errands.length, running: jobDoing.running + errands.length - errandsWaiting, waiting: jobDoing.waiting + errandsWaiting };
+  // An errand she is finding counts as running. v6.9 S1 (Gate B): what waits for his decision is counted there and not here again, so this is the list under
+  // "TIA is working on".
+  const errandsHers = errands.filter(e => !waitingErrands.has(e.id)), errandsWaiting = errandsHers.filter(e => e.state !== 'finding').length;
+  const doing = { total: jobDoing.total + errandsHers.length, running: jobDoing.running + errandsHers.length - errandsWaiting, waiting: jobDoing.waiting + errandsWaiting };
   const since = seenToday ?? dayStart;
   const sinceNow = sinceSummary(loops, notes, since);
   const next = nextUp(beat?.ahead, now);
@@ -114,7 +140,9 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
     try { const s = await standingStateGet(); await standingStatePatch({ loops: closeLoop(s.loops ?? [], id, Date.now()).filter(l => l.id === id) }); standingCount('loopsClosed'); } catch { /* shown again below */ }
     await load();
   };
-  const hide = (id: string) => setHidden(h => [...h, id]);
+  const hide = answerSuggestion;
+  const openIt = (t: NeedTarget) => { const hub = t.view === 'hub' ? hubRowActions() : null; if (hub) hub.open(t.id); else openNeed?.(t); };
+  const clearIt = (jobId: string, rowId: string) => { const r = hubRowActions()?.clear?.(jobId) ?? { ok: false, text: 'The Hub is not ready yet. Try again in a moment.' }; if (r.ok) setStatus(r.text); else setRowNotes(x => ({ ...x, [rowId]: r.text })); };
   const accept = (s: Suggestion) => { hide(s.id); void acceptSuggestion(s).then(load, () => undefined); };
   const notNow = (s: Suggestion) => { hide(s.id); void dismissSuggestionKind(s.kind).catch(() => undefined); };
   // "Remind me": session 2's reminder review card, with the item as the title (nothing is written until he approves it).
@@ -150,7 +178,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
     <StartBriefCard where="today" />
     <Surface className="tai-today-head" aria-labelledby="tai-today-h" data-tai-today-head>
       <SurfaceHead id="tai-today-h" level={2} title="Today"
-        help={<>{dateWord(now)} · <span data-tai-today-checked>{beat ? `Last checked ${clockWord(beat.at)}` : 'Not checked yet since LocAI opened'}</span> · TIA keeps an eye on things only while LocAI is open.</>}
+        help={<>{dateWord(now)} · <span data-tai-today-checked>{beat ? `Last checked ${clockWord(beat.at)}` : 'Not checked yet since LocAI opened'}</span> · <span data-tai-today-watch>{watchLine(home)}</span></>}
         actions={<ButtonRow>
           <Button size="sm" variant="secondary" disabled={checking} data-tai-today-check onClick={() => void check()} title={canCheckNow() ? 'One check now, as the timer would' : undefined}>{checking ? 'Checking…' : 'Check now'}</Button>
           {buildBrief && <Button size="sm" variant="primary" disabled={building} data-tai-today-make onClick={() => (briefShown && brief && !building ? setBriefShown(false) : void make())}>{building ? 'Making it…' : briefShown && brief ? 'Hide the brief' : 'Make today’s brief'}</Button>}
@@ -183,17 +211,17 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
     <PageColumns className="tai-today-cols" main={<>
       <Surface aria-labelledby="tai-today-needs-h" data-tai-today-needs-list>
         <SurfaceHead id="tai-today-needs-h" title="Needs you" help="One list. Nothing happens until you choose." />
-        <ChipFilter<Filter> label="Show" value={filter} onChange={setFilter} chips={[{ id: 'all', label: 'All', count: counts.all }, { id: 'yours', label: 'Yours', count: counts.yours }, { id: 'suggestion', label: 'Suggestions', count: counts.suggestion }, { id: 'idea', label: 'Ideas', count: counts.idea }]} />
+        <ChipFilter<Filter> label="Show" value={filter} onChange={setFilter} chips={[{ id: 'all', label: 'All', count: counts.all }, { id: 'decision', label: BUCKET_WORD.decisions, count: counts.decision }, { id: 'yours', label: BUCKET_WORD.yours, count: counts.yours }, { id: 'suggestion', label: BUCKET_WORD.suggestions, count: counts.suggestion }, { id: 'idea', label: BUCKET_WORD.ideas, count: counts.idea }]} />
         {status && <p className="ui-list-meta" role="status" data-tai-proposals-status>{status}</p>}
         {!shown.length ? <p className="ui-list-meta" data-tai-today-needs-empty>{counts.all ? 'Nothing of this kind.' : 'Nothing here needs you.'}</p> : <ul className="ui-list">
-          {shown.map(n => <NeedRow key={n.id} n={n} note={rowNotes[n.id]} onDismissJob={id => dismissJob(id, queue)} busy={!!n.finding && busy === n.finding.id}
-            onDone={id => void done(id)} onRemind={() => void remind(n)} onAccept={accept} onNotNow={notNow} onAct={(f, a) => void act(f, a, n.id)} />)}
+          {shown.map(n => { const e = n.decision && errandOf(n.decision); return e ? <ErrandRow key={n.id} e={e} bookings={bookings.filter(b => b.errandId === e.id)} onClosed={() => void reloadErrands()} /> : n.decision ? <DecisionRow key={n.id} n={n} d={n.decision} note={rowNotes[n.id]} onOpen={n.decision.target.view && (openNeed || n.decision.kind === 'hub') ? openIt : undefined} onClear={clearIt} /> : <NeedRow key={n.id} n={n} note={rowNotes[n.id]} onDismissJob={id => dismissJob(id, queue)} busy={!!n.finding && busy === n.finding.id}
+            onDone={id => void done(id)} onRemind={() => void remind(n)} onAccept={accept} onNotNow={notNow} onAct={(f, a) => void act(f, a, n.id)} />; })}
         </ul>}
       </Surface>
 
       <Surface aria-labelledby="tai-today-working-h" data-tai-today-working>
         <SurfaceHead id="tai-today-working-h" title="TIA is working on" help="Her side of what is open: errands, and her jobs. Finished ones move to your day, with how they ended." actions={<ErrandPill where="today" />} />
-        {!working.length && !herLoops.length && !errands.length && !timers.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
+        {!working.length && !herLoops.length && !errandsHers.length && !timers.length ? <p className="ui-list-meta" data-tai-today-working-empty>Nothing right now.</p> : <ul className="ui-list" data-tai-jobs-list>
           {/* v6.8.8.7 s4 (C4): the timers he set, running now (the launcher holds them). */}
           {timers.map(t => <li key={t.id} className="ui-list-row" data-tai-today-timer={t.id}>
             <div>
@@ -202,7 +230,7 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
             </div>
             <ButtonRow><Button size="sm" variant="quiet" data-tai-today-timer-cancel onClick={() => void cancelTimer({ id: t.id })}>Cancel</Button></ButtonRow>
           </li>)}
-          {errands.map(e => <ErrandRow key={e.id} e={e} bookings={bookings.filter(b => b.errandId === e.id)} onClosed={() => void reloadErrands()} />)}
+          {errandsHers.map(e => <ErrandRow key={e.id} e={e} bookings={bookings.filter(b => b.errandId === e.id)} onClosed={() => void reloadErrands()} />)}
           {herLoops.map(l => <li key={l.id} className="ui-list-row" data-tai-loop={l.id} data-state={l.state}>
             <div>
               <div className="ui-list-title"><Badge>Doing</Badge> {l.what}</div>
@@ -216,6 +244,16 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
       </Surface>
       {/* s9 (C4) [Ty, 12-11]: "What she changed" moved to Check-up (System & Spend) › Sleep (SleepHealth.tsx), beside the passes that made it. */}
     </>} side={<>
+      {/* v6.9 S1 (Gate B): what happened without him and asks nothing, under the name her network and his iPhone use. */}
+      {(away > 0 || finished.length > 0) && <Surface aria-labelledby="tai-today-away-h" data-tai-today-away={away}>
+        <SurfaceHead id="tai-today-away-h" title={BUCKET_WORD.away} help="Nothing here waits for an answer, so none of it is in the number above." />
+        <ul className="ui-list">
+          {away > 0 && <li className="ui-list-row" data-tai-away-changes={away}><div><div className="ui-list-title">{away === 1 ? '1 change she made' : `${away} changes she made`}</div><div className="ui-list-meta">Keep or undo each one from her network on Companion.</div></div>
+            {openNeed && <ButtonRow><Button size="sm" variant="secondary" onClick={() => openNeed({ space: 'hub', view: 'tai-companion', id: 'changes' })}>Look at them</Button></ButtonRow>}</li>}
+          {finished.map(d => <li key={d.id} className="ui-list-row" data-tai-away-job={d.target.id}><div><div className="ui-list-title">{d.line}</div><div className="ui-list-meta">From the Hub</div></div>
+            <ButtonRow><Button size="sm" variant="secondary" disabled={!hubRowActions()} onClick={() => openIt(d.target)}>Open in Hub</Button></ButtonRow></li>)}
+        </ul>
+      </Surface>}
       <Surface aria-labelledby="tai-today-day-h" data-tai-today-day>
         <SurfaceHead id="tai-today-day-h" title="Your day" help="What changed, and what’s ahead." />
         <ol className="tai-day" aria-label="Your day, in time order">
@@ -250,6 +288,23 @@ export function TaiToday({ buildBrief, readAloud, queue = taiJobs, proposalHost,
       </Surface>
     </>} />
   </div>;
+}
+
+/** v6.9 S1 (Gate B): one thing that waits for his decision. It is decided where it is (house rule 2): the row takes him there. A Hub job can also be
+ *  cleared from here, so an old one that stopped does not stay on this list and on his iPhone. */
+function DecisionRow({ n, d, note, onOpen, onClear }: { n: NeedItem; d: Decision; note?: string; onOpen?: (t: NeedTarget) => void; onClear: (jobId: string, rowId: string) => void }) {
+  const hub = d.kind === 'hub' ? hubRowActions() : null, archives = !!hub?.archives?.(d.target.id);
+  return <li className="ui-list-row tai-need" data-tai-need={n.id} data-kind="decision" data-tai-decision={d.kind}>
+    <div>
+      <div className="ui-list-title"><Badge tone="warn" data-tai-need-kind="decision">{NEED_KIND_WORD.decision}</Badge> {n.title}</div>
+      <div className="ui-list-meta" data-tai-need-from>{n.from}</div>
+      {note && <div className="ui-list-meta" role="status" data-tai-need-note>{note}</div>}
+    </div>
+    <ButtonRow>
+      {onOpen && <Button size="sm" variant="primary" disabled={d.kind === 'hub' && !hub} data-tai-decision-open onClick={() => onOpen(d.target)}>{d.kind === 'hub' ? 'Open in Hub' : d.kind === 'approval' ? 'Answer it' : 'Open'}</Button>}
+      {hub?.clear && <Button size="sm" variant="quiet" data-tai-decision-clear title={archives ? 'It goes to the Hub’s archive. Everything it made is kept.' : 'It stays in the Hub, and comes back here when something about it changes.'} onClick={() => onClear(d.target.id, n.id)}>{archives ? 'Archive' : 'Dismiss'}</Button>}
+    </ButtonRow>
+  </li>;
 }
 
 /** One row of Needs you: its kind, the title, where it came from, one main and one quiet action, "Why" on demand, and

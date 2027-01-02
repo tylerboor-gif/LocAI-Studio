@@ -12,6 +12,9 @@ import type { TaiSessionMode } from './sessionProtocol';
 import { bindTurnOrigin, closeTurnOrigin, originPhrase, type TurnOrigin } from './origin/turnOrigin';
 
 export interface TypedTurnOutcome { accepted: boolean; reason?: string; /** v6.8.8.9 s4 (0.2): why it was not taken, as a code */ code?: string; /** v6.8.6.3 Gate D (the remote relay): the recorded turn and when its responder finished. */ turnId?: string; done?: Promise<void> }
+/** v6.9 session 6 (B2): `spoken`: he said it into his iPhone. `goesOn`: his turn that these words take the place of, because he went on speaking before her answer to it
+ *  had been heard (scripts/remote/link-ears.mjs decides that, by the Mac's own rule). */
+export interface TypedMore { spoken?: true; goesOn?: string }
 /** The options a typed turn may start by itself: the local brains, and MacGPT (the owner's own selected option, $0). */
 export const TYPED_START_MODES: ReadonlySet<TaiSessionMode> = new Set(['qwen-apple', 'apple-intelligence', 'qwen-local', 'qwen-text', 'macgpt']);
 const ENDED = ['idle', 'stopped', 'error'];
@@ -22,6 +25,7 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
   start: (mode: TaiSessionMode) => Promise<void>;
   /** Shared across calls: a second typed turn while the first is still starting TIA is refused, not doubled. */
   starting: { current: boolean };
+  more?: TypedMore;
   /** v6.8.6.3 Stage 3 F0.2: who asked (the remote relay, the Ask TAI endpoint, a trigger); bound to this turn only. */
   origin?: TurnOrigin;
 }): Promise<TypedTurnOutcome> {
@@ -41,7 +45,7 @@ export async function submitTypedTurn(controller: Pick<TaiSessionController, 'ge
   // v6.8.7.4 D0: a newer typed turn, not Ty's Stop. D1.7: a reply already speaking is not stopped by it (the turn waits for
   // the reply to finish), so nothing is noted for it.
   const now = controller.getSnapshot();
-  if (now.activeResponseId && !replySpeaking(now)) noteUnheardCause('replaced');
-  const out = await controller.submitTyped(text, { ...(from ? { from } : {}), bind: id => bindTurnOrigin(id, origin), release: closeTurnOrigin });
+  if (now.activeResponseId && !replySpeaking(now)) noteUnheardCause(o.more?.goesOn ? 'late-revision' : 'replaced');
+  const out = await controller.submitTyped(text, { ...(from ? { from } : {}), ...(o.more ?? {}), bind: id => bindTurnOrigin(id, origin), release: closeTurnOrigin });
   return out.outcome === 'accepted' ? { accepted: true, turnId: out.turnId, done: out.done } : { accepted: false, reason: out.reason, code: 'NOT_TAKEN' };
 }

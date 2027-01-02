@@ -2,10 +2,10 @@
 // Shared blocks only (docs/DESIGN_RULES.md). Nothing is read until Ty previews a folder; nothing is indexed until he adds it.
 // Each folder shows its indexing state, last scan, what was left out and what failed, with Pause and Remove.
 import { useCallback, useEffect, useState } from 'react';
-import { Button, ButtonRow, DetailPill, Field, Readout, ReadoutGrid, Surface, SurfaceHead } from './ui';
+import { Badge, Button, ButtonRow, Card, CardGrid, DetailPill, Field, Readout, ReadoutGrid, Surface, SurfaceHead, Toggle } from './ui';
 import {
-  addShelfFolder, indexShelfFolder, onShelfChange, pauseShelfFolder, previewShelfFolder, recentShelfAnswers, reconcileShelfOnce, resolveShelfCitation, resumeShelfFolder, revokeShelfFolder,
-  shelfIndexing, shelfSources, shelfStatus, type ShelfAnswerRecord, type ShelfCitation, type ShelfFolder, type ShelfIndexReport, type ShelfPreview, type ShelfSourceRecord, type ShelfStatus,
+  addShelfFolder, indexShelfFolder, onShelfChange, pauseShelfFolder, previewShelfFolder, recentShelfAnswers, reconcileShelfOnce, resolveShelfCitation, resumeShelfFolder, revokeShelfFolder, setShelfPhone,
+  shelfIndexing, shelfSources, shelfStatus, type ShelfAnswerRecord, type ShelfCitation, type ShelfFolder, type ShelfIndexReport, type ShelfPhone, type ShelfPreview, type ShelfSourceRecord, type ShelfStatus,
 } from '../utils/knowing/shelf';
 import { openPreview } from '../utils/preview';
 
@@ -19,6 +19,12 @@ const mb = (n: number) => n < 1024 * 1024 ? `${Math.max(1, Math.round(n / 1024))
 const when = (at: number | null) => at ? new Date(at).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) : 'Not yet';
 const STOPPED: Record<NonNullable<ShelfIndexReport['stopped']>, string> = { cancelled: 'Stopped.', paused: 'Paused before it finished.', revoked: 'Removed from the Shelf.', offline: 'The folder isn’t available (its drive may be disconnected).', 'not-local': 'Stopped: the folder’s drive isn’t confirmed as attached to this Mac, so it isn’t read.' };
 
+/** v6.9 S1 (C2): what a phone he paired may find of these folders, beyond their documents by name. Both are off until he turns one on here. */
+const ON_PHONE: ReadonlyArray<{ key: keyof ShelfPhone; title: string; says: string }> = [
+  { key: 'pictures', title: 'Include Shelf pictures on your phone', says: 'Your phone also lists the pictures in these folders (PNG, JPEG, WebP, GIF and HEIC) and can open them. TIA does not read or look at them because of this.' },
+  { key: 'spotlight', title: 'Let your phone search files in approved folders with Spotlight', says: 'What you type in Files on your phone is also looked for inside these files, in this Mac’s own index. Only the folders below, never the whole Mac, and no card asks you each time.' },
+];
+
 export function TaiShelfPanel() {
   const [status, setStatus] = useState<ShelfStatus | null>(null), [error, setError] = useState('');
   const [sources, setSources] = useState<ShelfSourceRecord[]>([]), [answers, setAnswers] = useState<ShelfAnswerRecord[]>([]);
@@ -29,6 +35,8 @@ export function TaiShelfPanel() {
     setSources(await shelfSources()); setAnswers(await recentShelfAnswers());
   }, []);
   useEffect(() => { void load(); void reconcileShelfOnce(); return onShelfChange(() => { void load(); }); }, [load]);
+  // A phone can turn one of its two off while this is open: how they stand is read again when he comes back to the page.
+  useEffect(() => { const back = () => { if (document.visibilityState === 'visible') void load(); }; document.addEventListener('visibilitychange', back); window.addEventListener('focus', back); return () => { document.removeEventListener('visibilitychange', back); window.removeEventListener('focus', back); }; }, [load]);
 
   const run = async (label: string, fn: () => Promise<void>) => { setBusy(label); setNote(''); try { await fn(); } catch (e) { setNote((e as Error).message); } finally { setBusy(''); void load(); } };
   const index = (id: string) => run(`index:${id}`, async () => { const r = await indexShelfFolder(id); setReports(x => ({ ...x, [id]: r })); });
@@ -41,6 +49,12 @@ export function TaiShelfPanel() {
       {error && <p className="tai-fine" role="alert">{error}</p>}
       {status?.loadError && <p className="tai-fine" role="alert">{status.loadError}</p>}
       <p className="tai-fine">Ask TIA with the word “Shelf”, for example: “Check my Shelf: when does the warranty end?” Answers cite the file and lines. Search is by words in this build.</p>
+    </Surface>
+
+    <Surface aria-labelledby="shelf-phone" data-shelf-phone>
+      <SurfaceHead id="shelf-phone" title="On your phone" help="A phone you paired opens the documents in these folders, by name. These two let it find more. Your phone can turn them off; only this Mac turns them on." />
+      <CardGrid>{ON_PHONE.map(x => { const on = status?.phone?.[x.key] === true; return <Card key={x.key} data-shelf-phone-card={x.key} title={x.title} status={<Badge>{!status ? 'Unknown' : on ? 'On' : 'Off'}</Badge>} description={x.says}
+        control={<Toggle checked={on} disabled={!status || !!status.loadError || !!busy} label={x.title} showState={false} data-shelf-phone-toggle={x.key} onChange={v => void run(`phone:${x.key}`, async () => { await setShelfPhone({ [x.key]: v }); })} />} />; })}</CardGrid>
     </Surface>
 
     <Surface aria-labelledby="shelf-add">

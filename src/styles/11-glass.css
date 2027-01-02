@@ -165,9 +165,6 @@
 /* Welcome is a takeover with its own sky and its own aurora well. Its surfaces
    have never been part of the pane system and must not start now — the
    launcher sets `isolation: isolate` and owns its own lighting. */
-.app-shell[data-welcome="on"] .card {
-  background: color-mix(in srgb, var(--bg2) 94%, transparent);
-}
 
 
 /* ══════════════════════════════════════════════════════════════════════════

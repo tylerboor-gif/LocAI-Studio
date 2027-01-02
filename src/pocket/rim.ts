@@ -4,13 +4,14 @@
 // others shrink to a letter and a number that still say who they are; touch the next and the same open setting moves across to it, so one setting can be walked round the table.
 // A bead with a tick stands away from where its model starts. The receipt says what every seat would run before anything is sent.
 //
-// Who can sit, what each can be set to and what it costs is the Mac's record (offer.ts). A whole table is asked from the phone in v6.9: today the Mac answers so, in its own words.
+// Who can sit, what each can be set to and what it costs is the Mac's record (offer.ts). The table itself is held in LocAI's open window (tai/link/worldsTable.ts), and kept in Roundtable
+// there. A way to behave that needs a Producer or files is not offered here.
 import type { ComposerContract } from '../utils/tai/link/composerContract';
 import type { Values } from '../utils/tai/link/composerMath';
 import type { Goo, RGB } from './goo';
 import type { Bud, ComposerState } from './composer';
 import { about, cash, dot, exact, h, icon } from './dom';
-import { bare, changed, chatControls, fitAsk, hueOf, monogram, newTable, PURPLE, reach, seatModel, tableCost, tableSeats, TEAL, type Ctl, type Table } from './offer';
+import { bare, changed, chatControls, fitAsk, hueOf, monogram, newTable, PURPLE, reach, seatModel, tableCost, tableSeats, TEAL, waysFor, type Ctl, type Table } from './offer';
 
 interface Kit {
   goo: Goo; state: () => ComposerState; contract: () => ComposerContract | null; layout: (o?: { delay?: number }) => void; drip: (v: number, ms?: number) => void; open: (id: string, from?: string) => void;
@@ -28,7 +29,7 @@ export function createRim(k: Kit) {
   const room = () => S().focus === 'room', preset = () => C()?.roundtable.presets.find(p => p.id === T().room.preset), key = () => S().focus ?? '-', cost = () => tableCost(C(), T(), k.chars());
   function roomControls(): Ctl[] {
     const r = C()?.roundtable; if (!r) return []; const L = r.room.rounds, l = C()!.limits.hardStopUsd ?? { start: 1, min: .05, max: 5, step: .05 };
-    return [{ id: 'preset', label: 'How they should behave', kind: 'pick', options: r.presets.map(p => ({ value: p.id, label: p.name })), start: r.startPreset, note: preset()?.blurb },
+    return [{ id: 'preset', label: 'How they should behave', kind: 'pick', options: waysFor(C()).map(p => ({ value: p.id, label: p.name })), start: r.startPreset, note: preset()?.blurb },
       { id: 'rounds', label: 'Turns each', kind: 'pick', options: Array.from({ length: L.max - L.min + 1 }, (_, i) => ({ value: L.min + i })), start: L.min, note: T().room.rounds === 1 ? 'Each of them answers once, then it’s your turn.' : `Each takes ${T().room.rounds} turns before it’s yours.` },
       { id: 'target', label: 'Spend target', kind: 'range', options: [], start: r.room.spendCeilingUsd, min: l.min, max: l.max, step: l.step, ends: [cash(l.min), cash(l.max)], note: T().room.hard ? `Nothing runs that could take it past ${cash(T().room.target)}.` : `You get a warning at ${cash(T().room.target)}, and they keep going.` },
       { id: 'hard', label: 'Hard Stop', kind: 'switch', options: [], start: true }];
@@ -41,7 +42,7 @@ export function createRim(k: Kit) {
     const t = T(), n = t.seats.length, all = seats(), ph = 64, pw = Math.min(W - 20, 340), space = foot - ph - 14 - bar - 50, d = Math.min(94, W * .212, space * .235), ro = Math.min(W / 2 - 9 - d / 2, (space - d) / 2), cy = foot - ph - 14 - ro - d / 2, core = Math.min(126, ro * .74), ri = core / 2 + d * .45 - 3;
     const e = k.rides('body', 'sit', () => k.put('button', 'sit')); e.dataset.st = 'sit'; e.replaceChildren(...(n < 2 ? [h('span', { text: 'Tap everyone you want in' })] : [h('b', { text: 'Sit down' }), h('small', { text: and(n > 4 ? [...t.seats.slice(0, 3).map(name), `${n - 3} more`] : t.seats.map(name)) })])); (e as HTMLButtonElement).disabled = n < 2;
     goo.set('body', { x: W / 2, y: foot - ph / 2, w: pw, h: ph, r: 29, el: e, a: n < 2 ? .1 : .8, tint: PURPLE, from: goo.has('body') ? null : { x: W / 2, y: foot + 90, w: 6, h: 6 }, stiff: 150, damp: 17 });
-    for (const id of goo.ids()) if (/^(?:l:|r:|panel|q:|c\d|time)/.test(id) || (id.startsWith('p:') && id !== 'p:table' && !all.some(o => `p:${o.provider}` === id))) goo.drop(id, 'body');
+    for (const id of goo.ids()) if (/^(?:l:|r:|panel|q:|c\d|time|a:)/.test(id) || (id.startsWith('p:') && id !== 'p:table' && !all.some(o => `p:${o.provider}` === id))) goo.drop(id, 'body');
     const drop = (id: string, x: number, y: number, s: number, a: number, tint: RGB, kids: Node[], i: number, cls: '' | 'in' | 'out') => { const born = !goo.has(id), el = k.rides(id, 'drop', () => k.put('button', 'drop')); el.dataset.st = id; el.replaceChildren(...kids); el.className = `g drop ${cls}`; el.style.fontSize = `${Math.max(11, Math.min(17, s * (id === 'p:table' ? .16 : .185), id === 'p:table' ? 99 : s * .84 / ((kids[0]!.textContent ?? '').length * .6))).toFixed(1)}px`; if (cls) el.setAttribute('aria-pressed', String(cls === 'in')); else el.removeAttribute('aria-pressed'); goo.set(id, { x, y, w: s, h: s, r: s / 2, el, from: born ? 'body' : null, after: born ? .05 + i * .045 : 0, a, tint, stiff: 120, damp: 11.5 }); if (born) k.drip(.15 + i * .07, 60 + i * 45); };
     drop('p:table', W / 2, cy, core, n ? .95 : .5, PURPLE, n ? [h('b', { class: 'big', text: String(n) }), h('small', { text: 'at the table' })] : [h('b', { text: 'Roundtable' }), h('small', { text: 'nobody yet' })], 0, '');
     all.forEach((o, i) => { const on = t.seats.includes(o.provider), an = -Math.PI / 2 + i * 2 * Math.PI / all.length, r = on ? ri : ro; drop(`p:${o.provider}`, W / 2 + Math.cos(an) * r, cy + Math.sin(an) * r, d * (on ? .9 : .86), on ? 1 : .4, hueOf(o.provider), [h('b', { text: o.name })], i + 1, on ? 'in' : 'out'); });
@@ -58,7 +59,7 @@ export function createRim(k: Kit) {
   }
   const recall = (t: Table) => { S().table = JSON.parse(JSON.stringify(t)) as Table; sit(); };
   /** What can be used changed on the Mac: who is gone leaves, and what is left fits. */
-  function refit() { const s = S(), t = s.table; if (!t) return; t.seats = t.seats.filter(p => seatModel(C(), t, p)); for (const p of t.seats) { const m = seatModel(C(), t, p)!; if (t.model[p]) t.model[p] = m.model; t.values[p] = fitAsk(m as never, t.values[p]); } if (!C()!.roundtable.presets.some(p => p.id === t.room.preset)) t.room.preset = C()!.roundtable.startPreset; if (s.focus && s.focus !== 'room' && !t.seats.includes(s.focus)) { s.focus = null; s.open = null; } if (t.seats.length < 2 && s.phase === 'seat') { s.phase = 'ring'; s.open = null; } }
+  function refit() { const s = S(), t = s.table; if (!t) return; t.seats = t.seats.filter(p => seatModel(C(), t, p)); for (const p of t.seats) { const m = seatModel(C(), t, p)!; if (t.model[p]) t.model[p] = m.model; t.values[p] = fitAsk(m as never, t.values[p]); } if (!waysFor(C()).some(p => p.id === t.room.preset)) t.room.preset = C()!.roundtable.startPreset; if (s.focus && s.focus !== 'room' && !t.seats.includes(s.focus)) { s.focus = null; s.open = null; } if (t.seats.length < 2 && s.phase === 'seat') { s.phase = 'ring'; s.open = null; } }
 
   /* ── the beads ── */
   function beads(): Bud[] | null {
@@ -107,9 +108,9 @@ export function createRim(k: Kit) {
   }
   return {
     PURPLE, ring, open, sit, recall, refit, beads, buds, controls, values, put, copy, alone, panel, click, cost, costWords, tint, key, who: (): HTMLElement | null => { const f = S().table ? S().focus : null; return !f || S().open === 'table' ? null : h('small', {}, f === 'room' ? 'Everybody' : dot(hueOf(f)), f === 'room' ? '' : name(f)); },
-    caption: () => (S().phase === 'ring' ? 'Roundtable' : `${T().seats.length} at the table`), empty: () => 'They answer in turn, and each one hears the others. Asking the whole table from this phone arrives in v6.9. Set it up here now, and ask any one of them today.',
+    caption: () => (S().phase === 'ring' ? 'Roundtable' : `${T().seats.length} at the table`), empty: () => 'They answer in turn, and each one hears the others. What you ask is kept in Roundtable on your Mac.',
     /** a warning is not a stop: then only what his phone allows for one send holds */ hardStop: (): number | null => (T().room.hard ? T().room.target : k.hardStop()),
-    request: (): Record<string, unknown> => ({ preset: T().room.preset, rounds: T().room.rounds, seats: T().seats.map(p => ({ provider: p, model: model(p)!.model, values: vals(p) })) }),
+    request: (): Record<string, unknown> => ({ preset: T().room.preset, rounds: T().room.rounds, hard: T().room.hard, target: T().room.target, seats: T().seats.map(p => ({ provider: p, model: model(p)!.model, values: vals(p) })) }),
   };
 }
 export type Rim = ReturnType<typeof createRim>;

@@ -201,7 +201,7 @@ await provesAsync({ claim: 'v683.voice.durable_derived_receipt', id: 'v683.p3.vo
 provesStatic({ claim: 'v683.session.controller_host_agnostic', id: 'v683.p0.controller_no_host_authority', sourceRef: 'src/utils/tai/sessionController.ts + sessionProtocol.ts imports' }, () => {
   const sources = ['sessionController', 'sessionProtocol', 'voiceAdapter', 'audioCoordinator', 'fixtureAdapter'].map(f => readFileSync(`src/utils/tai/${f}.ts`, 'utf8')).join('\n');
   const imports = [...sources.matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
-  assert.deepEqual(imports.filter(i => !/^(\.\/(sessionProtocol|voiceAdapter|audioCoordinator|abortable|geminiLiveConsent|conversationBrains|localModels|brains\/deepBrainNames)|\.\.\/\.\.\/\.\.\/scripts\/tai-native\/realtime-tools\.mjs)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
+  assert.deepEqual(imports.filter(i => !/^(\.\/(sessionProtocol|voiceAdapter|audioCoordinator|abortable|geminiLiveConsent|conversationBrains|localModels|brains\/deepBrainNames)|\.\.\/\.\.\/\.\.\/scripts\/tai-native\/(realtime-tools|has-words)\.mjs)$/.test(i)), [], 'the controller layer imports nothing from Test Lab, React, navigation or brokers');
   // v6.8.8.9 s5 (0.3): the brain names read the seated local model's name, so this module imports the profile list (localModels.ts, which imports only the profile JSON): data, no host authority
   const importsOf = (f: string) => [...readFileSync(f, 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]);
   assert.deepEqual(importsOf('src/utils/tai/brains/deepBrainNames.ts'), ['../localModels'], 'v6.8.8.2 Gate F (F4): the one module the protocol reads brain names from imports only the local model profile list');
@@ -210,6 +210,8 @@ provesStatic({ claim: 'v683.session.controller_host_agnostic', id: 'v683.p0.cont
   assert.deepEqual(importsOf('src/utils/tai/prefsStore.ts'), ['../../../scripts/zero-egress.mjs'], 'his stored choices import only the Zero-egress reading');
   assert.deepEqual(importsOf('scripts/zero-egress.mjs'), [], 'which imports nothing');
   assert.deepEqual([...readFileSync('src/utils/tai/conversationBrains.ts', 'utf8').matchAll(/from\s+['"]([^'"]+)['"]/g)].map(m => m[1]), ['./brains/deepBrainNames', './localModels'], 'v6.8.8.8 s8 (X3): the protocol\'s routeChip reads who read a turn from conversationBrains.ts, which imports only the brain names and (v6.8.8.9 s5 0.3) the local model profile list');
+  // v6.9 s6 (B3): what a word is, asked by whoever hears him, the launcher too: one line, no imports
+  assert.deepEqual(importsOf('scripts/tai-native/has-words.mjs'), []);
   // v6.8.8.10 s3 (Gate B): the one data file the controller reads her realtime tool names from imports nothing (a list and a checker, no host authority)
   assert.deepEqual([...readFileSync('scripts/tai-native/realtime-tools.mjs', 'utf8').matchAll(/^import\s.*from\s+['"]([^'"]+)['"]/gm)].map(m => m[1]), [], 'the realtime tool list imports nothing');
   assert.doesNotMatch(sources, /fetch\(|inferenceFetch|navigateLabPlan|recordLedger|emitTestLabEvent/);

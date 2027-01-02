@@ -23,6 +23,8 @@
 // work will need a subordinate agent's tool request to reach the same card
 // without either side knowing about the other.
 
+import { clearNeed, emitNeed } from './needsTy';
+
 export interface ApprovalRequest {
   id: string;
   /** Wire name — `generate_image`, `save_prompt`. */
@@ -49,6 +51,14 @@ export interface ApprovalOutcome {
 }
 
 type Listener = () => void;
+
+/* v6.9 S1 (Gate B): every card that is up is one of the things that wait for him (needsTy.ts), under the card's own id, from here and nowhere else. Cause: only the
+   dispatcher said so, under an id of its own, so nothing could tell which need was which card, and a card of another asker (a chat's tool, a document's folder)
+   was no need at all: his iPhone, which may answer a card for ten minutes, then counted one less than his Mac. */
+const needId = (id: string): string => `approval:${id}`;
+/** Her cards are answered on her own page; another chat's, in that chat. */
+export const isHers = (a: Pick<ApprovalRequest, 'provider'>): boolean => !a.provider || a.provider.startsWith('tai');
+export const approvalLine = (a: Pick<ApprovalRequest, 'providerLabel' | 'name'>, title?: string): string => (title ? `${title}: TIA waits for your yes.` : `${a.providerLabel || 'TIA'}: “${a.name.replace(/^tai_/, '').replace(/[_.]/g, ' ')}” waits for your yes.`);
 
 const listeners = new Set<Listener>();
 let pending: ApprovalRequest[] = [];
@@ -103,6 +113,7 @@ export function requestToolApproval(req: {
     const abort = () => settleApproval(id, { approved: false, args: req.args });
     resolvers.set(id, outcome => { req.signal?.removeEventListener('abort', abort); resolve(outcome); });
     pending = [...pending, entry];
+    emitNeed({ id: needId(id), kind: 'approval', urgency: 'now', line: approvalLine(entry), target: { space: 'hub', view: isHers(entry) ? 'tai-companion' : '', id }, at: entry.at });
     req.signal?.addEventListener('abort', abort, { once: true });
     if (req.signal?.aborted) abort();
     notify();
@@ -114,7 +125,7 @@ export function settleApproval(id: string, outcome: ApprovalOutcome): void {
   const resolve = resolvers.get(id);
   if (!resolve) return;
   resolvers.delete(id);
-  pending = pending.filter(p => p.id !== id);
+  pending = pending.filter(p => p.id !== id); clearNeed(needId(id));
   for (const f of [...settled]) { try { f(id, outcome); } catch { /* one bad subscriber must not stop the others */ } }
   notify();
   resolve(outcome);
@@ -154,6 +165,7 @@ export function cancelApprovalsFor(provider: string): void {
   const mine = pending.filter(p => p.provider === provider);
   if (!mine.length) return;
   pending = pending.filter(p => p.provider !== provider);
+  for (const p of mine) clearNeed(needId(p.id));
   notify();
   for (const p of mine) {
     const resolve = resolvers.get(p.id);
@@ -165,6 +177,7 @@ export function cancelApprovalsFor(provider: string): void {
 export function cancelAllApprovals(): void {
   const ids = [...resolvers.keys()];
   for (const id of ids) {
+    clearNeed(needId(id));
     const resolve = resolvers.get(id);
     resolvers.delete(id);
     resolve?.({ approved: false, args: {} });

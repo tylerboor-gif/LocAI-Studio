@@ -41,10 +41,10 @@ import {requestHubJob} from '../../src/utils/hubSeed';
 import {researchDraft,snapshotResearch,researchHubSeed} from '../../src/utils/researchTarget';
 import { HubWorkspace } from '../../src/components/HubWorkspace';
 import { RoundtableWorkspace } from '../../src/components/RoundtableWorkspace';
-import { WelcomeLauncher } from '../../src/components/WelcomeLauncher';
 import { CompareAccountPage } from '../../src/pages/CompareAccount';
 import { StudioTopBar } from '../../src/components/StudioTopBar';
 import { newProject, newChat, loadProjects, saveProjects } from '../../src/utils/projectChat';
+import { flushRoundtables } from '../../src/utils/roundtableStore';
 import { ensureJobsLoaded, newJob, setJobs } from '../../src/utils/hub';
 import { idbPut } from '../../src/utils/idb';
 import { MODEL_CATALOG_SOURCES, type CatalogSource } from '../../src/utils/hubRoster';
@@ -54,11 +54,15 @@ import { requestTestLabView, TIA_PAGES } from '../../src/utils/tai/hostBridge';
 import { requestLabView } from '../../src/utils/tai/insights/labNav';
 
 document.cookie = '';
+/* v6.9 s4: a fresh open plays First Light, whose page this renderer cannot mount (a portal); Calm motion keeps it away, on any day, so
+   mount() sets it each time. The film and the front door have their own test (v69-s4-desktop-first-light-and-front-door.tsx). */
+const noFirstLight = () => localStorage.setItem('locai:first-light:calm:v1', '1');
 globalThis.fetch = async () => { throw new Error('No provider or network calls in app-root regression'); };
 type Root = TestRenderer.ReactTestRenderer;
 const mounted = new Set<Root>();
 async function mount(): Promise<Root> {
   let root!: Root;
+  noFirstLight();
   await act(async () => { root = TestRenderer.create(<StrictMode><App /></StrictMode>); });
   mounted.add(root);
   assert.ok(root.root.findAll(n => typeof n.type === 'string' && n.props.className === 'app-shell').length, 'application shell renders');
@@ -83,12 +87,17 @@ async function onFakeClock(scenario: (wait: Wait) => Promise<void>): Promise<voi
     await turns(100); await new Promise(r => realSetTimeout(r, 10)); await turns(100);
   };
   // An app a failed scenario left open is closed on this clock, so the failure stays its own.
-  try { await scenario(wait); } finally { for (const r of mounted) await close(r); globalThis.setTimeout = mocked; mock.timers.reset(); }
+  try { await scenario(wait); } finally { for (const r of mounted) await close(r); /* what the app is still storing ends on the clock it began on */ await Promise.all([flushRoundtables(), wait(40)]); globalThis.setTimeout = mocked; mock.timers.reset(); }
 }
 
 await provesAsync({ claim: 'app.root_boot', id: 'v6666.reissue.fresh_boot', evidence: 'production-mount', sourceRef: 'src/App.tsx App in StrictMode' }, async () => {
   sessionStorage.clear(); __resetDiscoveriesForTests();
-  const root = await mount(); await close(root);
+  const root = await mount();
+  /* v6.9 s4 (Gate C): nothing saved opens TIA's stage with nothing round it, not a Welcome page. */
+  const shell = root.root.findByProps({ className: 'app-shell' });
+  assert.equal(shell.props['data-page'], 'tia-companion'); assert.equal(shell.props['data-front-door'], 'on');
+  assert.equal(root.root.findByType(StudioTopBar).props.atHome, true);
+  await close(root);
 });
 
 // A display catalog that reads discovery recreates the reported selector edge:
@@ -135,7 +144,7 @@ await provesAsync({claim:'roundtable.route_state',id:'v673.roundtable.legacy_rou
  await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('roundtable');await wait(450);});assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable');await close(root);
  const reload=await mount();await act(async()=>{await wait(40);});assert.equal(reload.root.findByType(StudioSidebar).props.page,'roundtable');assert.match(JSON.stringify(reload.toJSON()),/Preserved table history/);await close(reload);
 }));
-await provesAsync({claim:'v68813.s2.compare_retired',id:'v68813.s2.saved_compare_routes_restore_to_roundtable',evidence:['production-mount','production-behavior'],sourceRef:'App route restoration, navigate, Home doors, top bar → RoundtableWorkspace ← chatproj:compare; roundtable-account'},()=>onFakeClock(async wait=>{
+await provesAsync({claim:'v68813.s2.compare_retired',id:'v68813.s2.saved_compare_routes_restore_to_roundtable',evidence:['production-mount','production-behavior'],sourceRef:'App route restoration, navigate, top bar → RoundtableWorkspace ← chatproj:compare; roundtable-account'},()=>onFakeClock(async wait=>{
  const table=newProject('Kept table');table.chats[0].messages=[{id:'kept',role:'assistant',content:'Stored roundtable answer',ts:1,speaker:'gpt'}] as never;table.lastActiveChatId=table.chats[0].id;await saveProjects('compare',[table]);
  const atRoundtable=(root:Root,what:string)=>{assert.equal(root.root.findByType(StudioSidebar).props.page,'roundtable',`${what}: page`);assert.equal(root.root.findByType(StudioTopBar).props.activeDestination,'roundtable',`${what}: top bar`);assert.equal(root.root.findAllByType(RoundtableWorkspace).length,1,`${what}: mounted`);};
  const titles=(n:TestRenderer.ReactTestInstance)=>n.findAll(b=>b.type==='button').map(b=>`${b.children.filter(c=>typeof c==='string').join('')} ${b.props.title??''}`);
@@ -144,10 +153,14 @@ await provesAsync({claim:'v68813.s2.compare_retired',id:'v68813.s2.saved_compare
   atRoundtable(root,saved.page);assert.match(JSON.stringify(root.toJSON()),/Stored roundtable answer/,`${saved.page}: the stored session loads`);await close(root);
  }
  assert.deepEqual((await loadProjects('compare'))[0]!.chats,table.chats,'the stored sessions are untouched');
+ /* v6.9 s4: a tab left on the retired Welcome page opens TIA › Companion, and the top bar reaches what Welcome's doors did. */
  sessionStorage.setItem('locai-navigation-v1',JSON.stringify({page:'roundtable',space:'roundtable',welcome:true}));const root=await mount();await act(async()=>{await wait(60);});
- const doors=root.root.findByType(WelcomeLauncher).findAll(b=>b.type==='button').map(b=>JSON.stringify(b.findAll(n=>typeof n.type==='string').map(n=>n.children.filter(c=>typeof c==='string'))));
- assert.ok(doors.some(d=>d.includes('Roundtable')),'Home offers the Roundtable');assert.ok(!doors.some(d=>/\bCompare\b/.test(d)),'and no Compare door');
- assert.ok(!titles(root.root.findByType(StudioTopBar)).some(t=>/compare/i.test(t)),'no Compare in the top bar');
+ assert.equal(root.root.findByProps({className:'app-shell'}).props['data-page'],'tia-companion');
+ const words=(n:TestRenderer.ReactTestInstance|string):string=>typeof n==='string'?n:n.children.map(words).join('');
+ const tabs=root.root.findByType(StudioTopBar).findByProps({className:'studio-dests'}).findAll(b=>b.type==='button').map(words);
+ for(const name of ['Generate','Interact','Projects','Roundtable','Hub','Gallery','Accounts'])assert.ok(tabs.some(t=>t.includes(name)),`the top bar offers ${name}: ${JSON.stringify(tabs)}`);
+ assert.ok(!tabs.some(t=>/\bCompare\b/.test(t))&&!titles(root.root.findByType(StudioTopBar)).some(t=>/compare/i.test(t)),'no Compare in the top bar');
+ await act(async()=>{root.root.findByType(StudioTopBar).props.onSwitchDestination('roundtable');await wait(450);});atRoundtable(root,'from the top bar');
  // A request for a retired page while the app is running lands on the Roundtable too.
  for(const page of ['compare','compare-account','compare-projects']){
   await act(async()=>{root.root.findByType(StudioSidebar).props.onNavigate('gallery');await wait(40);});

@@ -6,7 +6,7 @@
 .audio-range { width: 100%; accent-color: var(--accent); }
 
 .bench { height: 100%; min-height: 0; overflow: auto; color: var(--text); padding: 18px; background: var(--bg); }
-.bench-head, .bench-summary, .bench-gate, .bench-card { background: var(--bg-panel); color: var(--text); border-color: var(--border); }
+.bench-summary, .bench-gate, .bench-card { background: var(--bg-panel); color: var(--text); border-color: var(--border); }
 .bench-card { max-width: 1120px; margin-inline: auto; box-shadow: var(--shadow); }
 .bench-profile { max-width: 360px; margin-bottom: 10px; }
 .bench-lane-desc { display: block; color: var(--text-dim); font-size: 10px; font-weight: 400; text-align: left; }

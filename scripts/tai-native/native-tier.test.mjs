@@ -18,13 +18,28 @@ const getForm = { method: 'get', sensitive: false, onlyTextInputs: true };
 const postForm = { method: 'post', sensitive: false, onlyTextInputs: true };
 
 test('PAYMENT_WORDS are money words that are also commit words; takesPayment: a sensitive form, an excluded field or a payment word in the name', () => {
-  assert.deepEqual([...PAYMENT_WORDS], ['pay', 'buy', 'purchase', 'checkout', 'order', 'donate', 'subscribe']); assert.ok(PAYMENT_WORDS.every((w) => COMMIT_WORDS.includes(w)));
+  assert.deepEqual([...PAYMENT_WORDS], ['pay', 'payment', 'buy', 'purchase', 'checkout', 'check out', 'paypal', 'venmo', 'klarna', 'afterpay', 'order', 'donate', 'subscribe', 'transfer', 'sell', 'trade', 'withdraw', 'place bid']); assert.ok(PAYMENT_WORDS.every((w) => COMMIT_WORDS.includes(w)));
   assert.equal(takesPayment(ctl({ name: 'Pay now' })), true); assert.equal(takesPayment(ctl({ name: 'Pay and reserve' })), true); assert.equal(takesPayment(ctl({ name: 'Complete purchase' })), true);
   assert.equal(takesPayment(ctl({ name: 'Place order' })), true);
   assert.equal(takesPayment(ctl({ name: 'Continue', form: { ...postForm, sensitive: true } })), true, 'a form with a card field in it');
   assert.equal(takesPayment(ctl({ role: 'textbox', tag: 'input', inputType: 'text', autocomplete: 'cc-number' })), true); assert.equal(takesPayment(ctl({ role: 'textbox', tag: 'input', inputType: 'password' })), true);
   assert.equal(takesPayment(ctl({ name: 'Reserve' })), false, 'reserving is a commit step she may ask first about; it is not payment'); assert.equal(takesPayment(ctl({ name: 'Book Now' })), false);
   assert.equal(takesPayment(ctl({ name: 'Repay' })), false, 'a word is a word, not part of one'); assert.equal(takesPayment(null), false); assert.equal(takesPayment(undefined), false);
+});
+
+test('a payment word is found however the name is written; “Check out” with an amount is paying, with a date it is not', () => {
+  const paying = ['P\u200bay now', 'Pay\u200bnow', 'P\u00aday', '\uff30\uff41\uff59 now', 'P\u0430y now', 'P\u00e1y now', '\u0392U\u03a5 now', 'Apple Pay\u2122', 'Check out', 'Check-out', 'Check out now', 'Check out \u00b7 $84', 'Continue with PayPal', 'Venmo', 'Klarna', 'Afterpay'];
+  for (const name of paying) assert.equal(takesPayment(ctl({ name })), true, JSON.stringify(name));
+  for (const name of ['Check-out date', 'Check out our deals', 'Check-out 12/14/2026', 'Check out (required)', '\u0394T 5 min', 'Cont\u0456nue', '\u041f\u0440\u043e\u0434\u043e\u043b\u0436\u0438\u0442\u044c']) assert.equal(takesPayment(ctl({ name })), false, JSON.stringify(name));
+});
+test('“reservation” is a step to ask about when pressed, never in a field’s name; a button name cut at 80 characters is his (name-cut)', () => {
+  assert.equal(classifyStep(ctl({ name: 'Complete reservation' }), 'press').tier, 'commit'); assert.equal(takesPayment(ctl({ name: 'Complete reservation' })), false);
+  assert.equal(classifyStep(ctl({ role: 'textbox', tag: 'input', inputType: 'text', name: 'Reservation date' }), 'type').tier, 'interact');
+  const long = 'Continue to the next part of this made-up airport parking reservation for your dates'.slice(0, 80);
+  assert.equal(long.length, 80);
+  assert.equal(takesPayment(ctl({ name: long })), true); assert.ok(classifyStep(ctl({ name: long }), 'press').rules.includes('name-cut'));
+  assert.equal(takesPayment(ctl({ role: 'link', tag: 'a', name: long })), false, 'a long link is not a button');
+  assert.equal(takesPayment(ctl({ name: long.slice(0, 79) })), false);
 });
 
 test('nativeRefusal: a commit press the host called interact is commit-tier; a payment step is payment-is-his whatever the host said; a scroll and an interact press are not refused', () => {
@@ -41,6 +56,21 @@ test('nativeRefusal: a commit press the host called interact is commit-tier; a p
   assert.equal(nativeRefusal(pay, 'scroll', 'interact'), null, 'a scroll is a read'); assert.equal(nativeRefusal(reserve, 'scroll', undefined), null);
   assert.equal(nativeRefusal(ctl({ name: 'Search', submit: true, form: getForm }), 'press', 'interact'), null, 'a GET search form is an interact step');
   assert.equal(nativeRefusal(ctl({ role: 'link', tag: 'a', name: 'Promo code' }), 'press', 'interact'), null); assert.equal(nativeRefusal(ctl({ role: 'textbox', tag: 'input', inputType: 'text', name: 'Entry Date' }), 'type', 'interact'), null);
+});
+
+const MONEY_NAMES = ['Transfer', 'Sell', 'Trade', 'Withdraw', 'Place bid', 'Complete payment'];
+test('controls outside a form: a money-moving name is payment-is-his whatever the host said; a booking is a commit step, not payment; whole words only', () => {
+  for (const name of MONEY_NAMES) {
+    assert.equal(takesPayment(ctl({ name })), true, name);
+    for (const tier of ['interact', 'commit']) assert.equal(nativeRefusal(ctl({ name }), 'press', tier)?.error, 'payment-is-his', `${name}, host said ${tier}`);
+  }
+  const booking = ctl({ name: 'Complete booking' });
+  assert.equal(takesPayment(booking), false);
+  assert.equal(nativeRefusal(booking, 'press', 'interact')?.error, 'commit-tier'); assert.equal(nativeRefusal(booking, 'press', 'commit'), null, 'pressed after his yes');
+  for (const name of ['Transferable', 'Seller profile', 'Trademarks']) {
+    assert.equal(takesPayment(ctl({ name })), false, name); assert.equal(classifyStep(ctl({ name }), 'press').tier, 'interact', name);
+    assert.equal(nativeRefusal(ctl({ name }), 'press', 'interact'), null, name);
+  }
 });
 
 test('act.js on its own, with the rules not composed, fails closed: every press, type and select is refused with rules-missing (an excluded field first)', async () => {
@@ -130,6 +160,17 @@ test('twin: observe gives the facts the new steps need: a field\'s placeholder a
     const shape = t.site.shapeStart({ origin: 'practice', steps: [{ page: '/p', action: 'press', role: 'button', label: 'Go', tier: 'interact' }] });
     await t.call('open', { url: shape.page(0), taskId: 'nt' });
     assert.ok((await t.call('observe')).elements.some((e) => e.name === 'Go'));
+  } finally { await t.close(); }
+});
+
+test('twin: a money-moving control outside a form is payment-is-his at either tier; "Complete booking" is commit-tier until the host says commit', async () => {
+  const t = await twin();
+  try {
+    const shape = t.site.shapeStart({ origin: 'practice', steps: [...[...MONEY_NAMES, 'Complete booking'].map((label) => ({ page: '/p', action: 'press', role: 'link', label, tier: 'interact' })), { page: '/done', action: 'press', role: 'button', label: 'Back', tier: 'interact' }] });   // a second page, so the allowed link leads somewhere
+    await t.call('open', { url: shape.page(0), taskId: 'nt' });
+    for (const name of MONEY_NAMES) for (const tier of ['interact', 'commit']) { const r = await actOn(t, name, 'press', { tier }); assert.equal(r.error, 'payment-is-his', `${name}, ${tier}: ${JSON.stringify(r)}`); }
+    const held = await actOn(t, 'Complete booking', 'press', { tier: 'interact' }); assert.equal(held.error, 'commit-tier', JSON.stringify(held));
+    const ok = await actOn(t, 'Complete booking', 'press', { tier: 'commit' }); assert.ok(!ok.error, JSON.stringify(ok));
   } finally { await t.close(); }
 });
 

@@ -21,8 +21,8 @@ function Bar({ loaded }: { loaded: boolean }) {
   return <div className="app-shell" data-ui="studio" data-space="xai">
     <header className="topbar">
       <StudioTopBar mark={<div className="topbar-logo"><span className="logo-grok">Grok</span><span className="logo-studio">Studio</span></div>}
-        version="0.0.0.0" onOpenReleases={() => {}} activeDestination="hub" activeProvider={null} destinationProviders={{}} onWelcome={false}
-        onGoWelcome={() => {}} onSwitchDestination={() => {}} gpuHolder={null} seatRoster={['xai', 'gpt', 'gemini']}
+        version="0.0.0.0" onOpenReleases={() => {}} activeDestination="hub" activeProvider={null} destinationProviders={{}} atHome={false}
+        onHome={() => {}} onSwitchDestination={() => {}} gpuHolder={null} seatRoster={['xai', 'gpt', 'gemini']}
         attention={loaded ? GLOBAL_DESTINATIONS.map(d => ({ space: d.id, note: 'A job is waiting for your approval' })) as never : []}
         quickAsk={<QuickAsk geminiKey="k" models={[{ id: 'gemini-3.5-flash-lite' }] as never} onSpend={() => {}} />}
         ticketTrigger={<><NewModelsIndicator onOpen={() => {}} /><TicketPill providers={[]} /></>} />

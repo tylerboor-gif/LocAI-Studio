@@ -65,6 +65,8 @@ const realRO = (globalThis as { ResizeObserver?: unknown }).ResizeObserver;
 // (the real setter clamps to scrollHeight - clientHeight, so this stand-in does too).
 const geom = new WeakMap<Element, { scrollHeight: number; clientHeight: number; scrollTop: number }>();
 const g = (el: Element) => { let v = geom.get(el); if (!v) { v = { scrollHeight: 0, clientHeight: 0, scrollTop: 0 }; geom.set(el, v); } return v; };
+// v6.9 s7: the stage plan reads the stage's padding once a line is said; the test DOM has no getComputedStyle.
+(globalThis as { getComputedStyle?: unknown }).getComputedStyle ??= () => ({ paddingBottom: '0px', position: 'static', getPropertyValue: () => '' });
 const restore: Array<() => void> = [];
 const defineStreamer = (prop: 'scrollHeight' | 'clientHeight' | 'scrollTop') => {
   const old = Object.getOwnPropertyDescriptor(ElementProto, prop);
@@ -91,10 +93,10 @@ await provesAsync({ claim: undefined as never, id: 'v6886.s4b.stage_sets_compose
     // (b) the clearance
     assert.equal(stage.style.getPropertyValue('--taui-composer-clear'), '112px', 'set on mount: 100 px of overlap plus the 12 px gap');
     const mine = observers.filter(o => !o.gone && o.seen.includes(stage) && o.seen.includes(convo));
-    assert.equal(mine.length, 1, 'one ResizeObserver watches the stage and the composer column');
+    assert.equal(mine.length, 2, 'two ResizeObservers watch the stage and the composer column: the clearance and (v6.9 s7) the stage plan');
     composerRect = { top: 420, bottom: 700 };   // the composer grew by 80 px
     assert.equal(stage.style.getPropertyValue('--taui-composer-clear'), '112px', 'nothing changes until something tells it');
-    await act(async () => { mine[0].cb(); });
+    await act(async () => { for (const o of mine) o.cb(); });
     assert.equal(stage.style.getPropertyValue('--taui-composer-clear'), '192px', 'a ResizeObserver callback re-measures');
     composerRect = { top: 560, bottom: 700 };
     await act(async () => { window.dispatchEvent(new Event('resize')); });

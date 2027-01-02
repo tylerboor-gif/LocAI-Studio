@@ -59,7 +59,8 @@ const release = () => Object.assign(console, real);
 await provesAsync({ ...C, id: 'v68812.s2b.actions.the_path_allowlist_is_exactly_the_named_reads_and_writes', sourceRef: 'service.mjs ACTIONS_READ / ACTIONS_WRITE, request()' }, async () => {
   const { service, seen } = rig();
   const reads = ['/actions/workflows', '/actions/workflows?per_page=100', '/actions/runs', '/actions/runs?per_page=25', '/actions/runs?per_page=20&branch=claude%2Fx&status=completed',
-    `/actions/workflows/sandbox-ci.yml/runs?head_sha=${'a'.repeat(40)}`, '/actions/workflows/milestone-full-grid.yml/runs?per_page=10', '/actions/runs/123/jobs', '/actions/runs/123/jobs?per_page=100'];
+    `/actions/workflows/sandbox-ci.yml/runs?head_sha=${'a'.repeat(40)}`, '/actions/workflows/milestone-full-grid.yml/runs?per_page=10', '/actions/runs/123/jobs', '/actions/runs/123/jobs?per_page=100',
+    '/actions/runs/123/artifacts', '/actions/runs/123/artifacts?per_page=30'];   /* v6.9 s3, rule 19: the list of a run's artifacts, for its plan */
   const writes = ['/actions/workflows/sandbox-ci.yml/dispatches', '/actions/runs/123/cancel'];
   for (const p of reads) { assert.ok(ACTIONS_READ.test(p), p); await service.request('GET', p); }
   for (const p of writes) { assert.ok(ACTIONS_WRITE.test(p), p); await service.request('POST', p); }
@@ -67,7 +68,7 @@ await provesAsync({ ...C, id: 'v68812.s2b.actions.the_path_allowlist_is_exactly_
   const before = seen.length;
   const refused: Array<[string, string]> = [
     ['GET', '/actions/secrets'], ['GET', '/actions/variables'], ['GET', '/actions/runners'], ['POST', '/actions/runners/registration-token'], ['GET', '/actions/runs/123'], ['GET', '/actions/runs/123/logs'],
-    ['GET', '/actions/runs/123/artifacts'], ['GET', '/actions/jobs/123/logs'], ['POST', '/actions/runs/123/rerun'], ['POST', '/actions/runs/123/rerun-failed-jobs'], ['POST', '/actions/runs/123/force-cancel'],
+    ['GET', '/actions/artifacts/123/zip'], ['GET', '/actions/runs/123/artifacts/4'], ['GET', '/actions/jobs/123/logs'], ['POST', '/actions/runs/123/rerun'], ['POST', '/actions/runs/123/rerun-failed-jobs'], ['POST', '/actions/runs/123/force-cancel'],
     ['GET', '/actions/workflows/123/runs'], ['POST', '/actions/workflows/123/dispatches'], ['POST', '/actions/workflows/sandbox-ci.yml/disable'], ['GET', '/actions/workflows/sandbox-ci.yml'],
     ['GET', '/actions/runs/../secrets'], ['GET', '/actions/runs/1/jobs/../logs'], ['GET', '/actions/workflows/../secrets/runs'], ['POST', '/actions/workflows/..%2F..%2Fx.yml/dispatches'],
     ['GET', '/actions/runs?per_page=20&actor=someone'], ['GET', '/actions/runs?event=push'], ['GET', '/actions/runs/1/jobs?filter=all'], ['GET', '/actions/runs?branch=a b'], ['GET', '/actions/workflows?page=2'],

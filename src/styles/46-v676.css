@@ -135,7 +135,7 @@
 .mc-spend-status { display:inline-flex;align-items:center;gap:4px;min-height:26px;padding:4px 9px;border:1px solid var(--border);border-radius:999px;color:var(--text-dim);background:color-mix(in srgb,var(--bg) 86%,transparent);font-size:11px;line-height:16px;font-variant-numeric:tabular-nums;white-space:nowrap; }
 .mc-spend-status strong { font-weight:600;color:var(--text); }
 .mc-state.is-waiting-provider-setup,.mc-state.is-waiting-spend,.mc-state.is-paused-safely { background:var(--accent-bg);border-color:var(--border);color:var(--text); }
-.mc-state.is-blocked-product-defect { background:var(--red-bg);color:var(--red); }
+.mc-state.is-blocked-product-defect { background:var(--red-bg);color:var(--ui-danger); }
 .hub-attempt-evidence { padding:10px 0;border-top:1px solid var(--border);font-size:11px;line-height:1.5;overflow-wrap:anywhere; }
 .hub-attempt-evidence p { margin:6px 0; }
 .hub-attempt-evidence summary { cursor:pointer;font-weight:500; }
