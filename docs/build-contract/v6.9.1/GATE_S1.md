@@ -2,7 +2,7 @@
 
 Kickoff: [SESSION_1](SESSION_1.md). Plan: [PLAN](PLAN.md). Branch `claude/sweet-babbage-bfjtf3`, from `main` at `9b66d5d7`. Version stays 6.9.0. **Zero Swift changed; no Mac app is rebuilt.** No provider was called; $0. Built on Linux: nothing here has been seen on Ty's Mac or iPhone.
 
-CI: running on the last code commit; recorded when it ends.
+CI: green on the first try, [53268582050](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53268582050) on `f656fd1a`: 721 of 721 test files, no reruns, no escalations, planned from where the branch left `main`, with the five Swift simulations and LocAI Browser's steps on the Mac. The lane left five files of the milestone tier to the grid; all five pass here.
 
 ## What changed, in numbers
 

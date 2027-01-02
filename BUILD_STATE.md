@@ -1,13 +1,13 @@
 # v6.9.1: session 1 (one spine of tools, one Capability Card, no model before hers; NOT RELEASED; on `claude/sweet-babbage-bfjtf3`, from `main` at `9b66d5d7`)
 
-Session report: [GATE_S1](docs/build-contract/v6.9.1/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.9.1/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.9.1/SESSION_1.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.9.0 until session 4. No provider was called; $0. CI: running on the last code commit; recorded when it ends.
+Session report: [GATE_S1](docs/build-contract/v6.9.1/GATE_S1.md). Plan: [PLAN](docs/build-contract/v6.9.1/PLAN.md). Kickoff: [SESSION_1](docs/build-contract/v6.9.1/SESSION_1.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.9.0 until session 4. No provider was called; $0. CI: green on the first try, [53268582050](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53268582050) on `f656fd1a`.
 
 | Gate | State |
 |---|---|
 | Gate 0: v6.9's papers archived; a warm read never runs beside a turn and stops in the worker when one begins; no read refused at a start; Gemma's pictures and calls read as Gemma's | `38b8cf1a` (skip marker) |
 | Gates A, B, C: one list of nine tools for every brain; the Capability Card in the kept start; whole sentences done with no model and the command read off by default | `bc913c26` (skip marker) |
 | About ninety test files moved to the one list, and what moving them found | `6d265557` (skip marker) |
-| What a review, the end-to-end test and the older tests found, fixed, with tests; the papers | the last code commit |
+| What a review, the end-to-end test and the older tests found, fixed, with tests; the papers | `f656fd1a` (CI green) |
 
 Not done and not claimed: anything on Ty's Mac or iPhone, the first turn on his iPhone and how Qwen and Gemma score on the new list first of all; the realtime voices' own list (unchanged); the milestone grid; the merge.
 
