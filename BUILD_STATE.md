@@ -1,13 +1,13 @@
 # v6.9.0 "First Light": session 7 (what Ty saw on January 1, fixed; NOT RELEASED; candidate on `claude/loving-wright-aojtfz`, from session 6's `48bcebf9`)
 
-Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S7](docs/build-contract/v6.9/GATE_S7.md). Kickoff: [SESSION_7](docs/build-contract/v6.9/SESSION_7.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.9.0. No provider was called; $0. CI: PENDING_RUN_URL on PENDING_SHA.
+Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). Session report: [GATE_S7](docs/build-contract/v6.9/GATE_S7.md). Kickoff: [SESSION_7](docs/build-contract/v6.9/SESSION_7.md). **Zero Swift changed; no Mac app is rebuilt.** `package.json` stays 6.9.0. No provider was called; $0. CI: green, [53246667917](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53246667917) on `f6281016`.
 
 | Gate | State |
 |---|---|
 | Gates 0 and A, and the launcher half of Gate B: a booking's site is his own word for it; a detail she asks for goes straight to the booking, from his iPhone too; a message that grows while her browser opens joins it; a booking only promised is corrected; what an errand waits for rides in the turn's note, so the warm start is kept. The kickoff is saved with them | `9103a9c6` (skip marker) |
 | Gate B: the iPhone shows her working and says a short word when it takes long; the booking's card hides to a pill; her words stay clear of her; her readout stands in the header row; `v6.9` shimmers after First Light | `99f2733b`, `f50fbea2` (skip marker) |
 | What a third review found in the fixes of the booking talk, fixed, with the tests; Gate C: the local checks and the papers | `e4595133` (CI red: two files of 940) |
-| What that run found, fixed: the black page hears his keys from the moment it is there; a raise from a job's spend stop has room for the request it refused | `PENDING_SHA` |
+| What that run found, fixed: the black page hears his keys from the moment it is there; a raise from a job's spend stop has room for the request it refused | `f6281016` (CI green) |
 
 Not done and not claimed: anything on Ty's Mac or a real iPhone, a real practice-site booking by voice, the spoken word by ear and the shimmer and stage on his screen first of all; a real booking site; the paid web errand; the milestone grid; the merge.
 

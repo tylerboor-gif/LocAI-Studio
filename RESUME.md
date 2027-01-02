@@ -95,7 +95,7 @@ git rev-parse HEAD | pbcopy
 ## Status and links
 
 - Close report: [CLOSEOUT](docs/build-contract/v6.9/CLOSEOUT.md). This session: [GATE_S7](docs/build-contract/v6.9/GATE_S7.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- CI: PENDING_RUN_URL on PENDING_SHA
+- CI: green, [53246667917](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53246667917) on `f6281016`.
 - Pull request: [tylerboor-gif/LocAI-Studio#137](https://github.com/tylerboor-gif/LocAI-Studio/pull/137), open into `main`.
 - Smaller checks you may not have done yet stand in [GATE_S1](docs/build-contract/v6.9/GATE_S1.md), [GATE_S2](docs/build-contract/v6.9/GATE_S2.md) and the close report's list for sessions 3 and 4.
 

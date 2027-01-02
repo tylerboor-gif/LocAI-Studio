@@ -96,7 +96,9 @@ Run [53218887551](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/532
 | The badge's test: Escape at the black page, and the page stayed | The film listened for keys only after the page had been drawn. When the film's file came after everything else, his first Escape was lost and the page waited for good. Seen here too: 12 starts of 12 in that order, and now and then in any other | The keys are heard in the step that puts the page there (`src/components/FirstLightOverlay.tsx`): 0 of 12 and 0 of 24. The test holds the film's file back, so it meets that order every time |
 | A Hub job stopped at its $2 limit; "Raise the limit to $5", and it stopped again at once | The raise looked at the limit and not at what was spent: $4.89 was, and the refused request needed $0.11 more. It came to light on January 1, when Gemini 3.8 Flash's price doubled. `main` has it too, and the same test fails there since that day | The raise is the first choice with room for the request it refused. Where no choice has room, the stop says what it needs and where to set it (`src/utils/hubStops.ts`). The test says what a reply costs, not how many tokens it has, and passes on a date in December 2026, today and in June 2027 |
 
-The 20 test files that name the three repriced models and were not in that run pass here.
+The 20 test files that name the three repriced models and were not in that run pass here, and so do the 14 the lane leaves to the grid.
+
+The next run, [53246667917](https://github.com/tylerboor-gif/LocAI-Studio/actions/runs/53246667917) on `f6281016`, is green: 55 of 55, both of these files among them.
 
 ## Not done and not claimed
 
