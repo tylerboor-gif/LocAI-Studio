@@ -1,4 +1,7 @@
 // ── turn/deepTools.ts (v6.8.8.7 session 2, Gate T2) — LocAI runs what the deep brain called (live for the paid model since s5 L1) ──
+// v6.9.1 s1 (Gate A1): what she calls are the nine tools of the one list (turn/tools.ts), each with an action; `asOperations`
+// below reads every call into the operation it is (turn/spine.ts) before anything else here sees it. The names below (look_up,
+// read_calendar, control_media, …) are those operations', and `route.deepTool` records them.
 // With LIVE_DEEP_TOOLS on (router/intents.ts; on for the paid model since s5 L1, off for the private cloud), a turn the deep brain answers carries the
 // five tools of turn/tools.ts. What it calls is the reading of the turn, and LocAI runs it through what already exists:
 //   look_up(query)       the web lookup with the model's own query (browser/webLookup.ts lookUp: the query writer is not
@@ -24,7 +27,8 @@
 import { withDocumentWork, type DocumentWorkOp } from '../documents/docWorkSignal';   // v6.8.8.10 s5 (Gate C2)
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TOOL_ACT, documentCallChanges, documentArgKeys, RECALL_PAST_TOOL_NAME, DESKTOP_CONTEXT_TOOL_NAME, LOCAI_CODE_TOOL_NAME, LOCAI_CODE_ITEM, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
+import { knownCall, documentCallChanges, documentArgKeys, RECALL_PAST_TOOL_NAME, DESKTOP_CONTEXT_TOOL_NAME, LOCAI_CODE_TOOL_NAME, LOCAI_CODE_ITEM, CODE_ONLY_TOOLS, isLookTool, LOOK_CAMERA_TOOL_NAME } from './tools';
+import { isSpineTool, operationOf } from './spine';   // v6.9.1 s1 (Gate A1)
 import { readLocaiCode, LOCAI_CODE_READS, LOCAI_CODE_TURN_CHARS, type LocaiCodeResult } from '../senses/locaiCode';   // v6.8.8.13 s5 (Gate A)
 import { directLook } from '../senses/lookDirect';   // v6.8.8.11 s3 (A1)
 import { discardCapture } from '../senses/look';
@@ -127,7 +131,7 @@ export const DESKTOP_OFF_NOTE = 'LocAI did not read that: he has not switched it
 export const DESKTOP_OFF_SAID = "I can't see that yet: turn it on in Abilities › Permissions & Sources and ask me again.";
 export const DESKTOP_READ_SAID = "I looked, but I don't have anything to add. Ask me again in other words?";
 /** v6.8.8.11 s5 (Gate 0.2): beside what a read gave her, and again when she only called the read a second time. */
-export const DESKTOP_ANSWER_LINE = 'LocAI read this for this turn, just now: answer him from it in your own words. Do not call desktop_context again.';
+export const DESKTOP_ANSWER_LINE = 'LocAI read this for this turn, just now: answer him from it in your own words. Do not read it again.';
 export const READ_AGAIN_LINE = 'You already have what you asked LocAI to read: it is above. Answer him from it now, in words.';
 /** v6.8.8.13 s5 (Gate A): what the seat is told beside what it read of LocAI's source, on its last read of a turn, and LocAI's own lines when
  *  it says nothing. */
@@ -144,13 +148,21 @@ export const CODE_NOT_READ_SAID = "I looked in my own code and couldn't find tha
 /** The launcher did not answer, or the path was refused: nothing was looked at, so nothing is said about what is there. */
 export const CODE_COULD_NOT_SAID = "I couldn't read that in my own code.";
 /** To the model on this Mac, which keeps its tool list between reads. */
-export const CODE_ONLY_NOTE = 'LocAI runs only locai_code from here on this turn: call no other tool, and never say anything else was done.';
+export const CODE_ONLY_NOTE = 'LocAI runs only files with action locai_code from here on this turn: call nothing else, and never say anything else was done.';
 export const CODE_OFF_SAID = "I can't read my own code yet: turn on Read LocAI's source code in Abilities › Permissions & Sources and ask me again.";
 export const DESKTOP_NOT_READ_SAID = "I couldn't read that on your Mac just now.";
 /* v6.8.8.9 s8 (0.3), moved here in v6.8.8.10 s1 (0.3): LocAI's own line when a turn would end with no words (brains/deepSeat.ts re-exports it). */
 export const NO_WORDS_LINE = "I don't have an answer for that. Say it another way and I'll try again.";
-/** The call LocAI runs: the first one that is one of the five. Pure. */
-export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | null => calls.find(c => Object.prototype.hasOwnProperty.call(TOOL_ACT, c.name)) ?? null;
+/** The call LocAI runs: the first one it knows (a tool of the list, or an operation by its own name). Pure. */
+export const firstKnownCall = (calls: readonly DeepToolCall[]): DeepToolCall | null => calls.find(c => knownCall(c.name)) ?? null;
+/** v6.9.1 s1 (A1): a brain's call as the operation it is. `tool`: the tool it came by; `read`: LocAI read its action from its
+ *  details; `unread`: it named no action LocAI can tell (then `name` is the tool's own), and why. */
+export interface OperationCall extends DeepToolCall { tool?: string; read?: boolean; unread?: string }
+export function asOperation(c: DeepToolCall): OperationCall {
+  if (!isSpineTool(c.name)) return c;
+  const r = operationOf(c.name, toolArgs(c.arguments));
+  return r.operation === null ? { ...c, tool: c.name, unread: r.why ?? 'no action' } : { ...c, name: r.operation, arguments: JSON.stringify(r.args), tool: c.name, ...(r.read ? { read: true } : {}) };
+}
 
 /** v6.9 session 7 (B2): what she is doing while a tool of hers runs, for whoever is waiting. A search, an errand and a document say it themselves, step by step. */
 const TOOL_DOING: Readonly<Record<string, readonly [TurnDoing, string?]>> = Object.freeze({ read_calendar: ['calendar'], look_camera: ['looking'], look_screen: ['looking', 'Looking at your screen…'], read_window: ['looking', 'Reading your screen…'], private_cloud_reads_window: ['looking', 'Reading your screen…'],
@@ -166,9 +178,10 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
    *  it, and never the private parts of it. Default: the model on this Mac. */ lane?: RecallLane;
   /** v6.8.8.9 s3 (A3): the seat is asked again with the same tools in its prompt (the local seat); a call it makes there is not run. */ keepTools?: boolean }): Promise<string> {
   const { text, words, context } = o, d = o.deps ?? {};
-  const call = firstKnownCall(o.calls);
+  const calls: readonly OperationCall[] = o.calls.map(asOperation), call = firstKnownCall(calls) as OperationCall | null;
   const route = (r: Partial<TaiTurnRoute>) => context.onRoute?.({ answeredBy: 'qwen', ...r } as TaiTurnRoute);
-  if (!call) { route({ deepTool: { called: o.calls.map(c => c.name.slice(0, 40)).slice(0, 4), ran: null } }); return words; }
+  const called = calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  if (!call) { route({ deepTool: { called, ran: null } }); return words; }
   /* v6.8.8.9 s2 (C3): the answer after a call is told what she already said on this turn (`saidThisTurn`; only the local
      seat's request carries it, qwenResponder.ts), and a sentence of hers already said is not said again (any seat). */
   /* C3: the answer after a call streams too, so a sentence she already said is held back as it streams (sentence by sentence;
@@ -189,7 +202,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
      same tools as the turn before it; a call she makes there is recorded on the route (`afterToolCalls`) and LocAI does not run it.
      The private cloud's and the paid brain's answers after a call are asked with no tools, as before. */
   const afterCalls: string[] = [];
-  const keptTools = o.keepTools && context.turnTools ? { ...context.turnTools, onCall: (c: DeepToolCall) => { afterCalls.push(c.name.slice(0, 40)); } } : undefined;
+  const keptTools = o.keepTools && context.turnTools ? { ...context.turnTools, onCall: (c: DeepToolCall) => { afterCalls.push(asOperation(c).name.slice(0, 40)); } } : undefined;
   /* v6.8.8.11 s5 (Gate 0.2). Cause (Ty's 12-22 Qwen turn: desktop_context read his tab, then "I looked, but I don't have anything
      to add"): the answer after a read is asked with the same tools (above), and she called the read again and said nothing; that
      call is not run, so the turn ended with no answer to data LocAI had. The seat that answers from what LocAI read is
@@ -213,7 +226,12 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
     context.onText?.(words ? ` ${line}` : line);
     return line;
   };
-  const called = o.calls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  /* v6.9.1 s1 (A1): a call that names no act LocAI can tell (its action missing, and its details fit none or two) is not guessed at.
+     The turn is answered as any turn whose call could not be read (below, `macRun`), and the record says why. */
+  if (call.unread && calls.every(c => c.unread || !knownCall(c.name))) {
+    route({ deepTool: { called, ran: null, outcome: 'unread', notRun: [call.name], notRunWhy: [{ name: call.name, why: call.unread }] } } as Partial<TaiTurnRoute>);
+    return words || orLine(seat.respond(text, { ...again, turnTools: undefined }), NO_WORDS_LINE, 'Her call named no action LocAI could read, and her answer after it said nothing.');
+  }
   { const doing = TOOL_DOING[call.name]; if (doing) noteTurnDoing(context.currentTurnId, ...doing); }   // v6.9 s7 (B2): told until her answer begins
   /* v6.8.8.9 s3 (D3): her document tool. LocAI applies what she asked to the document in play (never a path she names)
      through the launcher's document service.
@@ -391,7 +409,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
      not make into a command was left out with no reason. Each call left out now says why (which field, which check), on the
      route (`notRunWhy`) and to the brain in H2's round. */
   const why: Array<{ name: string; why: string }> = [];
-  const named = MAC_COMMAND_TOOLS.has(call.name) ? o.calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) why.push({ name: c.name.slice(0, 40), why: r.why }); return { c, cmd: r.cmd ? withReadApp(r.cmd, context.actApp, text) : r.cmd }; }).filter(x => x.cmd) : [];
+  const named = MAC_COMMAND_TOOLS.has(call.name) ? calls.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) why.push({ name: c.name.slice(0, 40), why: r.why }); return { c, cmd: r.cmd ? withReadApp(r.cmd, context.actApp, text) : r.cmd }; }).filter(x => x.cmd) : [];
   /* v6.8.8.8 s6 (T3): LocAI makes the browser command whole from what was sent: an engine named at the start of a search's
      words is its engine, and opening one of his browsers with a page or a search in it is one browser command in that
      browser (mac/macCommand.ts wholeBrowserCommands; the on-device read does the same in router/commandRead.ts). */
@@ -404,11 +422,11 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
   const macRun = conflict ? [] : once.slice(0, MAC_CHAIN_MAX);
   const ranNames = macRun.length ? macRun.map(x => x.c) : conflict ? [] : [call];
   const repeatsARun = (c: DeepToolCall) => { const x = read.find(y => y.c === c); return !!x && macRun.some(r => r.c !== c && sameCommand(r.cmd!, x.cmd!)); };
-  const notRunCalls = o.calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)), notRun = notRunCalls.map(c => c.name.slice(0, 40)).slice(0, 4);
+  const notRunCalls = calls.filter(c => c !== joinedCall && !ranNames.includes(c) && !repeatsARun(c)), notRun = notRunCalls.map(c => c.name.slice(0, 40)).slice(0, 4);
   // H3: why each one was not run: its command could not be made (above), the turn's limit, or another kind of tool came first.
-  for (const c of notRunCalls) if (!why.some(w => w.name === c.name.slice(0, 40))) why.push({ name: c.name.slice(0, 40), why: conflict ? 'a set and a cancel of the same timer on one turn' : MAC_COMMAND_TOOLS.has(c.name) && MAC_COMMAND_TOOLS.has(call.name) ? `more than ${MAC_CHAIN_MAX} Mac commands on one turn` : `only one kind of tool runs on a turn, and ${call.name.slice(0, 40)} came first` });
+  for (const c of notRunCalls) if (!why.some(w => w.name === c.name.slice(0, 40))) why.push({ name: c.name.slice(0, 40), why: conflict ? 'a set and a cancel of the same timer on one turn' : c.unread ? c.unread : MAC_COMMAND_TOOLS.has(c.name) && MAC_COMMAND_TOOLS.has(call.name) ? `more than ${MAC_CHAIN_MAX} Mac commands on one turn` : `only one kind of tool runs on a turn, and ${call.name.slice(0, 40)} came first` });
   const notRunWhy = why.filter(w => notRun.includes(w.name)).slice(0, 4);
-  route({ deepTool: { called, ran: conflict ? null : call.name, ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun, notRunWhy } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
+  route({ deepTool: { called, ran: conflict ? null : call.name, ...(call.tool ? { tool: call.tool } : {}), ...(call.read ? { actionRead: true } : {}), ...(macRun.length > 1 ? { also: macRun[1]!.c.name.slice(0, 40) } : {}), ...(notRun.length ? { notRun, notRunWhy } : {}), ...(repeated ? { repeated } : {}), ...(conflict ? { conflict } : {}), ...(joinedCall ? { joined: joinedCall.name.slice(0, 40) } : {}) } });
   if (conflict) {
     const line = TIMER_CONFLICT_LINE;
     context.onRoute?.({ answeredBy: 'none', host: { kind: 'status', ...(words ? { tailChars: line.length + 1 } : { whole: true }) }, reason: 'The deep brain called a set and a cancel of the same timer on one turn: they undo each other, so LocAI ran neither and said so.' } as TaiTurnRoute);
@@ -578,9 +596,9 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
         /* What she may call from here is another read and nothing else: LocAI runs no other tool after this one, so a cloud brain is not offered any
            (she would say "your timer is set" of a call nobody ran). The model on this Mac keeps its list, which its prompt begins with; it is told,
            and a call it makes of another is on the route (`afterToolCalls`). */
-        const tools = o.keepTools ? context.turnTools?.tools : context.turnTools?.tools.filter(t => (t as { function?: { name?: string } }).function?.name === LOCAI_CODE_TOOL_NAME);
+        const tools = o.keepTools ? context.turnTools?.tools : CODE_ONLY_TOOLS;
         const ctx: TaiResponderContext = { ...again, ...(got ? { readFrom: [...new Set([...(again.readFrom ?? []), 'locaiCode' as const])] } : {}),
-          turnTools: onward ? { ...context.turnTools!, tools: tools!, onCall: (c: DeepToolCall) => { asked.push(c); if (c.name !== LOCAI_CODE_TOOL_NAME) afterCalls.push(c.name.slice(0, 40)); } } : again.turnTools,
+          turnTools: onward ? { ...context.turnTools!, tools: tools!, onCall: (given: DeepToolCall) => { const c = asOperation(given); asked.push(c); if (c.name !== LOCAI_CODE_TOOL_NAME) afterCalls.push(c.name.slice(0, 40)); } } : again.turnTools,
           hostRead: [note, ...(onward && o.keepTools ? [CODE_ONLY_NOTE] : []), ...(onward || !context.turnTools ? [] : [CODE_LAST_NOTE])].join(' '), hostData: { text: shown, items: [...(again.hostData?.items ?? []), { id: LOCAI_CODE_ITEM, kind: 'locai-source', revision: 'live', chars: shown.length, extent: 'partial' }] } };
         answered = await ask(onward ? seat : reading, ctx);
         const next = asked.find(c => c.name === LOCAI_CODE_TOOL_NAME), more = next ? toolArgs(next.arguments) : null;
@@ -637,7 +655,7 @@ export async function runDeepTool(o: { text: string; words: string; calls: reado
       ask?.stop();   // N5: a refusal she cures is said by LocAI's line (what she tried and what stopped her)
       const asked: DeepToolCall[] = [];
       const clause = `${cureLine(first.steps, stopped)}${notRunWhy.length ? ` Not run before: ${notRunWhy.map(w => `${w.name} (${w.why})`).join('; ')}.` : ''}`;
-      await o.seat.respond(text, { ...context, turnTools: { ...context.turnTools, onCall: (c: DeepToolCall) => { asked.push(c); } }, onText: () => {}, onThought: undefined, onRoute: undefined, cloudAuto: undefined, afterTool: true, tried: clause })
+      await o.seat.respond(text, { ...context, turnTools: { ...context.turnTools, onCall: (c: DeepToolCall) => { asked.push(asOperation(c)); } }, onText: () => {}, onThought: undefined, onRoute: undefined, cloudAuto: undefined, afterTool: true, tried: clause })
         .catch(e => { if (context.signal?.aborted || (e as Error)?.name === 'AbortError') throw e; return ''; });
       const cureWhy: Array<{ name: string; why: string }> = [];
       const cureCmds = asked.filter(c => MAC_COMMAND_TOOLS.has(c.name)).map(c => { const r = macCommandWhy(c.name, toolArgs(c.arguments), text); if (!r.cmd) cureWhy.push({ name: c.name.slice(0, 40), why: r.why }); return r.cmd; }).filter((c): c is MacCommand => !!c)

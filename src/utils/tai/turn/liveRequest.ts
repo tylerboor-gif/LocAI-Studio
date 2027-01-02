@@ -4,13 +4,13 @@
 // tool rule) beside the page's builders, and the two disagreed. Every probe step that asks a local model a sentence now
 // builds its request here, with the live turn's own builder: the local seat's responder (qwenResponder.ts, transport
 // `qwen-local`) stopped at its engine seam (`requestOnly`), given the tools her seat offers (host.ts localSeatTools: the
-// local tool list in her live wording, the document tool while a file is in play) and their rule. Same system text, tools,
-// wording, note, history and sampling as a turn; nothing is sent and no worker is asked.
+// one list of tools, with the document's actions while a file is in play) and their rule. Same system text, tools,
+// note, history and sampling as a turn; nothing is sent and no worker is asked.
 import { createQwenResponder, samplingFields } from '../qwenResponder';
-import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, RECALL_PAST_TOOL, type TurnTool } from './tools';
+import { spineTools, spineRule, type TurnTool } from './tools';
 import { governorAdviceTools } from '../capabilities/governorAdvice';
-import { deepToolList, toolWordingNow } from '../router/intents';
-import type { ToolWording } from './tools';
+import { buildCapabilityCard, operationsOff } from '../capabilities/capabilityCard';
+import { currentCapabilitySnapshot } from '../capabilities/dispatch';
 import type { TaiResponderContext } from '../responder';
 import { loadTaiBehavior } from '../behaviorPrefs';
 import type { TaiTurnV1, TaiTurnRoute } from '../sessionProtocol';
@@ -31,8 +31,6 @@ export interface LiveAsk {
   didThis?: string;
   /** the turn's note's tried line, as the hybrid brain hands it */
   tried?: string;
-  /** a measure of another wording of her tools (replay-qwen-wordings): her live wording otherwise */
-  wording?: ToolWording;
   /** close-9 C: one line in her note of what LocAI last did (LAST_DID_LIVE's question for the deep brain), as a fact of the turn */
   lastDid?: string;
 }
@@ -48,18 +46,16 @@ export function liveHistory(h: readonly LiveExchange[] = [], at = 1_700_000_000_
   });
   return out;
 }
-/** As host.ts toolsFor: the document tool while a file is in play, recall_past always (v6.8.8.11 s4), the Governor's advice while
- *  his switch is on (S9). */
-const extraOf = (document: boolean) => { const extra = [...(document ? [DOCUMENT_TOOL] : []), RECALL_PAST_TOOL, ...(governorAdviceTools() as unknown as readonly TurnTool[])]; return extra.length ? { extra } : {}; };
-/** The tools the local seat offers a turn, in her live wording, and their rule (host.ts localSeatTools, localSeatRule). Pure. */
-export function liveSeatTools(document: boolean, wording?: ToolWording): { tools: readonly unknown[]; rule: string } {
-  const w = wording ?? toolWordingNow('local');
-  const tools = wordedTools(turnToolsFor(deepToolList('local'), { shortcuts: [], screen: true, ...extraOf(document) }), w) as readonly unknown[];
-  return { tools, rule: toolRuleFor(w, tools) };
+/** The tools the local seat offers a turn (as host.ts toolsFor: his switches, the document while a file is in play, the Governor's advice while
+ *  its switch is on; no shortcuts and nothing of his Mac), and their rule with the Capability Card. */
+export function liveSeatTools(document: boolean): { tools: readonly unknown[]; rule: string } {
+  const snapshot = (() => { try { return currentCapabilitySnapshot(); } catch { return null; } })();
+  const tools = spineTools({ ...(snapshot ? { off: operationsOff(snapshot) } : {}), document, extra: governorAdviceTools() as unknown as readonly TurnTool[] });
+  return { tools, rule: spineRule(snapshot ? buildCapabilityCard(snapshot, { tools }) : '') };
 }
 /** The local seat's request for one made-up ask, built by the live turn's own builder; nothing is sent. */
 export async function liveLocalRequest(a: LiveAsk): Promise<LiveRequest> {
-  const seat = a.toolsOn ? liveSeatTools(!!a.document, a.wording) : null;
+  const seat = a.toolsOn ? liveSeatTools(!!a.document) : null;
   const responder = createQwenResponder({ transport: 'qwen-local', getSampling: () => ({ ...a.sampling, configId: 'live-request' }), ...(seat ? { seatTools: () => seat.tools, seatRule: () => seat.rule } : {}) });
   let request: { messages: readonly unknown[]; tools?: readonly unknown[] } | null = null;
   const history = liveHistory(a.history);

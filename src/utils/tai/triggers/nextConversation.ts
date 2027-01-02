@@ -11,11 +11,7 @@ import { triggerNotices, consumeTriggerNotice, presentTriggerNotice, type Trigge
 import { heldNotice } from '../standing/startBrief';   // v6.8.8.9 s5 (B1)
 import { hostFact } from '../hostText';
 import { replayRunning } from '../telemetry/replayGate';
-import { personaNamePattern } from '../personaRecord';
-/* v6.9 s5 (Gate B3). Cause: this rule knew her by the system's old name alone, so "Good morning, TIA" was no greeting and the morning
-   brief stayed unsaid. Her names, as he says or types them and as the recognizer writes them, are the persona record's. */
-const HER = personaNamePattern();
-const GREETING = new RegExp(`^\\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|evening)|morning|yo)\\b[\\s,!.]*(?:(?:${HER})\\b)?|${HER})[\\s,!.?]*$`, 'i');
+import { greetsHer } from '../router/tier0Reflex';   // v6.9.1 s1 (Gate C): one reading of a greeting
 const REST = /^\s*(?:yes|yeah|yep|sure|ok(?:ay)?|please|go on|tell me(?: the rest| more)?|the rest|what else|read (?:it|the rest)|more)\b[\s,!.?]*(?:please)?[\s!.?]*$/i;
 const ASK = /\b(?:morning brief|my brief|read (?:me )?(?:my|the) brief|what'?s my brief)\b/i;
 /* v6.8.6.4 Gate 4 (#96): an automation's outcome is spoken only when the owner asks for it or greets TIA. */
@@ -82,14 +78,14 @@ export function withTriggerNotices<T extends TaiResponder>(responder: T, deps: {
     offered = null;
     // C1: a look at the desk takes the list as last read and never waits for a fresh one.
     const list = (context.lookFirst ? (void fetchNow(), cache?.list ?? []) : await timedWait(context.currentTurnId, 'automation-notices', load())).filter(n => !consumed.has(n.id) && !heldNotice(n.id) /* s5 (B1): the start brief shows it */ && (!n.expiresAt || n.expiresAt > (deps.now?.() ?? Date.now())));
-    const greeting = GREETING.test(text);
+    const greeting = greetsHer(text);
     const n = ASK.test(text) ? list.find(brief)
       : UPDATES.test(text) ? list.find(status) ?? list.find(n => !brief(n))
       : list.find(n => !brief(n) && !status(n)) ?? (greeting ? list.find(status) ?? list.find(brief) : undefined);
     if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
     if (n && ASK.test(text)) return say(n, full(n), context);
     if (n && status(n) && UPDATES.test(text)) return say(n, n.text, context);
-    if (n && GREETING.test(text)) {
+    if (n && greetsHer(text)) {
       if (brief(n)) { offered = n; return say(n, `${n.headline.replace(/^Good (?:morning|afternoon|evening)[.!]\s*/i, '')} Want the rest?`, context); }
       return say(n, n.text, context);
     }

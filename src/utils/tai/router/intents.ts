@@ -1,6 +1,5 @@
 // ── router/intents.ts (v6.8.5 M5) — the typed decision Apple's model makes for every turn ──
 // Shared by the router, the Apple probe, the benchmark suites and the launcher's adaptation rules.
-import type { DeepToolListName, ToolWording } from '../turn/tools';
 import { paidChoiceFor, type TurnRef } from '../brains/paidChoice';   // v6.8.8.7 s4 (M4): which deep brain the settings are read for
 import { PERSONA_RECORD } from '../personaRecord';
 import { qwenToolsOn } from '../brains/localSeat';   // v6.8.8.9 s1 Gate C (C2)
@@ -231,17 +230,9 @@ export const TURN_ARRANGEMENTS: readonly TurnArrangement[] = Object.freeze(['spl
 /** L1: deep-first for the paid model (26 of 28). v6.8.8.8 s3 (A0, Ty 12-10): deep-first for the private cloud too (27 of 30
  *  on the short list). The older arrangement stays measurable as the replay's "On-device decision first" pill. */
 export const LIVE_TURN_ARRANGEMENT: Readonly<Record<DeepSeatBrain, TurnArrangement>> = Object.freeze({ pcc: 'deep-first', paid: 'deep-first', local: 'split' });
-/* v6.8.8.8 s2 (P1): which named tool list (turn/tools.ts DEEP_TOOL_LISTS) each deep brain is handed when its tools are on.
-   v6.8.8.8 s3 (A0, Ty 12-10): the private cloud is handed the short list (the five, calculate and on_this_mac); the paid
-   model keeps the full list. */
-export const LIVE_DEEP_TOOL_LIST: Readonly<Record<DeepSeatBrain, DeepToolListName>> = Object.freeze({ pcc: 'short', paid: 'full', local: 'short' });
-/* v6.8.8.9 s2 (B1): each seat's wording of its tools (turn/tools.ts TOOL_WORDINGS: three tools' descriptions, the tools'
-   rule and, in W2, the persona line), next to its list. The private cloud and the paid brain stay on W0, today's, whatever
-   a table or a run says (toolWordingNow); the local seat's live wording is chosen by Gate L from replay-qwen's turns-30. */
-/* v6.8.8.9 s3 (0.1): W1 is the local seat's live wording (Ty's turns-30 of 12-14: W0 26, W1 27, W2 27, W1 with no unwanted
-   wait; B4's rule names W1). The switch said "(trial)" until v6.8.8.11 Gate Z.0. */
-export const LIVE_TOOL_WORDING: Readonly<Record<DeepSeatBrain, ToolWording>> = Object.freeze({ pcc: 'W0', paid: 'W0', local: 'W1' });
-/** v6.8.8.9 s1 Gate C (C2): with his switch on, the local seat reads tools on and deep brain first (the list stays short). */
+/* v6.9.1 s1 (Gate A1): which named tool list and which wording each deep brain was handed (v6.8.8.8 s2's "short" and "full",
+   v6.8.8.9 s2's W0 to W2) is gone: every deep brain is offered the one list in the one wording (turn/tools.ts spineTools). */
+/** v6.8.8.9 s1 Gate C (C2): with his switch on, the local seat reads tools on and deep brain first (the one list, as every brain). */
 export const LOCAL_TRIAL = Object.freeze({ tools: true, arrangement: 'deep-first' as TurnArrangement });
 /* C1: his Deep brain setting, registered by brains/deepSeat.ts (loadDeepBrain; it imports this file, so it cannot be
    imported here). Unregistered, the setting reads as the private cloud, as before this build. */
@@ -253,8 +244,8 @@ export function setDeepSettingReader(read: () => 'pcc' | 'qwen'): void { deepSet
 export const deepSeatNow = (turn?: TurnRef): DeepSeatBrain => (paidChoiceFor(turn) ? 'paid' : deepSetting() === 'qwen' ? 'local' : 'pcc');
 /* The conversation replay (J3) runs under an arrangement for that run only: it sets this while it runs and clears it after.
    M3: it holds for the whole run, whoever sits in the deep seat (hybridBrain.ts reads `arrangementHeld`). */
-let runArrangement: { arrangement: TurnArrangement; deepTools: boolean; /** P1: the replay's list for that run */ toolList?: DeepToolListName; /** v6.8.8.9 s2 (B5): the local seat's wording for that run */ wording?: ToolWording } | null = null;
-export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean; toolList?: DeepToolListName; wording?: ToolWording } | null): void { runArrangement = a; }
+let runArrangement: { arrangement: TurnArrangement; deepTools: boolean } | null = null;
+export function setArrangementForRun(a: { arrangement: TurnArrangement; deepTools: boolean } | null): void { runArrangement = a; }
 export const arrangementHeld = (): boolean => runArrangement != null;
 /* v6.8.8.8 s7B (Gate L, L1b): his one switch for the command read lived here; v6.8.8.8 s8 (Gate R5) replaced it with one pill
    per kind (router/commandRead.ts commandKindsNow, setCommandKind). */
@@ -265,11 +256,6 @@ export const liveSeatSettings = (brain: DeepSeatBrain): { arrangement: TurnArran
   (brain === 'local' && qwenToolsOn() ? { arrangement: LOCAL_TRIAL.arrangement, deepTools: LOCAL_TRIAL.tools } : { arrangement: LIVE_TURN_ARRANGEMENT[brain], deepTools: LIVE_DEEP_TOOLS[brain] });
 export const turnArrangement = (brain: DeepSeatBrain = deepSeatNow()): TurnArrangement => runArrangement?.arrangement ?? (brain === 'local' && qwenToolsOn() ? LOCAL_TRIAL.arrangement : LIVE_TURN_ARRANGEMENT[brain]);
 export const deepToolsOn = (brain: DeepSeatBrain = deepSeatNow()): boolean => runArrangement?.deepTools ?? (brain === 'local' && qwenToolsOn() ? LOCAL_TRIAL.tools : LIVE_DEEP_TOOLS[brain]);
-/** P1: the named list this deep brain is handed now: the replay's for its run, else the live one. */
-export const deepToolList = (brain: DeepSeatBrain = deepSeatNow()): DeepToolListName => runArrangement?.toolList ?? LIVE_DEEP_TOOL_LIST[brain];
-/** B1: the wording this seat's tools are given in now: the replay's for its run, else the live one; never anything but W0
- *  for the private cloud or the paid brain. */
-export const toolWordingNow = (brain: DeepSeatBrain = deepSeatNow()): ToolWording => (brain !== 'local' ? 'W0' : runArrangement?.wording ?? LIVE_TOOL_WORDING.local);
 /** The needs_fresh_information field in one wording. Pure. */
 export const needsFreshFieldFor = (w: NeedsFreshWording) => ({ name: 'needs_fresh_information', kind: 'boolean', description: NEEDS_FRESH_WORDINGS[w] } as const);
 export const ROUTER_SCHEMA = Object.freeze({

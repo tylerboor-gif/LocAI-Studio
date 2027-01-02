@@ -171,6 +171,7 @@ export const liveCode = (root) => bundleApp(root, [
   "export { liveLocalRequest, liveGenerateBody, liveSeatTools } from './src/utils/tai/turn/liveRequest';",
   "export { didThisLine, HER_WORDS_BOUND_MS } from './src/utils/tai/mac/herWords';",
   "export { answersHerQuestion } from './src/utils/tai/router/commandRead';",
+  "export { readCall } from './src/utils/tai/turn/spine';",   // v6.9.1 s1 (A1): a call is judged as the operation it is
 ].join('\n'), 'close9-live');
 /** The generate body the live turn sends, with "no top-k" said out loud. Cause (Z4): the live builder leaves top-k out when
  *  none is set, and the worker then uses the profile's own (Gemma's is 64), so the 0.3 setting with no top-k was run at 64.
@@ -196,12 +197,12 @@ const stream = async (ctx, path, body, ms = 120_000) => {
 };
 /** One generate's frames read: tools called, visible text, first-text ms, the worker's numbers, the raw marks, and who
  *  answered (the context frame's `profile` and `sampling`). Pure over its text. */
-export function framesOf(text) {
+export function framesOf(text, /** v6.9.1 s1 (A1): the app's readCall: a call as the operation it is */ read = (c) => c) {
   const out = { tools: [], text: '', firstMs: null, context: null, metrics: {}, completed: {}, error: null };
   for (const line of String(text).split('\n')) {
     if (!line.trim()) continue;
     let j; try { j = JSON.parse(line); } catch { continue; }
-    if (j.type === 'tool' && typeof j.name === 'string') out.tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
+    if (j.type === 'tool' && typeof j.name === 'string') out.tools.push(read({ name: j.name, arguments: String(j.arguments ?? '') }));
     if (j.type === 'text' && typeof j.text === 'string') out.text += j.text;
     if (j.type === 'context') out.context = j;
     if (j.type === 'metrics') out.metrics = j;
@@ -478,7 +479,7 @@ export async function runSays(ctx, key = 'g03') {
     const req = await live.liveLocalRequest({ text: c.text, toolsOn: true, sampling: { ...want, maxTokens: 512 }, ...(c.history ? { history: c.history } : {}), ...(c.lastDid ? { lastDid: c.lastDid } : {}),
       ...(c.document ? { document: { inPlay: { name: 'Made-up garden plan.docx', path: '/made-up/Made-up garden plan.docx', source: 'attached' }, page: { kind: 'word', parts: FILE_PARTS.map((x) => ({ ...x })), total: FILE_PARTS.length, next: null } } } : {}) });
     const r = await generate(ctx, bodyOf(live, req, `close9-says-${p}-${c.id}-${k}-${Date.now().toString(36)}`, { rawMarks: true }));
-    const fr = framesOf(r.text), code = failCode(r, fr), by = answeredBy(fr, set.model), j = judge(c, fr);
+    const fr = framesOf(r.text, live.readCall), code = failCode(r, fr), by = answeredBy(fr, set.model), j = judge(c, fr);
     const row = { c, k, j, code, by, retried: r.retried === true, seen: typeof fr.context?.profile === 'string' ? fr.context.profile : null, sampling: fr.context?.sampling ?? null, th: thoughtOf(fr), out: num(fr.metrics.outputTokens), firstMs: num(fr.firstMs), tools: toolsSaid(fr, !!code) };
     rows.push(row);
     for (const [tok, n] of Object.entries(fr.metrics?.rawMarks?.seen ?? {})) marks[tok] = (marks[tok] ?? 0) + n;
@@ -526,7 +527,7 @@ export async function runHerWords(ctx) {
     const rows = [];
     for (const [i, what] of DID_THIS.entries()) {
       const req = await live.liveLocalRequest({ text: DID_ASKS[i], toolsOn: true, sampling: want, didThis: live.didThisLine(what) });
-      const t0 = performance.now(), r = await generate(ctx, bodyOf(live, req, `close9-her-${p}-${i}-${Date.now().toString(36)}`)), fr = framesOf(r.text);
+      const t0 = performance.now(), r = await generate(ctx, bodyOf(live, req, `close9-her-${p}-${i}-${Date.now().toString(36)}`)), fr = framesOf(r.text, live.readCall);
       const code = failCode(r, fr), by = answeredBy(fr, key), sentenceMs = Number.isFinite(fr.firstMs) ? fr.firstMs : performance.now() - t0, instead = insteadOf(fr, code);
       rows.push({ shared: num(fr.context?.pinnedStart?.shared), ms: num(sentenceMs), inBound: !code && sentenceMs <= live.HER_WORDS_BOUND_MS ? 1 : 0, said: instead === 'sentence', instead, code, by, seen: typeof fr.context?.profile === 'string' ? fr.context.profile : null, sampling: fr.context?.sampling ?? null, tools: toolsSaid(fr, !!code) });
     }

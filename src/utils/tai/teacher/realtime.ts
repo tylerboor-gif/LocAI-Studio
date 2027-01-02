@@ -13,8 +13,8 @@ import type { TaiTurnRoute, TaiTurnV1 } from '../sessionProtocol';
 import type { TaiTurnRecord } from '../telemetry/types';
 import { onTurnRecorded } from '../telemetry/turnRecorder';
 import { teacherSeat, type TeacherSeat } from './seat';
-import { isMacToolCall, keepExample, type StudentSeat, type TeacherDeps } from './teacher';
-import { TURN_TOOLS_RULE } from '../turn/tools';
+import { isMacToolCall, keepExample, studentTool, type StudentSeat, type TeacherDeps } from './teacher';
+import { spineRule } from '../turn/tools';
 import { offeredNames } from '../turn/deepHistory';
 import { forgetTeacherRow } from '../sleep/client';
 
@@ -28,9 +28,10 @@ export const EXAMPLE_HISTORY = 4;
 export function studentFor(seat: TeacherSeat | null, context: TaiResponderContext, avoid: 'local' | 'pcc' | null = null): { student: 'local' | 'pcc'; seat: StudentSeat } | null {
   if (!seat) return null;
   const local = !!seat.local && seat.localSeated?.() === true && avoid !== 'local';
-  if (local) return { student: 'local', seat: { seat: seat.local!, tools: seat.toolsFor(context, 'local'), rule: seat.localRule?.() ?? TURN_TOOLS_RULE } };
+  const of = (brain: 'local' | 'pcc', responder: StudentSeat['seat']): StudentSeat => { const tools = seat.toolsFor(context, brain); return { seat: responder, tools, rule: seat.ruleFor?.(tools, brain) ?? spineRule() }; };
+  if (local) return { student: 'local', seat: of('local', seat.local!) };
   if (avoid === 'pcc') return null;
-  return { student: 'pcc', seat: { seat: seat.pcc, tools: seat.toolsFor(context, 'pcc'), rule: TURN_TOOLS_RULE } };
+  return { student: 'pcc', seat: of('pcc', seat.pcc) };
 }
 /** Earlier exchanges as the deep seat's history (his words and the replies). Pure. */
 export function historyOfExchanges(xs: ReadonlyArray<{ prompt: string; response: string }>): TaiTurnV1[] {
@@ -47,7 +48,7 @@ export function toolOfReply(route: Partial<TaiTurnRoute> | null | undefined): st
 }
 /** The tool a reference may teach: one the student is offered too, never a Mac command's (M1; such a reply is kept for its
  *  words, as before). A tool the student does not have is no lesson about tools. Pure. */
-const teachable = (tool: string | null, s: StudentSeat): string | null => (tool && !isMacToolCall(tool) && offeredNames(s.tools)?.has(tool) ? tool : null);
+const teachable = (tool: string | null, s: StudentSeat): string | null => { const own = studentTool(tool); return own && !isMacToolCall(tool) && offeredNames(s.tools)?.has(own) ? own : null; };
 const exchanges = new Map<string, Array<{ prompt: string; response: string }>>();
 /** T4: one realtime turn's record: kept as an example when it qualifies; its exchange joins the conversation's history.
  *  Resolves to whether a row was kept. Never throws. */

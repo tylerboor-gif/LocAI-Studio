@@ -17,7 +17,8 @@
 //    route facts the noticer and the record already read (what he has open, a keep, the web's sources). Never the data.
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import type { TaiTurnRoute } from '../sessionProtocol';
-import { TURN_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, LOOK_CAMERA_TOOL_NAME, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool, type TurnTool } from '../turn/tools';
+import { LOOK_CAMERA_TOOL_NAME, type TurnTool } from '../turn/tools';
+import { REALTIME_LOOK_UP, REALTIME_READ_CALENDAR, REALTIME_REMEMBER, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, ON_THIS_MAC_TOOL, ON_THIS_MAC_NO_SCREEN, desktopContextTool } from './realtimeDeclarations';   // v6.9.1 s1 (A1)
 import { runDeepTool, type DeepToolDeps } from '../turn/deepTools';
 import { desktopKindsOn } from '../senses/desktopBridge';
 import { locaiCodeOffered } from '../senses/locaiCode';   // v6.8.8.13 s5 (Gate A)
@@ -65,10 +66,9 @@ export const WEB_ERRAND_DECLARATION: RealtimeToolDeclaration = Object.freeze({ n
 export function realtimeToolList(src: RealtimeToolSources): RealtimeToolDeclaration[] {
   const out: RealtimeToolDeclaration[] = [];
   if (src.tools) {
-    const turn = (n: string) => TURN_TOOLS.find(t => t.function.name === n)!;
-    out.push(declare(turn('look_up')));
-    if (src.maySee('calendar')) out.push(declare(turn('read_calendar')));
-    if (src.maySee('memory')) out.push(declare(turn('remember')), declare(RECALL_PAST_TOOL));   // v6.8.8.11 s4 (Gate C)
+    out.push(declare(REALTIME_LOOK_UP));
+    if (src.maySee('calendar')) out.push(declare(REALTIME_READ_CALENDAR));
+    if (src.maySee('memory')) out.push(declare(REALTIME_REMEMBER), declare(RECALL_PAST_TOOL));   // v6.8.8.11 s4 (Gate C)
     const desktop = src.maySee('desktop') ? desktopContextTool(src.desktopKinds) : null;
     if (desktop) out.push(declare(desktop));
     out.push(declare(src.maySee('desk') ? ON_THIS_MAC_TOOL : ON_THIS_MAC_NO_SCREEN));

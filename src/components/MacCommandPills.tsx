@@ -1,7 +1,7 @@
 // ── MacCommandPills.tsx (v6.8.8.8 session 8, Gate R5) — Abilities › Automations & Retention › Advanced › "Mac commands": one pill per kind ──
 // Each kind of Mac command is read "On this Mac" (Apple's on-device read; LocAI runs it with no deep brain asked) or by the
-// "Deep brain". It starts from the kinds Ty ruled live (router/commandRead.ts LIVE_COMMAND_KINDS) and is changed only by
-// him; sleep scores each kind on his own sentences (Check-up › System & Spend) and never turns one on or off. It replaces session
+// "Deep brain". It starts from router/commandRead.ts LIVE_COMMAND_KINDS (none since v6.9.1 session 1: a turn goes straight to the
+// brain with her tools) and is changed only by him; sleep scores each kind on his own sentences (Check-up › System & Spend) and never turns one on or off. It replaces session
 // 7B's one switch on Check-up › Skills.
 // v6.8.8.9 session 10 (Z2, PLAN session 6: "The Mac commands card joins the stacked cards"): the card was a list of eight
 // setting rows, each with its own two-way choice, three to seven times the height of its neighbours on This Mac, so the stack of
@@ -20,8 +20,8 @@ export const MAC_COMMANDS_FOOT = `A lit pill: ${PILL_ON}. The others: ${PILL_DEE
 
 /** The card's line: how many kinds are read on this Mac. Pure. */
 export function macCommandsLine(on: readonly ReadKind[]): string {
-  if (!on.length) return 'Every command goes to the deep brain.';
-  return `${on.length} of ${ALL_READ_KINDS.length} kinds are read on this Mac and done without asking the deep brain; the rest go to the deep brain.`;
+  if (!on.length) return 'Every command goes straight to the deep brain. “Pause” and a plain timer are done at once, with no model.';
+  return `${on.length} of ${ALL_READ_KINDS.length} kinds are read on this Mac first, which adds 2 to 5 seconds to most turns; the rest go straight to the deep brain.`;
 }
 /** The card's status chip: the count on this Mac (grey: where a command is read is not news). Pure. */
 export function macCommandsChip(on: readonly ReadKind[]): string {

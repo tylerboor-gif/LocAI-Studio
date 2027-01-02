@@ -34,14 +34,15 @@ import { withBrowserInteract } from './browser/browserInteract';   // v6.8.7.1 G
 import { withCloudLanes, createMacGptBrain } from './brains/cloudLane';
 import { withShortcuts, shortcutsForTools } from './ownerShortcuts';
 import { withMacCommands } from './mac/commands';   // v6.8.8.7 s4 (H): his yes to her "Asks first" for a Mac command
-import { turnToolsFor, wordedTools, toolRuleFor, DOCUMENT_TOOL, LOOK_TOOLS, RECALL_PAST_TOOL, LOCAI_CODE_TOOL, desktopContextTool } from './turn/tools';
+import { spineTools, spineRule, type TurnTool } from './turn/tools';
+import { buildCapabilityCard, operationsOff } from './capabilities/capabilityCard';   // v6.9.1 s1 (Gate B)
 import { locaiCodeOffered } from './senses/locaiCode';   // v6.8.8.13 s5 (Gate A)
 import { desktopKindsOn } from './senses/desktopBridge';   // v6.8.8.10 s2 (Gate A)
 import { withDocuments } from './documents/withDocuments';   // v6.8.8.9 s3 (D3.2)
 import { qwenToolsOn, readLocalSeatStatus, localSeatReadyOf, releaseKeptLocalWorker, keptLocalModel, localWorkerKept } from './brains/localSeat';
 import { subscribeIdleNote } from './memory/conversationNote';   // v6.8.8.11 s4 (B2)
 import { seatedLocalModel, seatedName } from './localModels';   // v6.8.8.9 s4 (G2)   // v6.8.8.9 s1 Gate C (C3)
-import { deepToolList, deepToolsOn, toolWordingNow, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
+import { deepToolsOn, type DeepSeatBrain } from './router/intents';   // v6.8.8.8 s2 (P1)
 import type { TaiResponderContext } from './responder';   // v6.8.8.9 s2 (A1)
 import { documentHeld, documentsFollow, subscribeAttachedDocument } from './documents/inPlay';
 import { capabilitySwitchOn, subscribeShortcutPrefs } from './shortcutPrefs';   // v6.8.8.11 s3 (A1, A2)   // v6.8.8.9 s8 (0.5)
@@ -73,7 +74,7 @@ import { storedAuxiliaryCredentials } from '../providerConnections';
 import { pictureFromDataUri, INLINE_MAX_PICTURE_BYTES } from './bench/applePicture';
 import { recordVoiceReceipt, recoverVoiceReceipt } from './voiceReceipt';
 import { governorAdviceTools } from './capabilities/governorAdvice';   // v6.8.8.9 s9 (S9)
-import type { TurnTool } from './turn/tools';
+
 import { withDesk } from './senses/withDesk';
 import { createQwenResponder } from './qwenResponder';
 import { createQwenConductor } from './qwenConductor';
@@ -231,33 +232,30 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
   // v6.8.8.2 Gate B (B5): with the private cloud in the deep seat, automatic escalation through the Shortcut stands aside.
   const deepIsPcc = () => loadDeepBrain() === 'pcc' && !cloudBlockedReason(loadCloudPrefs());
   const pictureToCloud = () => !cloudBlockedReason(loadCloudPrefs());
-  /* v6.8.8.9 s3 (D3.2, D3.4): the document tool only on a turn with a document in play, and for the paid brain only with
-     his "your documents" switch; every other turn's list is what it was. */
-  const docTool = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => (c?.document && (brain !== 'paid' || paidMaySee('documents')) ? { extra: [DOCUMENT_TOOL] } : {});
-  // v6.8.8.9 s9 (S9): the Governor's model advice is a tool she may call only while his switch is on (off by default; never a word match)
-  /* v6.8.8.10 s2 (Gate A): `desktop_context`, only while one of the Desktop Bridge switches is on (with the kinds on), and for
-     the paid brain only with "what you have open" on in what it may see. */
-  const desktopTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => { if (brain === 'paid' && !paidMaySee('desktop')) return []; const t = desktopContextTool(desktopKindsOn()); return t ? [t] : []; };
-  /* v6.8.8.11 s3 (A1): look_camera and look_screen, only while his "Camera and screen" ability is on. A model on this Mac looks
-     itself; the private cloud's looks go to it when it takes pictures, else to Apple on this Mac (qwenResponder.ts lookBrain);
-     the paid brain is offered neither unless "pictures and looks" is on in what it may see (house rule 1). */
-  const lookTools = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => ((brain === 'paid' ? cloudLookAllowed() : capabilitySwitchOn('sense.look')) ? LOOK_TOOLS : []);
-  /* v6.8.8.11 s4 (Gate C): recall_past, for every deep brain with tools; the paid brain only with "her memory of you" on. */
-  const recallTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => (brain === 'paid' && !paidMaySee('memory') ? [] : [RECALL_PAST_TOOL]);
-  /* v6.8.8.13 s5 (Gate A): locai_code, only while "Read LocAI's source code" is on; the paid brain also needs "LocAI's own source code" on. */
-  const codeTool = (brain: DeepSeatBrain | undefined): readonly TurnTool[] => (locaiCodeOffered(brain ?? 'local') ? [LOCAI_CODE_TOOL] : []);
-  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined) => { const doc = docTool(c, brain) as { extra?: readonly TurnTool[] }, extra = [...(doc.extra ?? []), ...desktopTool(brain), ...lookTools(brain), ...recallTool(brain), ...codeTool(brain), ...(governorAdviceTools() as unknown as readonly TurnTool[])];
-    return turnToolsFor(deepToolList(brain), { shortcuts: shortcutsForTools(), webErrands: webErrandsFor(brain), screen: brain !== 'paid' || paidMaySee('desk'), ...(extra.length ? { extra } : {}) }); };
+  /* v6.9.1 s1 (Gate A1): the one list, for every deep brain (turn/tools.ts spineTools), as his switches, this brain's sight and the
+     turn have it. What is off is not offered: an Abilities switch (operationsOff), the Desktop Bridge's kinds, his camera and
+     screen ability, LocAI's source, the Governor's advice (v6.8.8.9 s9: opt-in, never a word match), a document only while one
+     is in play. A paid brain is offered what it may see (brains/paidSight.ts; house rule 1): no calendar read, no look into her
+     memory, no look and nothing he has open unless he let it, and his screen's text is read for it by the private cloud. */
+  const snapshotNow = () => { try { return currentCapabilitySnapshot(); } catch { return null; } };
+  const toolsFor = (c: TaiResponderContext | undefined, brain: DeepSeatBrain | undefined): TurnTool[] => { const paid = brain === 'paid', snapshot = snapshotNow();
+    return spineTools({ off: new Set([...(snapshot ? operationsOff(snapshot) : []), ...(paid && !paidMaySee('calendar') ? ['read_calendar'] : [])]), screen: !paid || paidMaySee('desk'), recall: !paid || paidMaySee('memory'),
+      vision: paid ? cloudLookAllowed() : capabilitySwitchOn('sense.look'), desktop: paid && !paidMaySee('desktop') ? [] : desktopKindsOn(), shortcuts: shortcutsForTools(), document: !!c?.document && (!paid || paidMaySee('documents')),
+      code: locaiCodeOffered(brain ?? 'local'), webErrands: webErrandsFor(brain), extra: governorAdviceTools() as unknown as readonly TurnTool[] }); };
+  /* v6.9.1 s1 (Gate B): their one rule and the Capability Card of what is offered (capabilities/capabilityCard.ts): for the model on
+     this Mac the end of the start it reads once, for a cloud brain beside its tools in the turn's message. */
+  const ruleFor = (tools: readonly unknown[] | null, brain: DeepSeatBrain): string => { const snapshot = tools && snapshotNow();
+    return spineRule(snapshot ? buildCapabilityCard(snapshot, { tools, ...(brain === 'paid' ? { maySee: paidMaySee } : {}) }) : ''); };
   /* v6.8.8.9 s2 (A1): the local seat's tools before any turn (deepSeat.ts askQwen offers the same list when his Deep brain
      is Qwen and her tools are on), so Qwen's first warm read carries them; null with the switch off. */
   /* v6.8.8.9 s8 (0.5). Cause (Ty's 12-18 document turns: first word at 19 s, `cachedPromptTokens` 0, `warmRead.differs.toolsSame`
      false): the warm read carried the tools of a turn without a document. While a document is with her (attached for the next
      turn, or held in this conversation) her seat's tools carry the document tool, as that turn's will, and attaching one
      makes the warm read again (subscribeSeatTools). */
-  const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? wordedTools(toolsFor(documentHeld() ? ({ document: true } as unknown as TaiResponderContext) : undefined, 'local'), toolWordingNow('local')) as readonly unknown[] : null);   // B1: in her wording
+  const localSeatTools = () => (loadDeepBrain() === 'qwen' && deepToolsOn('local') ? toolsFor(documentHeld() ? ({ document: true } as unknown as TaiResponderContext) : undefined, 'local') as readonly unknown[] : null);
   /* v6.8.8.9 s3 (A2): their rule, the end of her stable start; (A1) her worker stays loaded between conversations while she
      holds the seat with her tools. */
-  const localSeatRule = () => { const t = localSeatTools(); return t ? toolRuleFor(toolWordingNow('local'), t) : null; };   // s3 (0.1): with desktop_context's line while it is offered
+  const localSeatRule = () => { const t = localSeatTools(); return t ? ruleFor(t, 'local') : null; };
   /* v6.8.8.11 s3 (A2): told on every change of what decides the seat's tools: a document into or out of play, and his switches
      (camera and screen, the Desktop Bridge, the Governor's advice, his shortcuts). The warm read asks only when the start differs. */
   const subscribeSeatTools = (f: () => void) => { const offs = [subscribeAttachedDocument(f), subscribeShortcutPrefs(f)]; return () => { for (const off of offs) off(); }; };
@@ -266,11 +264,10 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     return opts.getEvidenceContext ? createQwenConductor({ getEvidenceContext: opts.getEvidenceContext, getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }) : createQwenResponder({ getSampling: sampling, capabilityFacts, transport: 'qwen-local', pictureToCloud, ...seat }); };
   /* v6.8.8.9 s8 (Gate T): the teacher's seat before any conversation brain is built (a realtime conversation builds none), so
      his realtime turns and his stars find each student's responder; a conversation's hybrid brain registers its own after. */
-  const teacherToolsFor = (c: TaiResponderContext | undefined, brain: 'pcc' | 'paid' | 'local') => (!deepToolsOn(brain) ? null : brain === 'local' ? wordedTools(toolsFor(c, 'local'), toolWordingNow('local')) as readonly unknown[]
-    : toolsFor(c, brain) as readonly unknown[]);   // v6.8.8.11 s3 (A1): the very list the deep seat hands it, her looks included
-  const teacherLocalRule = () => toolRuleFor(toolWordingNow('local'), toolsFor(undefined, 'local')), teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
+  const teacherToolsFor = (c: TaiResponderContext | undefined, brain: 'pcc' | 'paid' | 'local') => (!deepToolsOn(brain) ? null : toolsFor(c, brain) as readonly unknown[]);   // v6.8.8.11 s3 (A1): the very list the deep seat hands it, her looks included
+  const teacherLocalSeated = () => loadDeepBrain() === 'qwen' && !paidChoice();
   if (!teacherSeat()) { const r = (transport: 'pcc' | 'paid' | 'qwen-local') => createQwenResponder({ getSampling: sampling, capabilityFacts, transport, pictureToCloud, ...(transport === 'qwen-local' ? { seatTools: localSeatTools, seatRule: localSeatRule } : { brain: PCC_DEEP_MANIFEST }) });
-    setTeacherSeat({ pcc: r('pcc'), paid: r('paid'), local: r('qwen-local'), localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor }); }
+    setTeacherSeat({ pcc: r('pcc'), paid: r('paid'), local: r('qwen-local'), ruleFor, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor }); }
   startRealtimeExamples();   // v6.8.8.9 s8 (T4): his realtime conversations' turns become examples for the free student
   // v6.8.8.9 s8 (T7): a conversation he deletes takes its teaching examples with it (the launcher's sleep store).
   onTaiTranscriptsDeleted(ids => { for (const id of ids) void forgetConversationExamples(id).catch(() => null); });
@@ -295,14 +292,14 @@ export function createTaiController(opts: { observe?: (e: TaiSessionEvent, s: Ta
     // v6.8.8.8 s9A (D3, Ty 12-13): the paid brain is handed read_window when "your desk and screen descriptions" alone is on.
     // v6.8.8.9 s8 (Gate T): and the local seat's own responder (the same one the deep seat holds), in her wording.
     const localSeat = responderOf('qwen-local');
-    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, local: localSeat, localRule: teacherLocalRule, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor });
+    setTeacherSeat({ pcc: pccSeat, paid: paidSeat, local: localSeat, ruleFor, localSeated: teacherLocalSeated, toolsFor: teacherToolsFor });
     const qwen = asQwenBrain(createDeepSeat({ pcc: pccSeat, qwen: localSeat, cloudPro: responderOf('cloud-pro', PCC_DEEP_MANIFEST),
       paid: paidSeat, paidState: (c) => { const turn = { turnId: c.currentTurnId, signal: c.signal }, r = paidReadiness(turn); return { chosen: !!paidChoiceFor(turn), name: paidNameFor(turn), ready: r.ready, ...(r.ready ? {} : { why: r.why }), withheld: withheldOf(c.readFrom)?.words ?? null }; },   // L2: this turn's sources he left off
       // L2: the writer quotes the last exchange; lineage is read over the whole conversation, then the last four turns are checked.
       paidMayWrite: (h) => { const all = h ?? [], recent = new Set(all.slice(-4).map(t => t.id)); return !cloudSafeHistory(all, paidLaneRow(), { paid: true }).withheld.some(w => recent.has(w.id)); },
       preference: () => loadLocalBrainPreference(), limit: async () => (await readPccAccount())?.routes.pcc.limited?.until ?? null,
       cloudAllowed: () => !cloudBlockedReason(loadCloudPrefs()), toolDeps: { senses, ...(opts.getEvidenceContext ? { evidence: opts.getEvidenceContext } : {}) }, teacher: keepTeacherAsk, example: keepExample,   // v6.8.8.9 s8 (Gate T, T3)   // v6.8.8.8 s8 (Gate M)
-      toolList: (c, brain) => toolsFor(c, brain) }));
+      toolList: (c, brain) => toolsFor(c, brain), toolRule: ruleFor }));
     // v6.8.7 decision 4: one deterministic local-brain policy for the route and for Apple's over-window refusal.
     const localBrain = (): LocalBrainPolicy => ({ preference: loadLocalBrainPreference(), windowBasis: appleContextBasis() });
     const hybrid = createHybridBrain({ qwen, apple: createAppleBrain({ sessionPrefix: 'hybrid', refusalAsReply: false, config: apple, tools: true, refuseOverWindow: () => appleFirstActive(localBrain()) }), route, senses, localBrain, label: () => hybridLabel(loadDeepBrain(), paidName()),   // v6.8.8.2 Gate F (F4)

@@ -92,7 +92,7 @@ export async function run(ctx) {
         metrics.asked++;
         if (!r.ok) { rows.push({ id: req.id, ok: false, code: r.code ?? `http-${r.status}` }); continue; }
         let call = null, ms = null;
-        for (const line of r.text.split('\n')) { let j; try { j = JSON.parse(line); } catch { continue; } if (j.type === 'tool' && j.name === 'document' && !call) call = j.arguments; if (j.type === 'completed' && Number.isFinite(j.metrics?.completionMs)) ms = Math.round(j.metrics.completionMs); }
+        for (const line of r.text.split('\n')) { let j; try { j = JSON.parse(line); } catch { continue; } const c = j.type === 'tool' ? (s.readCall ?? ((x) => x))({ name: j.name, arguments: j.arguments }) : null; if (c?.name === 'document' && !call) call = c.arguments; if (j.type === 'completed' && Number.isFinite(j.metrics?.completionMs)) ms = Math.round(j.metrics.completionMs); }
         const judged = judgeRequest(req, call ? changesOf(call, docs[format].page.parts) : null, docs[format].page.parts);
         rows.push({ id: req.id, ok: true, ...judged, ms: ms ?? Math.round(performance.now() - t0) });
         if (!judged.right) missed.push(`${req.id} ${judged.why}`);

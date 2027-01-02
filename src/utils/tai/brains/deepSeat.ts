@@ -55,15 +55,14 @@ import { lookFor, lookRequest, lookClarifying } from '../senses/look';
 import { loadCloudPrefs, saveCloudPrefs } from '../cloudPrefs';
 import { invalidatePccAccount, setMeanwhileWords } from './pccAccount';
 import { loadDeepFallback, offerDeepChoice, type DeepFallback } from './deepChoice';
-import { deepToolsOn, setDeepSettingReader, toolWordingNow, type DeepSeatBrain } from '../router/intents';
-import { TURN_TOOLS, TURN_TOOLS_RULE, CALCULATE_TOOL, errandTool, wordedTools, toolRuleFor } from '../turn/tools';
+import { deepToolsOn, setDeepSettingReader, type DeepSeatBrain } from '../router/intents';
+import { spineTools, spineRule, type TurnTool } from '../turn/tools';
 import { browserUseAllowed } from '../browser/browserUsePrefs';   // v6.8.8.10 s4 (B4)
 /** s4 (B4): the paid brain, with his Browser computer use switch on, is offered the errand tool for a task on a site as well. */
 export const webErrandsFor = (brain?: DeepSeatBrain): boolean => brain === 'paid' && browserUseAllowed();
-/** The five and calculate (v6.8.8.8 s1 D3: offered to every deep brain), the one errand tool (v6.9 s6 A1; the same object whatever waits, s7 A1); host.ts gives the whole list. */
-const defaultTools = (_c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => { const errand = errandTool({ web: webErrandsFor(brain) });
-  return [...TURN_TOOLS.map(t => t.function.name === 'start_errand' ? errand as typeof t : t), CALCULATE_TOOL]; };
-type TurnToolList = ReadonlyArray<typeof TURN_TOOLS[number]>;
+/** v6.9.1 s1 (A1): the one list with nothing switched off (tests); host.ts gives it as his switches, this brain's sight and the turn have it. */
+const defaultTools = (_c?: TaiResponderContext, brain?: DeepSeatBrain): TurnToolList => spineTools({ webErrands: webErrandsFor(brain) });
+type TurnToolList = readonly TurnTool[];
 import { runDeepTool, firstKnownCall, NO_WORDS_LINE, type DeepToolCall, type DeepToolDeps } from '../turn/deepTools';
 import { startedOnTurn } from '../capabilities/actionTruth';   // v6.8.8.9 s8 (0.1)
 import { paidMaySee } from './paidSight';   // v6.8.8.10 s3 (Gate C2)
@@ -303,9 +302,10 @@ export interface DeepSeatDeps {
   /** T2: whether the private cloud gets the deep brain's tools this turn (default router/intents.ts deepToolsOn: on for the
    *  private cloud since v6.8.8.8 session 3, LIVE_DEEP_TOOLS), and what runs them (turn/deepTools.ts). */
   tools?: () => boolean; toolDeps?: DeepToolDeps; runTool?: typeof runDeepTool;
-  /** v6.8.8.7 s4 (H): the tools this turn (each deep brain's named list, turn/tools.ts turnToolsFor; the host passes it).
-   *  Default here (tests): the five and calculate. */
+  /** v6.8.8.7 s4 (H), v6.9.1 s1 (A1): the tools this turn (turn/tools.ts spineTools; the host passes it). */
   toolList?: (/** v6.8.8.7 s5 (F4): the turn's context (its errand question) */ context?: TaiResponderContext, /** v6.8.8.8 s2 (P1): whose list */ brain?: DeepSeatBrain) => TurnToolList;
+  /** v6.9.1 s1 (Gate B): the rule beside them, with the Capability Card of what is offered (the host passes it). Default: the rule alone. */
+  toolRule?: (tools: readonly unknown[], brain: DeepSeatBrain) => string;
   now?: () => number; idleStopMs?: number;
   /** v6.8.8.8 s9 (P2): his standing choice is Cloud Pro (default: the Deep brain selector, loadDeepBrainChoice). */
   cloudProChosen?: () => boolean;
@@ -387,11 +387,9 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
      Mac): it is offered its named list (`toolsOffer`), and what it called is run by LocAI (turn/deepTools.ts) with that brain
      as the seat, under the same checks and cards whoever called. A tool that cannot run leaves her words, or, with none,
      the same brain answers the turn without tools. */
-  /* v6.8.8.9 s2 (B1): in the seat's own wording (router/intents.ts toolWordingNow; W0, today's, for the private cloud and the
-     paid brain, so their requests are what they were). */
-  const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) => { const w = toolWordingNow(brain);
-    const tools = wordedTools((d.toolList ?? defaultTools)(context, brain), w);   // s3 (0.1): the rule names desktop_context while it is offered
-    return { turnTools: { tools, rule: toolRuleFor(w, tools), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
+  const ruleOf = (tools: readonly unknown[], brain: DeepSeatBrain) => d.toolRule?.(tools, brain) ?? spineRule();
+  const toolsOffer = (context: TaiResponderContext, brain: DeepSeatBrain, calls: DeepToolCall[]) => { const tools = (d.toolList ?? defaultTools)(context, brain);
+    return { turnTools: { tools, rule: ruleOf(tools, brain), onCall: (c: DeepToolCall) => { calls.push(c); } } }; };
   /** v6.8.8.9 s8 (Gate T, T1): the local student for this turn: his Deep brain is a model on this Mac (its own responder, its
    *  tools in her wording when they are on); null otherwise. */
   const localStudent = (context: TaiResponderContext) => { if (setting() !== 'qwen') return null; const on = deepToolsOn('local'), o = toolsOffer(context, 'local', []);
@@ -480,8 +478,8 @@ export function createDeepSeat(d: DeepSeatDeps): TaiResponder & { readonly lastB
       lastBrain = 'paid'; lastDeep = 'paid'; paidNoteSaid = null;
       // Gate M: in the background, never awaited (a failure keeps nothing).
       // v6.8.8.9 s8 (T1): with his Deep brain on a model on this Mac, the local seat's request for the turn is kept too.
-      if (d.teacher) void d.teacher({ text, context, model: name, answer: out, calls: [...calls], pcc: d.pcc, toolRule: TURN_TOOLS_RULE,
-        pccTools: (d.tools ?? (() => deepToolsOn('pcc')))() ? (d.toolList ?? defaultTools)(context, 'pcc') : null, local: localStudent(context) }).catch(() => undefined);
+      if (d.teacher) { const pccTools = (d.tools ?? (() => deepToolsOn('pcc')))() ? (d.toolList ?? defaultTools)(context, 'pcc') : null;
+        void d.teacher({ text, context, model: name, answer: out, calls: [...calls], pcc: d.pcc, toolRule: pccTools ? ruleOf(pccTools, 'pcc') : '', pccTools, local: localStudent(context) }).catch(() => undefined); }
       if (actHeld) return lead + await actOrSay(d.paid!, 'paid', text, out, calls, context, onText, signal);
       if (!calls.length) return lead + out;
       if (change && !lead) lead = say(context, change);

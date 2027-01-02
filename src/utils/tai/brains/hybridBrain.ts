@@ -55,7 +55,9 @@ import { openWaiting, waitingLine, waitingLabel } from '../delivery/waiting';
 import { saveThis, type SaveThis } from '../save/saveThis';
 import { localBrainChoice, conversationRoutingActive, type LocalBrainPolicy } from '../localBrain';
 import { deterministicIntent, readCommandsFirst, prewarmCommandRead, registerEarlyCommandGate } from '../router/router';
-import { commandReadNow, lastMediaDidOf, answersHerQuestion } from '../router/commandRead';
+import { commandReadNow, lastMediaAppOf, lastMediaDidOf, answersHerQuestion } from '../router/commandRead';
+import { tier0Reflex } from '../router/tier0Reflex';   // v6.9.1 s1 (Gate C)
+import { playerInUse } from '../mac/commands';
 import { documentHeld } from '../documents/inPlay';   // v6.8.8.10 s1 (0.1)
 import { followsQwen, staysWithThread, completeRequest, clarifyingReply, endsAsking, createReplyGate, nonAnswer, sameLine, earlierLinesFor, DECISION_HOLD_MS, LATE_DECISION_CAP_MS, type NonAnswer, type RoutingArrangement } from '../router/conversation';
 import type { HybridSenses, SenseTurn } from '../senses/senseContext';
@@ -250,6 +252,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   /** v6.8.8.7 s4 (H5), s5 (F6): runs the Mac commands the on-device read named, in his order. v6.8.8.8 s4 (R4): default
    *  mac/commands.ts runReadCommands: what LocAI said, and what it tried and could not do for lack of a match. */
   macCommand?: (cmds: readonly import('../mac/macCommand').MacCommand[], context: TaiResponderContext) => Promise<{ said: string; tried: string | null }>;
+  /** v6.9.1 s1 (Gate C): the player in use now, for a word said alone (default mac/commands.ts playerInUse). */
+  playerInUse?: (state: 'playing' | 'paused') => Promise<import('../mac/macCommand').MediaApp | null>;
   /** v6.8.8.7 s5 (F7): the on-device command read asked first under deep brain first (default router/router.ts readCommandsFirst). */
   commandFirst?: (text: string, signal?: AbortSignal, /** s8 (0.4) */ o?: { lastDid?: string | null }) => ReturnType<typeof readCommandsFirst>;
   /** v6.8.8.8 s8 (X6): prewarm the command read's yes or no at the conversation's start, while the read is on (default
@@ -508,6 +512,31 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');   // v6.9 s7 (0.3): stopped, or he went on speaking: nothing else reads these words
       }
       if (errandQ || errandFar) context = { ...context, errandQuestion: (errandQ ?? errandFar)!, ...(errandQ ? {} : { errandEarlier: true as const }) };   // whichever way the turn goes on, her errand tool knows
+      /* v6.9.1 s1 (Gate C): a whole sentence that can mean one thing only ("Pause the music", "Set a 5 minute timer", "How long is left on
+         my timer?") is done here, with no model before it and none after it: LocAI runs it as any command, and says its own line. A
+         word alone ("Pause.", "Stop.") is the player's only while one is in use, and never while something of hers waits for his
+         answer; "stop" right after her reply was cut off was for her. Anything else goes on to the brain with her tools. */
+      const reflex = context.turnSettled !== false ? tier0Reflex(text) : null;
+      if (reflex?.kind === 'command') {
+        const began = Date.now(), before = [...(context.history ?? [])].reverse().find(t => t.role === 'assistant' && t.id !== context.currentTurnId), cutOff = before?.role === 'assistant' && (before.delivery === 'cancelled' || before.delivery === 'interrupted');
+        let command: typeof reflex.command | null = reflex.command;
+        if (command.kind === 'media' && !reflex.app) {
+          const forHer = !!reflex.bare && (!!errandQ || answersHerQuestion(context.history, context.currentTurnId) || (reflex.bare === 'stop' && cutOff));
+          const inUse = forHer ? null : lastMediaAppOf(context.history, context.currentTurnId) ?? await (opts.playerInUse ?? playerInUse)(command.action === 'play' ? 'paused' : 'playing').catch(() => null);
+          command = inUse ? { ...command, app: inUse } : reflex.bare ? null : command;
+        }
+        if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
+        if (command) {
+          noteTurnPath(id, 'light'); markTurn(id, 'routeDecided');
+          const readMs = Date.now() - began, ran = await timedWait(id, 'mac-command', (opts.macCommand ?? runReadCommands)([command], { ...context, phraseDone: undefined }));
+          if (!ran.tried) {
+            context.onRoute?.({ tier: 'rules', reflex: { command: command.kind, ms: readMs }, reason: 'A whole sentence LocAI does at a word: read with no model, run through the dispatcher, said in LocAI’s own line.' } as import('../sessionProtocol').TaiTurnRoute);
+            brain.onEvent?.({ type: 'answered', decisionId: `reflex-${began.toString(36)}`, by: 'none' });
+            return settle('none', ran.said);
+          }
+          context = { ...context, tried: ran.tried };   // no match for it here: the brain is told what was tried
+        }
+      }
       // v6.8.7.4 D4: a heavy job Ty asked for is running, and only one heavy thing runs at a time. Apple takes this turn
       // as a light one; if he cannot, or hands it up, LocAI says the job is still running. No look, no lookup, no Qwen.
       if (context.heavyBusy) {

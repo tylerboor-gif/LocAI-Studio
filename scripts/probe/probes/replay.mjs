@@ -38,8 +38,8 @@ export function runBefore(rows, t) {
     .sort((a, b) => b.metrics.startedAt - a.metrics.startedAt)[0];
   return r ? { state: String(r.state ?? 'unknown'), startedAt: r.metrics.startedAt, endedAt: Number.isFinite(r.metrics.endedAt) ? r.metrics.endedAt : null, done: r.metrics.done ?? 0, total: r.metrics.total ?? 0 } : null;
 }
-/** P3: whether the run at `startedAt` held the short list (1) or not (0): since v6.8.8.8 s3 (A0) "As she is" on the private cloud does. Pure. */
-export const lastRunShort = (rows, startedAt) => ((Array.isArray(rows) ? rows : []).some((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && x?.metrics?.startedAt === startedAt && x.metrics.shortList) ? 1 : 0);
+/** P3: whether the run at `startedAt` held her tools as the one list (v6.9.1 s1: `spine`), or the short list before it (1), or not (0). Pure. */
+export const lastRunShort = (rows, startedAt) => ((Array.isArray(rows) ? rows : []).some((x) => x?.suiteId === REPLAY_SUITE && x?.event === 'replay-run' && x?.metrics?.startedAt === startedAt && (x.metrics.spine || x.metrics.shortList)) ? 1 : 0);
 /** The run's records: those inside its window. Pure. */
 export const inWindow = (records, run, now) => (Array.isArray(records) ? records : []).filter((r) => r?.at >= run.startedAt && r.at <= (run.endedAt ?? now) + AFTER_END_MS);
 
@@ -96,7 +96,7 @@ export function priorRuns(rows, current, records, script, o = {}) {
     const run = { startedAt: row.metrics.startedAt, endedAt: Number.isFinite(row.metrics.endedAt) ? row.metrics.endedAt : null };
     const rs = inWindow(records, run, o.now ?? Date.now()), judged = judgeReplay(rs, script, { ownerName: o.ownerName, since: run.startedAt });
     const m = replayMetrics(judged, script, rs, { since: run.startedAt });
-    return { right: m.right, found: m.found, missMask: m.missMask, shortList: row.metrics.shortList ? 1 : 0 };
+    return { right: m.right, found: m.found, missMask: m.missMask, shortList: row.metrics.spine || row.metrics.shortList ? 1 : 0 };
   };
   const before = finishedRuns(rows).filter((x) => x.metrics.startedAt < current.startedAt), out = {};
   const local = before.find((x) => x.metrics.localSeat);

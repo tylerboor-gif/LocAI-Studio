@@ -9,15 +9,21 @@
 import type { TaiResponder, TaiResponderContext } from '../responder';
 import { keepTeacherRow, type TeacherRowIn } from '../sleep/client';
 import { replayRunning } from '../telemetry/replayGate';
-import { MAC_TOOLS, TIMER_TOOLS, ON_THIS_MAC_TOOL } from '../turn/tools';
+import { asOperation, MAC_COMMAND_TOOLS, type DeepToolCall } from '../turn/deepTools';
+import { spineToolOf } from '../turn/spine';
 
-/** The tools whose call is a Mac command: a turn that ran one teaches nothing here (M1). */
-const MAC_TOOL_NAMES: ReadonlySet<string> = new Set([...MAC_TOOLS, ...TIMER_TOOLS, ON_THIS_MAC_TOOL].map(t => String((t as { function?: { name?: string }; name?: string }).function?.name ?? (t as { name?: string }).name ?? '')));
-export const isMacToolCall = (name: string | null | undefined): boolean => !!name && MAC_TOOL_NAMES.has(name);
+/** Whether a call is a Mac command: a turn that ran one teaches nothing here (M1). `name`: an operation's (a turn's record), or a
+ *  brain's call, read into its operation (v6.9.1 s1, A1). */
+export const isMacToolCall = (call: string | null | undefined | (Pick<DeepToolCall, 'name'> & Partial<DeepToolCall>)): boolean => {
+  const name = typeof call === 'string' ? call : call ? asOperation({ id: '', arguments: '{}', ...call }).name : '';
+  return MAC_COMMAND_TOOLS.has(name) || name === 'mac_hands' || name === 'reminders_timers';
+};
+/** v6.9.1 s1 (A1): a reference's tool by the name the student calls it: a record holds the operation (`look_up`), a brain calls the tool (`web`). */
+export const studentTool = (name: string | null | undefined): string | null => spineToolOf(name) ?? name?.slice(0, 40) ?? null;
 
 export interface TeacherInput {
   text: string; context: TaiResponderContext; model: string;
-  /** The paid answer's words and the tools it called, in its order. */ answer: string; calls: ReadonlyArray<{ name: string }>;
+  /** The paid answer's words and the tools it called, in its order. */ answer: string; calls: ReadonlyArray<Pick<DeepToolCall, 'name'> & Partial<DeepToolCall>>;
   /** The private cloud's responder and its tools for this turn (the deep seat's own: deepSeat.ts). */ pcc: TaiResponder; pccTools: readonly unknown[] | null; toolRule: string;
   /** v6.8.8.9 s8 (Gate T, T1): his Deep brain is a model on this Mac: its responder, its tools and their rule for this turn
    *  (in her wording), so the local seat's request for the turn is kept too. Null otherwise. */
@@ -32,7 +38,7 @@ export interface TeacherDeps { keep?: (row: TeacherRowIn) => Promise<unknown>; n
 export function mayTeach(i: Pick<TeacherInput, 'answer' | 'calls' | 'context'>, replay: boolean): boolean {
   const c = i.context;
   if (replay || !c.currentTurnId || c.hostRead || c.hostData) return false;
-  if (i.calls.some(x => isMacToolCall(x.name))) return false;
+  if (i.calls.some(x => isMacToolCall(x))) return false;
   return !!i.answer.trim() || i.calls.length > 0;
 }
 
@@ -42,11 +48,11 @@ export async function keepTeacherAsk(i: TeacherInput, deps: TeacherDeps = {}): P
   try {
     if (!mayTeach(i, (deps.replay ?? replayRunning)())) return null;
     // T1: the local student's request beside the private cloud's, when his Deep brain is a model on this Mac.
-    if (i.local) await keepExample({ text: i.text, context: i.context, model: i.model, reference: { text: i.answer, tool: i.calls[0]?.name ?? null }, student: 'local', by: 'paid', seat: i.local }, deps);
+    if (i.local) await keepExample({ text: i.text, context: i.context, model: i.model, reference: { text: i.answer, tool: studentTool(i.calls[0]?.name) }, student: 'local', by: 'paid', seat: i.local }, deps);
     const request = await pccRequestFor(i.pcc, i.text, i.context, i.pccTools, i.toolRule);
     if (!request) return null;
     const row: TeacherRowIn = { askedTurnId: i.context.currentTurnId!, ...(i.context.sessionId ? { sessionId: i.context.sessionId } : {}), at: (deps.now ?? Date.now)(),
-      ...(i.context.routeIntent ? { intent: i.context.routeIntent } : {}), model: i.model, reference: { text: i.answer.slice(0, 4000), tool: i.calls[0]?.name?.slice(0, 40) ?? null }, request };
+      ...(i.context.routeIntent ? { intent: i.context.routeIntent } : {}), model: i.model, reference: { text: i.answer.slice(0, 4000), tool: studentTool(i.calls[0]?.name) }, request };
     await (deps.keep ?? keepTeacherRow)(row);
     return row;
   } catch { return null; }
@@ -77,7 +83,7 @@ export async function keepExample(i: ExampleInput, deps: TeacherDeps = {}): Prom
     const request = await pccRequestFor(i.seat.seat, i.text, i.context, i.seat.tools, i.seat.rule, { prepare: i.student !== 'local' });
     if (!request) return null;
     const row: TeacherRowIn = { askedTurnId: i.context.currentTurnId, ...(i.context.sessionId ? { sessionId: i.context.sessionId } : {}), at: (deps.now ?? Date.now)(),
-      ...(i.context.routeIntent ? { intent: i.context.routeIntent } : {}), model: (i.model ?? i.by).slice(0, 80), reference: { text: i.reference.text.slice(0, 4000), tool: i.reference.tool?.slice(0, 40) ?? null },
+      ...(i.context.routeIntent ? { intent: i.context.routeIntent } : {}), model: (i.model ?? i.by).slice(0, 80), reference: { text: i.reference.text.slice(0, 4000), tool: studentTool(i.reference.tool) },
       request, student: i.student, by: i.by, ...(i.favorite ? { favorite: true } : {}) };
     await (deps.keep ?? keepTeacherRow)(row);
     return row;

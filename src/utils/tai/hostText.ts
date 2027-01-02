@@ -12,6 +12,7 @@
 import type { TaiTurnV1, TaiTurnRoute } from './sessionProtocol';
 import { PERSONA_RECORD } from './personaRecord';
 import { commandToolCall, type MacCommand } from './mac/macCommand';
+import { callFor } from './turn/spine';
 
 /** What LocAI presented on an assistant turn: the whole reply, or its first `leadChars` characters (a reminder said before
  *  her answer). `kind` says what it was. */
@@ -117,9 +118,9 @@ export function deedCalls(t: TaiTurnV1, offered: ReadonlySet<string>, asked: str
   }
   const what = asked.replace(/\s+/g, ' ').trim();
   if (!what) return null;
-  if (KEPT_OUTCOMES.has(String(r.kept?.outcome ?? ''))) return offered.has('remember') ? [{ name: 'remember', args: { fact: what.slice(0, 500) }, result: line }] : null;
-  if (r.errand?.id) return offered.has('start_errand') ? [{ name: 'start_errand', args: { request: what.slice(0, 300) }, result: line }] : null;
-  return null;
+  // v6.9.1 s1 (A1): an old turn's keep or errand is written as the tool offered today, whichever list was offered then.
+  const call = KEPT_OUTCOMES.has(String(r.kept?.outcome ?? '')) ? callFor('remember', { fact: what.slice(0, 500) }, offered) : r.errand?.id ? callFor('start_errand', { request: what.slice(0, 300) }, offered) : null;
+  return call ? [{ ...call, result: line }] : null;
 }
 /* v6.8.8.8 s6 (T1). Cause, at the request (Ty's conversation of 12-11 on the private cloud: the same named play asked twice;
    the second time no tool was called and she said the first turn's line word for word). The body the private cloud was

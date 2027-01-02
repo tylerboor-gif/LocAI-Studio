@@ -5,7 +5,7 @@
 //   today  the live typed decision and turn facts, asked through LocAI Senses as a turn asks them (route-1's way: bundled
 //          app code, the launcher, no conversation, no voice), mapped to an act by turn/tools.ts todaysAct, after LocAI's
 //          own calendar rule. Two on-device calls per sentence.
-//   pcc    Apple's private cloud with the candidate's tools (turn/tools.ts TURN_TOOLS), one call per sentence; its act is
+//   pcc    Apple's private cloud with the candidate's tools (turn/tools.ts spineTools), one call per sentence; its act is
 //          the tool it called, or `answer`. If its calls fail, its step is NOT RUN with the code Apple gave (P1).
 //   pcc-tools (v6.8.8.8 s1, D4) the same reader on a short set of twelve sentences under three named tool lists (today's
 //          full list; the five and calculate; that without look_up), to see what the private cloud should be handed.
@@ -26,7 +26,9 @@ import { lastRun, inWindow, loadReplayScript } from './replay.mjs';
 import { memoryReading } from './insights-hardware-sample.mjs';   // v6.8.8.9 s1 Gate D (D2): the same memory reading
 
 export const appCode = (root) => bundleApp(root, [
-  "export { TURN_TOOLS, TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, turnToolsNow, turnToolsFor, CALCULATE_TOOL, CALCULATE_RULE, DOCUMENT_TOOL, desktopContextTool } from './src/utils/tai/turn/tools';",
+  "export { TURN_TOOLS_INSTRUCTION, readerMessages, actOfToolCalls, todaysAct, TOOL_ACT, spineTools, SPINE_RULE } from './src/utils/tai/turn/tools';",
+  // v6.9.1 s1 (A1): a brain calls the one list's tools; every judge here reads the operation the call is, as LocAI does.
+  "export { readCall } from './src/utils/tai/turn/spine';",
   "export { ROUTER_SCHEMA, ROUTER_INSTRUCTIONS, TURN_FACTS_INSTRUCTIONS, turnFactsSchema, decisionPrompt, boundedExchange } from './src/utils/tai/router/intents';",
   "export { calendarReadRequest, calendarToolRequest } from './src/utils/tai/senses/calendarRange';",
   // v6.8.8.8 s4 (X4): the app's own history builder, so the mac-history list is asked with history exactly as X1 gives it.
@@ -123,7 +125,7 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/pcc/chat`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(60_000),
-      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: ctx.purpose ?? 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.TURN_TOOLS,
+      body: JSON.stringify({ requestId: `replay-pcc-${c.turn.id}-${Date.now().toString(36)}`, purpose: ctx.purpose ?? 'probe', temperature: 0, maxTokens: 300, tools: list?.tools ?? m.spineTools(),
         messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list?.rule ?? '') }) });
     /* v6.8.8.8 s5 (H8). Cause (Ty's receipt of 12-11: pccMacHistoryMedianMs 1): the time was taken when the launcher's
        headers came back, and /tai/pcc/chat streams its answer, so its headers come at once. The time is now taken when the
@@ -134,7 +136,7 @@ export async function pccRead(ctx, m, c, today, /** v6.8.8.8 s1 (D4): a named li
     for (const line of body.split('\n')) {
       if (!line.trim()) continue;
       let j; try { j = JSON.parse(line); } catch { continue; }
-      if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
+      if (j.type === 'tool' && typeof j.name === 'string') tools.push(readOf(m)({ name: j.name, arguments: String(j.arguments ?? '') }));
       if (j.type === 'error') failed = String(j.receipt?.error?.apple ?? j.code ?? 'error');
     }
     if (failed) return { id: c.turn.id, ok: false, ms, code: failed };
@@ -171,7 +173,8 @@ export async function runPcc(ctx) {
 /* ── v6.8.8.8 s1 (D4): what the private cloud should be handed ───────────────────────────────────────────────────────── */
 /** The short set: twelve of the replay's sentences, asked under each list. */
 export const PCC_TOOLS_SET = Object.freeze(['a1', 'b1', 'b2', 'b3', 'c1', 'e1', 'f1', 'g1', 'h1', 'h2', 'i1', 'i2']);
-const nameOf = (t) => String(t?.function?.name ?? '');
+/** v6.9.1 s1 (A1): a call off the stream as the operation it is (the app's own readCall), or as it came when no app is bundled. */
+const readOf = (m) => m?.readCall ?? ((c) => c);
 /* v6.8.8.8 s2 (P4): the short list with on_this_mac is measured before any replay spends calls on it: the twelve sentences
    and six made-up Mac commands, one call each. Its command sentences are right only when on_this_mac (or one of the six)
    names the right kind: the app to open, play or pause, a one-minute timer, cancelling it, and the time left. */
@@ -348,21 +351,14 @@ export function macRight(t, r) {
 }
 /** Mac commands asked for where none was wanted: a call that read as a command on a sentence whose act is not one. Pure. */
 export const unwantedMac = (rows, script) => rows.filter((r) => r.ok && r.act === 'command' && script.find((t) => t.id === r.id)?.act !== 'command').length;
-/** The four named lists, from the app's own tools: (1) today's full list (turnToolsNow: the five, calculate, her Mac commands
- *  and timers; no shortcuts and no errand question, as a probe has none); (2) the five and calculate, no Mac commands or
- *  timers; (3) list 2 without look_up; (4) v6.8.8.8 s2 (P4) `short-mac`, the app's short list (turnToolsFor('short'): the
- *  five, calculate and on_this_mac), asked the six Mac sentences too. Each carries the calculate line when it offers
- *  calculate. Pure over `m`. */
+/** The named lists, from the app's own tools. v6.9.1 s1 (A1): every brain has one list now (turn/tools.ts spineTools), so the lists that
+ *  left tools out (`full`, `five`, `noLook`) are gone; what differs is what is asked: (1) `short-mac`, the list as a turn has it, with the
+ *  Mac sentences; (2) v6.8.8.8 s4 (X4) `mac-history`, the same list, the eight sentences with a made-up history; (3) v6.8.8.10 s4 (C2)
+ *  `desk-doc`, with the Desktop Bridge's three kinds and a document in play, for the check-up's desk and document sentences only
+ *  (checkupOnly: the probe's private-cloud steps leave it out). Each carries the live rule. Pure over `m`. */
 export function pccToolLists(m) {
-  const five = [...m.TURN_TOOLS, m.CALCULATE_TOOL];
-  return [{ key: 'full', prefix: 'pccFull', tools: [...m.turnToolsNow()] }, { key: 'five', prefix: 'pccFive', tools: five }, { key: 'noLook', prefix: 'pccNoLook', tools: five.filter((t) => nameOf(t) !== 'look_up') },
-    { key: 'short-mac', prefix: 'pccShortMac', tools: [...m.turnToolsFor('short')], withMac: true },
-    // v6.8.8.8 s4 (X4): the short list, asked only the eight mac-history sentences, each with the made-up history.
-    { key: 'mac-history', prefix: 'pccMacHistory', tools: [...m.turnToolsFor('short')], macHistory: true },
-    // v6.8.8.10 s4 (C2): the short list with the Desktop Bridge's tool (all three kinds) and the document tool, for the
-    // check-up's desk and document sentences only (checkupOnly: the probe's private-cloud steps leave it out).
-    ...(m.DOCUMENT_TOOL && m.desktopContextTool ? [{ key: 'desk-doc', prefix: 'pccDeskDoc', tools: [...m.turnToolsFor('short'), m.desktopContextTool(['finder', 'browser_tab', 'clipboard']), m.DOCUMENT_TOOL], checkupOnly: true }] : [])]
-    .map((l) => ({ ...l, rule: l.tools.some((t) => nameOf(t) === 'calculate') ? m.CALCULATE_RULE : '' }));
+  return [{ key: 'short-mac', prefix: 'pccShortMac', tools: [...m.spineTools()], withMac: true }, { key: 'mac-history', prefix: 'pccMacHistory', tools: [...m.spineTools()], macHistory: true },
+    { key: 'desk-doc', prefix: 'pccDeskDoc', tools: [...m.spineTools({ desktop: ['finder', 'browser_tab', 'clipboard'], document: true })], checkupOnly: true }].map((l) => ({ ...l, rule: m.SPINE_RULE }));
 }
 /** Look-ups asked for where none was wanted: a call that read as look_up on a sentence whose act is not look_up. Pure. */
 export const unwantedLookUps = (rows, script) => rows.filter((r) => r.ok && r.act === 'look_up' && script.find((t) => t.id === r.id)?.act !== 'look_up').length;
@@ -455,7 +451,7 @@ export const qwenLiveRequest = (s, c, sampling) => s.liveLocalRequest({ text: c.
 /** Z8: one local read of one sentence with the live turn's own request and body. */
 export async function qwenLiveRead(ctx, s, c, sampling) {
   const req = await qwenLiveRequest(s, c, sampling);
-  return qwenAsk(ctx, c, s.liveGenerateBody(req, `replay-qwen-${c.turn.id}-${Date.now().toString(36)}`), s.actOfToolCalls);
+  return qwenAsk(ctx, c, s.liveGenerateBody(req, `replay-qwen-${c.turn.id}-${Date.now().toString(36)}`), s.actOfToolCalls, null, s);
 }
 /** The check-up's reader (tools-evals.mjs): one local read of one sentence asked as the private cloud is, under a named list. */
 export async function qwenRead(ctx, m, c, today, list) {
@@ -463,7 +459,7 @@ export async function qwenRead(ctx, m, c, today, list) {
     messages: c.history ? historyReaderMessages(m, c.turn.text, c.history, today, list) : m.readerMessages(c.turn.text, c.before, today, list.rule ?? '') }, m.actOfToolCalls, m);   // s4 (C2): the app's own functions, to judge as LocAI runs it
 }
 /** One local ask of one sentence with the body given: the tools she called, and the worker's own numbers for the ask. */
-async function qwenAsk(ctx, c, request, actOfToolCalls, /** s4 (C2): the bundled app, or null (raw reading) */ m = null) {
+async function qwenAsk(ctx, c, request, actOfToolCalls, /** s4 (C2): the bundled app, or null (raw reading) */ m = null, /** v6.9.1 s1: whose readCall reads a call (the app's, or the seat's bundle) */ reader = m) {
   const f = ctx.fetchImpl ?? fetch, t0 = performance.now();
   try {
     const r = await f(`${LAUNCHER}/tai/local/generate`, { method: 'POST', headers: { 'x-locai-client': 'locai-app', 'content-type': 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(120_000),
@@ -474,7 +470,7 @@ async function qwenAsk(ctx, c, request, actOfToolCalls, /** s4 (C2): the bundled
     for (const line of body.split('\n')) {
       if (!line.trim()) continue;
       let j; try { j = JSON.parse(line); } catch { continue; }
-      if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
+      if (j.type === 'tool' && typeof j.name === 'string') tools.push(readOf(reader)({ name: j.name, arguments: String(j.arguments ?? '') }));
       if (j.type === 'metrics') metrics = j;
       if (j.type === 'completed') done = j.metrics ?? {};
       if (j.type === 'error') failed = String(j.code ?? 'error');
@@ -597,7 +593,7 @@ export const CACHE_TURNS = Object.freeze([
 /** A made-up system message about the size of hers (about 3,000 tokens): the reader's paragraph, then made-up notes. Pure. */
 export function cacheSystem(m) {
   const lines = Array.from({ length: 60 }, (_, i) => `Note ${i + 1}: a made-up preference line for this measure only, kept the same on every turn so the start of the prompt never changes between turns.`);
-  return `${m.TURN_TOOLS_INSTRUCTION} ${m.CALCULATE_RULE}\n\n${lines.join('\n')}`;
+  return `${m.TURN_TOOLS_INSTRUCTION} ${m.SPINE_RULE}\n\n${lines.join('\n')}`;
 }
 /** One turn's final message, as the local seat's layout writes it: LocAI's changing note, then his words. Pure. */
 export const cacheTurnText = (i, text) => `LocAI's note for this turn:\nIt is ${9 + Math.floor(i / 2)}:${i % 2 ? '30' : '05'} in the morning on a made-up day.\n\nTy asks: ${text}`;
@@ -651,7 +647,7 @@ export async function runQwenCache(ctx) {
   const cfg = st0.body?.configured ?? {};
   if (!modelInstalled(ctx, cfg)) return { status: 'not-run', code: 'QWEN_NOT_INSTALLED' };
   const prior = priorOf(st0), wasLoaded = st0.ok && st0.body?.state === 'ready' && st0.body?.configured?.measureInterval == null && sameModel(ctx, st0);
-  const m = ctx.app ?? await appCode(ctx.root), system = cacheSystem(m), tools = [...m.turnToolsFor('short')];
+  const m = ctx.app ?? await appCode(ctx.root), system = cacheSystem(m), tools = [...m.spineTools()];
   say(ctx, `Her prefix cache: ${CACHE_TURNS.length} made-up turns of one conversation under checkpoint intervals ${CACHE_INTERVALS.join(', ')}, Qwen restarted for each (no private-cloud call).`);
   const metrics = {};
   try {
@@ -692,25 +688,24 @@ export async function runQwenCache(ctx) {
   }
 }
 
-/* ── v6.8.8.9 s2 (B3, B4): `turns-30`, when she calls a tool, under each wording ─────────────────────────────────────────
+/* ── v6.8.8.9 s2 (B3): `turns-30`, when she calls a tool ─────────────────────────────────────────────────────────────────
    All 30 replay sentences, each with the turns before it in its conversation (his words and her replies from the newest
-   replay run's records), one ask each, under each wording of the local seat's tools (turn/tools.ts TOOL_WORDINGS), asked
-   as the app asks the local seat with her tools: her own system message (qwenPrompt.ts, no handover note: A2 moved it to
-   the turn), then the turn's note, the wording's rule and his words in the turn's message, and the short list in the
-   wording. Per wording: right of 30 by act, the misses as a bitmask, wait and remember called where none was wanted,
-   look-ups called where none was wanted, look-ups offered and not made (a look-up sentence with no look_up call and a reply
-   that asks him a question), failures and the median ms. The best wording by B4's rule, fixed before any number: most
-   right; then fewest unwanted calls; a tie with W0 keeps W0 (between W1 and W2, the smaller change, W1). No private-cloud
-   call. Numbers only on the receipt; her missed acts print on the terminal. */
+   replay run's records), one ask each, asked as the app asks the local seat with her tools (turn/liveRequest.ts: her own system
+   message, the one list, its rule and the Capability Card). Right of 30 by act, the misses as a bitmask, wait and remember called
+   where none was wanted, look-ups called where none was wanted, look-ups offered and not made (a look-up sentence with no look_up
+   call and a reply that asks him a question), failures and the median ms. No private-cloud call. Numbers only on the receipt; her
+   missed acts print on the terminal. v6.9.1 s1 (A1): it compared three wordings of her tools (W0 to W2); there is one now, so it
+   measures that one, under the prefix `w1` its last live wording had, so a receipt still reads beside the earlier ones. */
 export const WORDINGS_LIST = 'turns-30';
 export const seatCode = (root) => bundleApp(root, [
-  "export { TOOL_WORDINGS, actOfToolCalls } from './src/utils/tai/turn/tools';",
+  "export { actOfToolCalls } from './src/utils/tai/turn/tools';",
+  "export { readCall } from './src/utils/tai/turn/spine';",
   // v6.8.8.9 s9 (0.10): the request is the live turn's own (turn/liveRequest.ts); the probe keeps no copy of her wording.
   "export { liveLocalRequest, liveGenerateBody } from './src/utils/tai/turn/liveRequest';",
 ].join('\n'), 'replay-seat');
-/** The local seat's request for one sentence under one wording and one sampling, built by the live turn's own builder
+/** The local seat's request for one sentence under one sampling, built by the live turn's own builder
  *  (turn/liveRequest.ts liveLocalRequest: her system text, tools, note, history and sampling as a turn has them). */
-export const seatRequest = (s, wording, text, before, sampling) => s.liveLocalRequest({ text, history: before.map((t) => ({ said: t.said, reply: t.reply ?? '' })), toolsOn: true, wording, sampling });
+export const seatRequest = (s, text, before, sampling) => s.liveLocalRequest({ text, history: before.map((t) => ({ said: t.said, reply: t.reply ?? '' })), toolsOn: true, sampling });
 /** One ask: the tools she called, her words, the time. */
 async function seatAsk(ctx, s, req, id) {
   const t0 = performance.now();
@@ -720,7 +715,7 @@ async function seatAsk(ctx, s, req, id) {
   for (const line of r.text.split('\n')) {
     if (!line.trim()) continue;
     let j; try { j = JSON.parse(line); } catch { continue; }
-    if (j.type === 'tool' && typeof j.name === 'string') tools.push({ name: j.name, arguments: String(j.arguments ?? '') });
+    if (j.type === 'tool' && typeof j.name === 'string') tools.push(readOf(s)({ name: j.name, arguments: String(j.arguments ?? '') }));
     if (j.type === 'text' && typeof j.text === 'string') text += j.text;
     if (j.type === 'completed' && Number.isFinite(j.metrics?.completionMs)) ms = Math.round(j.metrics.completionMs);
     if (j.type === 'error') failed = String(j.code ?? 'error');
@@ -738,19 +733,6 @@ export function wordingMetrics(n, rows, script) {
   return { [`${k}Right`]: right.length, [`${k}MissMask`]: mask(missed, script), [`${k}UnwantedWait`]: calledWhere('wait', 'wait'), [`${k}UnwantedRemember`]: calledWhere('remember', 'remember'),
     [`${k}UnwantedLookUps`]: calledWhere('look_up', 'look_up'), [`${k}LookUpsOffered`]: script.filter((t) => ok(t) && t.act === 'look_up' && !row(t).called.includes('look_up') && row(t).text.includes('?')).length,
     [`${k}Failed`]: rows.filter((r) => !r.ok).length, [`${k}MedianMs`]: Number.isFinite(ms) ? Math.round(ms) : -1 };
-}
-/** B4: the best wording's number (0, 1 or 2): most right; then fewest unwanted calls (wait, remember and look-ups where none
- *  was wanted); a tie with W0 keeps W0, and between W1 and W2 the smaller change, W1. A wording with a failed ask never
- *  wins over W0. Pure. */
-export function bestWording(m) {
-  const score = (n) => ({ n, right: m[`w${n}Right`] ?? -1, unwanted: (m[`w${n}UnwantedWait`] ?? 0) + (m[`w${n}UnwantedRemember`] ?? 0) + (m[`w${n}UnwantedLookUps`] ?? 0), failed: m[`w${n}Failed`] ?? 1 });
-  let best = score(0);
-  for (const n of [1, 2]) {
-    const c = score(n);
-    if (c.failed > 0 || c.right < 0) continue;
-    if (c.right > best.right || (c.right === best.right && c.unwanted < best.unwanted)) best = c;
-  }
-  return best.n;
 }
 /** v6.8.8.9 s7 (G3): a local-seat measure's result names the profile it measured: `modelProfile` (its place in
  *  scripts/local-models.json, 1 = the first) in its numbers, and its key said on the terminal. */
@@ -789,29 +771,24 @@ export async function withSeatQwen(ctx, list, body) {
 export async function runQwenWordings(ctx) {
   return withSeatQwen(ctx, WORDINGS_LIST, async () => {
     const s = ctx.seat ?? await seatCode(ctx.root);
-    const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
-    say(ctx, `When she calls a tool (${WORDINGS_LIST}): the ${script.length} replay sentences with their conversations, under ${s.TOOL_WORDINGS.join(', ')}, on this Mac (no private-cloud call).`);
-    const metrics = { asked: 0, withHerReplies: withReplies };
-    for (const [n, w] of s.TOOL_WORDINGS.entries()) {
-      const rows = [];
-      for (const c of contexts) {
-        ctx.event?.(`qwen ${WORDINGS_LIST} ${w} ${c.turn.id}`);
-        const r = await seatAsk(ctx, s, await seatRequest(s, w, c.turn.text, c.before, liveSampling(ctx.root, ctx.localModel, { temperature: 0, topK: null })), c.turn.id); rows.push(r); metrics.asked++;
-        if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
-      }
-      Object.assign(metrics, wordingMetrics(n, rows, script));
-      const missed = script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !(r?.ok && r.act === t.act); }).map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}` : 'failed'}, wants ${t.act}`; });
-      say(ctx, `  ${w}: ${metrics[`w${n}Right`]}/${script.length} right, wait where unwanted ${metrics[`w${n}UnwantedWait`]}, remember where unwanted ${metrics[`w${n}UnwantedRemember`]}, look-ups offered not made ${metrics[`w${n}LookUpsOffered`]}, median ${metrics[`w${n}MedianMs`]} ms; missed ${missed.join('; ') || 'none'}`);
-      if (rows.length && rows.every((x) => !x.ok)) return { status: 'not-run', code: codeOf('QWEN', commonCode(rows)), metrics };
+    const { script, contexts, withReplies } = await replayContexts(ctx);
+    say(ctx, `When she calls a tool (${WORDINGS_LIST}): the ${script.length} replay sentences with their conversations, on this Mac (no private-cloud call).`);
+    const metrics = { asked: 0, withHerReplies: withReplies }, rows = [];
+    for (const c of contexts) {
+      ctx.event?.(`qwen ${WORDINGS_LIST} ${c.turn.id}`);
+      const r = await seatAsk(ctx, s, await seatRequest(s, c.turn.text, c.before, liveSampling(ctx.root, ctx.localModel, { temperature: 0, topK: null })), c.turn.id); rows.push(r); metrics.asked++;
+      if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
     }
-    metrics.bestWording = bestWording(metrics);
-    say(ctx, `Best wording: W${metrics.bestWording} (the rule: most right of ${script.length}; then fewest unwanted calls; a tie keeps W0). Its replay pill: "${metrics.bestWording === 0 ? 'Deep brain first, short list' : `Deep brain first, short list · W${metrics.bestWording}`}".`);
+    Object.assign(metrics, wordingMetrics(1, rows, script));
+    const missed = script.filter((t) => { const r = rows.find((x) => x.id === t.id); return !(r?.ok && r.act === t.act); }).map((t) => { const r = rows.find((x) => x.id === t.id); return `${t.id} ${r?.ok ? `said ${r.act}` : 'failed'}, wants ${t.act}`; });
+    say(ctx, `  ${metrics.w1Right}/${script.length} right, wait where unwanted ${metrics.w1UnwantedWait}, remember where unwanted ${metrics.w1UnwantedRemember}, look-ups offered not made ${metrics.w1LookUpsOffered}, median ${metrics.w1MedianMs} ms; missed ${missed.join('; ') || 'none'}`);
+    if (rows.length && rows.every((x) => !x.ok)) return { status: 'not-run', code: codeOf('QWEN', commonCode(rows)), metrics };
     return { status: 'pass', code: 'MEASURED', metrics };
   });
 }
 
 /* v6.8.8.9 s3 (0.3): what her sampling costs, and how much two runs differ. A measure; no setting changes on it. The 30
-   replay sentences with their conversations, asked as B3 asks them under the live wording (W1).
+   replay sentences with their conversations, asked as B3 asks them.
    v6.8.8.9 s6 (0b.3): the settings come from the measured profile's `measure.sampling` (scripts/local-models.json): Qwen's is
    today's (0.6, 0.3, 0, 0.6; top-p 0.95; no top-k), Gemma's Google's 1.0/0.95/64 first, then 0.6/0.95/64, 0.3/0.95/64 and
    0.3/0.95/none. Top-p is sent above temperature 0 only, as before; top-k only when the setting names one. Each run's key
@@ -819,7 +796,6 @@ export async function runQwenWordings(ctx) {
    TopK, -1 for none). Per run: right of 30, the missed cases as a bitmask, failures; and how many sentences two runs of the
    same setting judged differently. */
 export const SAMPLING_LIST = 'sampling-30';
-export const SAMPLING_WORDING = 'W1';
 /** A setting's key: `t` and the temperature in tenths, `p` and top-p in hundredths when not 0.95, `k` and top-k when set. Pure. */
 export const samplingKey = (x) => `t${String(Math.round(x.temperature * 10)).padStart(x.temperature < 1 && x.temperature > 0 ? 2 : 1, '0')}${x.topP != null && Math.round(x.topP * 100) !== 95 ? `p${Math.round(x.topP * 100)}` : ''}${x.topK != null ? `k${x.topK}` : ''}`;
 /** The runs for a profile's list: each with its key (a repeated setting gets a, b, …). Pure. */
@@ -849,13 +825,13 @@ export async function runQwenSampling(ctx) {
     const { script, contexts, withReplies } = await replayContexts(ctx), today = todayIso(ctx);
     const runs = ctx.samplingRuns ?? samplingRunsFor(ctx.root, ctx.localModel);
     const whole = (r) => `temperature ${r.temperature}, top-p ${r.temperature > 0 && r.topP != null ? r.topP : 'none'}, top-k ${r.topK ?? 'none'}`;
-    say(ctx, `Her sampling (${SAMPLING_LIST}): the ${script.length} replay sentences under ${SAMPLING_WORDING}, at ${runs.map(whole).join('; ')}, on this Mac (no private-cloud call).`);
+    say(ctx, `Her sampling (${SAMPLING_LIST}): the ${script.length} replay sentences, at ${runs.map(whole).join('; ')}, on this Mac (no private-cloud call).`);
     const metrics = { asked: 0, withHerReplies: withReplies };
     for (const run of runs) {
       const rows = [];
       for (const c of contexts) {
         ctx.event?.(`qwen ${SAMPLING_LIST} ${run.key} ${c.turn.id}`);
-        rows.push(await seatAsk(ctx, s, await seatRequest(s, SAMPLING_WORDING, c.turn.text, c.before, liveSampling(ctx.root, ctx.localModel, { temperature: run.temperature, ...(Number.isFinite(run.topP) ? { topP: run.topP } : {}), topK: run.topK ?? null })), c.turn.id)); metrics.asked++;
+        rows.push(await seatAsk(ctx, s, await seatRequest(s, c.turn.text, c.before, liveSampling(ctx.root, ctx.localModel, { temperature: run.temperature, ...(Number.isFinite(run.topP) ? { topP: run.topP } : {}), topK: run.topK ?? null })), c.turn.id)); metrics.asked++;
         if (rows.length >= 3 && rows.every((x) => !x.ok)) break;
       }
       Object.assign(metrics, samplingMetrics(run.key, rows, script), { [`${run.key}Temperature`]: run.temperature, [`${run.key}TopP`]: run.temperature > 0 && run.topP != null ? run.topP : -1, [`${run.key}TopK`]: run.topK ?? -1 });

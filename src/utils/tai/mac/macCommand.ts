@@ -1,9 +1,10 @@
 // ── mac/macCommand.ts (v6.8.8.7 session 4, Gate H) — what a Mac command is, in one pure place ──
 // Read by the on-device command read (router/commandRead.ts) and the deep brain's tools (turn/deepTools.ts: each Mac tool
-// and on_this_mac); run by mac/commands.ts. No imports but timer-units.mjs (itself import-free), so the router can read it
+// and on_this_mac); run by mac/commands.ts. No imports but timer-units.mjs and turn/spine.ts (both import-free), so the router can read it
 // without loading the runner.
 // v6.8.8.8 s3 (Gate C): a timer of any length he says (C1), something he names to play (C2), a page or a search in his
 // browser (C3), and an event or a reminder drafted from his words (C5) join, each one command however it was asked for.
+import { callFor } from '../turn/spine';   // v6.9.1 s1 (A1)
 import { timerUnitOf } from '../../../../scripts/tai-native/timer-units.mjs';   // v6.8.8.10 s2 (B1): the one reading of a timer's unit
 export const MEDIA_APPS = Object.freeze(['music', 'tv', 'spotify'] as const);
 export const MEDIA_ACTIONS = Object.freeze(['play', 'pause', 'next', 'previous'] as const);
@@ -151,9 +152,8 @@ export function wholeBrowserCommands(cmds: readonly MacCommand[], browsers: read
 
 /* v6.8.8.8 s4 (X1): a command as the tool call a deep brain would have made for it, so what LocAI did on an earlier turn is
    given to the next deep turn as her own earlier call with its result (qwenResponder.ts history), not as a sentence. The
-   inverse of turn/deepTools.ts macCommandOf: written as the tool this request offers (the full list's own tool, else the
-   short list's on_this_mac; a shortcut as run_shortcut), or null when the request offers neither (then the plain line). */
-const ON_THIS_MAC_KIND: Readonly<Partial<Record<MacCommand['kind'], string>>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'media', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_text', press: 'press' });
+   inverse of turn/deepTools.ts macCommandOf: written as the tool and action this request offers (turn/spine.ts callFor), or
+   null when it does not offer that tool (then the plain line). */
 const OWN_TOOL: Readonly<Record<MacCommand['kind'], string>> = Object.freeze({ open_app: 'open_app', media: 'control_media', play: 'control_media', shortcut: 'run_shortcut', set_timer: 'set_timer', cancel_timer: 'cancel_timer', time_left: 'time_left', browser: 'open_in_browser', add_event: 'add_event', add_reminder: 'add_reminder', read_window: 'read_window', type_text: 'type_in_app', press: 'press_in_app' });
 /** The tool call for a command, by the tools this request offers, or null. Pure. */
 export function commandToolCall(cmd: MacCommand, offered: ReadonlySet<string>): { name: string; args: Record<string, unknown> } | null {
@@ -169,9 +169,5 @@ export function commandToolCall(cmd: MacCommand, offered: ReadonlySet<string>): 
     : cmd.kind === 'type_text' ? { ...(cmd.app ? { app: cmd.app } : {}), text: cmd.text }
     : cmd.kind === 'press' ? { ...(cmd.app ? { app: cmd.app } : {}), control: cmd.control }
     : {};
-  const own = OWN_TOOL[cmd.kind];
-  if (offered.has(own)) return { name: own, args };
-  const kind = ON_THIS_MAC_KIND[cmd.kind];
-  if (kind && offered.has('on_this_mac')) return { name: 'on_this_mac', args: { kind, ...args } };   // v6.8.8.8 s5 (H7): what_is included
-  return null;
+  return callFor(OWN_TOOL[cmd.kind], args, offered);   // v6.9.1 s1 (A1): as the one list's tool and action
 }

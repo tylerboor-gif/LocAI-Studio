@@ -15,7 +15,8 @@ import type { TaiTurnV1 } from '../sessionProtocol';
 import { keepTeacherRow, type TeacherRowIn } from '../sleep/client';
 import { teacherSeat, type TeacherSeat } from './seat';
 import { pccRequestFor } from './teacher';
-import { TURN_TOOLS_RULE } from '../turn/tools';
+import { spineRule } from '../turn/tools';
+import { studentTool } from './teacher';
 import { paidChoice, paidModelOf, type PaidModel } from '../brains/paidChoice';
 import { rateOrNull } from '../../pricing';
 import { benchRuns, telemetryTurns } from '../telemetry/client';
@@ -93,17 +94,17 @@ export async function runLesson(cases: readonly LessonCase[], o: { signal?: Abor
     if (o.signal?.aborted) break;
     const context: TaiResponderContext = { turnIndex: c.history.length, currentTurnId: `lesson-${c.askedTurnId}`, history: historyOf(c), origin: 'typed', spendAs: 'lesson', ...(o.signal ? { signal: o.signal } : {}) } as TaiResponderContext;
     try {
-      const calls: string[] = [], paidTools = seat.toolsFor(context, 'paid');
-      const answer = await seat.paid.respond(c.prompt, { ...context, ...(paidTools?.length ? { turnTools: { tools: paidTools, rule: TURN_TOOLS_RULE, onCall: k => { calls.push(k.name); } } } : {}) });
+      const calls: string[] = [], paidTools = seat.toolsFor(context, 'paid'), ruleOf = (tools: readonly unknown[] | null, brain: 'pcc' | 'paid' | 'local') => seat.ruleFor?.(tools, brain) ?? spineRule();
+      const answer = await seat.paid.respond(c.prompt, { ...context, ...(paidTools?.length ? { turnTools: { tools: paidTools, rule: ruleOf(paidTools, 'paid'), onCall: k => { calls.push(k.name); } } } : {}) });
       if (o.signal?.aborted) break;
       // T6: the request is the seat in use's: the model on this Mac's when his Deep brain is one (built dry, nothing loaded).
       const local = !!seat.local && seat.localSeated?.() === true;
-      const request = local ? await pccRequestFor(seat.local!, c.prompt, context, seat.toolsFor(context, 'local'), seat.localRule?.() ?? TURN_TOOLS_RULE, { prepare: false })
-        : await pccRequestFor(seat.pcc, c.prompt, context, seat.toolsFor(context, 'pcc'), TURN_TOOLS_RULE);
+      const tools = seat.toolsFor(context, local ? 'local' : 'pcc');
+      const request = local ? await pccRequestFor(seat.local!, c.prompt, context, tools, ruleOf(tools, 'local'), { prepare: false }) : await pccRequestFor(seat.pcc, c.prompt, context, tools, ruleOf(tools, 'pcc'));
       if (!request || (!String(answer ?? '').trim() && !calls.length)) { p.failed++; }
       else {
         await (o.keep ?? keepTeacherRow)({ askedTurnId: c.askedTurnId, ...(c.sessionId ? { sessionId: c.sessionId } : {}), at: (o.now ?? Date.now)(), intent: c.intent, model, askedFor: true, ...(local ? { student: 'local' as const } : {}), by: 'lesson',
-          reference: { text: String(answer ?? '').slice(0, 4000), tool: calls[0]?.slice(0, 40) ?? null }, free: { text: c.response, tool: c.tool }, request });
+          reference: { text: String(answer ?? '').slice(0, 4000), tool: studentTool(calls[0]) }, free: { text: c.response, tool: studentTool(c.tool) }, request });
         p.kept++;
       }
     } catch (e) { if (o.signal?.aborted || (e as Error)?.name === 'AbortError') break; p.failed++; }

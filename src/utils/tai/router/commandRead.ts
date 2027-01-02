@@ -46,23 +46,27 @@ export type ReadKind = typeof READ_KINDS[number];
 /* v6.8.8.9 s6 (R8): media (pause, skip, go back, resume) goes live: the fixture's replay with it on adds no false start (0 and
    2, as with it off). Shortcuts stay on the deep brain: on the held set the reader ran one on a story (h-n12), a false start
    of that kind; it goes live when his Mac's read of the changed question (R1, R6) shows none. His pill decides either way. */
-export const LIVE_COMMAND_KINDS: readonly ReadKind[] = Object.freeze(['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media']);
+/* v6.9.1 s1 (Gate C): none. Cause (Ty's turns of 30 December to 2 January): this read stood in front of the deep brain on nearly
+   every turn and took 2.4 to 5.4 s, mostly to hand the turn on. His whole-sentence reflexes ("Pause.", "Set a 5 minute timer") are
+   done with no model at all (router/tier0Reflex.ts), and everything else is read once, by the brain that has her tools. The read
+   itself stays, for a kind he puts on this Mac himself and for the probes that compare it. */
+export const LIVE_COMMAND_KINDS: readonly ReadKind[] = Object.freeze([]);
 /** v6.8.8.8 s9 (H1, H2): the command kinds the read can name; reading a window and typing are the deep brain's only. */
 export type ReadCommandKind = Exclude<MacCommand['kind'], 'read_window' | 'type_text' | /** s10 (H1): pressing is the deep brain's only too */ 'press'>;
 /** Each command's read kind (a kind the read cannot name has none). Pure data. */
 export const READ_KIND_OF: Readonly<Record<ReadCommandKind, ReadKind>> & Readonly<Partial<Record<MacCommand['kind'], ReadKind>>> = Object.freeze({ open_app: 'open_app', media: 'media', play: 'play', set_timer: 'timer', cancel_timer: 'timer', time_left: 'timer', shortcut: 'shortcut', browser: 'browser', add_event: 'calendar_event', add_reminder: 'reminder' });
 /* v6.8.8.8 s8 (Gate R5). Session 7B's one switch (Check-up › Skills, "Read your Mac commands on this Mac") is gone: his
    control is one pill per kind on Abilities › Automations & Retention › Advanced › Mac commands, "On this Mac" or "Deep brain", kept on this Mac and
-   changed only by him. It starts from LIVE_COMMAND_KINDS; a kind not live (media, shortcut) starts on the deep brain. Sleep
-   scores every kind on his own sentences and turns nothing on or off (scripts/tai-store/sleepRead.mjs). The old switch's
-   "off" carries over as every kind on the deep brain. */
+   changed only by him. It starts from LIVE_COMMAND_KINDS (none since v6.9.1 s1). Sleep
+   scores every kind on his own sentences and turns nothing on or off (scripts/tai-store/sleepRead.mjs). */
 export const ALL_READ_KINDS: readonly ReadKind[] = Object.freeze(['open_app', 'media', 'play', 'timer', 'shortcut', 'browser', 'calendar_event', 'reminder']);
-const KINDS_KEY = 'locai.tai.commandReadKinds', OLD_SWITCH_KEY = 'locai.tai.commandReadOnThisMac';
+/* v6.9.1 s1 (Gate C): a new key, so each Mac starts from the new default once: what was kept under the old keys (the kinds read on
+   this Mac before, his or the defaults of the day) is not carried over. What he lights from now on is kept and holds. */
+const KINDS_KEY = 'locai.tai.commandReadKinds.v2';
 const storedKinds = (): ReadKind[] => {
   try {
     const raw = taiPrefGet(KINDS_KEY);
     if (raw != null) { const v = JSON.parse(raw); if (Array.isArray(v)) return ALL_READ_KINDS.filter(k => v.includes(k)); }
-    if (taiPrefGet(OLD_SWITCH_KEY) === 'off') return [];
   } catch { /* nothing kept: the live kinds */ }
   return [...LIVE_COMMAND_KINDS];
 };
@@ -81,7 +85,7 @@ export function setCommandKind(kind: ReadKind, onThisMac: boolean): void {
 export const subscribeCommandKinds = (f: () => void) => { kindListeners.add(f); return () => { kindListeners.delete(f); }; };
 export const commandKindsRevision = () => kindsRevision;
 // v6.8.8.13 s3 (Gate A1): read again once the Mac's copy is there (this module is read before it is), and when a window changes it.
-subscribeTaiPrefs((key, elsewhere) => { if (key === '*' || (elsewhere && (key === KINDS_KEY || key === OLD_SWITCH_KEY))) { kindsOn = storedKinds(); kindsRevision++; for (const f of [...kindListeners]) { try { f(); } catch { /* a reader never breaks it */ } } } });
+subscribeTaiPrefs((key, elsewhere) => { if (key === '*' || (elsewhere && key === KINDS_KEY)) { kindsOn = storedKinds(); kindsRevision++; for (const f of [...kindListeners]) { try { f(); } catch { /* a reader never breaks it */ } } } });
 export function resetCommandKindsForTests(kinds: readonly ReadKind[] = LIVE_COMMAND_KINDS): void { kindsOn = [...kinds]; kindsRevision++; }
 /* s9 (Y3): a play is read on this Mac only with his Music library read (Abilities › "Use my Music library's names"; macOS
    allowed it). Without it the play pill holds his choice, and the read leaves plays to the deep brain. */
@@ -154,6 +158,17 @@ export function lastMediaDidOf(history: ReadonlyArray<{ role: string; id?: strin
     if (!done.length) continue;
     const last = done[done.length - 1]!;
     return LAST_DID_KINDS.includes(String(last.cmd?.kind ?? '')) ? String(last.line).replace(/\s+/g, ' ').trim().slice(0, 200) : null;
+  }
+  return null;
+}
+/** v6.9.1 s1 (Gate C): the player LocAI last did something with in this conversation, when that was the last thing it did; else null. Pure. */
+export function lastMediaAppOf(history: ReadonlyArray<{ role: string; id?: string; route?: unknown }> | undefined, currentTurnId?: string): MediaApp | null {
+  for (const t of [...(history ?? [])].reverse()) {
+    if (t.role !== 'assistant' || (currentTurnId && t.id === currentTurnId)) continue;
+    const done = (((t.route ?? {}) as { macCommand?: { steps?: Array<{ outcome?: unknown; cmd?: { kind?: unknown; app?: unknown } }> } }).macCommand?.steps ?? []).filter(x => x?.outcome === 'done');
+    if (!done.length) continue;
+    const cmd = done[done.length - 1]!.cmd;
+    return LAST_DID_KINDS.includes(String(cmd?.kind ?? '')) ? oneOf(cmd?.app, MEDIA_APPS) ?? 'music' : null;
   }
   return null;
 }

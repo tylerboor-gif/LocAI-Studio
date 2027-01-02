@@ -19,6 +19,7 @@ import { PCC_DEEP_MANIFEST } from './brains/manifests';
 import { learnedNow } from './telemetry/client';
 import { errandWaitsNote, offersErrand } from './turn/tools';   // v6.9 s7 (A1)
 import { subscribeTurnFloorEdges, turnFloorTaken } from './floor/turnFloor';   // v6.9.1 s1 (0.2)
+import { CARD_HEADER, CARD_REPLACES_FACT } from './capabilities/capabilityCard';   // v6.9.1 s1 (Gate B)
 import { qwenHistory, conversationChars, messageChars, offeredNames, interruptedNote, QWEN_HISTORY_BUDGET_CHARS, QWEN_HISTORY_TRIM_TO, type DeepMessage } from './turn/deepHistory';
 import { loadTaiBehavior, subscribeTaiBehavior } from './behaviorPrefs';
 import { qwenSystemLayers, qwenSystemPrefix } from './qwenPrompt';
@@ -268,7 +269,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      cloud or a paid brain: house rule 1). In the slow layer, so they are read once into her kept start. */
   const examples = (): readonly string[] => (pcc || opts.systemPrompt !== undefined ? [] : styleExamplesNow());
   const currentPrefix = () => { const stable = stableLayout(); const text = qwenSystemPrefix({ brain: opts.brain, behaviorText: loadTaiBehavior().text,
-    capabilityFacts: (() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), handoverNote: stable ? undefined : lastHandover, briefing: stable ? undefined : lastBriefing, examples: examples(),
+    capabilityFacts: besideCard((() => { try { return opts.capabilityFacts?.() ?? []; } catch { return []; } })(), stable ? seatRule() : null), handoverNote: stable ? undefined : lastHandover, briefing: stable ? undefined : lastBriefing, examples: examples(),
     /* v6.8.8.11 s3 (A2): and the habits proven on this seat, as its turns carry them (respond, below): without them the start read
        ahead was not the one a turn sends. */ ...(!pcc && typeof learnedNow().habits?.local === 'string' ? { habits: learnedNow().habits!.local } : {}) });   // A2, A4
     return stable ? stableStart(text, seatRule(), lastBriefing) : text; };   // v6.8.8.9 s3 (A2): and her tools' rule
@@ -289,6 +290,9 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
      wording's rule, turn/tools.ts toolRuleFor), so it is part of the start that never changes and is read once. The
      private cloud, Cloud Pro and the paid brain keep it in the turn's message, as before. */
   const seatRule = (): string | null => { if (!opts.seatRule) return null; try { return opts.seatRule() || null; } catch { return null; } };
+  /* v6.9.1 s1 (Gate B): with the Capability Card in the prompt (the end of the tools' rule), the persona's own list of what LocAI can
+     do is not said a second time. The same on every turn of a seat whose tools are on, so the start read ahead stays the start. */
+  const besideCard = (facts: readonly CapabilityFact[], rule: string | null | undefined): CapabilityFact[] => (rule?.includes(CARD_HEADER) ? facts.filter(f => f.id !== CARD_REPLACES_FACT) : [...facts]);
   const withRule = (system: string, rule: string | null | undefined) => (rule ? `${system}\n\n${rule}` : system);
   /* v6.8.8.11 s4 (Gate B2): the local seat's system message with her tools: the persona, the tools' rule, then the Briefing Card.
      The card is last because it is the one part a new conversation changes: what is before it stays read (the prefix cache
@@ -628,7 +632,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          A changed line re-pins her stable start once (the warm read primes the new system message). */
       const pccHabits = pcc && !pro && !paid ? learnedNow().habits?.pcc : !pcc ? learnedNow().habits?.local : undefined;
       const moveNote = stableLayout();   // A2: the local seat with her tools: the fitted note rides with the turn
-      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: split.fixed, handoverNote: moveNote ? undefined : handoverNote, briefing: moveNote ? undefined : briefing, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}), examples: examples() });   // A4
+      const layers = qwenSystemLayers({ brain: opts.brain, behaviorText: context.behaviorText, capabilityFacts: besideCard(split.fixed, moveNote ? seatRule() : !pro && !look ? context.turnTools?.rule : null), handoverNote: moveNote ? undefined : handoverNote, briefing: moveNote ? undefined : briefing, systemPrompt: opts.systemPrompt, ...(typeof pccHabits === 'string' ? { habits: pccHabits } : {}), examples: examples() });   // A4
       let system = layers.text;
       // C1: a fixed system prompt (the Governor's locked JSON contract, the workbench's none) is sent exactly as it is:
       // no working line, no date line, no LocAI note.
