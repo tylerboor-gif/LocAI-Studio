@@ -159,7 +159,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.off_by_default_no_seat_is_offered_
   setPaidMaySee('locaiCode', true);
   assert.deepEqual(offered(), [false, false, false]);
   for (const b of ['local', 'pcc', 'paid'] as const) assert.ok(offersOperation(hostSeat.toolsFor(undefined, b), 'look_up'), `${b}: she has tools`);
-  assert.ok(!localRule().includes('LocAI’s own code'));
+  assert.ok(!localRule().includes('LocAI’s code'));
   for (const lane of ['local', 'pcc', 'paid'] as const) {
     assert.equal(locaiCodeOffered(lane), false);
     const r = await readLocaiCode(SEARCH, { lane });
@@ -170,7 +170,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.off_by_default_no_seat_is_offered_
   assert.equal(repoAsked.length, 0);
   turnOn(); assert.equal(TOOL_ACT.locai_code, 'answer');
   setQwenTools(true); assert.deepEqual(offered(), [true, true, true]);
-  assert.match(localRule(), /^- files: LocAI’s own code /m);
+  assert.match(localRule(), /^- files: LocAI’s code /m);
   const files = (code: boolean) => spineTools({ code }).find(t => t.function.name === 'files')?.function.description ?? '';
   assert.match(files(true), /^locai_code: read LocAI's own source, .*name the file and the line\./m); assert.equal(files(false), ''); assert.ok(!SPINE_RULE.includes('locai_code'));
 });
@@ -348,7 +348,7 @@ await provesAsync({ ...C, id: 'v68813.s5.code.this_mac_and_the_private_cloud_are
   for (const who of ['pcc', 'local'] as const) {
     reset(); turnOn(); script = n => [{ call: SEARCH }, { text: 'Found.' }][n]!;
     const r = await converse(who);
-    assert.ok(offersOperation(gens[0]!.body.tools, 'locai_code'), who); assert.ok(JSON.stringify(gens[0]!.body).includes("locai_code: read LocAI's own source") && JSON.stringify(gens[0]!.body).includes('LocAI’s own code'), `${who}: its words and the card`);
+    assert.ok(offersOperation(gens[0]!.body.tools, 'locai_code'), who); assert.ok(JSON.stringify(gens[0]!.body).includes("locai_code: read LocAI's own source") && JSON.stringify(gens[0]!.body).includes('LocAI’s code'), `${who}: its words and the card`);
     assert.equal(r.route.deepTool.outcome, 'read', who); assert.equal(repoAsked.length, 1, who);
   }
 });

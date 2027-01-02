@@ -251,7 +251,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const lookBrain = (): LookBrain => !pcc ? 'qwen' : paid && paidMaySee('look') && !!identity ? 'cloud' : identity && pccTakesPictures && opts.pictureToCloud?.() === true ? 'pcc' : 'apple';
   const now = opts.now ?? (() => Date.now());
   /** v6.8.8.11 s3 (A2): the tools the start last pinned carried. */
-  let pinnedTools: string | null = null;
+  let pinnedTools: string | null = null, /** v6.9.1 s1 (0.2): her start's own read was stopped or refused before it was kept: it is asked again after the next read */ pinMissed = false;
   let identity: Identity | null = null, prepared = false;
   let lastLaunch: { profile: string; room: Record<string, unknown> | null; note: string | null } | null = null;   // s6 (0.6)
   let previousRequest: Promise<void> = Promise.resolve();
@@ -287,7 +287,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   /* v6.8.8.9 s3 (A2). Cause (Ty's export of 12-14, turn 2: 2,605 of 3,219 tokens cached, 614 read again, `turnChars` 2,489):
      the tools' rule was sent inside every turn's own message, so it was read again on every turn. For the local seat with
      her tools it ends her system message instead, after the slow layer: it is the same on every turn of the seat (its
-     wording's rule, turn/tools.ts toolRuleFor), so it is part of the start that never changes and is read once. The
+     tools' rule and the Capability Card, turn/tools.ts spineRule), so it is part of the start that never changes and is read once. The
      private cloud, Cloud Pro and the paid brain keep it in the turn's message, as before. */
   const seatRule = (): string | null => { if (!opts.seatRule) return null; try { return opts.seatRule() || null; } catch { return null; } };
   /* v6.9.1 s1 (Gate B): with the Capability Card in the prompt (the end of the tools' rule), the persona's own list of what LocAI can
@@ -340,7 +340,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
     try {
       const r = await whileOpen('warm', () => call('prime', { messages, ...(tools ? { tools } : {}), ...(pin ? { pin: true } : {}) }, ac.signal)), b = await r.json().catch(() => null) as { remembered?: boolean; ms?: number; boundaryTokens?: number; code?: string; error?: string | { code?: string; message?: string } } | null;
       w.at = Date.now();
-      if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; if (pin) pinnedTools = JSON.stringify(tools); }
+      if (r.ok) { w.state = b?.remembered === true ? 'remembered' : 'read'; if (typeof b?.ms === 'number') w.ms = Math.round(b.ms); if (typeof b?.boundaryTokens === 'number') w.boundaryTokens = b.boundaryTokens; if (pin) { pinnedTools = JSON.stringify(tools); pinMissed = false; } }
       else {
         w.state = b?.code === 'prime-yielded' ? 'yielded' : r.status === 409 || r.status === 503 ? 'refused' : 'failed'; primed = null;   // not read: the same text may be asked for again
         /* v6.8.8.9 s7 (G1). Cause (Ty's Gemma turns of 12-18: `warmRead.state` "refused" each time, and the record could not say
@@ -363,6 +363,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
          so the next turn read its whole start. A warm read refused only because something was still running is asked once
          more, the same messages, after the launcher's drain wait (never while a reply runs). */
       const busy = w.state === 'refused' && (w.code === 'busy-generating' || w.code === 'prime-busy' || w.code === 'busy');
+      if (pin && (busy || w.state === 'yielded')) pinMissed = true;
       if ((busy || (ac.signal.aborted && turnFloorTaken() && !inFlight)) && fromNext && !nextPrefix) nextPrefix = messages;   // v6.9.1 s1 (0.2): stopped for a turn another brain answers: read after it
       /* v6.8.8.10 s2 (0.3). Cause (Ty's 12-20 Qwen turn 1: `pinnedStart.firstDiffAt` 2628, her pinned start 3,017 tokens without
          her starred examples): the examples arrive just after readiness, while the launcher's own read at readiness runs; the
@@ -382,7 +383,7 @@ export function createQwenResponder(opts: { fetchImpl?: typeof fetch; pollMs?: n
   const floorEdges = { taken: () => { if (priming) { primeAgain = true; primeAbort?.abort(); } }, free: () => { if (identity && !inFlight && !priming && (primeAgain || nextPrefix)) { primeAgain = false; void prime(); } } };
   /** A2: whether the start kept for good carries other tools than a turn now sends. The tools alone are compared: they are what
    *  a document or a switch changes; a changed system message is told by its own listeners. */
-  const pinStale = (): boolean => { const tools = warmTools(); return pinnedTools !== null && !!tools && stableLayout() && JSON.stringify(tools) !== pinnedTools; };
+  const pinStale = (): boolean => { const tools = warmTools(); return (pinMissed || pinnedTools !== null) && !!tools && stableLayout() && JSON.stringify(tools) !== pinnedTools; };
   const pause = (ms: number, signal: AbortSignal) => new Promise<void>((resolve, reject) => {
     const done = () => { clearTimeout(t); signal.removeEventListener('abort', stop); };
     const stop = () => { done(); reject(abortError()); };

@@ -130,7 +130,7 @@ export function deedCalls(t: TaiTurnV1, offered: ReadonlySet<string>, asked: str
    her voice; and nothing in the instructions said a request made again is a new one (the only "again" there tells her
    never to call remember again for something asked earlier). A model reading that continues the exchange it was shown: the
    line alone. The result is now what LocAI did on that turn, in the past, with what came of it, and the line he heard kept
-   as LocAI's words; the tools rule says a request made again is new (turn/tools.ts TURN_TOOLS_RULE). A reply that is
+   as LocAI's words; the tools rule says a request made again is new (turn/tools.ts SPINE_RULE). A reply that is
    still one of those lines on a turn where nothing ran is not said as done (capabilities/actionTruth.ts). */
 /** T1: an earlier command's result, as the next request carries it: done or not done on that turn, and LocAI's line. Pure. */
 export const deedResult = (line: string, outcome: string) => `${outcome === 'done' ? 'Done' : 'Not done'} on that turn. LocAI told ${PERSONA_RECORD.boss.name} then: "${line}"`;

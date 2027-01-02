@@ -96,9 +96,10 @@ export function setLibraryReady(f: () => boolean): void { libraryReady = f; }
 export const readKindsNow = (): readonly ReadKind[] => (libraryReady() ? kindsOn : kindsOn.filter(k => k !== 'play'));
 /** Whether every command is of a kind the read may act on. Pure. */
 export const withinKinds = (cmds: readonly MacCommand[], kinds: readonly ReadKind[]): boolean => cmds.length > 0 && cmds.every(c => { const k = READ_KIND_OF[c.kind]; return !!k && kinds.includes(k); });
-/* v6.9.1 s1 (Gate C): the read stands in front of no brain that has her tools; where none can answer (the private cloud limited, off or
-   under Zero-egress, and the model on this Mac without her tools), it is the only way "Open Safari" is still done, so it runs there,
-   beside the on-device decision as before, for the kinds it was live for (router/router.ts `noToolBrain`). */
+/* v6.9.1 s1 (Gate C): the read stands in front of no brain that has her tools. A turn that does not go straight to one (none can answer: the
+   private cloud limited, off or under Zero-egress, and the model on this Mac without her tools; or the desk or the Hub is in play) is
+   read by the on-device decision, and Apple's light seat may answer it: there this read is the only way "Open Safari" is still done,
+   so it is asked beside that decision, as before, for the kinds it was live for (router/router.ts). */
 export const ALONE_COMMAND_KINDS: readonly ReadKind[] = Object.freeze(['timer', 'browser', 'calendar_event', 'reminder', 'open_app', 'play', 'media']);
 export const readKindsAlone = (): readonly ReadKind[] => ALL_READ_KINDS.filter(k => (ALONE_COMMAND_KINDS.includes(k) || kindsOn.includes(k)) && (k !== 'play' || libraryReady()));
 /** Whether the command read is asked this turn: the live form while any kind is on this Mac (R5), else null. */

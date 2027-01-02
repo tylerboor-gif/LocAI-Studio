@@ -41,19 +41,19 @@ const webTool = (on: readonly string[]) => domainTool('web', '', {
   search: LOOK_UP_RULE,
   calculate: 'work a sum out exactly; never do arithmetic yourself.' }, on, {
   query: { of: ['search'], field: str('search: a short search query, not his sentence.') },
-  expression: { of: ['calculate'], field: str('calculate: the sum with numbers, + - * /, parentheses, % and ^, like (17 * 23) + 9.') } });
+  expression: { of: ['calculate'], field: str('calculate: numbers, + - * /, parentheses, % and ^, like (17 * 23) + 9.') } });
 const calendarTool = (on: readonly string[]) => domainTool('calendar', `${him}'s calendar.`, {
   read: 'what is on it from one day to another.',
-  add_event: 'draft an event he asks for; he reviews it before anything is written.' }, on, {
+  add_event: 'draft an event he asks for; he reviews it.' }, on, {
   from: { of: ['read'], field: str('First day, YYYY-MM-DD.') }, to: { of: ['read'], field: str('Last day, YYYY-MM-DD.') },
   title: { of: ['add_event'], field: str('The event\'s name, in his words.') },
   day: { of: ['add_event'], field: str('The day he said: today, tomorrow, a weekday or a date.') },
   time: { of: ['add_event'], field: str('The clock time he said, like 3:00 PM, if any.') } });
-const remindersTool = (on: readonly string[]) => domainTool('reminders_timers', `${him}'s timers and reminders, when he asks.`, {
-  set_timer: 'start a countdown of the length he says (amount and unit).',
+const remindersTool = (on: readonly string[]) => domainTool('reminders_timers', `${him}'s timers and reminders.`, {
+  set_timer: 'start a countdown (amount, unit).',
   cancel_timer: 'stop a running timer.',
   time_left: 'how long is left on his timers.',
-  add_reminder: 'draft a reminder for a day or a time; he reviews it before anything is written.' }, on, {
+  add_reminder: 'draft a reminder for a day or a time; he reviews it.' }, on, {
   amount: { of: ['set_timer'], field: num('How long, in that unit.') }, unit: { of: ['set_timer'], field: pick(['seconds', 'minutes', 'hours']) },
   label: { of: ['set_timer', 'cancel_timer'], field: str('What the timer is for, if he said.') },
   title: { of: ['add_reminder'], field: str('What the reminder says, in his words.') },
@@ -66,7 +66,7 @@ export const WINDOW_FRESH_LINE = 'The window changes between turns, so read it a
 /* v6.8.8.10 s3 (0.1). Cause (Ty's 12-20 tai-mxwh9j88: four turns asking what file he had selected, what he copied, what page
    he had open, with desktop_context offered on each, and no call made): the description named only "this", never the plain
    questions he asks. Each kind now names the questions it answers, and the tools' rule says so while the tool is offered. */
-const DESKTOP_ASKS: Readonly<Record<string, string>> = Object.freeze({ finder: 'which files he has selected in Finder', browser_tab: 'which page he has open in his browser', clipboard: 'what he copied' });
+const DESKTOP_ASKS: Readonly<Record<string, string>> = Object.freeze({ finder: 'the files he has selected in Finder', browser_tab: 'the page he has open in his browser', clipboard: 'what he copied' });
 export const DESKTOP_KINDS_ALL: readonly string[] = Object.freeze(['finder', 'browser_tab', 'clipboard']);
 /** Her hands on his Mac. `desktop`: the Desktop Bridge's kinds that are on; `shortcuts`: his approved ones. */
 const macTool = (on: readonly string[], desktop: readonly string[], shortcuts: readonly string[]) => domainTool('mac_hands', `Do one thing on ${him}'s Mac that he asks for in this message.`, {
@@ -77,15 +77,15 @@ const macTool = (on: readonly string[], desktop: readonly string[], shortcuts: r
   private_cloud_reads_window: `you may not see his screen, so LocAI's private cloud reads the window in front, or an app he names, and answers him. ${WINDOW_FRESH_LINE}`,
   type_text: 'type exactly text where the cursor is, in app or the one in front. Never a password, a card number or a code.',
   press: 'press a button or a menu item by its name (control), in app or the one in front.',
-  shortcut: 'run one of his approved shortcuts when what he asks for is what it does.',
-  desktop_context: `read ${desktop.map(k => DESKTOP_ASKS[k]).join('; ')}. Call it whenever he asks about one or points at it ("this page", "these files"); you cannot know it any other way.` }, on, {
+  shortcut: 'run one of his approved shortcuts.',
+  desktop_context: `read ${desktop.map(k => DESKTOP_ASKS[k]).join('; ')}. Call it whenever he asks about one or points at it ("this page", "these files"); you cannot know it otherwise.` }, on, {
   app: { of: ['open_app', 'media', 'read_window', 'private_cloud_reads_window', 'type_text', 'press'], field: str('The app he named. media: music, tv or spotify.') },
   media_action: { of: ['media'], field: pick(['play', 'pause', 'next', 'previous']) },
   what: { of: ['media'], field: str('media: what he named to play, as he said it; left out for a plain play.') }, what_is: { of: ['media'], field: pick(['artist', 'album', 'song', 'playlist', 'unsure']) },
   browser_action: { of: ['browser'], field: pick(['open', 'search']) },
   target: { of: ['browser'], field: str('browser: the web address, or only the words for what he wants found.') },
-  browser: { of: ['browser'], field: str('The browser he named, if any.') }, engine: { of: ['browser'], field: str('The search engine he named, if any.') },
-  text: { of: ['type_text', 'shortcut'], field: str(on.includes('shortcut') ? 'type_text: exactly the text. shortcut: what to give it, if he said.' : 'type_text: exactly the text.') },
+  browser: { of: ['browser'], field: str('If he named one.') }, engine: { of: ['browser'], field: str('If he named one.') },
+  text: { of: ['type_text', 'shortcut'], field: str(on.includes('shortcut') ? 'type_text: exactly the text. shortcut: its input, if he said.' : 'type_text: exactly the text.') },
   control: { of: ['press'], field: str('press: the name as it shows; a menu item as its path, like File › New.') },
   shortcut: { of: ['shortcut'], field: pick(shortcuts) }, desktop_kind: { of: ['desktop_context'], field: pick(desktop) } });
 /* v6.8.8.11 s4 (Gate C): her own memory, looked up by her. What recall finds for a turn is what the turn's words lead to, and her
@@ -97,9 +97,9 @@ export const RECALL_PAST_TOOL_NAME = 'recall_past';
    that; a question about what she remembers is a question. */
 const memoryTool = (on: readonly string[]) => domainTool('memory', '', {
   remember: `keep something (fact) for later, only when ${him} asks you to keep or remember it, about anyone or anything. Never for a question, and never on your own.`,
-  recall_past: 'look up what you two said, decided or kept before, when he asks about something from earlier or a topic in your Briefing Card needs its details. Answer from what it finds, with its date; never guess.' }, on, {
+  recall_past: 'look up what you two said or kept before, when he asks about something earlier or a topic in your Briefing Card needs its details. Answer from what it finds, with its date; never guess.' }, on, {
   fact: { of: ['remember'], field: str('What to keep, in one short sentence.') },
-  query: { of: ['recall_past'], field: str('A few words to search for.') }, label: { of: ['recall_past'], field: str('A topic label from your Briefing Card, without the #.') },
+  query: { of: ['recall_past'], field: str('A few words to search for.') }, label: { of: ['recall_past'], field: str('A Briefing Card label, without the #.') },
   scope: { of: ['recall_past'], field: pick(['all', 'conversations', 'facts']) } });
 /* v6.9 session 6 (A1): one errand tool. Cause (Ty, 12-31, on the private cloud, at its 26 tools): while an errand waited for his answer two tools were offered, `start_errand` and
    `answer_errand`, and "Leaving January 12th and returning January 14th. Please proceed with booking" called the first, for good. Which of the two a message is was never
@@ -145,10 +145,10 @@ export const isLookTool = (name: string): boolean => name === LOOK_CAMERA_TOOL_N
 const CHANGES: Field = { type: 'array', description: 'One change per part, as a list of objects (not text).', items: { type: 'object', required: ['part'], properties: {
   part: { type: 'number', description: 'The part\'s number, as LocAI numbered it.' },
   op: { type: 'string', enum: ['text', 'insert', 'remove'], description: 'text: replace it (the default). insert: add a part after it. remove: delete it.' },
-  text: { type: 'string', description: 'For text and insert: the whole new text of the part.' },
-  sheet: { type: 'string', description: 'A cell: its sheet.' }, cell: { type: 'string', description: 'A cell: its address, such as B3.' },
-  value: { type: 'string', description: 'A cell: its new value.' }, formula: { type: 'string', description: 'A cell: its new formula.' } } } } as unknown as Field;   // lists, which the fields above have none of
-const PARTS: Field = { type: 'array', description: 'The parts in order: kind heading, paragraph or bullet; in a deck slide, and kind title or paragraph; in a sheet sheet, cell and value or formula.',
+  text: { type: 'string', description: 'For text and insert: its whole new text.' },
+  sheet: { type: 'string', description: 'A cell: its sheet.' }, cell: { type: 'string', description: 'Its address, such as B3.' },
+  value: { type: 'string', description: 'Its new value.' }, formula: { type: 'string', description: 'Its new formula.' } } } } as unknown as Field;   // lists, which the fields above have none of
+const PARTS: Field = { type: 'array', description: 'In order. kind: heading, paragraph or bullet (a deck: title or paragraph, with slide); a sheet: sheet, cell and value or formula.',
   items: { type: 'object', properties: { kind: { type: 'string' }, text: { type: 'string' }, level: { type: 'number' }, slide: { type: 'number' }, sheet: { type: 'string' }, cell: { type: 'string' }, value: { type: 'string' }, formula: { type: 'string' } } } } as unknown as Field;
 const DOC_ACTS: readonly string[] = Object.freeze(['doc_read', 'doc_edit', 'doc_create', 'doc_export']);
 /* v6.8.8.13 s5 (Gate A): LocAI's own source, read by her (senses/locaiCode.ts). Offered only while his "Read LocAI's source code" is on, and to a
@@ -159,13 +159,13 @@ export const LOCAI_CODE_ITEM = 'locai-code';
 const filesTool = (on: readonly string[]) => domainTool('files', on.some(a => DOC_ACTS.includes(a)) ? `The file ${him} has open with you, shown as numbered parts, or a new one he asks for. Never write out a whole file.` : '', {
   doc_read: 'more of its parts, from the number you give (from).',
   doc_edit: 'only the parts that change (changes), each by its number, or a sheet cell by sheet and cell. LocAI writes a new copy and tells you its name.',
-  doc_create: 'a new file of the format he wants, from a list of parts.',
+  doc_create: 'a new file, from a list of parts.',
   doc_export: 'a PDF of the open Word or Markdown file.',
   locai_code: `read LocAI's own source, when ${him} asks how you or LocAI work inside: search or outline first, then read_range the exact lines. Never guess a path or what code says; name the file and the line.` }, on, {
   from: { of: ['doc_read', 'locai_code'], field: num('First part, or first line.') }, to: { of: ['locai_code'], field: num('Last line, at most 160 on.') },
   changes: { of: ['doc_edit'], field: CHANGES }, format: { of: ['doc_create'], field: pick(['word', 'deck', 'sheet', 'markdown'], 'The kind of file.') },
   name: { of: ['doc_create'], field: str('The file name, without its extension.') }, parts: { of: ['doc_create'], field: PARTS },
-  code_action: { of: ['locai_code'], field: pick(['search', 'outline', 'read_range']) }, query: { of: ['locai_code'], field: str('A symbol or a few keywords.') }, path: { of: ['locai_code'], field: str('The source file, as src/utils/tai/host.ts.') } });
+  code_action: { of: ['locai_code'], field: pick(['search', 'outline', 'read_range']) }, query: { of: ['locai_code'], field: str('A symbol or a few keywords.') }, path: { of: ['locai_code'], field: str('As src/utils/tai/host.ts.') } });
 /** locai_code alone: what a cloud brain is offered between two reads of a turn (turn/deepTools.ts). */
 export const CODE_ONLY_TOOLS: readonly TurnTool[] = Object.freeze([filesTool(['locai_code'])!]);
   // v6.8.8.7 s5 (F3): "hold on" calls it; it is not answered in words.
@@ -260,10 +260,7 @@ export const SPINE_RULE = `Use a tool only when it is needed; otherwise answer $
 /** The tools' rule, then the Capability Card when there is one: the same text for the same switches, so it is part of what is
  *  read ahead (qwenResponder.ts stableStart). Pure. */
 export const spineRule = (card = ''): string => (card ? `${SPINE_RULE}\n\n${card}` : SPINE_RULE);
-/** Whether a list offers her look, recall, the desktop or LocAI's source. Pure. */
-export const offersLook = (tools?: readonly unknown[]): boolean => offersOperation(tools, 'look_camera') || offersOperation(tools, 'look_screen');
-export const offersRecall = (tools?: readonly unknown[]): boolean => offersOperation(tools, 'recall_past');
-export const offersDesktop = (tools?: readonly unknown[]): boolean => offersOperation(tools, 'desktop_context');
+/** Whether a list offers LocAI's source. Pure. */
 export const offersLocaiCode = (tools?: readonly unknown[]): boolean => offersOperation(tools, 'locai_code');
 /** The one paragraph beside the tools. */
 export const TURN_TOOLS_INSTRUCTION = `You are ${PERSONA_RECORD.spokenName}, ${him}'s assistant in LocAI. Answer ${him} directly unless a tool is needed. Answer what you already know yourself; look up only what may have changed or what you cannot know. Never look something up that he only wants to talk about. Never start an errand for a question.`;

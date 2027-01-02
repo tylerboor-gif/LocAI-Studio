@@ -24,9 +24,9 @@ export const GOVERNOR_ADVICE_TOOL = Object.freeze({
   type: 'function' as const,
   function: Object.freeze({
     name: GOVERNOR_ADVICE_TOOL_NAME,
-    description: 'Ask LocAI\'s Governor which AI model or Hub worker would suit a task he describes, when he asks you to choose or compare models for it. LocAI shows him the evidence first and he approves it; the answer is advice only and starts nothing. Not for a general question about AI.',
+    description: 'Ask LocAI\'s Governor which AI model or Hub worker would suit a task, when he asks you to choose or compare models for it. He approves the evidence first; it is advice only and starts nothing.',
     parameters: Object.freeze({ type: 'object' as const, properties: Object.freeze({
-      task: Object.freeze({ type: 'string' as const, description: 'The task he wants a model for, in one sentence.' }),
+      task: Object.freeze({ type: 'string' as const, description: 'The task, in one sentence.' }),
       kind: Object.freeze({ type: 'string' as const, description: 'build when the task builds or changes code, otherwise other.' }),
     }), required: Object.freeze(['task']) }),
   }),

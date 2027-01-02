@@ -8,10 +8,12 @@
 // the rule is the same with and without it; liveSeatTools's rule is consistent with its tools.
 import '../support/setup';
 import { strict as assert } from 'node:assert';
-import { spineTools, spineRule, offersDesktop, SPINE_RULE, type TurnTool } from '../../src/utils/tai/turn/tools';
+import { spineTools, spineRule, SPINE_RULE, type TurnTool } from '../../src/utils/tai/turn/tools';
 import { offeredActions } from '../../src/utils/tai/turn/spine';
 import { liveSeatTools } from '../../src/utils/tai/turn/liveRequest';
 import { proves, finishEvidenceSuite } from '../support/evidence';
+import { offersOperation } from '../../src/utils/tai/turn/spine';
+const offersDesktop = (tools?: readonly unknown[]) => offersOperation(tools, 'desktop_context');   // v6.9.1 s1: read from the list itself
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const FINDER = /selected in Finder/, TAB = /page he has open in his browser/, COPIED = /what he copied|clipboard/;

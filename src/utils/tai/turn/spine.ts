@@ -24,7 +24,6 @@ export const SPINE = Object.freeze({
 } as const) as Readonly<Record<string, Readonly<Record<string, string>>>>;
 /** The tools with one act and no `action`. */
 export const SPINE_SINGLE: Readonly<Record<string, string>> = Object.freeze({ errand: 'start_errand', wait: 'wait' });
-export type SpineName = 'web' | 'calendar' | 'reminders_timers' | 'mac_hands' | 'memory' | 'errand' | 'vision' | 'files' | 'wait';
 const own = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k);
 export const isSpineTool = (name: string): boolean => own(SPINE, name) || own(SPINE_SINGLE, name);
 /** The tool an operation belongs to (`look_up`: web), or null. Pure. */
@@ -46,7 +45,10 @@ const SUB_CHOICE: Readonly<Record<string, Readonly<Record<string, readonly [stri
     finder: ['desktop_context', 'desktop_kind'], browser_tab: ['desktop_context', 'desktop_kind'], clipboard: ['desktop_context', 'desktop_kind'] } as const),
   files: Object.freeze({ search: ['locai_code', 'code_action'], outline: ['locai_code', 'code_action'], read_range: ['locai_code', 'code_action'] } as const),
 });
-/** The action a call means when it names none: the one action its own details belong to, or null when they fit none or two. Pure. */
+/** A value that only stands for "no value": a model that wrote it named no action. */
+const NO_ACTION: ReadonlySet<string> = new Set(['', 'none', 'null', 'undefined', 'n/a', 'na']);
+/** The action a call means when it names none: the one action its own details belong to, or null when they fit none or two. Never asked
+ *  when she named one LocAI does not have: "forget" with a fact is not a keep, and "delete_event" with a title adds nothing. Pure. */
 function actionByDetails(tool: string, a: Record<string, unknown>): string | null {
   const fits = ((): string[] => {
     switch (tool) {
@@ -64,6 +66,9 @@ function actionByDetails(tool: string, a: Record<string, unknown>): string | nul
 /** An address to open rather than words to search for: one unbroken piece with a scheme or a dot inside. Pure. */
 const looksLikeAddress = (t: string): boolean => /^(?:https?:\/\/\S+|[a-z0-9-]+(?:\.[a-z0-9-]+)+(?:[/?#:]\S*)?)$/i.test(t);
 const mediaApp = (v: unknown): string => { const w = word(v).replace(/^apple_/, ''); return w || 'music'; };
+/** Every action that one tool alone has, to that tool: a small model calls an action by its own name (`media`, `press`). `read` is left
+ *  out: alone, it says nothing of what to read. The worker reads the same (locai-qwen-worker.py tool_actions). */
+const TOOL_OF_ACTION: Readonly<Record<string, string>> = (() => { const out: Record<string, string> = {}; for (const [tool, acts] of Object.entries(SPINE)) for (const a of Object.keys(acts)) if (a !== 'read') out[a] = tool; return Object.freeze(out); })();
 
 /** A call, read: the operation LocAI runs and its details; `tool`: the tool it came by; `read`: LocAI read the action from the
  *  details, the call having named none it has. `operation` null: the call names no act LocAI can tell, and `why` says so. */
@@ -71,13 +76,17 @@ export interface SpineCall { operation: string | null; args: Record<string, unkn
 /** What a brain's call is. A name that is not one of the tools is an operation's own, as it stands. Pure. */
 export function operationOf(name: string, a: Record<string, unknown>): SpineCall {
   if (own(SPINE_SINGLE, name)) return { operation: SPINE_SINGLE[name]!, args: a, tool: name };
-  if (!own(SPINE, name)) return { operation: name, args: a, tool: name };
+  if (!own(SPINE, name)) {
+    const tool = own(TOOL_OF_ACTION, name) ? TOOL_OF_ACTION[name]! : null, mine = tool && SPINE[tool]![name] !== name;   // an operation of the same name (`set_timer`) is itself, its details already its own
+    return mine ? operationOf(tool, { ...a, action: name }) : { operation: name, args: a, tool: name };
+  }
   const acts = SPINE[name]!, said = word(a.action ?? a.kind);
   let action: string | null = own(acts, said) ? said : null, args = a, read = false;
   if (!action) {
     const sub = own(SUB_CHOICE, name) && own(SUB_CHOICE[name]!, said) ? SUB_CHOICE[name]![said]! : null;
-    if (sub) { action = sub[0]; args = { ...a, [sub[1]]: a[sub[1]] ?? said }; }
-    else action = name === 'files' && own(acts, `doc_${said}`) ? `doc_${said}` : name === 'vision' && own(acts, `look_${said}`) ? `look_${said}` : Object.keys(acts).find(k => acts[k] === said) ?? actionByDetails(name, a);
+    if (name === 'mac_hands' && said === 'open' && has(a, 'app') && !has(a, 'target')) action = 'open_app';
+    else if (sub) { action = sub[0]; args = { ...a, [sub[1]]: a[sub[1]] ?? said }; }
+    else action = name === 'files' && own(acts, `doc_${said}`) ? `doc_${said}` : name === 'vision' && own(acts, `look_${said}`) ? `look_${said}` : Object.keys(acts).find(k => acts[k] === said) ?? (NO_ACTION.has(said) ? actionByDetails(name, a) : null);
     read = !!action;
   }
   if (!action) return { operation: null, args: a, tool: name, why: `action "${String(a.action ?? '').slice(0, 40)}" is not one of ${Object.keys(acts).join(', ')}` };
@@ -87,7 +96,7 @@ export function operationOf(name: string, a: Record<string, unknown>): SpineCall
 function detailsOf(action: string, a: Record<string, unknown>): Record<string, unknown> {
   switch (action) {
     case 'open_app': return { name: a.app ?? a.name ?? a.target };
-    case 'media': return { app: mediaApp(a.app), action: word(a.media_action) || (has(a, 'what') ? 'play' : ''), ...(has(a, 'what') ? { what: a.what } : {}), ...(has(a, 'what_is') ? { what_is: a.what_is } : {}) };
+    case 'media': return { app: mediaApp(a.app), ...(has(a, 'app') ? {} : { anyPlayer: true }), action: word(a.media_action) || (has(a, 'what') ? 'play' : ''), ...(has(a, 'what') ? { what: a.what } : {}), ...(has(a, 'what_is') ? { what_is: a.what_is } : {}) };
     case 'browser': { const target = text(a.target ?? a.query);
       return { action: word(a.browser_action) || (target ? (looksLikeAddress(target) ? 'open' : 'search') : ''), target, ...(has(a, 'browser') ? { browser: a.browser } : {}), ...(has(a, 'engine') ? { engine: a.engine } : {}) }; }
     case 'shortcut': return { name: a.shortcut ?? a.name, ...(has(a, 'text') ? { input: a.text } : {}) };

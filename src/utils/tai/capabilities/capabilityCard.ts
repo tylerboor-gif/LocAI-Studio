@@ -32,17 +32,17 @@ interface Line { domain: string; items: readonly Item[]; limit: string; /** left
 export const CARD_HEADER = '## Capabilities (live)';
 const LINES: readonly Line[] = Object.freeze([
   { domain: 'web', items: [{ says: 'search current facts', op: 'look_up' }, { says: 'exact math', op: 'calculate' }], limit: 'answer general knowledge directly' },
-  { domain: 'calendar', items: [{ says: 'read, 90 days ahead', op: 'read_calendar' }, { says: 'draft an event he reviews', op: 'add_event' }], limit: 'never invent a date' },
-  { domain: 'reminders_timers', items: [{ says: 'timers, 5 seconds to 24 hours', op: 'set_timer' }, { says: 'one reminder he reviews', op: 'add_reminder' }], limit: 'nothing repeating yet' },
-  { domain: 'mail', items: [{ says: 'LocAI reads him recent, unread or searched mail', ids: ['sense.mail.read', 'sense.mail.message'] }], limit: 'no sending, no deleting' },
+  { domain: 'calendar', items: [{ says: 'read 90 days ahead', op: 'read_calendar' }, { says: 'draft an event he reviews', op: 'add_event' }], limit: 'never invent a date' },
+  { domain: 'reminders_timers', items: [{ says: 'timers 5 s to 24 h', op: 'set_timer' }, { says: 'one reminder he reviews', op: 'add_reminder' }], limit: 'nothing repeating yet' },
+  { domain: 'mail', items: [{ says: 'LocAI reads recent, unread or searched mail', ids: ['sense.mail.read', 'sense.mail.message'] }], limit: 'no sending, no deleting' },
   { domain: 'mac_hands', items: [{ says: 'apps', op: 'open_app' }, { says: 'music', op: 'control_media' }, { says: 'browser', op: 'open_in_browser' }, { says: 'read a window', op: 'read_window' }, { says: 'have a window read', op: 'private_cloud_reads_window' },
-    { says: 'type', op: 'type_in_app' }, { says: 'press', op: 'press_in_app' }, { says: 'shortcuts', op: 'run_shortcut' }, { says: 'selection, tab, clipboard', op: 'desktop_context' }], limit: 'no passwords, cards or paying; sending or deleting asks him first' },
+    { says: 'type', op: 'type_in_app' }, { says: 'press', op: 'press_in_app' }, { says: 'shortcuts', op: 'run_shortcut' }, { says: 'selection, tab, clipboard', op: 'desktop_context' }], limit: 'no passwords, cards or paying; sending, deleting ask him first' },
   { domain: 'memory', items: [{ says: 'keep what he asks', op: 'remember' }, { says: 'look up past talks', op: 'recall_past' }], limit: 'never kept unasked' },
-  { domain: 'errand', items: [{ says: 'bookings and tasks on a site', op: 'start_errand' }], limit: 'stops for his yes and before paying' },
-  { domain: 'vision', items: [{ says: 'one camera picture', op: 'look_camera' }, { says: 'one screen picture', op: 'look_screen' }], limit: 'only on his ask; nothing kept' },
-  { domain: 'files', items: [{ says: 'his open document', op: 'document' }, { says: 'LocAI’s own code', op: 'locai_code' }], limit: 'changes go to a new copy', passing: true },
+  { domain: 'errand', items: [{ says: 'bookings, tasks on a site', op: 'start_errand' }], limit: 'stops for his yes and before paying' },
+  { domain: 'vision', items: [{ says: 'camera', op: 'look_camera' }, { says: 'screen', op: 'look_screen' }], limit: 'one picture, on his ask; nothing kept' },
+  { domain: 'files', items: [{ says: 'his open document', op: 'document' }, { says: 'LocAI’s code', op: 'locai_code' }], limit: 'edits go to a new copy', passing: true },
   { domain: 'LocAI, on his word', items: [{ says: 'minutes', ids: ['scribe.start'] }, { says: 'files by name', ids: ['sense.spotlight.search'] }, { says: 'Projects', ids: ['projects.files.list'] }, { says: 'reminders', ids: ['sense.reminders.read'] }, { says: 'contacts', ids: ['sense.contacts.read'] },
-    { says: 'Notes', ids: ['minutes.notes-send'] }, { says: 'LocAI’s pages', ids: ['nav.open'] }, { says: 'web pages', ids: ['browser.open'] }, { says: 'desk', ids: ['sense.desk.look'] }, { says: 'microphone', ids: ['mic.choose'] }], limit: 'never say you did it', passing: true },
+    { says: 'Notes', ids: ['minutes.notes-send'] }, { says: 'its pages', ids: ['nav.open'] }, { says: 'web pages', ids: ['browser.open'] }, { says: 'desk', ids: ['sense.desk.look'] }, { says: 'microphone', ids: ['mic.choose'] }], limit: 'never say you did it', passing: true },
 ]);
 
 /** What the card is built for: the tools this brain is offered this turn (its sight and his switches are already in them). */

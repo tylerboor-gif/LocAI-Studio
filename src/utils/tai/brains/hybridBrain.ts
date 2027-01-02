@@ -134,7 +134,7 @@ export interface RouteDecision {
   hubRequest?: 'none' | 'report' | 'answer' | 'stop' | 'decide';
   hubJob?: number | null;
 }
-export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.9.1 s1 (Gate C): no brain with her tools can take this turn */ noToolBrain?: true; deskFact?: string; hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2) */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4) */ errandQuestion?: string | null }) => Promise<RouteDecision>;
+export type TurnRouter = (text: string, context: TaiResponderContext, state: { appleReady: boolean; deskFact?: string; hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2) */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4) */ errandQuestion?: string | null }) => Promise<RouteDecision>;
 export type HybridEvent =
   | { type: 'routed'; decision: RouteDecision }
   | { type: 'answered'; decisionId: string; by: AnsweredBy; escalationReason?: string }
@@ -253,7 +253,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
    *  mac/commands.ts runReadCommands: what LocAI said, and what it tried and could not do for lack of a match. */
   macCommand?: (cmds: readonly import('../mac/macCommand').MacCommand[], context: TaiResponderContext) => Promise<{ said: string; tried: string | null }>;
   /** v6.9.1 s1 (Gate C): the player in use now, for a word said alone (default mac/commands.ts playerInUse). */
-  playerInUse?: (state: 'playing' | 'paused') => Promise<import('../mac/macCommand').MediaApp | null>;
+  playerInUse?: typeof playerInUse;
   /** v6.8.8.7 s5 (F7): the on-device command read asked first under deep brain first (default router/router.ts readCommandsFirst). */
   commandFirst?: (text: string, signal?: AbortSignal, /** s8 (0.4) */ o?: { lastDid?: string | null }) => ReturnType<typeof readCommandsFirst>;
   /** v6.8.8.8 s8 (X6): prewarm the command read's yes or no at the conversation's start, while the read is on (default
@@ -362,11 +362,16 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
      as the command read's yes or no (registerEarlyCommandGate below): two decisions on the one on-device model, where the
      probe measures the yes or no alone (0.4 s; 0.5 to 1.1 s live). A turn the early yes or no is begun for begins no early
      routing decision. */
-  /** V2, Y6: a turn the command read's yes or no is begun early for (it would be read on this Mac first, deep brain first). */
-  const earlyGateWhen = (text: string): boolean => !opts.commandFirst && appleReady && commandReadNow() != null && turnArrangement() === 'deep-first' && !!opts.deepFirstReady && !deterministicIntent(text)
+  /* v6.9.1 s1 (Gate C). Cause (found by this rule's own test): with the command read off by default, `earlyGateWhen` is false and the early
+     routing decision was asked again on every partial of every spoken turn, and thrown away when the turn went to her. What keeps it
+     unasked is where the turn goes, not whether the read is on. */
+  /** A turn that goes straight to the deep brain with her tools, as far as the words alone can tell: nothing on this Mac is asked of it early. */
+  const goesToHer = (text: string): boolean => turnArrangement() === 'deep-first' && !!opts.deepFirstReady && !deterministicIntent(text)
     && !askedBrainOf(text)   // s10 (P2): a brain he asks for by name is never read on this Mac
-    && !documentHeld()   // v6.8.8.10 s1 (0.1): a turn with a document in play is not read on this Mac (below), so no yes or no is begun early for it
     && !(calendarReadRequest(text) || calendarToolRequest(text) || lookFor(text) || lookRequest(text) || lookClarifying() || fileSearchRequest(text));
+  /** V2, Y6: a turn the command read's yes or no is begun early for (a kind he lit is read on this Mac before her). */
+  const earlyGateWhen = (text: string): boolean => !opts.commandFirst && appleReady && commandReadNow() != null && goesToHer(text)
+    && !documentHeld();   // v6.8.8.10 s1 (0.1): a turn with a document in play is not read on this Mac (below), so no yes or no is begun early for it
   /* v6.8.8.8 s9A (C4). Cause (reproduced: the page builds a hybrid for a mode it only shows or checks — TaiAppHost's
      transports list, the readiness check and the probe each call adapterFor(mode) and dispose it unprepared): this brain
      registered its early work when it was built, so each throwaway hybrid took the early work's one slot from the live
@@ -376,9 +381,10 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
   const registerEarly = () => registerEarlyWork<EarlyDecision | null>('routing-decision', async (text, signal) => {
     /* s10 (P2): a brain he asks for by name is taken before the command read and the routing decision (respond, below), so
        it begins neither early: the on-device model is asked nothing for it. */
-    if (earlyGateWhen(text) || askedBrainOf(text)) return null;
+    if (askedBrainOf(text)) return null;
     const state = waitsOnDecision(text);
-    if (!state) return null;
+    // v6.9.1 s1 (Gate C): a turn that goes straight to her uses no decision; one the desk or the Hub has a part in still waits on it
+    if (!state || (goesToHer(text) && !state.desk && !(state.hub && hubOwnsDeepTurn(text, state.hub)))) return null;
     // F2: a turn after one Qwen answered is a follow-up, judged with the exchange it continues. R5: so is a turn after
     // any reply of hers that asked him something.
     const exchange = followsQwen(lastAnsweredBy) || endsAsking(lastExchange?.reply) ? lastExchange : null;
@@ -522,7 +528,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         let command: typeof reflex.command | null = reflex.command;
         if (command.kind === 'media' && !reflex.app) {
           const forHer = !!reflex.bare && (!!errandQ || answersHerQuestion(context.history, context.currentTurnId) || (reflex.bare === 'stop' && cutOff));
-          const inUse = forHer ? null : lastMediaAppOf(context.history, context.currentTurnId) ?? await (opts.playerInUse ?? playerInUse)(command.action === 'play' ? 'paused' : 'playing').catch(() => null);
+          // the player itself says whether it is in use; what LocAI last played here stands in only when none could be asked
+          const last = forHer ? null : lastMediaAppOf(context.history, context.currentTurnId), now = forHer ? null : await (opts.playerInUse ?? playerInUse)(command.action === 'play' ? 'paused' : 'playing', { last });
+          const inUse = now?.read ? now.app : last;
           command = inUse ? { ...command, app: inUse } : reflex.bare ? null : command;
         }
         if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
@@ -650,10 +658,8 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
          conversation's reserve, the turn is `split`. */
       // v6.8.8.7 s4 (M3): a replay's arrangement holds for its whole run, whoever sits in the deep seat (deepFirstReady is
       // not asked then: the deep seat and its chart answer, and each turn records who did).
-      const seat = deepSeatNow(turnRef(context)), deepFirst = turnArrangement(seat) === 'deep-first', hers = deepFirst && unowned && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && !!opts.deepFirstReady;
+      const hers = turnArrangement(deepSeatNow(turnRef(context))) === 'deep-first' && unowned && preScreen === 'none' && !deskFact && !hubOwnsDeepTurn(text, hubFact) && !!opts.deepFirstReady;
       const ready = hers && (arrangementHeld() || await opts.deepFirstReady!(turnRef(context)).catch(() => false));
-      // v6.9.1 s1 (Gate C): no brain with her tools can take this turn: the on-device read of a Mac command is then asked beside the decision (router.ts).
-      const noToolBrain = deepFirst ? hers && !ready : !deepToolsOn(seat);
       if (ready) {
         const decisionId = `deep-${Date.now().toString(36)}`;
         /* v6.8.8.7 s5 (F7, Ty 12-08): with the command read on, the turn is read on this Mac first: a command is run by
@@ -736,9 +742,9 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
         const early = takeEarly<EarlyDecision | null>('routing-decision', text);
         const e = early ? await early.catch(() => null) : null;
         if (context.signal?.aborted) throw new DOMException('Cancelled', 'AbortError');
-        if (e && !errandQ && !noToolBrain && e.desk === deskLine && e.hub === hubFact?.fact && sameExchange(e.exchange, exchange)) return { ...e.decision, earlyRoute: true };
+        if (e && !errandQ && e.desk === deskLine && e.hub === hubFact?.fact && sameExchange(e.exchange, exchange)) return { ...e.decision, earlyRoute: true };
         const a = alongside();
-        return withAlongside(await route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact), ...(exchange ? { exchange } : {}), ...(errandQ ? { errandQuestion: errandQ } : {}), ...(noToolBrain ? { noToolBrain: true as const } : {}) }), a);
+        return withAlongside(await route(text, context, { appleReady, ...(deskLine ? { deskFact: deskLine } : {}), ...hubState(hubFact), ...(exchange ? { exchange } : {}), ...(errandQ ? { errandQuestion: errandQ } : {}) }), a);
       };
       if (deskLine || hubFact) {
         // v6.8.7.4 D1.1: the picture is captured when Ty asks, alongside the decision, not after it. Unused, it is dropped.
@@ -793,7 +799,7 @@ export function createHybridBrain(opts: { qwen: TaiResponder; apple: AppleBrain;
           }
         }
       }
-      const routeOnce: TurnRouter = (t, c, st) => stateDecision ? Promise.resolve(stateDecision) : route(t, c, { ...st, ...(noToolBrain ? { noToolBrain: true as const } : {}), ...hubState(hubFact), ...(errandQ ? { errandQuestion: errandQ } : {}) });
+      const routeOnce: TurnRouter = (t, c, st) => stateDecision ? Promise.resolve(stateDecision) : route(t, c, { ...st, ...hubState(hubFact), ...(errandQ ? { errandQuestion: errandQ } : {}) });
       const decision0 = lookFor(text) || lookRequest(text) || lookClarifying() || lookChoiceOwnsTurn(text, context.sessionId)
         ? { decisionId: `look-${Date.now().toString(36)}`, answer: 'qwen' as const, tier: 'rules' as const, intent: 'look', reason: 'A picture: the deep seat looks (Apple’s private cloud when it takes pictures, otherwise Apple on device; Qwen when you chose Qwen).' }
         : !inOpenDocument && fileSearchRequest(text)

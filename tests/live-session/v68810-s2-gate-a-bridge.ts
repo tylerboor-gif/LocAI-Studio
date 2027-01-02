@@ -24,7 +24,7 @@ import type { ResolverInputs } from '../../src/utils/tai/capabilities/resolve';
 import { CLOUD_PREF_DEFAULTS } from '../../src/utils/tai/cloudPrefs';
 import { loadShortcutPrefs, resetShortcutPrefsForTests, setCapabilitySwitch } from '../../src/utils/tai/shortcutPrefs';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
-import { spineTools, offersDesktop, DESKTOP_CONTEXT_TOOL_NAME, TOOL_ACT } from '../../src/utils/tai/turn/tools';
+import { spineTools, DESKTOP_CONTEXT_TOOL_NAME, TOOL_ACT } from '../../src/utils/tai/turn/tools';
 import { runDeepTool, DESKTOP_OFF_NOTE, DESKTOP_OFF_SAID, DESKTOP_READ_SAID, DESKTOP_NOT_READ_SAID } from '../../src/utils/tai/turn/deepTools';
 import { paidSourcesOfRoute, newTaiSession, type TaiSessionV1, type TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
 import { PAID_SEEABLE } from '../../src/utils/tai/sourcePolicy';
@@ -38,6 +38,8 @@ import { STANDING_READS } from '../../scripts/tai-native/consent.mjs';
 import { DESKTOP_FIRST_GRANT_PAGE_DEADLINE_MS, DESKTOP_PAGE_DEADLINE_MS } from '../../scripts/tai-native/desktop-bridge.mjs';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
+import { offersOperation } from '../../src/utils/tai/turn/spine';
+const offersDesktop = (tools?: readonly unknown[]) => offersOperation(tools, 'desktop_context');   // v6.9.1 s1: read from the list itself
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 const read = (p: string) => readFileSync(join(process.cwd(), p), 'utf8');

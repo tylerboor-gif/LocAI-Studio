@@ -22,7 +22,7 @@ import { createTypedRouter, EARLY_COMMAND_GATE, type Decide, type Facts } from '
 import { setArrangementForRun } from '../../src/utils/tai/router/intents';
 import { attachDocument, clearAttachedDocument, documentHeld, resetDocumentsInPlayForTests, setDocumentTransportForTests } from '../../src/utils/tai/documents/inPlay';
 import { beginEarly, takeEarly, resetEarlyStartForTests } from '../../src/utils/tai/floor/earlyStart';
-import { resetCommandKindsForTests } from '../../src/utils/tai/router/commandRead';
+import { resetCommandKindsForTests, ALONE_COMMAND_KINDS } from '../../src/utils/tai/router/commandRead';
 import { setNativeTransportForTests } from '../../src/utils/tai/nativeClient';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
@@ -147,7 +147,7 @@ await provesAsync({ ...C, id: 'v68810.s1.0_1.the_early_yes_or_no_is_not_begun_wh
   };
   try {
     for (const held of [true, false]) {
-      resetEarlyStartForTests(); resetCommandKindsForTests(); resetDocumentsInPlayForTests(); setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
+      resetEarlyStartForTests(); resetCommandKindsForTests(ALONE_COMMAND_KINDS) /* v6.9.1 s1 (rule 19): the read is off by default; lit here */; resetDocumentsInPlayForTests(); setArrangementForRun({ arrangement: 'deep-first', deepTools: true });
       if (held) { const r = await attachDocument({ name: 'made-up.docx', arrayBuffer: async () => new ArrayBuffer(4) }); assert.ok(!('error' in r)); assert.equal(documentHeld(), true); } else assert.equal(documentHeld(), false);
       const b = build(); await b.prepare(new AbortController().signal);
       beginEarly('Open made up studio'); await tick();

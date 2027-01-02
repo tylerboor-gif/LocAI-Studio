@@ -11,7 +11,7 @@ export const UNCONFIRMED_WORDS = 'it ran, but LocAI hasn’t confirmed the resul
 
 /** Deep-brain tools whose result is recorded in its own field (a keep, an errand, a Mac command), so the call alone is not
  *  something done: a keep the keeper refused, an errand she could not read, a command that asked first did nothing. */
-const RESULT_ELSEWHERE = new Set(['remember', 'start_errand', 'answer_errand', 'open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /* v6.8.8.8 s2 (P2): the same commands by one tool */ 'on_this_mac', /* v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder']);
+const RESULT_ELSEWHERE = new Set(['remember', 'start_errand', 'answer_errand', 'open_app', 'control_media', 'run_shortcut', 'set_timer', 'cancel_timer', 'time_left', /* v6.8.8.8 s2 (P2): the same commands by one tool */ 'on_this_mac', /* v6.8.8.8 s3 (C3, C5) */ 'open_in_browser', 'add_event', 'add_reminder', /* v6.9.1 s1: recorded by their own names for every brain now */ 'type_in_app', 'press_in_app']);
 
 /**
  * What LocAI did on a turn, from its route, or null when the record shows nothing done: a memory kept (or corrected, or

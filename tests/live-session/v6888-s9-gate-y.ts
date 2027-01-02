@@ -334,13 +334,18 @@ await provesAsync({ ...C, id: 'v6888.s9.y6.under_deep_first_with_the_read_on_beg
     const decision = takeEarly('routing-decision', TEXT); assert.ok(decision, 'the routing decision work was begun');
     assert.equal(await decision!, null, 'and resolves null'); assert.equal(on.decisions(), 0, 'the decision was never asked of the on-device model'); assert.deepEqual(decides().filter(b => !b.includes('TaiMacCommandAct')), [], 'no other decision was asked of it');
     await on.brain.close();
-    // the read off: the early routing decision is asked as before (the null is the rule's doing, not the brain's habit)
+    // the read off (v6.9.1 s1, rule 19: the default): a turn that goes straight to her asks the on-device model nothing early, neither the yes or no nor the decision she never uses
     resetEarlyStartForTests(); asked.length = 0; resetCommandKindsForTests([]);
     const off = build(); await off.brain.prepare(new AbortController().signal);
     beginEarly(TEXT); await tick(20);
     assert.equal(earlyBegun(EARLY_COMMAND_GATE), true, 'registered'); assert.equal(decides().length, 0, 'the read is off: no yes or no');
-    assert.equal(off.decisions(), 1, 'but the early routing decision is asked as before: the null above is the rule\'s, not the brain\'s habit');
+    assert.equal(off.decisions(), 0, 'and no early routing decision');
     await off.brain.close();
+    // the control: under the older arrangement the same words do wait on the decision, so it is begun early: the 0 above is the rule's, not the brain's habit
+    resetEarlyStartForTests(); setArrangementForRun({ arrangement: 'split', deepTools: false });
+    const split = build(); await split.brain.prepare(new AbortController().signal); beginEarly(TEXT); await tick(20);
+    assert.equal(split.decisions(), 1, 'asked early where a turn waits on it');
+    await split.brain.close();
   } finally { setArrangementForRun(null as never); setNativeTransportForTests(null); resetCommandKindsForTests(ALONE_COMMAND_KINDS); resetEarlyStartForTests(); }
 });
 

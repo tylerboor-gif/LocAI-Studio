@@ -414,7 +414,7 @@ def tool_actions(tools):
         for a in spec.get("enum") or ():
             if isinstance(a, str):
                 (twice.add(a) if a in found else found.__setitem__(a, f["name"]))
-    return {a: n for a, n in found.items() if a not in twice}
+    return {a: n for a, n in found.items() if a not in twice and a != "read"}   # "read" alone does not say what (turn/spine.ts TOOL_OF_ACTION)
 
 
 def check_tool_message(i, m):

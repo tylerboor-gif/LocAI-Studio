@@ -372,7 +372,7 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
   let cachedRules: RoutingRules | null = null, cachedAt = 0, refreshingRules: Promise<void> | null = null;
   const refreshRules = () => { refreshingRules ??= getRules().then(r => { cachedRules = r; cachedAt = now(); }, () => undefined).finally(() => { refreshingRules = null; }); return refreshingRules; };
   onRoutingRulesChanged(() => { cachedRules = null; cachedAt = 0; });
-  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.9.1 s1 (Gate C): no brain with her tools can take this turn */ noToolBrain?: true; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4): the question an errand waits on */ errandQuestion?: string | null }): Promise<RouteDecision> => {
+  return async (text: string, context: TaiResponderContext, state: { appleReady: boolean; /** v6.8.7.3 D11: the desk's fact while the Desk Lab is live */ deskFact?: string; /** v6.8.7.5 Gate 8: the Hub's fact line */ hub?: { fact: string; jobs: boolean }; /** v6.8.8 close (F2): a follow-up's exchange */ exchange?: DecisionExchange | null; /** v6.8.8.7 s5 (F4): the question an errand waits on */ errandQuestion?: string | null }): Promise<RouteDecision> => {
     const t0 = now(), decisionId = `route-${t0.toString(36)}-${++seq}`;
     const finish = (d: Omit<RouteDecision, 'decisionId' | 'routeMs'>, extra: Record<string, unknown> = {}): RouteDecision => {
       // v6.8.8.4 B7: the facts call's own time reaches the turn record (it was only in the decision record), so the
@@ -409,8 +409,10 @@ export function createTypedRouter(deps: { decide?: Decide; facts?: Facts; rules?
     // that copy is empty (turn 1 decided with 186 instruction characters, not 375). The first read is awaited (bounded).
     if (!learnedRead()) await bounded;
     // H5/C5: the command read, beside the decision (commandRead.ts readCommand, the live form).
-    // v6.9.1 s1 (Gate C): off by default; asked all the same when no brain with her tools can take the turn.
-    const alone = !!state.noToolBrain && !commandDeps.commandRead && !commandNow(), commandWay = alone ? LIVE_COMMAND_READ : commandNow();
+    /* v6.9.1 s1 (Gate C): a turn that comes here did not go straight to the brain with her tools (none can answer now, or the desk or the Hub is
+       in play), so nothing but this read would do "Open Safari" when Apple's light seat answers it. It is asked beside the decision, for
+       every kind it was live for; in front of her own brain it is asked only for a pill he lit (readCommandsFirst). */
+    const alone = !commandDeps.commandRead, commandWay = alone ? LIVE_COMMAND_READ : commandNow();
     // F4: while an errand waits on his answer, the turn facts also say whether this turn answers its question.
     const factsExtra = state.errandQuestion ? [errandAnswerField(state.errandQuestion)] : [];
     const [d, r, f, a, cm] = await Promise.allSettled([decide(text, context.signal, state.deskFact, state.hub, state.exchange ?? null), bounded, facts(text, context.signal, state.exchange ?? null, factsExtra),

@@ -138,7 +138,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.a_look_up_frame_runs_through_runDeepT
   assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'the second request offers the same tools as the first (v6.8.8.9 s3 A3)'); assert.ok(lastUser(r.gens[1]!).includes('A made-up page says the studio opens at noon.'), 'it carries the read');
   assert.ok(lastUser(r.gens[1]!).includes(SPINE_RULE), 'and the rule line, with the tools it goes with (this responder has no seat rule, so it rides in the turn\'s message)');
   assert.equal(r.out, 'It opens at noon.'); assert.equal(r.pccCalls, 0);
-  assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.deepEqual(deepToolRoute(r), { called: ['look_up'], ran: 'look_up', outcome: 'answered' });
+  assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen'); assert.deepEqual(deepToolRoute(r), { called: ['look_up'], ran: 'look_up', outcome: 'answered', tool: 'web' });
   assert.deepEqual(r.urls.filter(u => !/\/(prime|status|launch|stop|cancel)$/.test(u)).map(u => u.split('/').at(-1)), ['generate', 'generate']);
   void qwenRef;
 });
@@ -160,7 +160,7 @@ await provesAsync({ ...C, id: 'v6889.s1.c5.a_calculate_frame_is_worked_out_exact
   const r = await converse({ on: true, say: 'What is 15% of 80?', script: n => n === 1 ? [callFrame('web', { action: 'calculate', expression: '15% * 80' })] : reply('That is 12.') });
   assert.equal(r.gens.length, 2); assert.deepEqual(namesOf(r.gens[0]!), LIST);
   assert.ok(lastUser(r.gens[1]!).includes(calculatedLine('15% * 80', '12')), 'LocAI\'s own result is what the second request carries'); assert.deepEqual(r.gens[1]!.tools, r.gens[0]!.tools, 'the same tools again (A3)');
-  assert.equal(r.out, 'That is 12.'); assert.deepEqual(deepToolRoute(r), { called: ['calculate'], ran: 'calculate', outcome: 'done' }); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen');
+  assert.equal(r.out, 'That is 12.'); assert.deepEqual(deepToolRoute(r), { called: ['calculate'], ran: 'calculate', outcome: 'done', tool: 'web' }); assert.equal(r.routes.find(x => x.deepBrain)!.deepBrain, 'qwen');
   const bad = await converse({ on: true, say: 'What is the made-up sum?', script: n => n === 1 ? [callFrame('web', { action: 'calculate', expression: 'sin(3)' })] : reply('I could not work that out.') });
   assert.ok(lastUser(bad.gens[1]!).includes(NOT_CALCULATED_LINE), 'a sum LocAI cannot do is said so, never worked out by the model'); assert.match(String(deepToolRoute(bad)!.outcome), /^refused-/);
 });

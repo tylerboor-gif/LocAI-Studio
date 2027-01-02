@@ -10,7 +10,7 @@ import { createHash } from 'node:crypto';
 import { proves, provesAsync, provesStatic, finishEvidenceSuite } from '../support/evidence';
 // v6.9.1 s1 (rule 19): look_camera and look_screen are the two actions of the one list's `vision` tool; the rule beside the tools has no
 // line per tool (what the look is for stands in the tool, and the Capability Card's vision line says whether she can).
-import { spineTools, spineRule, offersLook, TOOL_ACT, SPINE_RULE, type SpineInputs } from '../../src/utils/tai/turn/tools';
+import { spineTools, spineRule, TOOL_ACT, SPINE_RULE, type SpineInputs } from '../../src/utils/tai/turn/tools';
 import { offeredActions, offersOperation } from '../../src/utils/tai/turn/spine';
 import { MAX_TOOLS, MAX_TOOLS_CHARS } from '../../scripts/locai-pcc-service.mjs';
 import { governorAdviceTools } from '../../src/utils/tai/capabilities/governorAdvice';
@@ -32,6 +32,8 @@ import { keepRealtimeTurn, starReply, stopRealtimeExamplesForTests } from '../..
 import { CLOUD_PRO_BRIDGE_LINE } from '../../src/utils/tai/brains/deepSeat';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import type { TaiTurnV1 } from '../../src/utils/tai/sessionProtocol';
+import { offersOperation } from '../../src/utils/tai/turn/spine';
+const offersLook = (tools?: readonly unknown[]) => offersOperation(tools, 'look_camera') || offersOperation(tools, 'look_screen');   // v6.9.1 s1: read from the list itself
 
 const C = { claim: undefined as never, evidence: 'production-behavior' as const };
 globalThis.fetch = (async (u: unknown) => { throw new Error(`no network in this proof: ${String(u)}`); }) as typeof fetch;
@@ -79,7 +81,7 @@ await provesAsync({ ...C, id: 'v68811.s3.a1.the_host_offers_them_to_this_mac_and
   for (const b of ['local', 'pcc', 'paid'] as const) assert.ok(offersOperation(seat.toolsFor(undefined, b), 'look_up'), `${b}: she has tools`);
   assert.deepEqual(offered(), { local: BOTH, pcc: BOTH, paid: [] });
   const localRule = () => seat.ruleFor!(seat.toolsFor(undefined, 'local'), 'local');
-  assert.match(localRule(), /^- vision: one camera picture, one screen picture /m, 'and the local seat\'s rule says so');
+  assert.match(localRule(), /^- vision: camera, screen \| limit: one picture/m, 'and the local seat\'s rule says so');
   setPaidMaySee('look', true);
   assert.deepEqual(offered(), { local: BOTH, pcc: BOTH, paid: BOTH });
   saveCloudPrefs({ zeroEgress: true });

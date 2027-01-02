@@ -158,6 +158,7 @@ TOOLS = [
     tool("reminders_timers", ("set_timer", "set_reminder"), amount={"type": "integer"}, unit={"type": "string"}),
     tool("web", ("search", "calculate"), query={"type": "string"}),
     tool("files", ("search", "read_file"), query={"type": "string"}),
+    tool("calendar", ("read", "add_event"), title={"type": "string"}),
 ]
 
 
@@ -306,10 +307,15 @@ class Spine(unittest.TestCase):
             self.assertEqual((metrics["toolCalls"], metrics.get("toolByAction"), metrics["toolDropped"]), (1, 1, 0), metrics)
 
     def test_d_a_shared_action_or_unknown_name_is_not_guessed(self):
-        for name in ("search", "delete_everything"):   # `search` is an action of both web and files
+        # `search` is an action of both web and files; `read` is one tool's alone here, but by itself does not say what
+        for name in ("search", "read", "delete_everything"):
             frames, metrics = run(GEMMA_PARSER, GEMMA_DROP, f'<|tool_call>call:{name}{{query:<|"|>rain<|"|>}}<tool_call|>', 3)
             self.assertEqual(frames, [], (name, frames))
             self.assertEqual((metrics["toolCalls"], metrics["toolDropped"], metrics.get("toolByAction", 0)), (0, 1, 0), (name, metrics))
+
+        frames, metrics = run(GEMMA_PARSER, GEMMA_DROP, '<|tool_call>call:add_event{title:<|"|>Dentist<|"|>}<tool_call|>', 3)
+        self.assertEqual([f["name"] for f in frames], ["calendar"], frames)   # another action of the same tool is read
+        self.assertEqual(metrics.get("toolByAction"), 1, metrics)
 
     def test_e_prime_yield_over_http(self):
         http = Http()

@@ -20,7 +20,8 @@ const GREETING = new RegExp(`^\\s*(?:(?:hey|hi|hello|good (?:morning|afternoon|e
 export const greetsHer = (text: string): boolean => GREETING.test(text);
 
 /** What a whole sentence of his is, read with no model. `command`: what LocAI does. `bare`: the word alone ("Pause."), which is the
- *  player's only while something is playing (`named`: he said whose). `word`: "stop" said alone may be for her own voice. */
+ *  player's only while something is playing. `app`: the player he named, when he named one. A greeting is no command: the morning brief is
+ *  triggers/nextConversation.ts's, which reads it here. */
 export type Reflex = { kind: 'greeting' } | { kind: 'command'; command: MacCommand; bare?: 'stop' | 'pause' | 'resume' | 'next' | 'previous'; app?: MediaApp };
 
 const LEAD = new RegExp(`^(?:(?:hey|hi|ok|okay)[\\s,]+)?(?:(?:${HER})[\\s,!.]+)?(?:please[\\s,]+)?(?:(?:can|could|would|will) you (?:please )?)?`, 'i');
@@ -28,7 +29,8 @@ const TAIL = new RegExp(`(?:[\\s,]+(?:please|now|for me|thanks|thank you|${HER})
 /** His sentence without her name, the courtesies round it and its closing marks. Pure. */
 const plain = (text: string): string => text.replace(/[’‘]/g, "'").replace(/\s+/g, ' ').trim().replace(/[\s.!?]+$/, '').replace(LEAD, '').replace(TAIL, '').replace(/[\s,.!?]+$/, '').toLowerCase();
 
-const APPS: Readonly<Record<string, MediaApp>> = Object.freeze({ music: 'music', 'apple music': 'music', spotify: 'spotify', tv: 'tv', 'apple tv': 'tv' });
+/** The players he names. "Music" alone is what is playing ("Pause music"), whichever player plays it. */
+const APPS: Readonly<Record<string, MediaApp | null>> = Object.freeze({ music: null, 'apple music': 'music', spotify: 'spotify', tv: 'tv', 'apple tv': 'tv' });
 const APP = '(spotify|apple music|apple tv|music|tv)', SONG = '(?:song|track)';
 const MEDIA: ReadonlyArray<readonly [RegExp, MediaAction, 'stop' | 'pause' | 'resume' | 'next' | 'previous']> = Object.freeze([
   [new RegExp(`^stop(?: the music| (?:the|this) ${SONG}| playing| playback| ${APP})?$`), 'pause', 'stop'],
@@ -62,7 +64,7 @@ export function tier0Reflex(text: string): Reflex | null {
   for (const [form, action, word] of MEDIA) {
     const m = form.exec(t);
     if (!m) continue;
-    const app = m[1] ? APPS[m[1]]! : undefined, bare = /^\w+$/.test(t);
+    const app = (m[1] ? APPS[m[1]] : null) ?? undefined, bare = /^\w+$/.test(t);
     return { kind: 'command', command: { kind: 'media', app: app ?? 'music', action }, ...(bare ? { bare: word } : {}), ...(app ? { app } : {}) };
   }
   const set = SET_A.exec(t) ?? SET_B.exec(t) ?? SET_C.exec(t);

@@ -239,15 +239,17 @@ export async function closeUncertainPlay(cmd: Extract<MacCommand, { kind: 'play'
     return outcome;
   } catch { return null; }
 }
-/** v6.9.1 s1 (Gate C): the player in use now (`playing`, or `paused` for a resume), for a word said alone ("Pause."): Music, else Spotify, read
- *  from the player itself and bounded, or null. Nothing is started or pressed, and no model is asked. Never throws. */
+/** v6.9.1 s1 (Gate C): the player in use now (`playing`, or `paused` for a resume), for a word said alone ("Pause.") or a player he did not
+ *  name: read from Music and Spotify themselves (and TV when `last` was TV), bounded; `last`, the one LocAI last used here, decides
+ *  between two. `read`: whether any player could be asked at all. Nothing is started or pressed, and no model is asked. Never throws. */
 export const PLAYER_READ_MS = 700;
-export async function playerInUse(state: 'playing' | 'paused', deps: { invoke?: typeof nativeInvoke } = {}): Promise<MediaApp | null> {
-  const read = async (app: MediaApp): Promise<boolean> => {
-    try { const { result } = await (deps.invoke ?? nativeInvoke)<{ running?: boolean; state?: string }>('senses', 'media', 'state', { app }, { deadlineMs: PLAYER_READ_MS }); return result.running === true && result.state === state; } catch { return false; }
-  };
-  const [music, spotify] = await Promise.all([read('music'), read('spotify')]);
-  return music ? 'music' : spotify ? 'spotify' : null;
+export interface PlayerInUse { app: MediaApp | null; read: boolean }
+export async function playerInUse(state: 'playing' | 'paused', o: { last?: MediaApp | null; invoke?: typeof nativeInvoke } = {}): Promise<PlayerInUse> {
+  const apps = [...new Set<MediaApp>([...(o.last ? [o.last] : []), 'music', 'spotify'])];
+  const said = await Promise.all(apps.map(async app => {
+    try { const { result } = await (o.invoke ?? nativeInvoke)<{ running?: boolean; state?: string }>('senses', 'media', 'state', { app }, { deadlineMs: PLAYER_READ_MS }); return result.running === true && result.state === state; } catch { return null; }
+  }));
+  return { app: apps.find((_, i) => said[i] === true) ?? null, read: said.some(x => x !== null) };
 }
 /** One command: run it, or say it asks first when its pill says so (`outcome: 'asked'`). Its line is returned, not said. */
 async function step(cmd: MacCommand, context: TaiResponderContext, by: RequestedBy, deps: MacCommandDeps, confirmation?: string, chain: Chain = { afterOpen: false, approved: false, next: null }): Promise<Step> {

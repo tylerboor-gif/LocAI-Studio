@@ -34,7 +34,7 @@ type RoutePatch = Parameters<NonNullable<TaiResponderContext['onRoute']>>[0];
    set forms of words ("I've added …"), and LocAI's own deed lines are not in that form, so a deep brain repeating one was
    never seen. LocAI knows its own lines from the turns' records (route.macCommand.steps[].line), never from her words: a
    sentence of hers that is one of those lines, on a turn where nothing ran, is not said as done. The request is fixed at
-   its cause too (hostText.ts deedCalls, turn/tools.ts TURN_TOOLS_RULE); this holds whatever a model does. */
+   its cause too (hostText.ts deedCalls, turn/tools.ts SPINE_RULE); this holds whatever a model does. */
 /** T1: what LocAI said for the Mac commands it ran earlier in this conversation, sentence by sentence, from the turns'
  *  records (normalized: case, spaces and quote marks aside). Pure. */
 export function deedSentencesOf(history: TaiResponderContext['history']): Set<string> {

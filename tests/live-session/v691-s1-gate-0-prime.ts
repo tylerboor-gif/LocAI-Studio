@@ -128,6 +128,29 @@ await provesAsync({ ...C, id: 'v691.s1.0_2.the_read_of_the_next_turns_start_stop
   } finally { await q.close!(); resetTurnFloorForTests(); }
 });
 
+await provesAsync({ ...C, id: 'v691.s1.0_2.a_pinned_start_stopped_by_her_own_turn_is_asked_again_after_that_turns_next_start_read_and_once_kept_not_again', sourceRef: 'qwenResponder.ts prime finally (pinMissed), pinStale' }, async () => {
+  resetTurnFloorForTests();
+  const L = launcher(n => n === 1), q = await page(L), history: TaiTurnV1[] = [];
+  const turn = async (i: number) => {
+    const id = `p-${i}`, text = `Made-up question ${i}.`;
+    beginTurnFloor(id);
+    await q.respond(text, { turnIndex: i, origin: 'typed', currentTurnId: id, sessionId: 's-pin', history: [...history], signal: new AbortController().signal, onText: () => {}, onReceipt: () => {}, onRoute: () => {}, turnTools: { tools: LIST, rule: RULE, onCall: () => {} } } as never);
+    endTurnFloor(id); await settle(); await settle();
+    history.push({ id, role: 'user', source: 'typed', recognizedOn: 'none', status: 'final', revisions: 0, startedAt: i, updatedAt: i, text } as unknown as TaiTurnV1,
+      { id: `a-${i}`, role: 'assistant', generatedText: 'Fine.', heardText: 'Fine.', delivery: 'completed', status: 'final', startedAt: i, updatedAt: i } as unknown as TaiTurnV1);
+  };
+  const shape = (from: number) => L.primes.slice(from).map(p => [p.pin === true, p.messages.length > 1]);
+  try {
+    await q.prepare!(new AbortController().signal); await until(() => L.primes.length, n => n === 1, 'the pinned read began');
+    assert.equal(L.primes[0]!.pin, true);
+    await turn(1);
+    assert.equal(L.signals[0]!.aborted, true, 'her own turn stopped it');
+    assert.deepEqual(shape(1), [[false, true], [true, false]], 'the next start, then the pinned start again');
+    assert.deepEqual(L.primes[2], L.primes[0], 'the same start, with pin');
+    for (const i of [2, 3]) { const before = L.primes.length; await turn(i); assert.deepEqual(shape(before), [[false, true]], `turn ${i}: kept, so not asked again`); }
+  } finally { await q.close!(); resetTurnFloorForTests(); }
+});
+
 /* ───────────── the launcher: the real service over a stand-in worker ───────────── */
 const children: ChildProcess[] = [], servers: Server[] = [];
 const home = mkdtempSync(join(tmpdir(), 'locai-v691-prime-')), realHome = process.env.HOME;

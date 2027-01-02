@@ -22,7 +22,7 @@ import { spineTools, spineRule } from '../../src/utils/tai/turn/tools';
 import { QWEN_TOOLS_KEY, releaseKeptLocalWorker } from '../../src/utils/tai/brains/localSeat';
 import { resetPaidChoiceForTests } from '../../src/utils/tai/brains/paidChoice';
 import { saveDeepBrain, NO_WORDS_LINE as SEAT_NO_WORDS } from '../../src/utils/tai/brains/deepSeat';
-import { runDeepTool, NO_WORDS_LINE, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
+import { runDeepTool, NO_WORDS_LINE, NOT_READ_LINE, type DeepToolCall } from '../../src/utils/tai/turn/deepTools';
 import type { TaiResponder, TaiResponderContext } from '../../src/utils/tai/responder';
 import { proves, provesAsync, finishEvidenceSuite } from '../support/evidence';
 
@@ -199,8 +199,8 @@ await provesAsync({ ...C, id: 'v68810.s1.0_3.a_mac_call_locai_cannot_read_is_ans
     return { out, asked, routes, said };
   };
   const empty = await once('');
-  assert.equal(empty.out, NO_WORDS_LINE, 'the seat said nothing: LocAI\'s own line'); assert.equal(empty.asked.length, 1, 'the seat was asked once more'); assert.equal(empty.asked[0]!.turnTools, undefined, 'with no tools');
-  assert.ok(empty.said.join('').includes(NO_WORDS_LINE), 'and it was said'); assert.ok(empty.routes.some(r => r.answeredBy === 'none'), 'the record says LocAI answered');
+  assert.equal(empty.out, NOT_READ_LINE, 'the seat said nothing: LocAI\'s own line, which says nothing was done (v6.9.1 s1)'); assert.equal(empty.asked.length, 1, 'the seat was asked once more'); assert.equal(empty.asked[0]!.turnTools, undefined, 'with no tools');
+  assert.ok(empty.said.join('').includes(NOT_READ_LINE), 'and it was said'); assert.ok(empty.routes.some(r => r.answeredBy === 'none'), 'the record says LocAI answered');
   const words = await once('Paused.'); assert.equal(words.out, 'Paused.'); assert.equal(words.asked[0]!.turnTools, undefined);
 });
 

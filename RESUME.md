@@ -50,7 +50,7 @@ Turn **Add a calendar event** off in Abilities, and ask her to add one. She says
 ## Status and links
 
 - This session: [GATE_S1](docs/build-contract/v6.9.1/GATE_S1.md). Gate by gate: [BUILD_STATE](BUILD_STATE.md).
-- CI: CI_LINE
+- CI: running on the last code commit; recorded when it ends.
 - No pull request is open. Not merged, and the milestone grid has not run: both are yours, after session 4.
 - Next: session 2 (which brain answers and what it costs, a wall for Apple's background allowance, stars for what was wrong, repeating timers), on its own kickoff.
 - Still open from v6.9: your 10-minute Safari check, then the desktop app wrapper.
